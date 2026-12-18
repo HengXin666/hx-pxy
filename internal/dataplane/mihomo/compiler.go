@@ -391,14 +391,13 @@ func (c *Compiler) compileWith(ctx context.Context, hub EntryHub, clientOverride
 		}
 		compiledRules = append(compiledRules, dedicatedFallbacks...)
 	}
-	tun, tunRule, err := compileTUN(settings, groups)
-	if err != nil {
-		return Compiled{}, err
-	}
-	if clientDocument != nil {
-		// The client switch owns the TUN in the client profile; the server
-		// TUN setting and its IN-TYPE rule do not apply.
-		tun, tunRule = map[string]any{"enable": false}, ""
+	// The client switch owns the TUN in the client profile; the server TUN
+	// setting and its IN-TYPE rule do not apply there (compiler_client.go).
+	tun, tunRule := map[string]any{"enable": false}, ""
+	if clientDocument == nil {
+		if tun, tunRule, err = compileTUN(settings, groups); err != nil {
+			return Compiled{}, err
+		}
 	}
 	if tunRule != "" {
 		compiledRules = append(compiledRules, tunRule)
