@@ -125,6 +125,11 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(writer, request)
 			return
 		}
+		// The client API authenticates on its own: local token or session.
+		if s.client != nil && strings.HasPrefix(request.URL.Path, ClientPrefix) {
+			next.ServeHTTP(writer, request)
+			return
+		}
 		configured, err := s.auth.Configured(request.Context())
 		if err != nil {
 			s.handleError(writer, request, err)

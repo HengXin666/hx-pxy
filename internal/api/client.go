@@ -1,0 +1,217 @@
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
+	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
+)
+
+// The desktop client API (docs/CLIENT_API.md), registered only in the client
+// profile. See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
+
+// ClientPrefix is the route prefix of the client API.
+const ClientPrefix = "/api/v1/client/"
+
+// ClientService is the client profile application service.
+type ClientService interface {
+	Revision() uint64
+	Subscribe() (*clientprofile.Subscription, error)
+	Status(context.Context) (clientprofile.Status, error)
+	SetMode(context.Context, clientprofile.Mode, *uint64) error
+	SetTUN(context.Context, bool, *uint64) error
+	SetSystemProxy(context.Context, bool, *uint64) error
+	ListProfiles(context.Context) (clientprofile.ProfileList, error)
+	CreateProfile(context.Context, clientprofile.CreateProfileRequest, *uint64) (clientprofile.ProfileView, error)
+	UpdateProfile(context.Context, string, clientprofile.UpdateProfileRequest, *uint64) (clientprofile.ProfileView, error)
+	DeleteProfile(context.Context, string, *uint64) error
+	RefreshProfile(context.Context, string, *uint64) (clientprofile.ProfileView, error)
+	ActivateProfile(context.Context, string, *uint64) error
+	ProfileContent(context.Context, string) ([]byte, error)
+	Enhancement(context.Context, string, clientprofile.Kind) (string, error)
+	SaveEnhancement(context.Context, string, clientprofile.Kind, string, *uint64) error
+	ImportVerge(context.Context, string, *uint64) (clientprofile.ImportResult, error)
+	Groups(context.Context) ([]clientprofile.Group, error)
+	SelectGroup(context.Context, string, string, *uint64) (clientprofile.Group, error)
+	GroupDelay(context.Context, string, clientprofile.DelayRequest) (map[string]int, error)
+	ProxyDelay(context.Context, string, clientprofile.DelayRequest) (int, error)
+	Connections(context.Context) (clientprofile.ConnectionsSnapshot, error)
+	Traffic(context.Context) (clientprofile.Traffic, error)
+	CloseConnection(context.Context, string) error
+	CloseConnections(context.Context) error
+	Rules(context.Context) ([]clientprofile.Rule, error)
+}
+
+// WithClient registers /api/v1/client/* with the local bearer token.
+func WithClient(service ClientService, token string) Option {
+	return func(server *Server) error {
+		if service == nil {
+			return errors.New("client service is required")
+		}
+		if len(strings.TrimSpace(token)) < 32 {
+			return errors.New("client token is required")
+		}
+		server.client = service
+		server.clientToken = strings.TrimSpace(token)
+		return nil
+	}
+}
+
+// clientAuth admits loopback callers with the local token or an
+// administrator session (CLIENT_API §1); the general requireAuth leaves the
+// client prefix to this check.
+func (s *Server) clientAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("X-HX-Revision", strconv.FormatUint(s.client.Revision(), 10))
+		if !loopbackRemote(request.RemoteAddr) {
+			s.writeAPIError(writer, request, http.StatusForbidden, "loopback_only", "the client API only accepts local callers")
+			return
+		}
+		if token := bearerToken(request); token != "" &&
+			subtle.ConstantTimeCompare([]byte(token), []byte(s.clientToken)) == 1 {
+			next.ServeHTTP(writer, request)
+			return
+		}
+		if s.auth == nil {
+			s.writeAPIError(writer, request, http.StatusUnauthorized, "unauthenticated", "authentication required")
+			return
+		}
+		session, err := s.auth.Authenticate(request.Context(), sessionToken(request))
+		if err != nil {
+			s.writeAPIError(writer, request, http.StatusUnauthorized, "unauthenticated", "authentication required")
+			return
+		}
+		switch request.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if session.CSRFToken != "" && request.Header.Get("X-CSRF-Token") != session.CSRFToken {
+				s.writeAPIError(writer, request, http.StatusForbidden, "csrf_token_mismatch", "missing or invalid CSRF token")
+				return
+			}
+		}
+		next.ServeHTTP(writer, request)
+	})
+}
+
+func bearerToken(request *http.Request) string {
+	authorization := strings.TrimSpace(request.Header.Get("Authorization"))
+	const scheme = "Bearer "
+	if len(authorization) > len(scheme) && strings.EqualFold(authorization[:len(scheme)], scheme) {
+		return strings.TrimSpace(authorization[len(scheme):])
+	}
+	return ""
+}
+
+func loopbackRemote(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
+}
+
+// ifMatch reads If-Match; nil when absent.
+func ifMatch(request *http.Request) (*uint64, error) {
+	raw := strings.Trim(strings.TrimSpace(request.Header.Get("If-Match")), `"`)
+	raw = strings.TrimPrefix(raw, "W/")
+	raw = strings.Trim(raw, `"`)
+	if raw == "" {
+		return nil, nil
+	}
+	value, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return nil, errors.New("If-Match must be a revision number")
+	}
+	return &value, nil
+}
+
+func (s *Server) writeClientJSON(writer http.ResponseWriter, status int, value any) {
+	writer.Header().Set("X-HX-Revision", strconv.FormatUint(s.client.Revision(), 10))
+	writeJSON(writer, status, value)
+}
+
+func (s *Server) writeClientNoContent(writer http.ResponseWriter) {
+	writer.Header().Set("X-HX-Revision", strconv.FormatUint(s.client.Revision(), 10))
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+// writeClientError maps service errors to the stable codes of CLIENT_API;
+// the front ends read only `code`.
+func (s *Server) writeClientError(writer http.ResponseWriter, request *http.Request, err error) {
+	writer.Header().Set("X-HX-Revision", strconv.FormatUint(s.client.Revision(), 10))
+	var compileErr *clientprofile.CompileError
+	var fetchErr *clientprofile.FetchError
+	switch {
+	case errors.Is(err, clientprofile.ErrRevisionConflict):
+		s.writeAPIError(writer, request, http.StatusConflict, "revision_conflict", "state changed; reload and retry")
+	case errors.Is(err, clientprofile.ErrNotFound):
+		s.writeAPIError(writer, request, http.StatusNotFound, "not_found", "resource not found")
+	case errors.Is(err, clientprofile.ErrProfileActive):
+		s.writeAPIError(writer, request, http.StatusConflict, "profile_active", "the active profile cannot be deleted")
+	case errors.Is(err, clientprofile.ErrTUNUnavailable):
+		s.writeAPIError(writer, request, http.StatusConflict, "tun_unavailable", err.Error())
+	case errors.As(err, &compileErr):
+		s.writeAPIError(writer, request, http.StatusUnprocessableEntity, compileErr.Code, compileErr.Err.Error())
+	case errors.As(err, &fetchErr):
+		s.writeAPIError(writer, request, http.StatusBadGateway, "fetch_failed", fetchErr.Err.Error())
+	case errors.Is(err, clientprofile.ErrInvalid):
+		s.writeAPIError(writer, request, http.StatusBadRequest, "invalid_request", err.Error())
+	case errors.Is(err, clientprofile.ErrTooManySubscribers):
+		s.writeAPIError(writer, request, http.StatusTooManyRequests, "too_many_streams", "too many open event streams")
+	case errors.Is(err, clientprofile.ErrDataplaneNotReady), errors.Is(err, mihomo.ErrNotRunning):
+		s.writeAPIError(writer, request, http.StatusServiceUnavailable, "dataplane_not_running", "the data plane is not running")
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		s.writeAPIError(writer, request, http.StatusRequestTimeout, "request_timeout", "request was canceled or timed out")
+	default:
+		s.logger.ErrorContext(request.Context(), "client API operation failed", "request_id", requestID(request), "error", err)
+		s.writeAPIError(writer, request, http.StatusInternalServerError, "internal_error", "operation failed")
+	}
+}
+
+// decodeClientBody decodes a JSON body strictly; a bad body is
+// invalid_request in the client error shape.
+func (s *Server) decodeClientBody(writer http.ResponseWriter, request *http.Request, destination any) bool {
+	if err := decodeJSONBody(writer, request, destination); err != nil {
+		s.writeClientError(writer, request, invalidRequest(err))
+		return false
+	}
+	return true
+}
+
+func (s *Server) clientRevision(writer http.ResponseWriter, request *http.Request) (*uint64, bool) {
+	expected, err := ifMatch(request)
+	if err != nil {
+		s.writeClientError(writer, request, invalidRequest(err))
+		return nil, false
+	}
+	return expected, true
+}
+
+// writeStatus answers a switch change with the new /status.
+func (s *Server) writeStatus(writer http.ResponseWriter, request *http.Request) {
+	status, err := s.client.Status(request.Context())
+	if err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	s.writeClientJSON(writer, http.StatusOK, status)
+}
+
+func encodeEvent(name string, value any) ([]byte, error) {
+	payload, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	return []byte("event: " + name + "\ndata: " + string(payload) + "\n\n"), nil
+}
+
+func invalidRequest(err error) error { return fmt.Errorf("%w: %v", clientprofile.ErrInvalid, err) }
