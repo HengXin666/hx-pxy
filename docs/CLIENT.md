@@ -120,3 +120,16 @@ Web 控制台 ──────┤                                             
 1. 现在 SSH 上去手工做的操作有哪些 (尤其 WOA 域名转发), 逐条列出来才好定 P3 范围
 2. 桌面环境 (KDE / GNOME / Hyprland), 决定托盘与系统代理先适配哪个
 3. Verge 里的订阅与自定义规则是否要一键导入
+
+## 11. 后端实现状态 (2026-12-19)
+
+`HX_PXY_PROFILE=client` 的后端已按 `docs/CLIENT_API.md` 落地, 决策见
+`.agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md`:
+
+- `internal/clientprofile`: Clash profile (远程 / 本地), Verge Rev 语义的增强层 (merge 特殊键, rules / proxies / groups 序列,
+  goja 脚本 2 秒超时), Verge 目录导入, 每 profile 记住已选节点, 远程订阅按间隔自动更新; 数据存 SQLite 迁移 44
+- `internal/dataplane/mihomo/compiler_client.go`: profile 合并进 hx-pxy 自己的文档 (同一个 Mihomo), 名字冲突 `name_conflict`;
+  `PROCESS-NAME,hx-pxyd,DIRECT` 在最前, hx-pxy 只保留带入站作用域的规则
+- `internal/sysproxy`: KDE / GNOME / `environment.d`, 先写 `$XDG_STATE_HOME/hx-pxy/restore.json`, 正常退出与崩溃后启动都还原
+- TUN 可用性: Mihomo 可执行文件的 CAP_NET_ADMIN (xattr) 与外来 UP TUN
+- 未做: 特权助手 `hx-pxy-netd`, SO_MARK 策略路由, Qt 客户端 (另行开发)
