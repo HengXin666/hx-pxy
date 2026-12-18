@@ -1,0 +1,297 @@
+// Package sysproxy points the Linux desktop at the client mixed port and puts
+// back what was there before. Every change is preceded by a restore record,
+// so a crash never leaves the desktop pointing at a proxy that is gone.
+//
+// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
+// and docs/CLIENT_API.md §6.
+package sysproxy
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Desktops (CLIENT_API §3.1 systemProxy.desktop).
+const (
+	DesktopKDE   = "kde"
+	DesktopGNOME = "gnome"
+	DesktopEnv   = "env"
+)
+
+// DefaultBypass is what the desktop proxy never handles.
+var DefaultBypass = []string{"localhost", "127.0.0.0/8", "::1"}
+
+// Runner runs one desktop settings command; tests use a fake.
+type Runner interface {
+	Run(ctx context.Context, name string, args ...string) (string, error)
+	Available(name string) bool
+}
+
+// ExecRunner runs commands directly, without a shell.
+type ExecRunner struct{}
+
+const commandTimeout = 5 * time.Second
+
+func (ExecRunner) Run(ctx context.Context, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, name, args...).Output()
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", name, err)
+	}
+	return strings.TrimSpace(string(output)), nil
+}
+
+func (ExecRunner) Available(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
+}
+
+// Config locates the state and environment files and the desktop.
+type Config struct {
+	// StateDirectory holds restore.json: $XDG_STATE_HOME/hx-pxy.
+	StateDirectory string
+	// EnvironmentFile is ~/.config/environment.d/90-hx-pxy.conf.
+	EnvironmentFile string
+	// CurrentDesktop is $XDG_CURRENT_DESKTOP.
+	CurrentDesktop string
+	Bypass         []string
+	Runner         Runner
+}
+
+// DefaultConfig reads the XDG locations of the current user.
+func DefaultConfig() (Config, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return Config{}, fmt.Errorf("resolve home directory: %w", err)
+	}
+	state := os.Getenv("XDG_STATE_HOME")
+	if !filepath.IsAbs(state) {
+		state = filepath.Join(home, ".local", "state")
+	}
+	configHome := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(configHome) {
+		configHome = filepath.Join(home, ".config")
+	}
+	return Config{
+		StateDirectory:  filepath.Join(state, "hx-pxy"),
+		EnvironmentFile: filepath.Join(configHome, "environment.d", "90-hx-pxy.conf"),
+		CurrentDesktop:  os.Getenv("XDG_CURRENT_DESKTOP"),
+		Runner:          ExecRunner{},
+	}, nil
+}
+
+// Service applies and restores the system proxy. Calls are serialized.
+type Service struct {
+	config  Config
+	desktop string
+	mu      sync.Mutex
+}
+
+func New(config Config) (*Service, error) {
+	if config.StateDirectory == "" || config.EnvironmentFile == "" || config.Runner == nil {
+		return nil, errors.New("sysproxy state directory, environment file and runner are required")
+	}
+	if len(config.Bypass) == 0 {
+		config.Bypass = append([]string(nil), DefaultBypass...)
+	}
+	return &Service{config: config, desktop: detectDesktop(config.CurrentDesktop, config.Runner)}, nil
+}
+
+func detectDesktop(current string, runner Runner) string {
+	for _, part := range strings.Split(strings.ToUpper(current), ":") {
+		switch part {
+		case "KDE":
+			if runner.Available("kwriteconfig6") {
+				return DesktopKDE
+			}
+		case "GNOME", "UNITY", "CINNAMON", "BUDGIE", "PANTHEON":
+			if runner.Available("gsettings") {
+				return DesktopGNOME
+			}
+		}
+	}
+	return DesktopEnv
+}
+
+func (s *Service) Desktop() string  { return s.desktop }
+func (s *Service) Bypass() []string { return append([]string(nil), s.config.Bypass...) }
+
+// Pending reports a restore record on disk: the desktop currently carries
+// values this service wrote.
+func (s *Service) Pending() bool {
+	_, err := os.Stat(s.restorePath())
+	return err == nil
+}
+
+func (s *Service) restorePath() string { return filepath.Join(s.config.StateDirectory, "restore.json") }
+
+// restoreRecord is what the desktop had before Enable.
+type restoreRecord struct {
+	Version     int               `json:"version"`
+	Desktop     string            `json:"desktop"`
+	KDE         map[string]string `json:"kde,omitempty"`
+	GNOME       map[string]string `json:"gnome,omitempty"`
+	EnvExisted  bool              `json:"envExisted"`
+	EnvContents string            `json:"envContents,omitempty"`
+}
+
+// Enable records the current values (unless a record already exists, which
+// then still holds the values from before hx-pxy) and writes the proxy.
+func (s *Service) Enable(ctx context.Context, host string, port int) error {
+	if strings.TrimSpace(host) == "" || port <= 0 || port > 65535 {
+		return fmt.Errorf("invalid system proxy address %s:%d", host, port)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.readRecord(); errors.Is(err, os.ErrNotExist) {
+		record, err := s.capture(ctx)
+		if err != nil {
+			return err
+		}
+		if err := s.writeRecord(record); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	switch s.desktop {
+	case DesktopKDE:
+		if err := s.writeKDE(ctx, kdeProxyValues(host, port, s.config.Bypass)); err != nil {
+			return err
+		}
+	case DesktopGNOME:
+		if err := s.writeGNOME(ctx, gnomeProxyValues(host, port, s.config.Bypass)); err != nil {
+			return err
+		}
+	}
+	return writeFileAtomic(s.config.EnvironmentFile, []byte(environmentContents(host, port, s.config.Bypass)), 0o644)
+}
+
+// Disable writes back what the restore record holds and removes it. With no
+// record there is nothing of ours to undo.
+func (s *Service) Disable(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, err := s.readRecord()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	switch record.Desktop {
+	case DesktopKDE:
+		if err := s.writeKDE(ctx, record.KDE); err != nil {
+			return err
+		}
+	case DesktopGNOME:
+		if err := s.writeGNOME(ctx, record.GNOME); err != nil {
+			return err
+		}
+	}
+	if record.EnvExisted {
+		if err := writeFileAtomic(s.config.EnvironmentFile, []byte(record.EnvContents), 0o644); err != nil {
+			return err
+		}
+	} else if err := os.Remove(s.config.EnvironmentFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove proxy environment file: %w", err)
+	}
+	if err := os.Remove(s.restorePath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove restore record: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) capture(ctx context.Context) (restoreRecord, error) {
+	record := restoreRecord{Version: 1, Desktop: s.desktop}
+	var err error
+	switch s.desktop {
+	case DesktopKDE:
+		if record.KDE, err = s.readKDE(ctx); err != nil {
+			return restoreRecord{}, err
+		}
+	case DesktopGNOME:
+		if record.GNOME, err = s.readGNOME(ctx); err != nil {
+			return restoreRecord{}, err
+		}
+	}
+	contents, err := os.ReadFile(s.config.EnvironmentFile)
+	switch {
+	case err == nil:
+		record.EnvExisted, record.EnvContents = true, string(contents)
+	case !errors.Is(err, os.ErrNotExist):
+		return restoreRecord{}, fmt.Errorf("read proxy environment file: %w", err)
+	}
+	return record, nil
+}
+
+func (s *Service) readRecord() (restoreRecord, error) {
+	raw, err := os.ReadFile(s.restorePath())
+	if err != nil {
+		return restoreRecord{}, err
+	}
+	var record restoreRecord
+	if err := json.Unmarshal(raw, &record); err != nil {
+		return restoreRecord{}, fmt.Errorf("decode restore record: %w", err)
+	}
+	return record, nil
+}
+
+func (s *Service) writeRecord(record restoreRecord) error {
+	if err := os.MkdirAll(s.config.StateDirectory, 0o700); err != nil {
+		return fmt.Errorf("create state directory: %w", err)
+	}
+	encoded, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode restore record: %w", err)
+	}
+	return writeFileAtomic(s.restorePath(), append(encoded, '\n'), 0o600)
+}
+
+func environmentContents(host string, port int, bypass []string) string {
+	address := fmt.Sprintf("%s:%d", host, port)
+	noProxy := strings.Join(bypass, ",")
+	lines := []string{
+		"# Written by hx-pxyd; removed when the system proxy is turned off.",
+		"http_proxy=http://" + address, "https_proxy=http://" + address, "all_proxy=socks5://" + address,
+		"HTTP_PROXY=http://" + address, "HTTPS_PROXY=http://" + address, "ALL_PROXY=socks5://" + address,
+		"no_proxy=" + noProxy, "NO_PROXY=" + noProxy,
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func writeFileAtomic(path string, contents []byte, mode os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create directory for %s: %w", filepath.Base(path), err)
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return fmt.Errorf("create temporary %s: %w", filepath.Base(path), err)
+	}
+	name := temporary.Name()
+	defer os.Remove(name)
+	if _, err := temporary.Write(contents); err != nil {
+		_ = temporary.Close()
+		return fmt.Errorf("write %s: %w", filepath.Base(path), err)
+	}
+	if err := temporary.Chmod(mode); err != nil {
+		_ = temporary.Close()
+		return fmt.Errorf("chmod %s: %w", filepath.Base(path), err)
+	}
+	if err := temporary.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", filepath.Base(path), err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		return fmt.Errorf("publish %s: %w", filepath.Base(path), err)
+	}
+	return nil
+}
