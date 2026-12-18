@@ -56,6 +56,7 @@ Rectangle {
         }
         UsageBar { visible: row.hasUsage; Layout.fillWidth: true; fraction: row.usageFraction }
         RowLayout {
+            visible: row.hasUsage || row.expireText.length > 0
             Layout.fillWidth: true
             spacing: 8
             Text { visible: row.hasUsage; text: row.usageText; color: Theme.mutedForeground; font.pixelSize: 11; font.family: Theme.fontMono }

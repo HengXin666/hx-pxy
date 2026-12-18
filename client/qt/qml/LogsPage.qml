@@ -57,6 +57,7 @@ ColumnLayout {
             reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
             model: backend.logs
+            spacing: 3
             ScrollBar.vertical: ScrollBar {}
             // stick to the newest line unless the user scrolled up
             onCountChanged: if (page.follow) Qt.callLater(positionViewAtEnd)
@@ -74,24 +75,30 @@ ColumnLayout {
                     color: Theme.textFaint
                     font.pixelSize: 12
                     font.family: Theme.fontMono
+                    lineHeightMode: Text.FixedHeight
+                    lineHeight: 18
                 }
                 Text {
                     Layout.alignment: Qt.AlignTop
                     Layout.preferredWidth: 58
                     text: level.toUpperCase()
                     color: page.levelTint(level)
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     font.family: Theme.fontMono
                     font.weight: Font.DemiBold
+                    lineHeightMode: Text.FixedHeight
+                    lineHeight: 18
                 }
                 Text {
                     Layout.alignment: Qt.AlignTop
                     Layout.preferredWidth: 70
                     text: source
                     color: Theme.mutedForeground
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     font.family: Theme.fontMono
                     elide: Text.ElideRight
+                    lineHeightMode: Text.FixedHeight
+                    lineHeight: 18
                 }
                 Text {
                     Layout.fillWidth: true
@@ -100,9 +107,9 @@ ColumnLayout {
                     font.pixelSize: 12
                     font.family: Theme.fontMono
                     wrapMode: Text.WrapAnywhere
-                    lineHeight: 1.15
-                    bottomPadding: 4
-                    topPadding: 2
+                    // fixed line box: emoji fallback glyphs would otherwise push the baseline down
+                    lineHeightMode: Text.FixedHeight
+                    lineHeight: 18
                 }
             }
         }

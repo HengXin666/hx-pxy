@@ -16,6 +16,7 @@ Rectangle {
     implicitWidth: 220
     implicitHeight: 32
     radius: Theme.radiusMd
+    opacity: enabled ? 1 : 0.55
     color: Theme.dark ? Theme.surface1 : Theme.card
     border.color: field.activeFocus ? Theme.brand : Theme.input
     Behavior on border.color { ColorAnimation { duration: Theme.durFast } }

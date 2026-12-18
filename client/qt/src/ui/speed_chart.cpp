@@ -22,11 +22,15 @@ void SpeedChart::setHistory(TrafficHistory *h) {
 }
 
 qint64 SpeedChart::niceMax(qint64 peak) {
-    const double v = qMax<double>(double(peak) * 1.15, 64 * 1024);
-    const double mag = std::pow(10.0, std::floor(std::log10(v)));
-    for (double m : {1.0, 2.0, 5.0, 10.0})
-        if (v <= m * mag) return qint64(m * mag);
-    return qint64(10 * mag);
+    // Nice steps in the binary units the labels use (KB/s = 1024 B/s), so the top line reads "10.0 MB/s".
+    double v = qMax<double>(double(peak) * 1.05, 64 * 1024);
+    double unit = 1;
+    while (v >= 1024 * unit) unit *= 1024;
+    const double x = v / unit;  // [1, 1024)
+    for (double m : {1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 15.0, 20.0, 30.0, 40.0, 60.0, 80.0, 100.0, 150.0, 200.0, 300.0,
+                     400.0, 600.0, 800.0, 1000.0})
+        if (x <= m) return qint64(m * unit);
+    return qint64(1024 * unit);
 }
 
 namespace {
@@ -53,23 +57,22 @@ void SpeedChart::paint(QPainter *p) {
     const qreal left = 0, right = w - labelW;
     if (right <= 10 || bottom - top <= 10) return;
 
-    const qint64 target = m_history ? niceMax(m_history->peak()) : niceMax(0);
-    // Ease the axis toward the target so a burst rescales smoothly over a few samples.
-    m_shownMax = m_shownMax <= 0 ? target : m_shownMax + (target - m_shownMax) * 0.35;
-    if (std::abs(m_shownMax - target) < target * 0.01) m_shownMax = target;
-    const qreal maxV = qMax<qreal>(m_shownMax, 1);
+    // The axis snaps to a round value so its labels stay readable (no eased in-between scales).
+    const qreal maxV = qreal(m_history ? niceMax(m_history->peak()) : niceMax(0));
 
     QFont f = p->font();
     f.setPixelSize(11);
     p->setFont(f);
-    for (int i = 0; i <= 3; ++i) {
-        const qreal y = top + (bottom - top) * i / 3.0;
-        p->setPen(QPen(m_gridColor, 1, i == 3 ? Qt::SolidLine : Qt::DashLine));
+    constexpr int kLines = 4;
+    for (int i = 0; i <= kLines; ++i) {
+        const qreal y = top + (bottom - top) * i / qreal(kLines);
+        p->setPen(QPen(m_gridColor, 1, i == kLines ? Qt::SolidLine : Qt::DashLine));
         p->drawLine(QPointF(left, y), QPointF(right, y));
+        if (i % 2) continue;  // label every other line: top, middle, zero
         p->setPen(m_labelColor);
-        const qint64 v = qint64(maxV * (3 - i) / 3.0);
+        const qint64 v = qint64(maxV * (kLines - i) / kLines);
         p->drawText(QRectF(right + 8, y - 8, labelW - 8, 16), Qt::AlignLeft | Qt::AlignVCenter,
-                    i == 3 ? QStringLiteral("0") : fmt::speed(v));
+                    i == kLines ? QStringLiteral("0") : fmt::speed(v));
     }
     if (!m_history) return;
 

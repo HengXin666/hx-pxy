@@ -51,6 +51,7 @@ class LogFilter : public QSortFilterProxyModel {
     Q_OBJECT
     Q_PROPERTY(int minLevel READ minLevel WRITE setMinLevel NOTIFY changed)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY changed)
+    Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 public:
     explicit LogFilter(LogModel *src, QObject *parent = nullptr);
     int minLevel() const { return m_min; }
@@ -60,6 +61,7 @@ public:
 
 signals:
     void changed();
+    void countChanged();
 
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;

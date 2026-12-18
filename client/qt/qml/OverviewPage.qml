@@ -173,7 +173,7 @@ Flickable {
                 }
                 SpeedChart {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 170
+                    Layout.preferredHeight: 150
                     history: backend.traffic
                     upColor: Theme.chartUp
                     downColor: Theme.chartDown

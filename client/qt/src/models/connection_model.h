@@ -21,6 +21,8 @@ public:
         NetworkRole,
         ProcessRole,
         RuleRole,       // "DOMAIN-SUFFIX google.com"
+        RuleTypeRole,
+        RulePayloadRole,
         ChainRole,      // group › node, outermost first
         UploadRole,
         DownloadRole,
@@ -54,6 +56,7 @@ public:
 
     static QString ruleText(const api::Connection &c);
     static QString chainText(const api::Connection &c);
+    static QString ruleShort(const QString &type);  // DOMAIN-SUFFIX -> 后缀, for the narrow table cell
 
 signals:
     void countChanged();

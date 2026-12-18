@@ -23,7 +23,7 @@ public:
     void setHistory(TrafficHistory *h);
     void paint(QPainter *p) override;
 
-    // Rounds a peak up to a "nice" axis maximum (1, 2, 5 x 10^n bytes/s), never below 64 KB/s.
+    // Rounds a peak up to a round axis maximum in binary units (1/2/3/4/6/8 x 10^n KB/s, MB/s ...), at least 64 KB/s.
     static qint64 niceMax(qint64 peak);
 
 signals:
@@ -33,5 +33,4 @@ signals:
 private:
     QPointer<TrafficHistory> m_history;
     QColor m_upColor{"#7989ff"}, m_downColor{"#00b9b2"}, m_gridColor{0, 0, 0, 30}, m_labelColor{"#9b9ea6"};
-    qreal m_shownMax = 0;  // eased axis maximum so the scale does not jump
 };

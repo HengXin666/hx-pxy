@@ -53,54 +53,20 @@ target_include_directories(hx-pxy-client PRIVATE src/ui)
 target_compile_definitions(hx-pxy-client PRIVATE HXPXY_VERSION="${PROJECT_VERSION}")
 target_compile_options(hx-pxy-client PRIVATE -Wall -Wextra)
 
+file(GLOB HXPXY_QML CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml)
+list(SORT HXPXY_QML)
+foreach(f ${HXPXY_QML})
+    get_filename_component(n ${f} NAME)
+    # place every file at the module root, next to qmldir and the C++ types
+    set_source_files_properties(${f} PROPERTIES QT_RESOURCE_ALIAS ${n})
+endforeach()
 set_source_files_properties(qml/Theme.qml qml/Icons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(hx-pxy-client
     URI HxPxy
     VERSION 1.0
     SOURCES
         src/ui/speed_chart.cpp src/ui/speed_chart.h
-    QML_FILES
-        qml/Main.qml
-        qml/Theme.qml
-        qml/Icons.qml
-        qml/Icon.qml
-        qml/ToolTipLite.qml
-        qml/IconButton.qml
-        qml/PillButton.qml
-        qml/ToggleSwitch.qml
-        qml/Badge.qml
-        qml/LatencyBadge.qml
-        qml/FieldBox.qml
-        qml/Card.qml
-        qml/SettingRow.qml
-        qml/Segmented.qml
-        qml/EmptyState.qml
-        qml/PageHeader.qml
-        qml/Toast.qml
-        qml/HxDialog.qml
-        qml/ConfirmDialog.qml
-        qml/NavItem.qml
-        qml/CodeEditor.qml
-        qml/OfflineBanner.qml
-        qml/StatLine.qml
-        qml/PortRow.qml
-        qml/UsageBar.qml
-        qml/ProfileSummary.qml
-        qml/OverviewPage.qml
-        qml/NodeTile.qml
-        qml/GroupCard.qml
-        qml/ProxiesPage.qml
-        qml/ProfileRow.qml
-        qml/EnhancementEditor.qml
-        qml/AddProfileDialog.qml
-        qml/ImportDialog.qml
-        qml/ProfilesPage.qml
-        qml/SortHeader.qml
-        qml/ConnectionRow.qml
-        qml/ConnectionsPage.qml
-        qml/RulesPage.qml
-        qml/LogsPage.qml
-        qml/SettingsPage.qml
+    QML_FILES ${HXPXY_QML}
 )
 target_link_libraries(hx-pxy-client PRIVATE hxpxy_core Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 
@@ -110,7 +76,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

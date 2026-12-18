@@ -10,7 +10,8 @@ Rectangle {
     required property string destination
     required property string network
     required property string process
-    required property string rule
+    required property string ruleType
+    required property string rulePayload
     required property string chain
     required property string upSpeedText
     required property string downSpeedText
@@ -28,13 +29,13 @@ Rectangle {
         anchors.fill: parent
         Cell { width: row.cols.host; text: row.host; strong: true; sub: row.network.toUpperCase() }
         Cell { width: row.cols.process; text: row.process || "-" }
-        Cell { width: row.cols.rule; text: row.rule }
+        Cell { width: row.cols.rule; text: row.rulePayload || row.ruleType; sub: row.rulePayload ? row.ruleType : "" }
         Cell { width: row.cols.chain; text: row.chain }
-        Cell { width: row.cols.num; text: row.upSpeedText; mono: true; right: true; tint: Theme.chartUp }
-        Cell { width: row.cols.num; text: row.downSpeedText; mono: true; right: true; tint: Theme.chartDown }
-        Cell { width: row.cols.num; text: row.uploadText; mono: true; right: true }
-        Cell { width: row.cols.num; text: row.downloadText; mono: true; right: true }
-        Cell { width: row.cols.start; text: row.startText; mono: true; right: true; dim: true }
+        Cell { width: row.cols.num; text: row.upSpeedText; mono: true; alignEnd: true; tint: Theme.chartUp }
+        Cell { width: row.cols.num; text: row.downSpeedText; mono: true; alignEnd: true; tint: Theme.chartDown }
+        Cell { width: row.cols.num; text: row.uploadText; mono: true; alignEnd: true }
+        Cell { width: row.cols.num; text: row.downloadText; mono: true; alignEnd: true }
+        Cell { width: row.cols.start; text: row.startText; mono: true; alignEnd: true; dim: true }
         Item {
             width: row.cols.action
             height: row.height
@@ -56,7 +57,7 @@ Rectangle {
         property string text
         property string sub: ""
         property bool mono: false
-        property bool right: false
+        property bool alignEnd: false
         property bool strong: false
         property bool dim: false
         property color tint: Theme.foreground
@@ -73,7 +74,7 @@ Rectangle {
                 font.pixelSize: 12
                 font.family: cell.mono ? Theme.fontMono : Qt.application.font.family
                 font.weight: cell.strong ? Font.Medium : Font.Normal
-                horizontalAlignment: cell.right ? Text.AlignRight : Text.AlignLeft
+                horizontalAlignment: cell.alignEnd ? Text.AlignRight : Text.AlignLeft
                 elide: Text.ElideRight
             }
             Text {

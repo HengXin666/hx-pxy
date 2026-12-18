@@ -9,7 +9,6 @@ Rectangle {
     property bool invalid: false
     radius: Theme.radiusLg
     color: Theme.dark ? "#0c0d10" : "#fafafb"
-    border.color: invalid ? Theme.destructive : area.activeFocus ? Theme.brand : Theme.border
     clip: true
 
     Flickable {
@@ -21,11 +20,11 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
-        Rectangle {
+        Item {
             id: gutter
             width: 44
             height: flick.contentHeight
-            color: Theme.dark ? "#0f1013" : "#f3f4f5"
+            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.border }
             Column {
                 y: area.topPadding
                 width: parent.width - 8
@@ -68,5 +67,13 @@ Rectangle {
                 else if (r.y + r.height > flick.contentY + flick.height) flick.contentY = r.y + r.height - flick.height + 10;
             }
         }
+    }
+    // border on top so the gutter never paints over the rounded edge
+    Rectangle {
+        anchors.fill: parent
+        radius: ed.radius
+        color: "transparent"
+        border.color: ed.invalid ? Theme.destructive : area.activeFocus ? Theme.brand : Theme.border
+        z: 10
     }
 }

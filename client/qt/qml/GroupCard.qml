@@ -54,9 +54,11 @@ Rectangle {
                 Layout.fillWidth: true
                 RowLayout {
                     spacing: 8
+                    Layout.fillWidth: true
                     Text { text: card.name; color: Theme.foreground; font.pixelSize: 14; font.weight: Font.DemiBold }
                     Badge { text: card.kindText; tint: card.selectable ? Theme.brand : Theme.info }
                     Text { text: card.nodeCount + " 个"; color: Theme.textFaint; font.pixelSize: 11 }
+                    Item { Layout.fillWidth: true }
                 }
                 RowLayout {
                     spacing: 6
@@ -69,6 +71,7 @@ Rectangle {
                         Layout.maximumWidth: 360
                     }
                     LatencyBadge { delay: card.nowDelay; label: card.nowDelayText }
+                    Item { Layout.fillWidth: true }
                 }
             }
             IconButton {

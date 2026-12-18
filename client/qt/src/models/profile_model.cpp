@@ -54,11 +54,10 @@ QHash<int, QByteArray> ProfileModel::roleNames() const {
 void ProfileModel::replace(const api::ProfileList &list) {
     beginResetModel();
     m_items = list.items;
-    const bool activeMoved = m_active != list.active;
     m_active = list.active;
     endResetModel();
     emit countChanged();
-    if (activeMoved) emit activeChanged();
+    emit activeChanged();  // activeName depends on the items too, not just the id
 }
 
 void ProfileModel::setActive(const QString &id) {

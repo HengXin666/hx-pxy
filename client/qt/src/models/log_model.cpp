@@ -83,6 +83,10 @@ void LogModel::setPaused(bool p) {
 
 LogFilter::LogFilter(LogModel *src, QObject *parent) : QSortFilterProxyModel(parent) {
     setSourceModel(src);
+    connect(this, &QAbstractItemModel::rowsInserted, this, &LogFilter::countChanged);
+    connect(this, &QAbstractItemModel::rowsRemoved, this, &LogFilter::countChanged);
+    connect(this, &QAbstractItemModel::modelReset, this, &LogFilter::countChanged);
+    connect(this, &QAbstractItemModel::layoutChanged, this, &LogFilter::countChanged);
 }
 
 void LogFilter::refilter() {
@@ -93,6 +97,7 @@ void LogFilter::refilter() {
     invalidateRowsFilter();
 #endif
     emit changed();
+    emit countChanged();
 }
 
 void LogFilter::setMinLevel(int l) {

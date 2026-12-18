@@ -35,18 +35,19 @@ QString monoFamily() {
 }
 
 void registerTypes() {
-    // Types reached through Backend's properties; QML reads them, never creates them.
-    qmlRegisterAnonymousType<ClientStatus>("HxPxy", 1);
-    qmlRegisterAnonymousType<GroupModel>("HxPxy", 1);
-    qmlRegisterAnonymousType<NodeModel>("HxPxy", 1);
-    qmlRegisterAnonymousType<ConnectionModel>("HxPxy", 1);
-    qmlRegisterAnonymousType<ConnectionFilter>("HxPxy", 1);
-    qmlRegisterAnonymousType<LogModel>("HxPxy", 1);
-    qmlRegisterAnonymousType<LogFilter>("HxPxy", 1);
-    qmlRegisterAnonymousType<RuleFilter>("HxPxy", 1);
-    qmlRegisterAnonymousType<ProfileModel>("HxPxy", 1);
-    qmlRegisterAnonymousType<TrafficHistory>("HxPxy", 1);
-    qmlRegisterAnonymousType<AppSettings>("HxPxy", 1);
+    // Types reached through Backend's properties; QML reads them, never creates them. Their own URI: registering
+    // into "HxPxy" by hand would mark that module as present and skip its generated registration (SpeedChart).
+    qmlRegisterAnonymousType<ClientStatus>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<GroupModel>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<NodeModel>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<ConnectionModel>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<ConnectionFilter>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<LogModel>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<LogFilter>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<RuleFilter>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<ProfileModel>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<TrafficHistory>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<AppSettings>("HxPxy.Backend", 1);
 }
 
 void raise(QQuickWindow *w) {

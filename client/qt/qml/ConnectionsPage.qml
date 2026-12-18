@@ -9,9 +9,9 @@ ColumnLayout {
     // column widths: fixed numeric columns, the rest shared by host / rule / chain
     readonly property real tableWidth: Math.max(860, width - 48)
     readonly property var cols: {
-        const num = 84, process = 112, start = 72, action = 34;
+        const num = 82, process = 100, start = 82, action = 34;
         const flex = tableWidth - num * 4 - process - start - action;
-        return { host: flex * 0.38, process: process, rule: flex * 0.30, chain: flex * 0.32,
+        return { host: flex * 0.40, process: process, rule: flex * 0.26, chain: flex * 0.34,
                  num: num, start: start, action: action };
     }
 

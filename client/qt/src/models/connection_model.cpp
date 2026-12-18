@@ -10,6 +10,15 @@ QString ConnectionModel::ruleText(const api::Connection &c) {
     return c.rulePayload.isEmpty() ? c.rule : c.rule + ' ' + c.rulePayload;
 }
 
+QString ConnectionModel::ruleShort(const QString &type) {
+    static const QHash<QString, QString> names{
+        {"DOMAIN-SUFFIX", "后缀"}, {"DOMAIN", "域名"},      {"DOMAIN-KEYWORD", "关键词"}, {"DOMAIN-REGEX", "正则"},
+        {"IP-CIDR", "IP"},         {"IP-CIDR6", "IP"},      {"GEOIP", "GeoIP"},          {"GEOSITE", "GeoSite"},
+        {"PROCESS-NAME", "进程"},  {"RULE-SET", "规则集"},  {"MATCH", "兜底"},
+    };
+    return names.value(type, type);
+}
+
 QString ConnectionModel::chainText(const api::Connection &c) {
     // The API lists the chain innermost first (node, then group); people read it group › node.
     QStringList r;
@@ -28,6 +37,8 @@ QVariant ConnectionModel::data(const QModelIndex &index, int role) const {
     case NetworkRole: return c.network;
     case ProcessRole: return c.process;
     case RuleRole: return ruleText(c);
+    case RuleTypeRole: return ruleShort(c.rule);
+    case RulePayloadRole: return c.rulePayload;
     case ChainRole: return chainText(c);
     case UploadRole: return c.upload;
     case DownloadRole: return c.download;
@@ -47,6 +58,7 @@ QHash<int, QByteArray> ConnectionModel::roleNames() const {
     return {{IdRole, "connId"},         {HostRole, "host"},
             {DestinationRole, "destination"}, {NetworkRole, "network"},
             {ProcessRole, "process"},   {RuleRole, "rule"},
+            {RuleTypeRole, "ruleType"}, {RulePayloadRole, "rulePayload"},
             {ChainRole, "chain"},       {UploadRole, "upload"},
             {DownloadRole, "download"}, {UpSpeedRole, "upSpeed"},
             {DownSpeedRole, "downSpeed"}, {StartRole, "start"},
