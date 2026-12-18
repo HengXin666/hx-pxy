@@ -1,0 +1,9 @@
+mixed-port: 7890
+proxies:
+  - {name: 香港01, type: socks5, server: 127.0.0.4, port: 1080}
+  - {name: 日本01, type: socks5, server: 127.0.0.5, port: 1080}
+proxy-groups:
+  - {name: 节点选择, type: select, proxies: [香港01, 日本01]}
+rules:
+  - GEOIP,CN,DIRECT
+  - MATCH,节点选择

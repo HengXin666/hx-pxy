@@ -104,7 +104,7 @@ func run(logger *slog.Logger) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
-	logger.Info("configuration validated", "listen_address", cfg.ListenAddress, "data_directory", cfg.DataDirectory)
+	logger.Info("configuration validated", "listen_address", cfg.ListenAddress, "data_directory", cfg.DataDirectory, "profile", cfg.Profile)
 	if err := cfg.EnsureDirectories(); err != nil {
 		return err
 	}
@@ -161,7 +161,14 @@ func run(logger *slog.Logger) error {
 	// The unified entry dials the data plane through one loopback hub listener.
 	// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md.
 	entryCatalogs := &entryCatalogBox{}
+	// HX_PXY_PROFILE=client merges the desktop Clash profile into the same
+	// data plane document; see client.go.
+	client, err := newClientProfile(cfg, database, secretBox, logger)
+	if err != nil {
+		return err
+	}
 	managerOptions := []mihomo.ManagerOption{
+		client.managerOption(),
 		mihomo.WithEgressInterface(egressInterface),
 		mihomo.WithEgressSpec(cfg.MihomoEgressInterface),
 		mihomo.WithProcessMaxProcs(cfg.MihomoMaxProcs),
@@ -339,9 +346,11 @@ func run(logger *slog.Logger) error {
 			entryCatalogs.attach(entryService.OnCatalog)
 		}
 	}
+	client.start(startupContext, mihomoManager, logger)
 	if err := mihomoManager.Apply(startupContext); err != nil {
 		logger.Error("initial Mihomo apply failed; management API remains available", "error", err)
 	}
+	defer client.stop(logger)
 	subscriptionScheduler, err := scheduler.NewSubscriptionScheduler(
 		database,
 		subscriptionService,
@@ -464,9 +473,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	apiServer, err := api.NewServer(
-		transfers,
-		logger,
+	apiOptions := []api.Option{
 		api.WithSubscriptions(subscriptionService),
 		api.WithNodes(nodeService),
 		api.WithProxyGroups(proxyGroupService),
@@ -495,7 +502,8 @@ func run(logger *slog.Logger) error {
 			AutomaticUpdate:    cfg.MihomoExternal && strings.TrimSpace(cfg.TerminalPrivilegedSocket) != "",
 			SupportedProtocols: nodeparse.SupportedProtocols(),
 		}),
-	)
+	}
+	apiServer, err := api.NewServer(transfers, logger, append(apiOptions, client.apiOptions(proxyLogService)...)...)
 	if err != nil {
 		return err
 	}
@@ -572,8 +580,13 @@ func run(logger *slog.Logger) error {
 		serverErrors <- nil
 	}()
 
-	// 6 个 scheduler/service 后台任务 + 日志保留清理 + Docker 入口网桥观察 + 出口网卡跟随 = 9。
-	const backgroundTasks = 9
+	// 6 个 scheduler/service 后台任务 + 日志保留清理 + Docker 入口网桥观察 + 出口网卡跟随 = 9;
+	// 客户端形态再加订阅自动更新。
+	backgroundTasks := 9
+	clientTask := client.backgroundTask()
+	if clientTask != nil {
+		backgroundTasks++
+	}
 	backgroundErrors := make(chan error, backgroundTasks)
 	runBackground := func(name string, task func(context.Context) error) {
 		go func() {
@@ -604,6 +617,9 @@ func run(logger *slog.Logger) error {
 	runBackground("log_retention", logRetentionRunner.Run)
 	runBackground("docker_entry_watch", mihomoManager.RunDockerEntryWatch)
 	runBackground("egress_watch", mihomoManager.RunEgressWatch)
+	if clientTask != nil {
+		runBackground("client_profile_auto_update", clientTask)
+	}
 	drainBackground := func(alreadyRead int) error {
 		var joined error
 		for index := alreadyRead; index < backgroundTasks; index++ {

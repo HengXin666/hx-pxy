@@ -1,0 +1,125 @@
+# 客户端形态 API 契约 (v1)
+
+`docs/CLIENT.md` 的 P0/P1 落地契约。Qt6 客户端与 Web 控制台都只用这里的接口, 两端同步靠 §4 的事件流。
+后端在 `HX_PXY_PROFILE=client` 时注册这些路由; `server` 形态不注册 (返回 404)。
+
+## 1. 连接与鉴权
+
+- 地址: 现有管理 API `HX_PXY_LISTEN` (默认 `127.0.0.1:19090`), 前缀 `/api/v1/client`
+- 鉴权二选一: 现有管理员 Session (Web 控制台), 或本机令牌 `Authorization: Bearer <token>`
+- 本机令牌: 首次以 client 形态启动时生成 32 字节随机值, hex 写入 `$HX_PXY_DATA_DIR/client-token` (权限 0600);
+  Qt 客户端按 `HX_PXY_CLIENT_TOKEN_FILE` > `~/.local/share/hx-pxy/client-token` > 数据目录 读取
+- 只接受环回来源; 令牌比较用常量时间
+- 错误体统一 `{"error":{"code":"<slug>","message":"<人读>"}}`, 前端只看 `code`
+
+## 2. 状态版本
+
+- 守护进程维护单调递增的 `revision` (uint64, 进程内存 + 启动时从 0 开始即可, 前端只比较相等)
+- 每个会改变 §3 任一资源的写操作成功后 `revision++`, 并在事件流推 `state`
+- 写请求可带 `If-Match: <revision>`; 不相等返回 409 `{"error":{"code":"revision_conflict"}}`; 不带则不校验
+- 每个响应带头 `X-HX-Revision: <revision>`
+
+## 3. 资源
+
+### 3.1 状态
+
+`GET /status`
+```json
+{
+  "revision": 42,
+  "mode": "rule",
+  "tun": {"enabled": false, "available": true, "reason": ""},
+  "systemProxy": {"enabled": true, "desktop": "kde", "bypass": ["localhost","127.0.0.0/8","::1"]},
+  "ports": {"mixed": 7897, "socks": 0, "http": 0, "sharedInbound": 7890, "entry": 7880},
+  "activeProfile": "p_良心云",
+  "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": ""},
+  "foreignTun": []
+}
+```
+- `mode`: `rule` | `global` | `direct`
+- `tun.available=false` 时 `reason` 为 code: `no_capability` (Mihomo 没有 CAP_NET_ADMIN) | `foreign_tun` (发现别的 TUN, 名字在 `foreignTun`)
+- `systemProxy.desktop`: `kde` | `gnome` | `env` (都不是时只写环境文件)
+
+`PUT /mode` `{"mode":"global"}` → 新的 `/status`
+`PUT /tun` `{"enabled":true}` → 新的 `/status`; 不可用时 409 `{"code":"tun_unavailable"}`
+`PUT /system-proxy` `{"enabled":true}` → 新的 `/status`
+
+### 3.2 配置 (Clash 订阅 + 增强层)
+
+一个 profile 是一份完整 Clash/Mihomo 配置 (远程订阅或本地文本) 加一串增强层, 语义与 Clash Verge Rev 相同:
+
+| kind | 内容 | 语义 |
+|---|---|---|
+| `merge` | YAML | 深合并进配置; 支持 `prepend-rules` `append-rules` `prepend-proxies` `append-proxies` `prepend-proxy-groups` `append-proxy-groups` |
+| `rules` | YAML `{prepend:[], append:[], delete:[]}` | 规则表前插 / 后插 (在 MATCH 之前) / 删除完全相同的条目 |
+| `proxies` | YAML `{prepend:[], append:[], delete:[]}` | 节点; `delete` 按名字 |
+| `groups` | YAML `{prepend:[], append:[], delete:[]}` | 代理组; `delete` 按名字 |
+| `script` | JS `function main(config, profileName) { return config }` | 最后执行, 2 秒超时 |
+
+编译顺序: 订阅原文 → 本 profile 的 merge → rules → proxies → groups → script → 全局 merge → 全局 script → 客户端覆盖 (§5)。
+
+`GET /profiles`
+```json
+{"active":"p_1","items":[{"id":"p_1","name":"良心云","type":"remote","urlMasked":"https://example.com/…","updatedAt":"2026-12-18T23:32:00Z",
+  "autoUpdateMinutes":1440,"usage":{"upload":12805313808,"download":11086932053,"total":549755813888,"expire":"2027-01-03T00:00:00Z"},
+  "lastError":""}]}
+```
+- `POST /profiles` `{"name":"vps","type":"remote","url":"https://…","autoUpdateMinutes":1440}` 或 `{"name":"x","type":"local","content":"<yaml>"}` → 新条目
+- `PUT /profiles/{id}` 改名, 地址, 间隔; `DELETE /profiles/{id}` (不能删 active, 409 `profile_active`)
+- `POST /profiles/{id}/refresh` → 条目; 下载失败保留上一份, `lastError` 写原因
+- `PUT /profiles/active` `{"id":"p_2"}` → `/status`; 编译或应用失败回滚并 422 `{"code":"compile_failed","message":"…"}`
+- `GET /profiles/{id}/content` → 订阅原文 (text/yaml); 订阅里的密码等原样返回, 只发给已鉴权的本机前端
+- `GET /enhancements/{scope}/{kind}` → text; `PUT` 同路径, body 为 text; `scope` 为 profile id 或 `global`
+  保存时先编译校验, 失败 422 并不保存; 保存成功且 scope 属于 active profile 或 global 时立即应用
+- `POST /import/verge` `{"dir":""}` (空 = `~/.local/share/io.github.clash-verge-rev.clash-verge-rev`) →
+  `{"profiles":2,"enhancements":11,"active":"p_1","skipped":["…原因…"]}`; 导入 profiles.yaml 的 remote/local 条目及其 option 链,
+  全局 `Merge.yaml` / `Script.js`, 每组已选节点 (`selected`), 以及 verge.yaml 的端口与系统代理开关; 重复导入按 Verge uid 覆盖, 不产生重复
+
+### 3.3 代理组与节点
+
+`GET /groups` (顺序同配置; 含 GLOBAL)
+```json
+[{"name":"良心云","type":"select","now":"🇺🇸美国洛杉矶01","hidden":false,"icon":"",
+  "all":[{"name":"🇺🇸美国洛杉矶01","type":"vless","udp":true,"delay":182,"alive":true}]}]
+```
+- `PUT /groups/{name}` `{"now":"节点名"}` → 该组; 选择持久化 (按 profile 记住, 切回时恢复)
+- `POST /groups/{name}/delay` `{"url":"https://www.gstatic.com/generate_204","timeoutMs":5000}` → `{"节点名":182,"另一个":0}` (0 = 超时)
+- `POST /proxies/{name}/delay` 同上 → `{"delay":182}`
+
+### 3.4 连接与规则
+
+- `GET /connections` → `{"uploadTotal":0,"downloadTotal":0,"items":[{"id":"…","host":"…","destination":"1.2.3.4:443","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com","chains":["节点","组"],"upload":0,"download":0,"upSpeed":0,"downSpeed":0,"start":"…"}]}`
+- `DELETE /connections/{id}`, `DELETE /connections`
+- `GET /rules` → `[{"type":"DOMAIN-SUFFIX","payload":"bilibili.com","proxy":"DIRECT","source":"enhancement:rules"}]` (`source`: `profile` | `enhancement:<kind>` | `global:<kind>` | `client`)
+
+## 4. 事件流
+
+`GET /events?topics=state,traffic,connections,logs` (SSE, 默认 `state,traffic`), 15 秒心跳注释行
+
+| event | data | 频率 |
+|---|---|---|
+| `state` | 完整 `/status` | 每次 revision 变化; 连接建立时先发一次 |
+| `traffic` | `{"up":1234,"down":5678}` 字节/秒 | 每秒 |
+| `connections` | 同 `GET /connections` | 每秒, 只在订阅了该 topic 时 |
+| `groups` | `GET /groups` | 选择或延迟变化时 |
+| `log` | `{"time":"…","level":"info","source":"dataplane","message":"…"}` | 实时, 只在订阅时 |
+
+前端收到 `state` 时用 `revision` 判断本地缓存是否过期; 收到 `groups` 直接替换。
+
+## 5. 客户端覆盖 (编译最后一步)
+
+- `mixed-port` 等入站端口取客户端设置 (导入时取自 Verge), `allow-lan` 默认 false
+- `external-controller` 只由控制面管理 (Unix Socket), 订阅里的值丢弃; 前端不直连
+- `mode` 取 §3.1
+- TUN 开: `tun.enable=true, stack=mixed, auto-route=true, auto-detect-interface=true, dns-hijack=[any:53]`, 设备名 `hx-pxy-tun`
+- 规则表最前插入 `PROCESS-NAME,hx-pxyd,DIRECT` (控制面自己的外连不进代理)
+- hx-pxy 自有的监听器, 共享入口, 统一入口 hub 与它们的 `sub-rules` 原样保留, 与 profile 合并;
+  profile 里的节点或组与 hx-pxy 自有名字冲突时编译失败 (`name_conflict`), 不静默覆盖
+
+## 6. 系统代理
+
+- 开: 记下当前值到 `$XDG_STATE_HOME/hx-pxy/restore.json`, 再写入 `127.0.0.1:<mixed>`; 关: 按 restore.json 写回原值
+- KDE: `kwriteconfig6 --file kioslaverc --group 'Proxy Settings'` + `dbus-send --type=signal /KIO/Scheduler org.kde.KIO.Scheduler.reparseSlaveConfiguration string:''`
+- GNOME: `gsettings set org.gnome.system.proxy mode manual` 及 http/https/socks 子键
+- 全部桌面: `~/.config/environment.d/90-hx-pxy.conf` 写 `http_proxy` 等 (新登录生效)
+- 守护进程启动时若存在 restore.json 而系统代理开关为关, 先按它还原 (上次崩溃)

@@ -1,0 +1,5 @@
+# Profile Enhancement Rules Template for Clash Verge
+prepend:
+  - DOMAIN-SUFFIX,bilibili.com,DIRECT
+append: []
+delete: []

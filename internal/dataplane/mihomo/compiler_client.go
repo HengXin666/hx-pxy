@@ -1,0 +1,309 @@
+package mihomo
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"strings"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
+)
+
+// ClientSource supplies the desktop profile document in the client profile.
+// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
+type ClientSource interface {
+	ClientDocument(ctx context.Context) (clientprofile.Document, error)
+}
+
+// SetClientSource turns on the client profile merge.
+func (c *Compiler) SetClientSource(source ClientSource) { c.client = source }
+
+func (c *Compiler) loadClientDocument(ctx context.Context, override *clientprofile.Document) (*clientprofile.Document, error) {
+	if override != nil {
+		return override, nil
+	}
+	if c.client == nil {
+		return nil, nil
+	}
+	document, err := c.client.ClientDocument(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &document, nil
+}
+
+// clientProcessRule keeps the control plane's own dials (subscription
+// downloads, probes) out of the profile's proxies (CLIENT_API §5).
+const clientProcessRule = "PROCESS-NAME,hx-pxyd,DIRECT"
+
+// clientManagedKeys are top-level keys the control plane owns in the client
+// profile; a profile's value for them is dropped. The client overrides
+// below set mode, ports, allow-lan and tun.
+var clientManagedKeys = map[string]struct{}{
+	"external-controller": {}, "external-controller-tls": {}, "external-controller-unix": {},
+	"external-controller-pipe": {}, "external-controller-cors": {}, "secret": {},
+	"external-ui": {}, "external-ui-name": {}, "external-ui-url": {}, "external-doh-server": {},
+	"tun": {}, "mode": {}, "mixed-port": {}, "port": {}, "socks-port": {}, "redir-port": {},
+	"tproxy-port": {}, "allow-lan": {}, "bind-address": {}, "lan-allowed-ips": {},
+	"lan-disallowed-ips": {}, "authentication": {}, "skip-auth-prefixes": {}, "interface-name": {},
+	"proxies": {}, "proxy-groups": {}, "rules": {}, "sub-rules": {}, "listeners": {},
+}
+
+// builtinPolicies are names Mihomo defines itself.
+var builtinPolicies = map[string]struct{}{
+	"DIRECT": {}, "REJECT": {}, "REJECT-DROP": {}, "PASS": {}, "COMPATIBLE": {},
+}
+
+type clientMerge struct {
+	endpoints   []Endpoint
+	groups      []string
+	ruleSources []string
+	proxyCount  int
+	tun         bool
+}
+
+// mergeClientDocument merges the client profile into the control plane's
+// document in place. The control plane's listeners, shared inbound, entry
+// hub and their inbound-scoped rules stay; the profile adds its proxies,
+// groups, providers and rules after them; a profile name that collides with
+// a control plane name fails with name_conflict instead of shadowing it.
+// Control plane rules that are not scoped to one of its own inbounds (server
+// site rules, the server TUN rule, the reject catch-all, MATCH) only ever
+// served the server TUN, which the profile replaces, so they are left out.
+func mergeClientDocument(document map[string]any, client clientprofile.Document, hxEndpoints []Endpoint) (clientMerge, error) {
+	profile := client.Config
+	if profile == nil {
+		profile = map[string]any{}
+	}
+	result := clientMerge{}
+	owned := ownedNames(document)
+
+	hxProxies, _ := document["proxies"].([]map[string]any)
+	proxies := make([]any, 0, len(hxProxies))
+	for _, proxy := range hxProxies {
+		proxies = append(proxies, proxy)
+	}
+	for _, entry := range listOf(profile["proxies"]) {
+		name := entryName(entry)
+		if _, taken := owned[name]; taken {
+			return clientMerge{}, clientprofile.NameConflict(fmt.Errorf("profile proxy %q uses a name hx-pxy owns", name))
+		}
+		proxies = append(proxies, entry)
+		result.proxyCount++
+	}
+	hxGroups, _ := document["proxy-groups"].([]map[string]any)
+	groups := make([]any, 0, len(hxGroups))
+	for _, group := range hxGroups {
+		groups = append(groups, group)
+	}
+	for _, entry := range listOf(profile["proxy-groups"]) {
+		name := entryName(entry)
+		if _, taken := owned[name]; taken {
+			return clientMerge{}, clientprofile.NameConflict(fmt.Errorf("profile group %q uses a name hx-pxy owns", name))
+		}
+		groups = append(groups, entry)
+		result.groups = append(result.groups, name)
+	}
+	hxListeners, _ := document["listeners"].([]map[string]any)
+	listeners := make([]any, 0, len(hxListeners))
+	listenerNames := make(map[string]struct{}, len(hxListeners))
+	for _, listener := range hxListeners {
+		listeners = append(listeners, listener)
+		listenerNames[entryName(listener)] = struct{}{}
+	}
+	for _, entry := range listOf(profile["listeners"]) {
+		name := entryName(entry)
+		if _, taken := listenerNames[name]; taken {
+			return clientMerge{}, clientprofile.NameConflict(fmt.Errorf("profile listener %q uses a name hx-pxy owns", name))
+		}
+		listeners = append(listeners, entry)
+	}
+	subRules, err := mergeSubRules(document["sub-rules"], profile["sub-rules"])
+	if err != nil {
+		return clientMerge{}, err
+	}
+	for key, value := range profile {
+		if _, managed := clientManagedKeys[key]; managed {
+			continue
+		}
+		document[key] = value
+	}
+	document["proxies"] = proxies
+	document["proxy-groups"] = groups
+	document["listeners"] = listeners
+	if len(subRules) > 0 {
+		document["sub-rules"] = subRules
+	}
+	document["rules"], result.ruleSources = mergeClientRules(document["rules"], profile["rules"], client.RuleSources)
+	if mode, _ := document["find-process-mode"].(string); mode == "off" {
+		// PROCESS-NAME never matches with process lookup off.
+		document["find-process-mode"] = "strict"
+	}
+	endpoints, err := applyClientOverrides(document, client, hxEndpoints)
+	if err != nil {
+		return clientMerge{}, err
+	}
+	result.endpoints = endpoints
+	result.tun = client.TUN
+	return result, nil
+}
+
+func ownedNames(document map[string]any) map[string]struct{} {
+	owned := make(map[string]struct{})
+	for name := range builtinPolicies {
+		owned[name] = struct{}{}
+	}
+	proxies, _ := document["proxies"].([]map[string]any)
+	groups, _ := document["proxy-groups"].([]map[string]any)
+	for _, entry := range append(append([]map[string]any{}, proxies...), groups...) {
+		owned[entryName(entry)] = struct{}{}
+	}
+	return owned
+}
+
+func mergeSubRules(hx, profile any) (map[string]any, error) {
+	merged := make(map[string]any)
+	if existing, ok := hx.(map[string]any); ok {
+		for key, value := range existing {
+			merged[key] = value
+		}
+	}
+	if extra, ok := profile.(map[string]any); ok {
+		for key, value := range extra {
+			if _, taken := merged[key]; taken {
+				return nil, clientprofile.NameConflict(fmt.Errorf("profile sub-rule %q uses a name hx-pxy owns", key))
+			}
+			merged[key] = value
+		}
+	}
+	return merged, nil
+}
+
+func mergeClientRules(hx, profile any, profileSources []string) ([]string, []string) {
+	hxRules, _ := hx.([]string)
+	profileRules := listOf(profile)
+	rules := make([]string, 0, 1+len(hxRules)+len(profileRules)+1)
+	sources := make([]string, 0, cap(rules))
+	rules = append(rules, clientProcessRule)
+	sources = append(sources, clientprofile.SourceClient)
+	for _, rule := range hxRules {
+		if inboundScoped(rule) {
+			rules = append(rules, rule)
+			sources = append(sources, clientprofile.SourceClient)
+		}
+	}
+	for index, rule := range profileRules {
+		rules = append(rules, strings.TrimSpace(fmt.Sprint(rule)))
+		source := clientprofile.SourceProfile
+		if len(profileSources) == len(profileRules) {
+			source = profileSources[index]
+		}
+		sources = append(sources, source)
+	}
+	if last := rules[len(rules)-1]; !isTerminalRule(last) {
+		rules = append(rules, "MATCH,DIRECT")
+		sources = append(sources, clientprofile.SourceClient)
+	}
+	return rules, sources
+}
+
+// inboundScoped reports a control plane rule that only matches traffic of
+// one of its own inbounds.
+func inboundScoped(rule string) bool {
+	return strings.HasPrefix(rule, "IN-NAME,") || strings.HasPrefix(rule, "AND,((IN-NAME,") ||
+		strings.HasPrefix(rule, "SUB-RULE,(IN-NAME,")
+}
+
+func isTerminalRule(rule string) bool {
+	head, _, _ := strings.Cut(rule, ",")
+	head = strings.ToUpper(strings.TrimSpace(head))
+	return head == "MATCH" || head == "FINAL"
+}
+
+// applyClientOverrides sets mode, ports, allow-lan and the TUN (CLIENT_API
+// §5) and returns the client ports as endpoints so the manager checks them
+// before and after apply like any listener.
+func applyClientOverrides(document map[string]any, client clientprofile.Document, hxEndpoints []Endpoint) ([]Endpoint, error) {
+	mode := client.Mode
+	if !clientprofile.ValidMode(mode) {
+		mode = clientprofile.ModeRule
+	}
+	document["mode"] = string(mode)
+	document["allow-lan"] = client.AllowLAN
+	bindAddress := "127.0.0.1"
+	if client.AllowLAN {
+		bindAddress = "0.0.0.0"
+	}
+	usedPorts := make(map[int]string, len(hxEndpoints))
+	for _, endpoint := range hxEndpoints {
+		usedPorts[endpoint.Port] = endpoint.Name
+	}
+	endpoints := make([]Endpoint, 0, 3)
+	for _, port := range []struct {
+		key, kind string
+		value     int
+	}{{"mixed-port", "mixed", client.Ports.Mixed}, {"socks-port", "socks", client.Ports.Socks}, {"port", "http", client.Ports.HTTP}} {
+		if port.value <= 0 {
+			continue
+		}
+		if port.value > 65535 {
+			return nil, fmt.Errorf("client %s port %d is out of range", port.kind, port.value)
+		}
+		if other, taken := usedPorts[port.value]; taken {
+			return nil, fmt.Errorf("client %s port %d is already used by %q", port.kind, port.value, other)
+		}
+		usedPorts[port.value] = "client " + port.kind
+		document[port.key] = port.value
+		endpoints = append(endpoints, Endpoint{
+			ID: "client-" + port.kind, Name: "client " + port.kind, Kind: port.kind,
+			BindAddress: bindAddress, Port: port.value,
+		})
+	}
+	if !client.TUN {
+		document["tun"] = map[string]any{"enable": false}
+		return endpoints, nil
+	}
+	document["tun"] = map[string]any{
+		"enable": true, "device": managedTUNDevice, "stack": "mixed",
+		"auto-route": true, "auto-detect-interface": true, "strict-route": false,
+		"auto-redirect": false, "dns-hijack": []string{"any:53"},
+		"route-exclude-address": []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10", "::1/128"},
+	}
+	// TUN mode hijacks DNS, so the DNS module has to be on.
+	if dns, ok := document["dns"].(map[string]any); ok {
+		// A copy: the map may be the profile document's own.
+		dns = maps.Clone(dns)
+		dns["enable"] = true
+		document["dns"] = dns
+	} else {
+		document["dns"] = map[string]any{"enable": true}
+	}
+	return endpoints, nil
+}
+
+func listOf(value any) []any {
+	switch typed := value.(type) {
+	case []any:
+		return typed
+	case []map[string]any:
+		converted := make([]any, 0, len(typed))
+		for _, item := range typed {
+			converted = append(converted, item)
+		}
+		return converted
+	case []string:
+		converted := make([]any, 0, len(typed))
+		for _, item := range typed {
+			converted = append(converted, item)
+		}
+		return converted
+	}
+	return nil
+}
+
+func entryName(entry any) string {
+	if mapping, ok := entry.(map[string]any); ok {
+		return strings.TrimSpace(fmt.Sprint(mapping["name"]))
+	}
+	return ""
+}

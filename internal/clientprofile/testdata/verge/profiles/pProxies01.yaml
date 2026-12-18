@@ -1,0 +1,4 @@
+prepend: []
+append:
+  - {name: 自建, type: socks5, server: 127.0.0.3, port: 1080}
+delete: []

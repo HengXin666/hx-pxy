@@ -46,6 +46,8 @@ func isNonCompressiblePath(path string) bool {
 		return true
 	case path == "/api/v1/logs/stream":
 		return true
+	case path == ClientPrefix+"events":
+		return true
 	case strings.HasPrefix(path, "/api/v1/terminal/ws"):
 		return true
 	case strings.HasPrefix(path, "/__hx-proxy__/"):

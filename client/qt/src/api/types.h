@@ -1,0 +1,127 @@
+// Typed views of the hx-pxy client API payloads (docs/CLIENT_API.md §3, §4).
+// Parsing lives here and nowhere else: QML never sees raw JSON.
+#pragma once
+
+#include <QDateTime>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+namespace api {
+
+struct Status {
+    quint64 revision = 0;
+    QString mode;  // rule | global | direct
+    bool tunEnabled = false;
+    bool tunAvailable = false;
+    QString tunReason;  // no_capability | foreign_tun
+    bool systemProxyEnabled = false;
+    QString desktop;  // kde | gnome | env
+    QStringList bypass;
+    int mixedPort = 0, socksPort = 0, httpPort = 0, sharedInboundPort = 0, entryPort = 0;
+    QString activeProfile;
+    bool dataplaneRunning = false;
+    QString dataplaneVersion;
+    QString lastApplyError;
+    QStringList foreignTun;
+    bool valid = false;
+
+    static Status fromJson(const QJsonObject &o);
+    bool operator==(const Status &) const = default;
+};
+
+struct Usage {
+    qint64 upload = 0, download = 0, total = 0;
+    QDateTime expire;
+    bool present = false;
+    bool operator==(const Usage &) const = default;
+};
+
+struct Profile {
+    QString id, name, type, urlMasked, lastError;
+    QDateTime updatedAt;
+    int autoUpdateMinutes = 0;
+    Usage usage;
+
+    static Profile fromJson(const QJsonObject &o);
+    bool operator==(const Profile &) const = default;
+};
+
+struct ProfileList {
+    QString active;
+    QList<Profile> items;
+    static ProfileList fromJson(const QJsonObject &o);
+};
+
+struct ProxyNode {
+    QString name, type;
+    bool udp = false;
+    int delay = 0;  // ms; 0 = timeout or untested
+    bool alive = false;
+
+    static ProxyNode fromJson(const QJsonObject &o);
+    bool operator==(const ProxyNode &) const = default;
+};
+
+struct Group {
+    QString name, type, now, icon;
+    bool hidden = false;
+    QList<ProxyNode> all;
+
+    static Group fromJson(const QJsonObject &o);
+    bool operator==(const Group &) const = default;
+};
+
+QList<Group> groupsFromJson(const QJsonArray &a);
+
+struct Connection {
+    QString id, host, destination, network, process, rule, rulePayload;
+    QStringList chains;
+    qint64 upload = 0, download = 0, upSpeed = 0, downSpeed = 0;
+    QDateTime start;
+
+    static Connection fromJson(const QJsonObject &o);
+    bool operator==(const Connection &) const = default;
+};
+
+struct ConnectionsSnapshot {
+    qint64 uploadTotal = 0, downloadTotal = 0;
+    QList<Connection> items;
+    static ConnectionsSnapshot fromJson(const QJsonObject &o);
+};
+
+// Parses a whole `connections` payload (event data or GET body); returns an empty snapshot on bad JSON.
+ConnectionsSnapshot parseConnections(const QByteArray &json);
+
+struct Rule {
+    QString type, payload, proxy, source;
+    static Rule fromJson(const QJsonObject &o);
+};
+
+QList<Rule> rulesFromJson(const QJsonArray &a);
+
+struct LogEntry {
+    QDateTime time;
+    QString level, source, message;
+    static LogEntry fromJson(const QJsonObject &o);
+};
+
+struct Traffic {
+    qint64 up = 0, down = 0;
+    static Traffic fromJson(const QJsonObject &o);
+};
+
+struct ImportSummary {
+    int profiles = 0, enhancements = 0;
+    QString active;
+    QStringList skipped;
+    static ImportSummary fromJson(const QJsonObject &o);
+};
+
+// Result of POST /groups/{name}/delay: node name -> ms (0 = timeout).
+QHash<QString, int> delaysFromJson(const QJsonObject &o);
+
+}  // namespace api

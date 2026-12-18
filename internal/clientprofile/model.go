@@ -1,0 +1,160 @@
+// Package clientprofile is the desktop (HX_PXY_PROFILE=client) domain: Clash
+// profiles, their Clash Verge Rev style enhancement layers, and the client
+// switches (mode, TUN, system proxy, ports) that the compiler applies last.
+//
+// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
+// and docs/CLIENT_API.md.
+package clientprofile
+
+import (
+	"errors"
+	"time"
+)
+
+// Error codes are the stable `code` values of docs/CLIENT_API.md.
+var (
+	ErrNotFound          = errors.New("not_found")
+	ErrInvalid           = errors.New("invalid_request")
+	ErrProfileActive     = errors.New("profile_active")
+	ErrRevisionConflict  = errors.New("revision_conflict")
+	ErrTUNUnavailable    = errors.New("tun_unavailable")
+	ErrDataplaneNotReady = errors.New("dataplane_not_running")
+)
+
+// CompileError is a profile that cannot become a data plane document. Code is
+// compile_failed or name_conflict.
+type CompileError struct {
+	Code string
+	Err  error
+}
+
+func (e *CompileError) Error() string { return e.Code + ": " + e.Err.Error() }
+func (e *CompileError) Unwrap() error { return e.Err }
+
+func compileFailed(err error) error {
+	var existing *CompileError
+	if errors.As(err, &existing) {
+		return err
+	}
+	return &CompileError{Code: "compile_failed", Err: err}
+}
+
+// NameConflict reports a profile proxy or group that reuses a name the
+// control plane already owns.
+func NameConflict(err error) error { return &CompileError{Code: "name_conflict", Err: err} }
+
+type ProfileType string
+
+const (
+	ProfileRemote ProfileType = "remote"
+	ProfileLocal  ProfileType = "local"
+)
+
+// Profile is one complete Clash/Mihomo configuration plus where it came from.
+// URL is kept only for refresh; it is never logged and leaves the API masked.
+type Profile struct {
+	ID                string
+	Name              string
+	Type              ProfileType
+	URL               string
+	Content           []byte
+	AutoUpdateMinutes int
+	UpdatedAt         time.Time
+	Usage             *Usage
+	LastError         string
+	VergeUID          string
+	Position          int
+}
+
+// Usage is the subscription-userinfo header of the last download.
+type Usage struct {
+	Upload   int64      `json:"upload"`
+	Download int64      `json:"download"`
+	Total    int64      `json:"total"`
+	Expire   *time.Time `json:"expire,omitempty"`
+}
+
+type Kind string
+
+const (
+	KindMerge   Kind = "merge"
+	KindRules   Kind = "rules"
+	KindProxies Kind = "proxies"
+	KindGroups  Kind = "groups"
+	KindScript  Kind = "script"
+)
+
+// LayerOrder is the order the layers of one scope run in (CLIENT_API §3.2).
+var LayerOrder = []Kind{KindMerge, KindRules, KindProxies, KindGroups, KindScript}
+
+// GlobalLayerOrder is the order of the global layers, which run after every
+// profile layer.
+var GlobalLayerOrder = []Kind{KindMerge, KindScript}
+
+// ScopeGlobal is the enhancement scope shared by every profile.
+const ScopeGlobal = "global"
+
+func ValidKind(kind Kind) bool {
+	switch kind {
+	case KindMerge, KindRules, KindProxies, KindGroups, KindScript:
+		return true
+	}
+	return false
+}
+
+type Mode string
+
+const (
+	ModeRule   Mode = "rule"
+	ModeGlobal Mode = "global"
+	ModeDirect Mode = "direct"
+)
+
+func ValidMode(mode Mode) bool {
+	return mode == ModeRule || mode == ModeGlobal || mode == ModeDirect
+}
+
+// Ports are the client inbound ports; zero leaves one off.
+type Ports struct {
+	Mixed int `json:"mixed"`
+	Socks int `json:"socks"`
+	HTTP  int `json:"http"`
+}
+
+// DefaultMixedPort is the client mixed port before anything was imported.
+const DefaultMixedPort = 7897
+
+// Settings are the client switches persisted beside the profiles.
+type Settings struct {
+	ActiveProfile string `json:"activeProfile"`
+	Mode          Mode   `json:"mode"`
+	TUN           bool   `json:"tun"`
+	SystemProxy   bool   `json:"systemProxy"`
+	AllowLAN      bool   `json:"allowLan"`
+	Ports         Ports  `json:"ports"`
+}
+
+func DefaultSettings() Settings {
+	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}}
+}
+
+// Document is the active profile after every enhancement layer, plus the
+// client overrides the data plane compiler applies when it merges the
+// document with the control plane's own (CLIENT_API §5).
+type Document struct {
+	Config      map[string]any
+	RuleSources []string
+	Mode        Mode
+	TUN         bool
+	AllowLAN    bool
+	Ports       Ports
+}
+
+// Rule sources (CLIENT_API §3.4).
+const (
+	SourceProfile = "profile"
+	SourceClient  = "client"
+)
+
+func profileLayerSource(kind Kind) string { return "enhancement:" + string(kind) }
+func globalLayerSource(kind Kind) string  { return "global:" + string(kind) }

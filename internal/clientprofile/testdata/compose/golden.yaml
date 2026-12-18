@@ -1,0 +1,57 @@
+dns:
+    enable: true
+    enhanced-mode: fake-ip
+    nameserver:
+        - 223.5.5.5
+external-controller: 0.0.0.0:9090
+log-level: warning
+mixed-port: 7890
+mode: rule
+proxies:
+    - name: 自建
+      port: 443
+      server: vps.example.invalid
+      type: vless
+      uuid: 00000000-0000-0000-0000-000000000000
+    - cipher: aes-128-gcm
+      name: 香港01
+      password: x
+      port: 443
+      server: hk.example.invalid
+      type: ss
+    - cipher: aes-128-gcm
+      name: 日本01
+      password: x
+      port: 443
+      server: jp.example.invalid
+      type: ss
+    - name: merge-added
+      port: 1080
+      server: 127.0.0.2
+      type: socks5
+proxy-groups:
+    - name: 节点选择
+      proxies:
+        - 香港01
+        - 日本01
+        - DIRECT
+      type: select
+    - name: merge-group
+      proxies:
+        - merge-added
+      type: select
+    - name: CLAUDE
+      proxies:
+        - 自建
+        - 节点选择
+      type: select
+rules:
+    - DOMAIN,script.3.example,DIRECT
+    - DOMAIN-SUFFIX,bilibili.com,DIRECT
+    - DOMAIN,merge-first.example,DIRECT
+    - DOMAIN-SUFFIX,ads.example,广告
+    - GEOIP,CN,DIRECT
+    - DOMAIN-SUFFIX,append-before-match.example,DIRECT
+    - DOMAIN,global-merge.example,DIRECT
+    - MATCH,节点选择
+unified-delay: true
