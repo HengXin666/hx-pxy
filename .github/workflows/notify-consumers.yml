@@ -1,6 +1,6 @@
 # hx-pxy is the only source repository; HX-BCP (packages/proxy) and HX-Jungle
 # (toolbox/hx-pxy) pin it as a git submodule. After main moves, tell both to
-# bump their pointer right away; each also bumps on its own every 30 minutes,
+# bump their pointer right away; each also bumps on its own schedule (30 minutes, 6 hours),
 # so a missing token only delays the update.
 # See .agents/notes/implemented/architecture/2026-12-19-single-source-submodule-sync.md
 name: Notify consumers

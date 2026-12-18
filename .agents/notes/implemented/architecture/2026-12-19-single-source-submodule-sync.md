@@ -17,7 +17,7 @@ HX-Jungle 的 `toolbox/hx-pxy` (子模块)。修复要手工 subtree 拉取, 两
 
 - 所有代码改动只进 hx-pxy; HX-BCP 的 `packages/proxy` 与 HX-Jungle 的 `toolbox/hx-pxy` 都是指向本仓库 main 的 git 子模块, 不在那里改代码
 - main 每次更新后, `notify-consumers` 用 `HX_SYNC_TOKEN` (能写两个仓库的 fine-grained PAT) 向两边发 `repository_dispatch` (`hx-pxy-updated`)
-- 两边的 `bump-hx-pxy` 工作流收到事件, 或每 30 分钟定时, 执行 `git submodule update --remote` 并把新指针提交到 main; 没配令牌时只是晚到最多 30 分钟
+- 两边的 `bump-hx-pxy` 工作流收到事件, 或定时 (HX-BCP 每 30 分钟, 私有的 HX-Jungle 每 6 小时), 执行 `git submodule update --remote` 并把新指针提交到 main; 没配令牌时只是晚到 (最多 30 分钟或 6 小时)
 - 发版只走本仓库的 `v*` tag, `install.sh` 一直从本仓库 Releases 下载
 
 ## Alternatives considered
