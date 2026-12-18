@@ -1,0 +1,28 @@
+# hx-pxy is the only source repository; HX-BCP (packages/proxy) and HX-Jungle
+# (toolbox/hx-pxy) pin it as a git submodule. After main moves, tell both to
+# bump their pointer right away; each also bumps on its own schedule (30 minutes, 6 hours),
+# so a missing token only delays the update.
+# See .agents/notes/implemented/architecture/2026-12-19-single-source-submodule-sync.md
+name: Notify consumers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send repository_dispatch to HX-BCP and HX-Jungle
+        env:
+          GH_TOKEN: ${{ secrets.HX_SYNC_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::HX_SYNC_TOKEN is not set; consumers pick this commit up on their 30 minute schedule"
+            exit 0
+          fi
+          for repo in HengXin666/HX-BCP HengXin666/HX-Jungle; do
+            gh api "repos/$repo/dispatches" -f event_type=hx-pxy-updated -f "client_payload[sha]=$GITHUB_SHA"
+            echo "notified $repo"
+          done
