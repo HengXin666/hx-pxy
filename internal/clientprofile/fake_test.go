@@ -54,7 +54,9 @@ func (f *fakeDataplane) ValidateClient(_ context.Context, document Document) err
 	return nil
 }
 
-func (f *fakeDataplane) ClientStatus() DataplaneStatus { return DataplaneStatus{Running: true, Version: "test"} }
+func (f *fakeDataplane) ClientStatus() DataplaneStatus {
+	return DataplaneStatus{Running: true, Version: "test"}
+}
 func (f *fakeDataplane) TUNAvailability(context.Context) TUNAvailability {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -94,7 +96,7 @@ func (f *fakeDataplane) Connections(context.Context) (ConnectionsSnapshot, error
 }
 func (f *fakeDataplane) CloseConnection(context.Context, string) error { return nil }
 func (f *fakeDataplane) CloseConnections(context.Context) error        { return nil }
-func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error)  { return nil, nil }
+func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error)   { return nil, nil }
 
 func newTestService(t *testing.T, options ...Option) (*Service, *fakeDataplane, *store.Store) {
 	t.Helper()
