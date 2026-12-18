@@ -1,0 +1,166 @@
+#include "tray/tray_controller.h"
+
+#include <QActionGroup>
+#include <QGuiApplication>
+#include <QMenu>
+#include <QStyleHints>
+#include <QSystemTrayIcon>
+
+#include "core/backend.h"
+#include "core/client_status.h"
+#include "core/format.h"
+#include "models/group_model.h"
+#include "models/traffic_history.h"
+#include "tray/tray_icon_renderer.h"
+
+TrayController::TrayController(Backend *backend, QObject *parent) : QObject(parent), m_backend(backend) {
+    m_tray = new QSystemTrayIcon(this);
+    m_menu = new QMenu();
+    buildMenu();
+    m_tray->setContextMenu(m_menu);
+    connect(m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
+        if (r == QSystemTrayIcon::Trigger || r == QSystemTrayIcon::DoubleClick) emit showWindowRequested();
+    });
+    connect(backend->status(), &ClientStatus::changed, this, &TrayController::syncState);
+    connect(backend, &Backend::connectedChanged, this, &TrayController::syncState);
+    connect(backend, &Backend::groupsReplaced, this, &TrayController::rebuildGroups);
+    // The menu may be open when groups change; rebuild once it closes so items never vanish under the cursor.
+    connect(m_menu, &QMenu::aboutToHide, this, [this] { QTimer::singleShot(0, this, &TrayController::rebuildGroups); });
+    m_tick.setInterval(1000);
+    connect(&m_tick, &QTimer::timeout, this, &TrayController::redraw);
+    m_tick.start();
+    syncState();
+    redraw();
+    m_tray->show();
+}
+
+TrayController::~TrayController() { delete m_menu; }
+
+bool TrayController::available() const { return QSystemTrayIcon::isSystemTrayAvailable(); }
+
+bool TrayController::darkPanel() const {
+    const QString env = qEnvironmentVariable("HX_PXY_TRAY_THEME");
+    if (env == QLatin1String("light")) return false;
+    if (env == QLatin1String("dark")) return true;
+    // Panels are dark far more often than not; only an explicit light scheme flips the text dark.
+    return QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Light;
+}
+
+void TrayController::buildMenu() {
+    m_menu->addAction(QStringLiteral("打开主窗口"), this, &TrayController::showWindowRequested);
+    m_menu->addSeparator();
+
+    m_modeGroup = new QActionGroup(this);
+    m_modeGroup->setExclusive(true);
+    const auto mode = [this](const QString &label, const QString &value) {
+        QAction *a = m_menu->addAction(label);
+        a->setCheckable(true);
+        m_modeGroup->addAction(a);
+        connect(a, &QAction::triggered, this, [this, value] { m_backend->setMode(value); });
+        return a;
+    };
+    m_modeRule = mode(QStringLiteral("规则模式"), QStringLiteral("rule"));
+    m_modeGlobal = mode(QStringLiteral("全局模式"), QStringLiteral("global"));
+    m_modeDirect = mode(QStringLiteral("直连模式"), QStringLiteral("direct"));
+    m_menu->addSeparator();
+
+    m_sysProxy = m_menu->addAction(QStringLiteral("系统代理"));
+    m_sysProxy->setCheckable(true);
+    connect(m_sysProxy, &QAction::triggered, this, [this](bool on) { m_backend->setSystemProxy(on); });
+    m_tun = m_menu->addAction(QStringLiteral("TUN 模式"));
+    m_tun->setCheckable(true);
+    connect(m_tun, &QAction::triggered, this, [this](bool on) { m_backend->setTun(on); });
+    m_groupsAnchor = m_menu->addSeparator();
+
+    m_copyCmd = m_menu->addAction(QStringLiteral("复制终端代理命令"), this, [this] {
+        m_backend->copyText(m_backend->proxyCommand(), QStringLiteral("终端代理命令"));
+    });
+    m_menu->addSeparator();
+    m_menu->addAction(QStringLiteral("退出 (还原代理)"), this, [this] { emit quitRequested(true); });
+    m_menu->addAction(QStringLiteral("关闭界面"), this, [this] { emit quitRequested(false); });
+}
+
+void TrayController::syncState() {
+    const auto &s = m_backend->status()->value();
+    const bool live = m_backend->connected() && s.valid;
+    for (QAction *a : m_modeGroup->actions()) a->setEnabled(live);
+    m_modeRule->setChecked(s.mode == QLatin1String("rule"));
+    m_modeGlobal->setChecked(s.mode == QLatin1String("global"));
+    m_modeDirect->setChecked(s.mode == QLatin1String("direct"));
+    m_sysProxy->setEnabled(live);
+    m_sysProxy->setChecked(s.systemProxyEnabled);
+    m_tun->setChecked(s.tunEnabled);
+    // TUN stays clickable to turn off even when unavailable; turning on needs availability.
+    m_tun->setEnabled(live && (s.tunAvailable || s.tunEnabled));
+    m_tun->setText(live && !s.tunAvailable
+                       ? QStringLiteral("TUN 模式 (%1)").arg(ClientStatus::reasonText(s.tunReason, s.foreignTun))
+                       : QStringLiteral("TUN 模式"));
+    m_copyCmd->setEnabled(s.mixedPort > 0);
+    if (!live) rebuildGroups();
+    redraw();
+}
+
+void TrayController::rebuildGroups() {
+    if (m_menu->isVisible()) return;
+    const bool live = m_backend->connected();
+    QString sig;
+    const auto &groups = m_backend->groups()->all();
+    if (live)
+        for (const auto &g : groups) {
+            if (g.type != QLatin1String("select") || g.hidden) continue;
+            sig += g.name + '\x1f' + g.now + '\x1f';
+            for (const auto &n : g.all) sig += n.name + '\x1e';
+        }
+    if (sig == m_groupsSignature) return;
+    m_groupsSignature = sig;
+    for (const auto &menu : std::as_const(m_groupMenus))
+        if (menu) {
+            m_menu->removeAction(menu->menuAction());
+            menu->deleteLater();
+        }
+    m_groupMenus.clear();
+    if (!live) return;
+    QAction *before = m_groupsAnchor;
+    for (const auto &g : groups) {
+        if (g.type != QLatin1String("select") || g.hidden) continue;
+        auto *sub = new QMenu(QStringLiteral("%1  ·  %2").arg(g.name, g.now), m_menu);
+        auto *exclusive = new QActionGroup(sub);
+        for (const auto &n : g.all) {
+            QAction *a = sub->addAction(n.name);
+            a->setCheckable(true);
+            a->setChecked(n.name == g.now);
+            exclusive->addAction(a);
+            const QString group = g.name, node = n.name;
+            connect(a, &QAction::triggered, this, [this, group, node] { m_backend->selectNode(group, node); });
+        }
+        m_menu->insertMenu(before, sub);
+        m_groupMenus << sub;
+    }
+}
+
+void TrayController::redraw() {
+    const auto *t = m_backend->traffic();
+    const bool live = m_backend->connected();
+    const qint64 up = live ? t->up() : 0, down = live ? t->down() : 0;
+    const int state = (live ? 1 : 0) | (darkPanel() ? 2 : 0);
+    if (up != m_lastUp || down != m_lastDown || state != m_lastState) {
+        m_lastUp = up;
+        m_lastDown = down;
+        m_lastState = state;
+        m_tray->setIcon(tray::speedIcon(up, down, {darkPanel(), live}));
+    }
+    const auto &s = m_backend->status()->value();
+    QString tip;
+    if (!live) {
+        tip = QStringLiteral("HX-Pxy\n未连接: %1").arg(m_backend->connectionError());
+    } else {
+        const QString mode = s.mode == QLatin1String("global") ? QStringLiteral("全局")
+                             : s.mode == QLatin1String("direct") ? QStringLiteral("直连")
+                                                                 : QStringLiteral("规则");
+        tip = QStringLiteral("HX-Pxy · %1模式\n↑ %2   ↓ %3\n系统代理 %4 · TUN %5")
+                  .arg(mode, fmt::speed(up), fmt::speed(down),
+                       s.systemProxyEnabled ? QStringLiteral("开") : QStringLiteral("关"),
+                       s.tunEnabled ? QStringLiteral("开") : QStringLiteral("关"));
+    }
+    if (m_tray->toolTip() != tip) m_tray->setToolTip(tip);
+}
