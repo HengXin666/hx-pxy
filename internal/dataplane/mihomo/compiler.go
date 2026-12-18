@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	"github.com/HengXin666/hx-pxy/internal/listener"
 	"github.com/HengXin666/hx-pxy/internal/proxygroup"
 	"github.com/HengXin666/hx-pxy/internal/routingrules"
@@ -60,6 +61,11 @@ type Compiled struct {
 	// Entry is what this document offers the unified entry, empty when the
 	// entry hub is off.
 	Entry EntryCatalog
+	// ClientGroups are the client profile's group names in document order
+	// and ClientRuleSources the source of every rule; both empty in the
+	// server profile. See compiler_client.go.
+	ClientGroups      []string
+	ClientRuleSources []string
 }
 
 type Compiler struct {
@@ -75,6 +81,10 @@ type Compiler struct {
 	pendingMembers *pendingMembership
 	// entryHub is the loopback listener the unified entry dials into.
 	entryHub EntryHub
+	// client is the desktop profile merged into every document when the
+	// daemon runs as HX_PXY_PROFILE=client; nil in the server profile.
+	// See compiler_client.go.
+	client ClientSource
 }
 
 func NewCompiler(repository Repository, cipher Cipher) (*Compiler, error) {
@@ -100,6 +110,17 @@ func (c *Compiler) Compile(ctx context.Context) (Compiled, error) {
 }
 
 func (c *Compiler) compile(ctx context.Context, hub EntryHub) (Compiled, error) {
+	return c.compileWith(ctx, hub, nil)
+}
+
+// compileWith compiles with clientOverride standing in for the client
+// source's document, which is how a client change is validated before it
+// is saved.
+func (c *Compiler) compileWith(ctx context.Context, hub EntryHub, clientOverride *clientprofile.Document) (Compiled, error) {
+	clientDocument, err := c.loadClientDocument(ctx, clientOverride)
+	if err != nil {
+		return Compiled{}, err
+	}
 	settings, err := systemsettings.Load(ctx, c.repository)
 	if err != nil {
 		return Compiled{}, fmt.Errorf("load global settings: %w", err)
@@ -374,6 +395,11 @@ func (c *Compiler) compile(ctx context.Context, hub EntryHub) (Compiled, error) 
 	if err != nil {
 		return Compiled{}, err
 	}
+	if clientDocument != nil {
+		// The client switch owns the TUN in the client profile; the server
+		// TUN setting and its IN-TYPE rule do not apply.
+		tun, tunRule = map[string]any{"enable": false}, ""
+	}
 	if tunRule != "" {
 		compiledRules = append(compiledRules, tunRule)
 	}
@@ -420,24 +446,33 @@ func (c *Compiler) compile(ctx context.Context, hub EntryHub) (Compiled, error) 
 		document["interface-name"] = c.egressInterface
 	}
 	hubRules.attach(document)
+	var client clientMerge
+	if clientDocument != nil {
+		if client, err = mergeClientDocument(document, *clientDocument, endpoints); err != nil {
+			return Compiled{}, err
+		}
+		endpoints = append(endpoints, client.endpoints...)
+	}
 	encoded, err := yaml.Marshal(document)
 	if err != nil {
 		return Compiled{}, fmt.Errorf("encode mihomo configuration: %w", err)
 	}
 	return Compiled{
 		TUNDevice: func() string {
-			if tunRule != "" {
+			if tunRule != "" || client.tun {
 				return managedTUNDevice
 			}
 			return ""
 		}(),
-		YAML:             encoded,
-		Endpoints:        endpoints,
-		ProxyCount:       len(proxies),
-		ControllerSocket: c.controllerSocket,
-		GroupMembers:     members.memberships(groupNameByID),
-		Entry:            entryCatalog,
-		WithheldEntries:  withheldEntries,
+		YAML:              encoded,
+		Endpoints:         endpoints,
+		ProxyCount:        len(proxies) + client.proxyCount,
+		ClientGroups:      client.groups,
+		ClientRuleSources: client.ruleSources,
+		ControllerSocket:  c.controllerSocket,
+		GroupMembers:      members.memberships(groupNameByID),
+		Entry:             entryCatalog,
+		WithheldEntries:   withheldEntries,
 	}, nil
 }
 

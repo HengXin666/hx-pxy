@@ -1,0 +1,4 @@
+prepend: []
+append:
+  - {name: CLAUDE, type: select, proxies: [自建]}
+delete: []

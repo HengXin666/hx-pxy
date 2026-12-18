@@ -1,0 +1,9 @@
+# profile merge
+dns:
+  enhanced-mode: fake-ip
+prepend-rules:
+  - DOMAIN,merge-first.example,DIRECT
+append-proxies:
+  - {name: merge-added, type: socks5, server: 127.0.0.2, port: 1080}
+append-proxy-groups:
+  - {name: merge-group, type: select, proxies: [merge-added]}

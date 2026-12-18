@@ -1,0 +1,331 @@
+package mihomo
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
+)
+
+// This file implements clientprofile.Dataplane: the client API reaches the
+// running Mihomo only through these methods, over the control socket.
+// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
+
+var _ clientprofile.Dataplane = (*Manager)(nil)
+
+// WithClientSource merges the desktop profile into every compiled document.
+func WithClientSource(source ClientSource) ManagerOption {
+	return func(manager *Manager) error {
+		manager.compiler.SetClientSource(source)
+		return nil
+	}
+}
+
+// ApplyClient is Apply with a missing binary reported as the client
+// service's ErrDataplaneUnavailable.
+func (m *Manager) ApplyClient(ctx context.Context) error {
+	err := m.Apply(ctx)
+	if errors.Is(err, ErrUnavailable) {
+		return fmt.Errorf("%w: %v", clientprofile.ErrDataplaneUnavailable, err)
+	}
+	return err
+}
+
+// ValidateClient compiles the merged document for a candidate client
+// document, checks that its ports are free, and runs `mihomo -t` on it when
+// the binary is installed. Nothing is published.
+func (m *Manager) ValidateClient(ctx context.Context, document clientprofile.Document) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	compiled, err := m.compiler.compileWith(ctx, m.compiler.entryHub, &document)
+	if err != nil {
+		return err
+	}
+	if err := m.validateEndpointAvailabilityLocked(compiled.Endpoints); err != nil {
+		return err
+	}
+	if !m.available {
+		return nil
+	}
+	if err := os.MkdirAll(m.runtimeDir, 0o700); err != nil {
+		return fmt.Errorf("create mihomo runtime directory: %w", err)
+	}
+	path := m.activePath + ".client-check"
+	if err := writeFileAtomic(path, compiled.YAML, 0o600); err != nil {
+		return fmt.Errorf("write client check config: %w", err)
+	}
+	defer os.Remove(path)
+	checkContext, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	command := exec.CommandContext(checkContext, m.binary, "-t", "-d", m.runtimeDir, "-f", path)
+	command.Env = m.commandEnvironment()
+	output, err := command.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("mihomo rejected the configuration: %s", validationSummary(output))
+	}
+	return nil
+}
+
+// validationSummary is the line of `mihomo -t` output that names the
+// problem, bounded so an error body never carries the document.
+func validationSummary(output []byte) string {
+	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
+	summary := ""
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if summary == "" || strings.Contains(strings.ToLower(line), "error") {
+			summary = line
+		}
+	}
+	if len(summary) > 300 {
+		summary = summary[:300]
+	}
+	if summary == "" {
+		summary = "validation failed"
+	}
+	return summary
+}
+
+func (m *Manager) ClientStatus() clientprofile.DataplaneStatus {
+	status := m.Status()
+	return clientprofile.DataplaneStatus{Running: status.Running, Version: status.Version, LastApplyError: status.LastError}
+}
+
+// controllerCall sends one request to the running data plane's controller
+// and decodes a JSON answer into out when out is not nil.
+func (m *Manager) controllerCall(ctx context.Context, method, path string, query url.Values, timeout time.Duration, out any) (int, error) {
+	m.mu.Lock()
+	m.refreshProcessLocked()
+	if !m.isRunningLocked() || !m.status.Running {
+		m.mu.Unlock()
+		return 0, ErrNotRunning
+	}
+	socketPath := m.controllerSocket
+	m.mu.Unlock()
+	client, transport := controllerClient(socketPath, timeout)
+	defer transport.CloseIdleConnections()
+	target := "http://unix" + path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+	request, err := http.NewRequestWithContext(ctx, method, target, nil)
+	if err != nil {
+		return 0, fmt.Errorf("create Mihomo controller request: %w", err)
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		if strings.Contains(err.Error(), "dial unix") {
+			return 0, fmt.Errorf("%w: control socket unreachable", ErrNotRunning)
+		}
+		return 0, fmt.Errorf("Mihomo controller request failed: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return response.StatusCode, fmt.Errorf("Mihomo controller returned status %d: %s", response.StatusCode, controllerMessage(response.Body))
+	}
+	if out == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 1<<20))
+		return response.StatusCode, nil
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 32<<20)).Decode(out); err != nil {
+		return response.StatusCode, fmt.Errorf("decode Mihomo controller answer: %w", err)
+	}
+	return response.StatusCode, nil
+}
+
+type controllerProxy struct {
+	Name    string   `json:"name"`
+	Type    string   `json:"type"`
+	UDP     bool     `json:"udp"`
+	Alive   *bool    `json:"alive"`
+	Now     string   `json:"now"`
+	All     []string `json:"all"`
+	Hidden  bool     `json:"hidden"`
+	Icon    string   `json:"icon"`
+	History []struct {
+		Delay int `json:"delay"`
+	} `json:"history"`
+}
+
+// ClientGroups returns the profile's groups in document order, then GLOBAL,
+// with each member's type and last measured delay.
+func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, error) {
+	var payload struct {
+		Proxies map[string]controllerProxy `json:"proxies"`
+	}
+	if _, err := m.controllerCall(ctx, http.MethodGet, "/proxies", nil, 5*time.Second, &payload); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	order := append([]string(nil), m.lastCompiled.ClientGroups...)
+	m.mu.Unlock()
+	order = append(order, "GLOBAL")
+	groups := make([]clientprofile.Group, 0, len(order))
+	for _, name := range order {
+		proxy, exists := payload.Proxies[name]
+		if !exists {
+			continue
+		}
+		group := clientprofile.Group{Name: name, Type: strings.ToLower(proxy.Type), Now: proxy.Now, Hidden: proxy.Hidden, Icon: proxy.Icon, All: []clientprofile.GroupMember{}}
+		for _, memberName := range proxy.All {
+			member := clientprofile.GroupMember{Name: memberName, Alive: true}
+			if detail, known := payload.Proxies[memberName]; known {
+				member.Type = strings.ToLower(detail.Type)
+				member.UDP = detail.UDP
+				if detail.Alive != nil {
+					member.Alive = *detail.Alive
+				}
+				if count := len(detail.History); count > 0 {
+					member.Delay = detail.History[count-1].Delay
+				}
+			}
+			group.All = append(group.All, member)
+		}
+		groups = append(groups, group)
+	}
+	return groups, nil
+}
+
+// GroupDelay tests every member of a group; a member without an answer
+// timed out and reads 0.
+func (m *Manager) GroupDelay(ctx context.Context, group, testURL string, timeout time.Duration) (map[string]int, error) {
+	var detail controllerProxy
+	status, err := m.controllerCall(ctx, http.MethodGet, "/proxies/"+url.PathEscape(group), nil, 5*time.Second, &detail)
+	if status == http.StatusNotFound {
+		return nil, clientprofile.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]int, len(detail.All))
+	for _, member := range detail.All {
+		result[member] = 0
+	}
+	var measured map[string]int
+	query := url.Values{"url": {testURL}, "timeout": {strconv.FormatInt(timeout.Milliseconds(), 10)}}
+	if _, err := m.controllerCall(ctx, http.MethodGet, "/group/"+url.PathEscape(group)+"/delay", query, timeout+5*time.Second, &measured); err != nil {
+		// Mihomo answers 504 when every member timed out.
+		return result, nil
+	}
+	for name, delay := range measured {
+		result[name] = delay
+	}
+	return result, nil
+}
+
+// ProxyDelay tests one proxy; a timeout reads 0.
+func (m *Manager) ProxyDelay(ctx context.Context, proxy, testURL string, timeout time.Duration) (int, error) {
+	var result DelayResult
+	query := url.Values{"url": {testURL}, "timeout": {strconv.FormatInt(timeout.Milliseconds(), 10)}}
+	status, err := m.controllerCall(ctx, http.MethodGet, "/proxies/"+url.PathEscape(proxy)+"/delay", query, timeout+time.Second, &result)
+	if status == http.StatusNotFound {
+		return 0, clientprofile.ErrNotFound
+	}
+	if err != nil {
+		if errors.Is(err, ErrNotRunning) {
+			return 0, err
+		}
+		return 0, nil
+	}
+	return result.Delay, nil
+}
+
+type controllerConnections struct {
+	UploadTotal   int64 `json:"uploadTotal"`
+	DownloadTotal int64 `json:"downloadTotal"`
+	Connections   []struct {
+		ID          string    `json:"id"`
+		Upload      int64     `json:"upload"`
+		Download    int64     `json:"download"`
+		Start       time.Time `json:"start"`
+		Chains      []string  `json:"chains"`
+		Rule        string    `json:"rule"`
+		RulePayload string    `json:"rulePayload"`
+		Metadata    struct {
+			Network         string `json:"network"`
+			DestinationIP   string `json:"destinationIP"`
+			DestinationPort string `json:"destinationPort"`
+			Host            string `json:"host"`
+			Process         string `json:"process"`
+		} `json:"metadata"`
+	} `json:"connections"`
+}
+
+func (m *Manager) Connections(ctx context.Context) (clientprofile.ConnectionsSnapshot, error) {
+	var payload controllerConnections
+	if _, err := m.controllerCall(ctx, http.MethodGet, "/connections", nil, 4*time.Second, &payload); err != nil {
+		return clientprofile.ConnectionsSnapshot{}, err
+	}
+	snapshot := clientprofile.ConnectionsSnapshot{
+		UploadTotal: payload.UploadTotal, DownloadTotal: payload.DownloadTotal,
+		Items: make([]clientprofile.Connection, 0, len(payload.Connections)),
+	}
+	for _, item := range payload.Connections {
+		destination := item.Metadata.DestinationIP
+		if item.Metadata.DestinationPort != "" {
+			destination = destination + ":" + item.Metadata.DestinationPort
+			if strings.Contains(item.Metadata.DestinationIP, ":") {
+				destination = "[" + item.Metadata.DestinationIP + "]:" + item.Metadata.DestinationPort
+			}
+		}
+		snapshot.Items = append(snapshot.Items, clientprofile.Connection{
+			ID: item.ID, Host: item.Metadata.Host, Destination: destination, Network: item.Metadata.Network,
+			Process: item.Metadata.Process, Rule: item.Rule, RulePayload: item.RulePayload,
+			Chains: append([]string{}, item.Chains...), Upload: item.Upload, Download: item.Download, Start: item.Start,
+		})
+	}
+	return snapshot, nil
+}
+
+func (m *Manager) CloseConnection(ctx context.Context, id string) error {
+	status, err := m.controllerCall(ctx, http.MethodDelete, "/connections/"+url.PathEscape(id), nil, 5*time.Second, nil)
+	if status == http.StatusNotFound {
+		return clientprofile.ErrNotFound
+	}
+	return err
+}
+
+func (m *Manager) CloseConnections(ctx context.Context) error {
+	_, err := m.controllerCall(ctx, http.MethodDelete, "/connections", nil, 5*time.Second, nil)
+	return err
+}
+
+// ClientRules lists the running rules; the source of each comes from the
+// compiled document when the controller's list lines up with it.
+func (m *Manager) ClientRules(ctx context.Context) ([]clientprofile.Rule, error) {
+	var payload struct {
+		Rules []struct {
+			Type    string `json:"type"`
+			Payload string `json:"payload"`
+			Proxy   string `json:"proxy"`
+		} `json:"rules"`
+	}
+	if _, err := m.controllerCall(ctx, http.MethodGet, "/rules", nil, 5*time.Second, &payload); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	sources := append([]string(nil), m.lastCompiled.ClientRuleSources...)
+	m.mu.Unlock()
+	rules := make([]clientprofile.Rule, 0, len(payload.Rules))
+	for index, rule := range payload.Rules {
+		source := ""
+		if len(sources) == len(payload.Rules) {
+			source = sources[index]
+		}
+		rules = append(rules, clientprofile.Rule{Type: rule.Type, Payload: rule.Payload, Proxy: rule.Proxy, Source: source})
+	}
+	return rules, nil
+}

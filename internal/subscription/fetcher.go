@@ -31,6 +31,9 @@ type FetchMetadata struct {
 	ContentType  string `json:"content_type,omitempty"`
 	StatusCode   int    `json:"status_code,omitempty"`
 	Size         int64  `json:"size"`
+	// UserInfo is the Subscription-Userinfo header (traffic and expiry) that
+	// Clash subscription servers send; the client profile shows it as usage.
+	UserInfo string `json:"user_info,omitempty"`
 }
 
 type FetchResult struct {
@@ -153,6 +156,7 @@ func (loader *DefaultSourceLoader) loadRemote(
 		LastModified: response.Header.Get("Last-Modified"),
 		ContentType:  response.Header.Get("Content-Type"),
 		StatusCode:   response.StatusCode,
+		UserInfo:     response.Header.Get("Subscription-Userinfo"),
 	}
 	if response.StatusCode == http.StatusNotModified {
 		return FetchResult{Metadata: metadata, NotModified: true}, nil

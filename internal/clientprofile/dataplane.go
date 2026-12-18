@@ -1,0 +1,96 @@
+package clientprofile
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// ErrDataplaneUnavailable is a data plane that cannot run at all (no Mihomo
+// binary). A change still persists; the status reports the apply error.
+var ErrDataplaneUnavailable = errors.New("dataplane_unavailable")
+
+// Dataplane is what the client service needs from internal/dataplane. The
+// Mihomo manager implements it; handlers never reach the controller directly.
+type Dataplane interface {
+	// ApplyClient recompiles and applies the whole document, including the
+	// client document this service supplies through ClientDocument.
+	ApplyClient(ctx context.Context) error
+	// ValidateClient compiles the merged document for a candidate client
+	// document and validates it without applying it.
+	ValidateClient(ctx context.Context, document Document) error
+	ClientStatus() DataplaneStatus
+	TUNAvailability(ctx context.Context) TUNAvailability
+	ClientGroups(ctx context.Context) ([]Group, error)
+	SelectProxy(ctx context.Context, group, proxy string) error
+	GroupDelay(ctx context.Context, group, url string, timeout time.Duration) (map[string]int, error)
+	ProxyDelay(ctx context.Context, proxy, url string, timeout time.Duration) (int, error)
+	Connections(ctx context.Context) (ConnectionsSnapshot, error)
+	CloseConnection(ctx context.Context, id string) error
+	CloseConnections(ctx context.Context) error
+	ClientRules(ctx context.Context) ([]Rule, error)
+}
+
+type DataplaneStatus struct {
+	Running        bool   `json:"running"`
+	Version        string `json:"version"`
+	LastApplyError string `json:"lastApplyError"`
+}
+
+// TUN unavailability reasons (CLIENT_API §3.1).
+const (
+	TUNReasonNoCapability = "no_capability"
+	TUNReasonForeignTUN   = "foreign_tun"
+)
+
+type TUNAvailability struct {
+	Available bool
+	Reason    string
+	Foreign   []string
+}
+
+type Group struct {
+	Name   string        `json:"name"`
+	Type   string        `json:"type"`
+	Now    string        `json:"now"`
+	Hidden bool          `json:"hidden"`
+	Icon   string        `json:"icon"`
+	All    []GroupMember `json:"all"`
+}
+
+type GroupMember struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	UDP   bool   `json:"udp"`
+	Delay int    `json:"delay"`
+	Alive bool   `json:"alive"`
+}
+
+type Connection struct {
+	ID          string    `json:"id"`
+	Host        string    `json:"host"`
+	Destination string    `json:"destination"`
+	Network     string    `json:"network"`
+	Process     string    `json:"process"`
+	Rule        string    `json:"rule"`
+	RulePayload string    `json:"rulePayload"`
+	Chains      []string  `json:"chains"`
+	Upload      int64     `json:"upload"`
+	Download    int64     `json:"download"`
+	UpSpeed     int64     `json:"upSpeed"`
+	DownSpeed   int64     `json:"downSpeed"`
+	Start       time.Time `json:"start"`
+}
+
+type ConnectionsSnapshot struct {
+	UploadTotal   int64        `json:"uploadTotal"`
+	DownloadTotal int64        `json:"downloadTotal"`
+	Items         []Connection `json:"items"`
+}
+
+type Rule struct {
+	Type    string `json:"type"`
+	Payload string `json:"payload"`
+	Proxy   string `json:"proxy"`
+	Source  string `json:"source"`
+}

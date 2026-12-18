@@ -1,0 +1,5 @@
+# Profile Enhancement Merge Template for Clash Verge
+profile:
+  store-selected: true
+append-rules:
+  - DOMAIN-SUFFIX,global.example,DIRECT # 全局

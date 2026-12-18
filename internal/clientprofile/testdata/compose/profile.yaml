@@ -1,0 +1,19 @@
+# 订阅原文 (synthetic)
+mixed-port: 7890
+mode: rule
+external-controller: 0.0.0.0:9090
+dns:
+  enable: true
+  nameserver: [223.5.5.5]
+proxies:
+  - {name: 香港01, type: ss, server: hk.example.invalid, port: 443, cipher: aes-128-gcm, password: x}
+  - {name: 日本01, type: ss, server: jp.example.invalid, port: 443, cipher: aes-128-gcm, password: x}
+  - {name: 过期节点, type: ss, server: old.example.invalid, port: 443, cipher: aes-128-gcm, password: x}
+proxy-groups:
+  - {name: 节点选择, type: select, proxies: [香港01, 日本01, 过期节点]}
+  - {name: 广告, type: select, proxies: [REJECT, DIRECT]}
+rules:
+  - DOMAIN-SUFFIX,ads.example,广告
+  - DOMAIN-SUFFIX,old.example,DIRECT
+  - GEOIP,CN,DIRECT
+  - MATCH,节点选择

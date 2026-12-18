@@ -1,0 +1,8 @@
+# synthetic verge.yaml
+verge_mixed_port: 12333
+verge_socks_enabled: true
+verge_socks_port: 2333
+verge_http_enabled: false
+verge_port: 2334
+enable_system_proxy: true
+enable_tun_mode: false

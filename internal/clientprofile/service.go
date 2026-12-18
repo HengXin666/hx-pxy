@@ -1,0 +1,353 @@
+package clientprofile
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/store"
+)
+
+// SettingsMetadataKey holds the client Settings document.
+const SettingsMetadataKey = "client_settings"
+
+// Repository is the store surface the client service uses.
+type Repository interface {
+	ListClientProfiles(context.Context) ([]store.ClientProfileRecord, error)
+	GetClientProfile(context.Context, string) (store.ClientProfileRecord, error)
+	GetClientProfileByVergeUID(context.Context, string) (store.ClientProfileRecord, error)
+	PutClientProfile(context.Context, store.ClientProfileRecord) error
+	DeleteClientProfile(context.Context, string) error
+	ListClientEnhancements(context.Context, string) ([]store.ClientEnhancementRecord, error)
+	PutClientEnhancement(context.Context, store.ClientEnhancementRecord) error
+	ListClientSelections(context.Context, string) ([]store.ClientSelectionRecord, error)
+	PutClientSelection(context.Context, store.ClientSelectionRecord) error
+	GetMetadata(context.Context, string) (string, error)
+	SetMetadata(context.Context, string, string) error
+}
+
+// Cipher seals subscription URLs at rest.
+type Cipher interface {
+	Seal([]byte, []byte) ([]byte, error)
+	Open([]byte, []byte) ([]byte, error)
+}
+
+// SystemProxy is the desktop system proxy switch (internal/sysproxy).
+type SystemProxy interface {
+	Enable(ctx context.Context, host string, port int) error
+	Disable(ctx context.Context) error
+	Pending() bool
+	Desktop() string
+	Bypass() []string
+}
+
+// StaticPorts reports the control plane's own entry points for /status.
+type StaticPorts func(context.Context) (sharedInbound, entry int)
+
+// Service is the client profile application service. Writes are serialized
+// by mu; revision is the in-memory state version of CLIENT_API §2.
+type Service struct {
+	repository  Repository
+	cipher      Cipher
+	fetcher     Fetcher
+	dataplane   Dataplane
+	systemProxy SystemProxy
+	staticPorts StaticPorts
+	logger      *slog.Logger
+	now         func() time.Time
+
+	mu       sync.Mutex
+	revision atomic.Uint64
+	events   *broadcaster
+	traffic  trafficCache
+}
+
+type Option func(*Service)
+
+func WithFetcher(fetcher Fetcher) Option       { return func(s *Service) { s.fetcher = fetcher } }
+func WithSystemProxy(proxy SystemProxy) Option { return func(s *Service) { s.systemProxy = proxy } }
+func WithStaticPorts(ports StaticPorts) Option { return func(s *Service) { s.staticPorts = ports } }
+func WithLogger(logger *slog.Logger) Option    { return func(s *Service) { s.logger = logger } }
+func WithClock(now func() time.Time) Option    { return func(s *Service) { s.now = now } }
+func WithDataplane(dataplane Dataplane) Option { return func(s *Service) { s.dataplane = dataplane } }
+
+func NewService(repository Repository, cipher Cipher, options ...Option) (*Service, error) {
+	if repository == nil || cipher == nil {
+		return nil, errors.New("client profile repository and cipher are required")
+	}
+	service := &Service{
+		repository: repository,
+		cipher:     cipher,
+		logger:     slog.Default(),
+		now:        time.Now,
+		events:     newBroadcaster(),
+	}
+	for _, option := range options {
+		option(service)
+	}
+	return service, nil
+}
+
+// AttachDataplane closes the construction cycle: the data plane compiler
+// reads this service's document, and this service applies through it.
+func (s *Service) AttachDataplane(dataplane Dataplane) { s.dataplane = dataplane }
+
+// Revision is the current state version.
+func (s *Service) Revision() uint64 { return s.revision.Load() }
+
+// Subscribe opens change signals for one event stream.
+func (s *Service) Subscribe() (*Subscription, error) { return s.events.subscribe() }
+
+func (s *Service) bump() {
+	s.revision.Add(1)
+	s.events.notifyState()
+}
+
+// checkRevision compares an If-Match value; nil means the caller sent none.
+func (s *Service) checkRevision(expected *uint64) error {
+	if expected != nil && *expected != s.revision.Load() {
+		return ErrRevisionConflict
+	}
+	return nil
+}
+
+// Settings returns the persisted client switches.
+func (s *Service) Settings(ctx context.Context) (Settings, error) {
+	raw, err := s.repository.GetMetadata(ctx, SettingsMetadataKey)
+	if errors.Is(err, store.ErrNotFound) || err == nil && strings.TrimSpace(raw) == "" {
+		return DefaultSettings(), nil
+	}
+	if err != nil {
+		return Settings{}, fmt.Errorf("load client settings: %w", err)
+	}
+	settings := DefaultSettings()
+	if err := json.Unmarshal([]byte(raw), &settings); err != nil {
+		return Settings{}, fmt.Errorf("decode client settings: %w", err)
+	}
+	if !ValidMode(settings.Mode) {
+		settings.Mode = ModeRule
+	}
+	return settings, nil
+}
+
+func (s *Service) saveSettings(ctx context.Context, settings Settings) error {
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		return fmt.Errorf("encode client settings: %w", err)
+	}
+	return s.repository.SetMetadata(ctx, SettingsMetadataKey, string(encoded))
+}
+
+// Status is GET /status (CLIENT_API §3.1).
+type Status struct {
+	Revision      uint64            `json:"revision"`
+	Mode          Mode              `json:"mode"`
+	TUN           TUNStatus         `json:"tun"`
+	SystemProxy   SystemProxyStatus `json:"systemProxy"`
+	Ports         StatusPorts       `json:"ports"`
+	ActiveProfile string            `json:"activeProfile"`
+	Dataplane     DataplaneStatus   `json:"dataplane"`
+	ForeignTUN    []string          `json:"foreignTun"`
+}
+
+type TUNStatus struct {
+	Enabled   bool   `json:"enabled"`
+	Available bool   `json:"available"`
+	Reason    string `json:"reason"`
+}
+
+type SystemProxyStatus struct {
+	Enabled bool     `json:"enabled"`
+	Desktop string   `json:"desktop"`
+	Bypass  []string `json:"bypass"`
+}
+
+type StatusPorts struct {
+	Mixed         int `json:"mixed"`
+	Socks         int `json:"socks"`
+	HTTP          int `json:"http"`
+	SharedInbound int `json:"sharedInbound"`
+	Entry         int `json:"entry"`
+}
+
+func (s *Service) Status(ctx context.Context) (Status, error) {
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		return Status{}, err
+	}
+	status := Status{
+		Revision:      s.revision.Load(),
+		Mode:          settings.Mode,
+		TUN:           TUNStatus{Enabled: settings.TUN, Available: true},
+		SystemProxy:   SystemProxyStatus{Enabled: settings.SystemProxy, Desktop: "env", Bypass: []string{}},
+		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP},
+		ActiveProfile: settings.ActiveProfile,
+		ForeignTUN:    []string{},
+	}
+	if s.systemProxy != nil {
+		status.SystemProxy.Desktop = s.systemProxy.Desktop()
+		status.SystemProxy.Bypass = append(status.SystemProxy.Bypass, s.systemProxy.Bypass()...)
+	}
+	if s.staticPorts != nil {
+		status.Ports.SharedInbound, status.Ports.Entry = s.staticPorts(ctx)
+	}
+	if s.dataplane != nil {
+		status.Dataplane = s.dataplane.ClientStatus()
+		availability := s.dataplane.TUNAvailability(ctx)
+		status.TUN.Available = availability.Available
+		status.TUN.Reason = availability.Reason
+		status.ForeignTUN = append(status.ForeignTUN, availability.Foreign...)
+	}
+	return status, nil
+}
+
+// ClientDocument is what the data plane compiler merges with the control
+// plane's own document: the active profile through every layer, plus the
+// client overrides.
+func (s *Service) ClientDocument(ctx context.Context) (Document, error) {
+	candidate, err := s.loadCandidate(ctx)
+	if err != nil {
+		return Document{}, err
+	}
+	return candidate.compose(ctx)
+}
+
+// candidate is the full input of one compile; writes edit a copy, validate
+// it, and only then persist.
+type candidate struct {
+	settings      Settings
+	profile       *Profile
+	profileLayers map[Kind]string
+	globalLayers  map[Kind]string
+}
+
+func (s *Service) loadCandidate(ctx context.Context) (candidate, error) {
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		return candidate{}, err
+	}
+	result := candidate{settings: settings, profileLayers: map[Kind]string{}}
+	if result.globalLayers, err = s.layers(ctx, ScopeGlobal); err != nil {
+		return candidate{}, err
+	}
+	if settings.ActiveProfile == "" {
+		return result, nil
+	}
+	profile, err := s.profile(ctx, settings.ActiveProfile)
+	if errors.Is(err, ErrNotFound) {
+		return result, nil
+	}
+	if err != nil {
+		return candidate{}, err
+	}
+	result.profile = &profile
+	if result.profileLayers, err = s.layers(ctx, profile.ID); err != nil {
+		return candidate{}, err
+	}
+	return result, nil
+}
+
+func (c candidate) compose(ctx context.Context) (Document, error) {
+	input := ComposeInput{ProfileLayers: c.profileLayers, GlobalLayers: c.globalLayers, ClientSettings: c.settings}
+	if c.profile != nil {
+		input.ProfileName = c.profile.Name
+		input.Content = c.profile.Content
+	} else {
+		input.ProfileLayers = nil
+	}
+	return Compose(ctx, input)
+}
+
+func (s *Service) layers(ctx context.Context, scope string) (map[Kind]string, error) {
+	records, err := s.repository.ListClientEnhancements(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	layers := make(map[Kind]string, len(records))
+	for _, record := range records {
+		layers[Kind(record.Kind)] = record.Content
+	}
+	return layers, nil
+}
+
+// commit validates a candidate, persists it, and applies it. A failed apply
+// runs revert and re-applies the previous state, so the store never keeps a
+// change the data plane refused. A missing data plane binary keeps the
+// change: the status reports the apply error instead.
+func (s *Service) commit(ctx context.Context, next candidate, applies bool, persist, revert func() error) error {
+	document, err := next.compose(ctx)
+	if err != nil {
+		return err
+	}
+	if applies && s.dataplane != nil {
+		if err := s.dataplane.ValidateClient(ctx, document); err != nil {
+			return compileFailed(err)
+		}
+	}
+	if err := persist(); err != nil {
+		return err
+	}
+	if applies {
+		if err := s.apply(ctx, next.settings.ActiveProfile); err != nil && !errors.Is(err, ErrDataplaneUnavailable) {
+			if revertErr := revert(); revertErr != nil {
+				s.logger.Error("revert client change failed", "component", "clientprofile", "error", revertErr)
+			}
+			if reapplyErr := s.apply(ctx, ""); reapplyErr != nil {
+				s.logger.Warn("re-apply after failed client change failed", "component", "clientprofile", "error", reapplyErr)
+			}
+			return compileFailed(err)
+		}
+	}
+	s.bump()
+	return nil
+}
+
+// apply applies the data plane and restores the remembered selections of
+// the active profile; profileID empty reads the active profile.
+func (s *Service) apply(ctx context.Context, profileID string) error {
+	if s.dataplane == nil {
+		return nil
+	}
+	if err := s.dataplane.ApplyClient(ctx); err != nil {
+		return err
+	}
+	if profileID == "" {
+		settings, err := s.Settings(ctx)
+		if err != nil {
+			return nil
+		}
+		profileID = settings.ActiveProfile
+	}
+	if profileID == "" {
+		return nil
+	}
+	selections, err := s.repository.ListClientSelections(ctx, profileID)
+	if err != nil {
+		s.logger.Warn("load client selections failed", "component", "clientprofile", "error", err)
+		return nil
+	}
+	for _, selection := range selections {
+		// A group or member the new document no longer has is skipped.
+		_ = s.dataplane.SelectProxy(ctx, selection.GroupName, selection.Now)
+	}
+	if len(selections) > 0 {
+		s.events.notifyGroups()
+	}
+	return nil
+}
+
+func newProfileID() string {
+	var data [6]byte
+	if _, err := rand.Read(data[:]); err != nil {
+		return fmt.Sprintf("p_%x", time.Now().UnixNano())
+	}
+	return "p_" + hex.EncodeToString(data[:])
+}
