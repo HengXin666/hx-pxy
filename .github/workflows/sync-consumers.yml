@@ -1,0 +1,53 @@
+# hx-pxy is the only source repository. HX-BCP (packages/proxy) and HX-Jungle
+# (toolbox/hx-pxy) pin it as a git submodule; every time main moves, this
+# workflow overwrites both pointers with the new commit and pushes them.
+# Each consumer holds a write deploy key whose private half is the secret
+# named in the matrix; the consumers run no sync workflow of their own.
+# See .agents/notes/implemented/architecture/2026-12-19-single-source-submodule-sync.md
+name: Sync consumers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: sync-consumers
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repo: HengXin666/HX-BCP
+            path: packages/proxy
+            key: HX_SYNC_KEY_BCP
+          - repo: HengXin666/HX-Jungle
+            path: toolbox/hx-pxy
+            key: HX_SYNC_KEY_JUNGLE
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          ssh-key: ${{ secrets[matrix.key] }}
+          path: consumer
+      - name: Point ${{ matrix.path }} at ${{ github.sha }}
+        working-directory: consumer
+        env:
+          SUBMODULE_PATH: ${{ matrix.path }}
+          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          current=$(git ls-files -s -- "$SUBMODULE_PATH" | awk '{print $2}')
+          if [ "$current" = "$SOURCE_SHA" ]; then
+            echo "already at $SOURCE_SHA"
+            exit 0
+          fi
+          git update-index --cacheinfo "160000,$SOURCE_SHA,$SUBMODULE_PATH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(proxy): bump hx-pxy to ${SOURCE_SHA::7}" -m "${SOURCE_SUBJECT%%$'\n'*}"
+          git push origin HEAD
