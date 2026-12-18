@@ -119,7 +119,36 @@ func detectDesktop(current string, runner Runner) string {
 			}
 		}
 	}
+	// A daemon started outside the graphical session (systemd user unit
+	// without the imported environment) has no XDG_CURRENT_DESKTOP: fall
+	// back to the running shell process.
+	if current == "" {
+		switch {
+		case processRunning("plasmashell") && runner.Available("kwriteconfig6"):
+			return DesktopKDE
+		case processRunning("gnome-shell") && runner.Available("gsettings"):
+			return DesktopGNOME
+		}
+	}
 	return DesktopEnv
+}
+
+// processRunning reports a process whose comm is name, from /proc.
+func processRunning(name string) bool {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Name()[0] < '0' || entry.Name()[0] > '9' {
+			continue
+		}
+		comm, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "comm"))
+		if err == nil && strings.TrimSpace(string(comm)) == name {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) Desktop() string  { return s.desktop }

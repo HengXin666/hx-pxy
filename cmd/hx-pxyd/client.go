@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -39,6 +40,7 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 		clientprofile.WithFetcher(clientprofile.SubscriptionFetcher{Loader: subscription.NewDefaultSourceLoader()}),
 		clientprofile.WithLogger(logger),
 		clientprofile.WithStaticPorts(staticPorts(cfg, database)),
+		clientprofile.WithGeoDataDirectory(filepath.Dir(cfg.RuntimeConfigPath)),
 	}
 	if proxyConfig, err := sysproxy.DefaultConfig(); err != nil {
 		logger.Warn("system proxy unavailable", "component", "sysproxy", "error", err)

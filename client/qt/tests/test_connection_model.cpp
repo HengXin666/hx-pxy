@@ -1,5 +1,6 @@
 // Connections diffing: per-tick updates must be removes + one dataChanged + appends, never a reset;
 // rows that did not change are not touched; the sort/filter proxy follows.
+#include <QElapsedTimer>
 #include <QAbstractItemModelTester>
 #include <QSignalSpy>
 #include <QTest>

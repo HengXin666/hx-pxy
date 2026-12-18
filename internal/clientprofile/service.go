@@ -55,14 +55,15 @@ type StaticPorts func(context.Context) (sharedInbound, entry int)
 // Service is the client profile application service. Writes are serialized
 // by mu; revision is the in-memory state version of CLIENT_API §2.
 type Service struct {
-	repository  Repository
-	cipher      Cipher
-	fetcher     Fetcher
-	dataplane   Dataplane
-	systemProxy SystemProxy
-	staticPorts StaticPorts
-	logger      *slog.Logger
-	now         func() time.Time
+	geoDataDirectory string
+	repository       Repository
+	cipher           Cipher
+	fetcher          Fetcher
+	dataplane        Dataplane
+	systemProxy      SystemProxy
+	staticPorts      StaticPorts
+	logger           *slog.Logger
+	now              func() time.Time
 
 	mu       sync.Mutex
 	revision atomic.Uint64

@@ -80,18 +80,24 @@ func (m *Manager) ValidateClient(ctx context.Context, document clientprofile.Doc
 // problem, bounded so an error body never carries the document.
 func validationSummary(output []byte) string {
 	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
-	summary := ""
+	summary, last := "", ""
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
-		if summary == "" || strings.Contains(strings.ToLower(line), "error") {
+		last = line
+		lower := strings.ToLower(line)
+		if strings.Contains(lower, "level=error") || strings.Contains(lower, "level=fatal") ||
+			strings.Contains(lower, "test failed") || strings.Contains(lower, " error") {
 			summary = line
 		}
 	}
-	if len(summary) > 300 {
-		summary = summary[:300]
+	if summary == "" {
+		summary = last
+	}
+	if len(summary) > 400 {
+		summary = summary[:400]
 	}
 	if summary == "" {
 		summary = "validation failed"

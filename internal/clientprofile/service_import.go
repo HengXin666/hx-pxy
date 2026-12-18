@@ -40,6 +40,11 @@ func (s *Service) ImportVerge(ctx context.Context, directory string, expected *u
 		return ImportResult{}, err
 	}
 	result := ImportResult{Skipped: append([]string{}, parsed.Skipped...)}
+	// Seed Verge's geo databases first, so validating the imported profile
+	// does not depend on downloading them.
+	if _, err := seedGeoData(directory, s.geoDataDirectory); err != nil {
+		result.Skipped = append(result.Skipped, "geodata: "+err.Error())
+	}
 	existing, err := s.profiles(ctx)
 	if err != nil {
 		return ImportResult{}, err

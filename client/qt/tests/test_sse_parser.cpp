@@ -1,4 +1,5 @@
 // SSE parsing across arbitrary chunk boundaries, CRLF / CR line ends, comments and multi-line data.
+#include <QElapsedTimer>
 #include <QTest>
 
 #include "api/event_stream.h"

@@ -101,11 +101,12 @@ QImage renderSpeedIcon(qint64 up, qint64 down, int size, const IconStyle &style,
     const qreal arrowW = qMax(3.0, s * (s >= 32 ? 0.2 : 0.16));
     const qreal gap = s >= 32 ? 1.5 : 0.5;
     const qreal lineH = (s - 2 * pad) / 2.0;
-    const qreal textW = s - 2 * pad - arrowW - gap;
+    // the halo stroke extends haloW/2 past the glyphs, keep it inside the square
+    const qreal textW = s - 2 * pad - arrowW - gap - haloW;
     const QFont f = fitFont(a, b, ref, textW, lineH);
     const QFontMetricsF m(f);
     const qreal cap = m.capHeight();
-    const qreal right = s - pad;
+    const qreal right = s - pad - haloW / 2.0;
 
     for (int line = 0; line < 2; ++line) {
         const qreal top = pad + line * lineH;
