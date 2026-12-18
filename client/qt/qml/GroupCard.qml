@@ -4,6 +4,13 @@ import QtQuick.Layouts
 
 Rectangle {
     id: card
+
+    // First letter or CJK character of the name, skipping leading emoji and symbols
+    // (a surrogate pair cut in half renders as U+FFFD).
+    function initial() {
+        const m = card.name.match(/[A-Za-z0-9\u3400-\u9fff]/)
+        return m ? m[0].toUpperCase() : "#"
+    }
     required property string name
     required property string type
     required property string now
@@ -43,7 +50,7 @@ Rectangle {
                 color: Theme.brandSoft
                 Text {
                     anchors.centerIn: parent
-                    text: card.name.length > 0 ? card.name.substring(0, 1).toUpperCase() : "?"
+                    text: card.initial()
                     color: Theme.brand
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
