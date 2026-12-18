@@ -46,18 +46,20 @@ func TestResolveEgressInterfaceAllowsExplicitDisable(t *testing.T) {
 func TestTunDevicePresentNeedsAnUpTunDevice(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	for _, name := range []string{"wlo1", "Mihomo", "tun-down"} {
+	flags := map[string]string{"Mihomo": "0x1001\n", "tun-down": "0x1001\n", "vnet0": "0x5002\n", "odd": "garbage\n"}
+	for _, name := range []string{"wlo1", "Mihomo", "tun-down", "vnet0", "odd"} {
 		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
 			t.Fatal(err)
 		}
-	}
-	for _, name := range []string{"Mihomo", "tun-down"} {
-		if err := os.WriteFile(filepath.Join(root, name, "tun_flags"), []byte("0x1002\n"), 0o644); err != nil {
-			t.Fatal(err)
+		if value, ok := flags[name]; ok {
+			if err := os.WriteFile(filepath.Join(root, name, "tun_flags"), []byte(value), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	up := net.FlagUp | net.FlagRunning
 	wireless := net.Interface{Name: "wlo1", Flags: up}
+	vmTap := net.Interface{Name: "vnet0", Flags: up}
 	cases := []struct {
 		name    string
 		devices []net.Interface
@@ -66,6 +68,9 @@ func TestTunDevicePresentNeedsAnUpTunDevice(t *testing.T) {
 		{"physical only", []net.Interface{wireless}, false},
 		{"up tun", []net.Interface{wireless, {Name: "Mihomo", Flags: up}}, true},
 		{"down tun", []net.Interface{wireless, {Name: "tun-down"}}, false},
+		{"vm tap is not a capturing tun", []net.Interface{wireless, vmTap}, false},
+		{"vm tap beside up tun", []net.Interface{wireless, vmTap, {Name: "Mihomo", Flags: up}}, true},
+		{"unparsable flags count as tun", []net.Interface{wireless, {Name: "odd", Flags: up}}, true},
 		{"no interfaces", nil, false},
 	}
 	for _, testCase := range cases {
