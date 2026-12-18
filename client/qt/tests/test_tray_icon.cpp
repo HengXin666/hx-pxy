@@ -81,6 +81,10 @@ private slots:
         QCOMPARE(fmt::compactSpeed(38797312), QString("37M"));
         QCOMPARE(fmt::compactSpeed(1023LL * 1024 * 1024), QString("1.0G"));
         for (qint64 v = 1; v < (1LL << 40); v = v * 3 + 7) QVERIFY(fmt::compactSpeed(v).size() <= 4);
+        QCOMPARE(fmt::tinySpeed(0), QString("0"));
+        QCOMPARE(fmt::tinySpeed(845), QString("<1K"));
+        QCOMPARE(fmt::tinySpeed(1258291), QString("1M"));
+        QCOMPARE(fmt::tinySpeed(38797312), QString("37M"));
         QCOMPARE(fmt::bytes(549755813888), QString("512 GB"));
         QCOMPARE(fmt::speed(1536), QString("1.50 KB/s"));
     }

@@ -39,7 +39,7 @@ QStringList ScreenshotRunner::allShots() {
 
 void ScreenshotRunner::start() {
     QDir().mkpath(m_dir);
-    writeTrayIcons();
+    if (m_prefix.isEmpty()) writeTrayIcons();  // prefixed runs are extra variants of pages only
     waitForData();
 }
 

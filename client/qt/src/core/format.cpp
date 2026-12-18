@@ -33,6 +33,19 @@ QString compactSpeed(qint64 n) {
     return QString::number(qRound(v)) + units[u];
 }
 
+QString tinySpeed(qint64 n) {
+    if (n <= 0) return QStringLiteral("0");
+    if (n < 1024) return QStringLiteral("<1K");
+    static constexpr std::array<char, 4> units{'K', 'M', 'G', 'T'};
+    double v = double(n) / 1024.0;
+    size_t u = 0;
+    while (v >= 999.5 && u + 1 < units.size()) {
+        v /= 1024.0;
+        ++u;
+    }
+    return QString::number(qRound(v)) + units[u];
+}
+
 QString duration(qint64 s) {
     if (s < 0) s = 0;
     if (s < 60) return QStringLiteral("%1s").arg(s);

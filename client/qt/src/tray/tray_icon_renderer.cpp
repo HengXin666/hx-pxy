@@ -18,16 +18,20 @@ QColor downColor(bool dark) { return dark ? QColor("#2fd6c9") : QColor("#00897f"
 QColor ink(bool dark) { return dark ? QColor("#f4f5f6") : QColor("#0e0f12"); }
 QColor halo(bool dark) { return dark ? QColor(0, 0, 0, 150) : QColor(255, 255, 255, 170); }
 
-QFont fitFont(const QString &a, const QString &b, qreal maxW, qreal maxH) {
+// One size for both lines, fitted to the wider of the two and a typical-width reference so the
+// size stays steady as rates change (a lone "0" would otherwise balloon).
+QFont fitFont(const QString &a, const QString &b, const QString &ref, qreal maxW, qreal maxH) {
     QFont f;
     f.setFamilies({"Noto Sans", "DejaVu Sans", "Sans Serif"});
     f.setWeight(QFont::Bold);
-    f.setStretch(QFont::SemiCondensed);
+    // no setStretch: QPainterPath::addText ignores synthetic stretch while QFontMetricsF counts it,
+    // so a "fitted" condensed string would overflow the square
     f.setHintingPreference(QFont::PreferFullHinting);
-    for (qreal px = maxH; px >= 5; px -= 0.5) {
-        f.setPixelSize(qMax(5, int(px)));
+    for (int px = int(maxH); px >= 5; --px) {
+        f.setPixelSize(px);
         const QFontMetricsF m(f);
-        if (qMax(m.horizontalAdvance(a), m.horizontalAdvance(b)) <= maxW && m.capHeight() <= maxH * 0.78) return f;
+        const qreal w = qMax(m.horizontalAdvance(ref), qMax(m.horizontalAdvance(a), m.horizontalAdvance(b)));
+        if (w <= maxW && m.capHeight() <= maxH * 0.78) return f;
     }
     return f;
 }
@@ -88,14 +92,17 @@ QImage renderSpeedIcon(qint64 up, qint64 down, int size, const IconStyle &style,
         return img;
     }
 
-    const QString a = fmt::compactSpeed(up);
-    const QString b = fmt::compactSpeed(down);
-    const qreal pad = s >= 32 ? 1.5 : 0.5;
-    const qreal arrowW = qMax(3.0, s * 0.2);
-    const qreal gap = s >= 32 ? 1.5 : 1.0;
+    // Small icons drop the decimal (the tooltip has exact rates); 32 px and up show "1.2M".
+    const bool tiny = size < 32;
+    const QString a = tiny ? fmt::tinySpeed(up) : fmt::compactSpeed(up);
+    const QString b = tiny ? fmt::tinySpeed(down) : fmt::compactSpeed(down);
+    const QString ref = tiny ? QStringLiteral("88M") : QStringLiteral("8.8M");
+    const qreal pad = s >= 32 ? 1.5 : 0.0;
+    const qreal arrowW = qMax(3.0, s * (s >= 32 ? 0.2 : 0.16));
+    const qreal gap = s >= 32 ? 1.5 : 0.5;
     const qreal lineH = (s - 2 * pad) / 2.0;
     const qreal textW = s - 2 * pad - arrowW - gap;
-    const QFont f = fitFont(a, b, textW, lineH);
+    const QFont f = fitFont(a, b, ref, textW, lineH);
     const QFontMetricsF m(f);
     const qreal cap = m.capHeight();
     const qreal right = s - pad;

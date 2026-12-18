@@ -74,13 +74,14 @@ int main(int argc, char *argv[]) {
     cli.addHelpOption();
     cli.addVersionOption();
     const QCommandLineOption hidden("hidden", "Start in the tray without showing the window.");
+    const QCommandLineOption page("page", "Open on page <n>: 0 概览 1 代理 2 配置 3 连接 4 规则 5 日志 6 设置.", "n");
     const QCommandLineOption theme("theme", "Theme for this session: system, dark or light.", "theme");
     const QCommandLineOption shotDir("screenshot-dir", "Write page screenshots to <dir>.", "dir");
     const QCommandLineOption shotAll("screenshot-all", "Capture every page in dark and light, then exit.");
     const QCommandLineOption shotPages("screenshot-pages", "Comma separated subset of shots.", "names");
     const QCommandLineOption shotThemes("screenshot-themes", "Comma separated themes (default dark,light).", "names");
     const QCommandLineOption shotPrefix("screenshot-prefix", "File name prefix for screenshots.", "prefix");
-    cli.addOptions({hidden, theme, shotDir, shotAll, shotPages, shotThemes, shotPrefix});
+    cli.addOptions({hidden, page, theme, shotDir, shotAll, shotPages, shotThemes, shotPrefix});
     cli.process(app);
 
     const bool screenshot = cli.isSet(shotDir) && (cli.isSet(shotAll) || cli.isSet(shotPages));
@@ -123,6 +124,7 @@ int main(int argc, char *argv[]) {
     // Without a tray there is no way back to a hidden window, so show it regardless of --hidden.
     if (screenshot || !cli.isSet(hidden) || !tray || !tray->available()) raise(window);
     window->setProperty("trayAvailable", tray && tray->available());
+    if (cli.isSet(page)) window->setProperty("page", qBound(0, cli.value(page).toInt(), 6));
 
     ScreenshotRunner *runner = nullptr;
     if (screenshot) {

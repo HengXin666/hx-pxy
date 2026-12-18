@@ -1,5 +1,6 @@
 // Live connections, updated by diffing each snapshot by id: removed rows are removed, new rows appended,
 // changed rows get one dataChanged; the model is never reset per tick, so views keep scroll and delegates.
+// See .agents/notes/implemented/feature/2026-12-19-qt-desktop-client.md
 #pragma once
 
 #include <QAbstractListModel>

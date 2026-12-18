@@ -1,7 +1,8 @@
 // The one object QML talks to: owns the API client, the event streams and every model.
 // State comes only from hx-pxyd: `state` replaces status, `groups` replaces groups, and a revision change
 // refetches profiles and rules; nothing is cached beyond what the events refresh.
-// Write actions are in backend_actions.cpp.
+// Write actions are in backend_actions.cpp. Why it is shaped this way:
+// .agents/notes/implemented/feature/2026-12-19-qt-desktop-client.md
 #pragma once
 
 #include <QFutureWatcher>

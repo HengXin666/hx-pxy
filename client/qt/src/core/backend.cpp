@@ -88,7 +88,13 @@ void Backend::setConnected(bool c, const QString &error) {
     if (c == m_connected && error == m_connError) return;
     m_connected = c;
     m_connError = c ? QString() : error;
-    if (!c) m_status->invalidate();
+    if (!c) {
+        // Nothing stale may look live: status, rates and connections go; groups stay (greyed by the
+        // status) so a short daemon restart does not blank the 代理 page.
+        m_status->invalidate();
+        m_traffic->clear();
+        m_connModel->clear();
+    }
     emit connectedChanged();
 }
 

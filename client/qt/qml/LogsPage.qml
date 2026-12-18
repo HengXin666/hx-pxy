@@ -60,8 +60,9 @@ ColumnLayout {
             spacing: 3
             ScrollBar.vertical: ScrollBar {}
             // stick to the newest line unless the user scrolled up
-            onCountChanged: if (page.follow) Qt.callLater(positionViewAtEnd)
+            onCountChanged: if (page.follow && page.visible) Qt.callLater(positionViewAtEnd)
             onMovementEnded: page.follow = atYEnd
+            onVisibleChanged: if (visible && page.follow) positionViewAtEnd()
             delegate: RowLayout {
                 required property string timeText
                 required property string level

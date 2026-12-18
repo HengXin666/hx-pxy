@@ -84,7 +84,8 @@ Flickable {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: page.st.mode === "global" ? "全部流量走 GLOBAL 组选中的节点"
+                    text: !page.live ? "-"
+                        : page.st.mode === "global" ? "全部流量走 GLOBAL 组选中的节点"
                         : page.st.mode === "direct" ? "全部流量直连, 不经过代理"
                         : "按规则表分流 (" + backend.rules.count + " 条规则)"
                     color: Theme.mutedForeground
@@ -222,12 +223,7 @@ Flickable {
                     Rectangle {
                         width: 10; height: 10; radius: 5
                         color: page.st.dataplaneRunning ? Theme.success : Theme.destructive
-                        SequentialAnimation on opacity {
-                            running: page.st.dataplaneRunning
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 0.35; duration: 900 }
-                            NumberAnimation { to: 1; duration: 900 }
-                        }
+                        // no pulse animation: an endless animation repaints the window 60 times a second
                     }
                     Text {
                         text: !page.live ? "未知" : page.st.dataplaneRunning ? "Mihomo 运行中" : "Mihomo 未运行"
