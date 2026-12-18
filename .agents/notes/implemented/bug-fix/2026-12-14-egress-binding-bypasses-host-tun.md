@@ -22,7 +22,8 @@ Decision-ID: egress-binding-bypasses-host-tun
 ## Decision
 
 - 去掉无线网卡跳过: `auto` 与显式网卡名对 Wi-Fi 一视同仁, 写入全局 `interface-name`。
-- `auto` 只在宿主机存在已启用的 TUN 设备 (`/sys/class/net/<name>/tun_flags`) 时绑定;
+- `auto` 只在宿主机存在已启用的三层 TUN 设备 (`/sys/class/net/<name>/tun_flags` 含 IFF_TUN `0x0001`) 时绑定;
+  虚拟机的 TAP 端口 (如 libvirt `vnet0`, `0x5002`) 只承载来宾流量, 不算; tun_flags 读不出或解析不了时按 TUN 算, 绑定是安全的一侧;
   没有 TUN 时不绑定, 数据面跟随系统路由, 与改动前的无 TUN 主机行为一致。
 - 健康检查和延迟测试由同一个 Mihomo 进程拨号, 全局 `interface-name` 同样覆盖它们。
 
@@ -40,20 +41,21 @@ routing-mark 无处匹配; 而绑定网卡的套接字查路由时带 oif, 表 2
 - **用 `routing-mark`。** 最强理由: 不把出口钉在某张网卡上, 网络切换后无需重启。
   否决: 需要宿主机 TUN 配合加 fwmark 例外规则, Verge 默认没有, 单边设置不起作用。
 - **每次编译重新解析网卡。** 最强理由: Wi-Fi 与有线切换、TUN 晚于控制面启动时也能跟上。
-  否决: 现有契约是启动时解析一次, 改成每次编译要动 Compiler 与 Manager 的状态和测试; 先保持启动时解析,
-  切换网络后重启控制面即可。
+  否决: 只有别的变更触发 Apply 时才会重判; 启动后的跟随改由后台任务负责, 见
+  `.agents/notes/implemented/bug-fix/2026-12-18-egress-follows-host-after-startup.md`
 
 ## Consequences
 
 - 有 TUN 的主机上, 受管 Mihomo 的全部出站 (含 UDP 与健康检查) 直连物理网卡, 不再经过宿主机代理。
 - 节点必须从本机网络直接可达; 以前靠宿主机机场才连得上的节点 (实测 hysteria2 居多) 会被健康检查判死。
   需要旧行为时设 `HX_PXY_MIHOMO_EGRESS_INTERFACE=off`。
-- 出口网卡在启动时确定; 默认路由换网卡或 TUN 在控制面之后才启动时, 需要重启控制面。
+- 启动时先解析一次; 之后默认路由换网卡, TUN 晚于控制面启动或关闭时由后台任务跟随, 见
+  `.agents/notes/implemented/bug-fix/2026-12-18-egress-follows-host-after-startup.md`
 
 ## Testing
 
 `internal/dataplane/mihomo/egress_test.go` 的 `TestTunDevicePresentNeedsAnUpTunDevice` 覆盖:
-只有物理网卡, 有启用的 TUN, TUN 未启用, 没有网卡四种情况。
+只有物理网卡, 有启用的 TUN, TUN 未启用, 只有虚拟机 TAP, TAP 与 TUN 并存, tun_flags 无法解析, 没有网卡七种情况。
 
 2026-12-14 本机实测 (Verge TUN: auto-route, auto-redirect, strict-route false; 默认路由 wlo1):
 绑定 wlo1 的 TCP 套接字本地地址为 `192.168.5.189%wlo1`, Verge `/connections` 看不到绑定的 TCP 与 UDP;

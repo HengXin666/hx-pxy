@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -62,14 +63,28 @@ func ResolveEgressInterface(value string) (string, error) {
 	return device.Name, nil
 }
 
-// tunDevicePresent reports whether any up interface is a TUN device; the
-// kernel exposes tun_flags under sysfs only for TUN and TAP devices.
+// iffTUN is the IFF_TUN bit of tun_flags; TAP devices carry IFF_TAP instead
+const iffTUN = 0x0001
+
+// tunDevicePresent reports whether any up interface is a layer 3 TUN device,
+// the kind host proxies route host traffic through; TAP devices such as VM
+// vnet ports carry guest frames and never capture host dials. The kernel
+// exposes tun_flags under sysfs only for TUN and TAP devices; a value that
+// cannot be read or parsed counts as TUN, since binding is the safe side
 func tunDevicePresent(sysClassNet string, devices []net.Interface) bool {
 	for _, device := range devices {
 		if device.Flags&net.FlagUp == 0 {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(sysClassNet, device.Name, "tun_flags")); err == nil {
+		raw, err := os.ReadFile(filepath.Join(sysClassNet, device.Name, "tun_flags"))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return true
+		}
+		flags, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 0, 32)
+		if err != nil || flags&iffTUN != 0 {
 			return true
 		}
 	}

@@ -163,6 +163,7 @@ func run(logger *slog.Logger) error {
 		cfg.RuntimeConfigPath,
 		logger,
 		mihomo.WithEgressInterface(egressInterface),
+		mihomo.WithEgressSpec(cfg.MihomoEgressInterface),
 		mihomo.WithProcessMaxProcs(cfg.MihomoMaxProcs),
 		mihomo.WithLogRotation(cfg.MihomoLogMaxBytes, cfg.MihomoLogBackups),
 		mihomo.WithExternalProcess(cfg.MihomoExternal),
@@ -545,8 +546,8 @@ func run(logger *slog.Logger) error {
 		serverErrors <- nil
 	}()
 
-	// 6 个 scheduler/service 后台任务 + 日志保留清理 + Docker 入口网桥观察 = 8。
-	const backgroundTasks = 8
+	// 6 个 scheduler/service 后台任务 + 日志保留清理 + Docker 入口网桥观察 + 出口网卡跟随 = 9。
+	const backgroundTasks = 9
 	backgroundErrors := make(chan error, backgroundTasks)
 	runBackground := func(name string, task func(context.Context) error) {
 		go func() {
@@ -576,6 +577,7 @@ func run(logger *slog.Logger) error {
 	runBackground("traffic_service", trafficService.Run)
 	runBackground("log_retention", logRetentionRunner.Run)
 	runBackground("docker_entry_watch", mihomoManager.RunDockerEntryWatch)
+	runBackground("egress_watch", mihomoManager.RunEgressWatch)
 	drainBackground := func(alreadyRead int) error {
 		var joined error
 		for index := alreadyRead; index < backgroundTasks; index++ {
