@@ -363,6 +363,11 @@ type Server struct {
 	quickstart        QuickstartService
 	dockerAccess      DockerAccessService
 	entry             EntryService
+	// client, clientToken and clientLogs serve /api/v1/client/* in the
+	// client profile only; see client.go.
+	client      ClientService
+	clientToken string
+	clientLogs  ProxyLogService
 }
 
 type errorResponse struct {
@@ -446,6 +451,9 @@ func (s *Server) routes() *http.ServeMux {
 		s.handleItem(writer, request, artifact.KindExport, "/api/v1/exports/")
 	})
 	s.registerEntryRoutes(mux)
+	if s.client != nil {
+		mux.Handle(ClientPrefix, s.clientAuth(s.clientRoutes()))
+	}
 	if s.subscriptions != nil {
 		mux.HandleFunc("/api/v1/subscriptions", s.handleSubscriptions)
 		mux.HandleFunc("/api/v1/subscriptions/", s.handleSubscription)

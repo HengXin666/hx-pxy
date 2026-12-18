@@ -121,3 +121,19 @@ func validTestConfig(t *testing.T) Config {
 		MihomoLogBackups:      2,
 	}
 }
+
+func TestConfigProfile(t *testing.T) {
+	t.Setenv("HX_PXY_PROFILE", "")
+	if cfg := Default(); cfg.Profile != ProfileServer || cfg.IsClient() {
+		t.Fatalf("default profile = %q", cfg.Profile)
+	}
+	t.Setenv("HX_PXY_PROFILE", "Client")
+	if !Default().IsClient() {
+		t.Fatal("HX_PXY_PROFILE=Client must select the client profile")
+	}
+	config := validTestConfig(t)
+	config.Profile = "desktop"
+	if err := config.Validate(); err == nil {
+		t.Fatal("an unknown profile must be rejected")
+	}
+}

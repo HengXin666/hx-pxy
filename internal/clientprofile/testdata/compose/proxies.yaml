@@ -1,0 +1,4 @@
+prepend:
+  - {name: 自建, type: vless, server: vps.example.invalid, port: 443, uuid: 00000000-0000-0000-0000-000000000000}
+delete:
+  - 过期节点

@@ -16,6 +16,7 @@
 - v1 数据面固定为 Mihomo；不得自行实现 VMess / VLESS / Trojan / Hysteria / TUIC /
   SOCKS5 或 HTTP CONNECT 数据转发。
 - 浏览器 SSH 终端属于 v2，不得挤入 v1 核心链路。
+- 两种形态共用一套代码: `HX_PXY_PROFILE=server` (服务器) 与 `client` (桌面, 取代本机 Clash 客户端); 客户端形态下一台机器只允许 hx-pxy 的一个 TUN。见 `docs/CLIENT.md`。
 - “支持全部协议”必须表述为数据面当前版本支持的协议集合，不能伪造协议兼容性。
 
 ## 2. 固定技术栈
@@ -34,7 +35,9 @@
 
 ### 前端
 
-- React + TypeScript + Tailwind CSS + shadcn/ui，图标用 Lucide。
+- Web 控制台: React + TypeScript + HX-UI (`@hx/ui` 发布版)，只用 HX-UI 令牌; 缺组件先进 HX-UI 再消费 (HX-Home `.agents/rules.md`「前端」)。
+  现有 shadcn/ui 组件按 `docs/CLIENT.md` P2 迁走。图标用 Lucide。
+- 桌面客户端: `client/qt/`, C++ + Qt6 (Qt Quick + C++ 模型), CMake; 只调用 hx-pxyd 公开 API, 不直连 Mihomo External Controller。
 - 生产构建为静态资源，不运行 Node.js Server。
 - 状态管理区分 Server State 和本地 UI State；禁止把所有状态塞进单个全局 Store。
 

@@ -1252,6 +1252,47 @@ CREATE TABLE node_exit_profiles (
 ) STRICT;
 `,
 	},
+	{
+		version: 44,
+		name:    "client_profiles",
+		// Desktop (HX_PXY_PROFILE=client) Clash profiles, their enhancement
+		// layers and the selected member of each group per profile.
+		// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
+		sql: `
+CREATE TABLE client_profiles (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('remote', 'local')),
+    url_encrypted BLOB,
+    content BLOB NOT NULL,
+    auto_update_minutes INTEGER NOT NULL DEFAULT 0 CHECK (auto_update_minutes >= 0),
+    usage_json TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    verge_uid TEXT,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE UNIQUE INDEX client_profiles_verge_uid ON client_profiles(verge_uid) WHERE verge_uid IS NOT NULL;
+
+CREATE TABLE client_enhancements (
+    scope TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('merge', 'rules', 'proxies', 'groups', 'script')),
+    content TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (scope, kind)
+) STRICT;
+
+CREATE TABLE client_selections (
+    profile_id TEXT NOT NULL REFERENCES client_profiles(id) ON DELETE CASCADE,
+    group_name TEXT NOT NULL,
+    now TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (profile_id, group_name)
+) STRICT;
+`,
+	},
 }
 
 func (s *Store) migrate(ctx context.Context) error {

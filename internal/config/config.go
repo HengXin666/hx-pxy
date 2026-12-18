@@ -11,7 +11,18 @@ import (
 	"strings"
 )
 
+// Profiles select the shape of one hx-pxyd: a server control plane, or the
+// desktop client that replaces a local Clash client (docs/CLIENT.md).
+const (
+	ProfileServer = "server"
+	ProfileClient = "client"
+)
+
 type Config struct {
+	// Profile is HX_PXY_PROFILE: server (default) or client. Only the client
+	// profile registers /api/v1/client/* and merges a Clash profile into the
+	// data plane document.
+	Profile           string
 	ListenAddress     string
 	DataDirectory     string
 	ApplicationConfig string
@@ -58,6 +69,7 @@ type Config struct {
 func Default() Config {
 	dataDirectory := envOrDefault("HX_PXY_DATA_DIR", "./data")
 	return Config{
+		Profile:           strings.ToLower(envOrDefault("HX_PXY_PROFILE", ProfileServer)),
 		ListenAddress:     envOrDefault("HX_PXY_LISTEN", "127.0.0.1:19090"),
 		DataDirectory:     dataDirectory,
 		ApplicationConfig: envOrDefault("HX_PXY_CONFIG", "./config.yaml"),
@@ -87,6 +99,9 @@ func Default() Config {
 }
 
 func (config Config) Validate() error {
+	if config.Profile != "" && config.Profile != ProfileServer && config.Profile != ProfileClient {
+		return fmt.Errorf("profile %q is not server or client", config.Profile)
+	}
 	if strings.TrimSpace(config.ListenAddress) == "" {
 		return errors.New("listen address is required")
 	}
@@ -128,6 +143,9 @@ func (config Config) Validate() error {
 	}
 	return nil
 }
+
+// IsClient reports the desktop client profile; empty means server.
+func (config Config) IsClient() bool { return config.Profile == ProfileClient }
 
 func (config Config) EnsureDirectories() error {
 	directories := []string{

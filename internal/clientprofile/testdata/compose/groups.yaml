@@ -1,0 +1,4 @@
+append:
+  - {name: CLAUDE, type: select, proxies: [自建, 节点选择]}
+delete:
+  - 广告

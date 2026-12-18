@@ -1,0 +1,60 @@
+# synthetic Clash Verge Rev profiles.yaml
+current: Rremote01
+items:
+- uid: Merge
+  type: merge
+  name: null
+  file: Merge.yaml
+  updated: 1769228401
+- uid: Script
+  type: script
+  name: null
+  file: Script.js
+  updated: 1769228401
+- uid: mMerge01
+  type: merge
+  file: mMerge01.yaml
+- uid: sScript01
+  type: script
+  file: sScript01.js
+- uid: rRules01
+  type: rules
+  file: rRules01.yaml
+- uid: pProxies01
+  type: proxies
+  file: pProxies01.yaml
+- uid: gGroups01
+  type: groups
+  file: gGroups01.yaml
+- uid: Rremote01
+  type: remote
+  name: 示例云
+  file: Rremote01.yaml
+  desc: ''
+  url: https://sub.example.invalid/api/v1/client/subscribe?token=synthetic
+  selected:
+  - name: 节点选择
+    now: 日本01
+  updated: 1797600932
+  extra:
+    upload: 100
+    download: 200
+    total: 1000
+    expire: 1798761600
+  option:
+    update_interval: 1440
+    merge: mMerge01
+    script: sScript01
+    rules: rRules01
+    proxies: pProxies01
+    groups: gGroups01
+- uid: Llocal01
+  type: local
+  name: 本地
+  file: Llocal01.yaml
+  option:
+    rules: missingRules
+- uid: Lbroken
+  type: local
+  name: broken
+  file: ../escape.yaml

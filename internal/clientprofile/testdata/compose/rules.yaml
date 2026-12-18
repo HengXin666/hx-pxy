@@ -1,0 +1,6 @@
+prepend:
+  - DOMAIN-SUFFIX,bilibili.com,DIRECT
+append:
+  - DOMAIN-SUFFIX,append-before-match.example,DIRECT
+delete:
+  - DOMAIN-SUFFIX, old.example, DIRECT
