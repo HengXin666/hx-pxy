@@ -75,6 +75,8 @@ type Manager struct {
 	// withheld is the Docker companion entries the running document leaves
 	// out; see manager_docker_entries.go.
 	withheld dockerEntryState
+	// egress follows the host egress after startup; see egress_watch.go.
+	egress egressWatchState
 }
 
 type ManagerOption func(*Manager) error
