@@ -1,0 +1,55 @@
+// Client-side preferences (QSettings, ~/.config/HX/hx-pxy-client.conf): backend URL, token file, theme,
+// latency test, autostart. Only UI preferences live here; proxy state lives in hx-pxyd.
+#pragma once
+
+#include <QObject>
+#include <QSettings>
+
+class AppSettings : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString baseUrl READ baseUrl WRITE setBaseUrl NOTIFY connectionChanged)
+    Q_PROPERTY(QString tokenFile READ tokenFile WRITE setTokenFile NOTIFY connectionChanged)
+    Q_PROPERTY(QString effectiveBaseUrl READ effectiveBaseUrl NOTIFY connectionChanged)
+    Q_PROPERTY(QString effectiveTokenFile READ effectiveTokenFile NOTIFY connectionChanged)
+    Q_PROPERTY(bool urlFromEnv READ urlFromEnv CONSTANT)
+    Q_PROPERTY(bool tokenFromEnv READ tokenFromEnv CONSTANT)
+    Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY themeChanged)
+    Q_PROPERTY(QString latencyUrl READ latencyUrl WRITE setLatencyUrl NOTIFY latencyChanged)
+    Q_PROPERTY(int latencyTimeoutMs READ latencyTimeoutMs WRITE setLatencyTimeoutMs NOTIFY latencyChanged)
+    Q_PROPERTY(bool autostart READ autostart WRITE setAutostart NOTIFY autostartChanged)
+public:
+    explicit AppSettings(QObject *parent = nullptr);
+
+    QString baseUrl() const;
+    void setBaseUrl(const QString &u);
+    QString tokenFile() const;
+    void setTokenFile(const QString &f);
+    QString effectiveBaseUrl() const;
+    QString effectiveTokenFile() const;
+    bool urlFromEnv() const;
+    bool tokenFromEnv() const;
+
+    QString theme() const;  // system | dark | light
+    void setTheme(const QString &t);
+    QString latencyUrl() const;
+    void setLatencyUrl(const QString &u);
+    int latencyTimeoutMs() const;
+    void setLatencyTimeoutMs(int ms);
+
+    bool autostart() const;
+    void setAutostart(bool on);
+
+    // Session override (--theme on the command line, screenshot mode); not persisted.
+    void overrideTheme(const QString &t);
+
+signals:
+    void connectionChanged();
+    void themeChanged();
+    void latencyChanged();
+    void autostartChanged();
+    void error(const QString &text);
+
+private:
+    QSettings m_s;
+    QString m_themeOverride;
+};
