@@ -36,6 +36,7 @@ Decision-ID: client-profile-backend
 - **系统代理** (`internal/sysproxy`) 先写 `$XDG_STATE_HOME/hx-pxy/restore.json` 再改 KDE / GNOME / environment.d,
   关闭或正常退出按记录写回原值; 启动时记录还在而开关为关, 视为上次崩溃并还原.
 - **脚本引擎用 `github.com/dop251/goja`**: 纯 Go, 无 CGO, 不起外部进程, `Interrupt` 能硬性打断死循环; 只在编译与保存时运行.
+- Verge 导入先把 Verge 目录里的 geo 数据库 (Country.mmdb, geoip.dat, geosite.dat, ASN.mmdb) 补进 Mihomo 主目录, 不覆盖已有文件; 否则 `mihomo -t` 会在校验时下载它们, 而下载本身要经过还没配好的代理
 
 ## Alternatives considered
 
