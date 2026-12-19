@@ -191,7 +191,7 @@ func TestRemoteUnauthorizedKey(t *testing.T) {
 	}
 	// A refused key is a 502 here, never a 401 a client would read as its own.
 	refused := doJSON(t, http.MethodGet, h.local.URL+RemotesPrefix+h.id+"/api/nodes", "", http.StatusBadGateway)
-	if refused["error"].(map[string]any)["code"] != "unauthorized" {
+	if refused["error"].(map[string]any)["code"] != "remote_unauthorized" {
 		t.Fatalf("passthrough with a refused key = %v", refused)
 	}
 }

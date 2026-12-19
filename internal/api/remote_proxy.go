@@ -132,7 +132,7 @@ func (s *Server) handleRemotePassthrough(writer http.ResponseWriter, request *ht
 				s.writeAPIError(writer, request, http.StatusGatewayTimeout, "remote_timeout", "remote did not answer within 30 s")
 			default:
 				failure := remote.Classify(err)
-				s.writeAPIError(writer, request, http.StatusBadGateway, failure.Code, failure.Message)
+				s.writeAPIError(writer, request, http.StatusBadGateway, remoteErrorCode(failure), failure.Message)
 			}
 		},
 	}
@@ -164,12 +164,12 @@ func isEventStream(contentType string) bool {
 	return mediaType == "text/event-stream"
 }
 
-// rewriteUnauthorized turns the remote's 401 into a 502 unauthorized: a 401
+// rewriteUnauthorized turns the remote's 401 into a 502 remote_unauthorized: a 401
 // on this daemon means the caller's local credential is wrong, and a client
 // must not drop its local token because the remote key was refused.
 func rewriteUnauthorized(response *http.Response, id string) {
 	_ = response.Body.Close()
-	body := fmt.Sprintf(`{"error":{"code":"unauthorized","message":"remote rejected the API key","request_id":%q}}`+"\n", id)
+	body := fmt.Sprintf(`{"error":{"code":"remote_unauthorized","message":"remote rejected the API key","request_id":%q}}`+"\n", id)
 	response.StatusCode = http.StatusBadGateway
 	response.Status = strconv.Itoa(http.StatusBadGateway) + " " + http.StatusText(http.StatusBadGateway)
 	response.Body = io.NopCloser(bytes.NewBufferString(body))

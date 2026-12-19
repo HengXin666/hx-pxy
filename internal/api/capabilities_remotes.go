@@ -13,9 +13,9 @@ func remoteCapabilityEndpoints() []CapabilityEndpoint {
 		{Name: "api_key", Type: "string", Description: "API key of the remote (POST /api/v1/auth/api-keys there). Write-only: sealed with the master key and read back as api_key_masked. On PUT, omit it to keep the stored key, send \"\" to clear it."},
 	}
 	connectErrors := []CapabilityError{
-		{Status: 502, Code: "unreachable", Meaning: "The remote or its ssh tunnel could not be reached; the message carries the cause (ssh stderr for the ssh transport)."},
-		{Status: 502, Code: "tls_error", Meaning: "The remote's certificate was not trusted or the TLS handshake failed."},
-		{Status: 502, Code: "unauthorized", Meaning: "The remote refused the stored API key.", Remediation: "PUT a new api_key."},
+		{Status: 502, Code: "remote_unreachable", Meaning: "The remote or its ssh tunnel could not be reached; the message carries the cause (ssh stderr for the ssh transport)."},
+		{Status: 502, Code: "remote_tls_error", Meaning: "The remote's certificate was not trusted or the TLS handshake failed."},
+		{Status: 502, Code: "remote_unauthorized", Meaning: "The remote refused the stored API key.", Remediation: "PUT a new api_key."},
 	}
 	return []CapabilityEndpoint{
 		{ID: "remote.list", Method: http.MethodGet, Path: RemotesPath, Auth: "api-key", Summary: "List registered remote hx-pxyd servers with api_key_masked and the last test result.", ResponseRef: "items[]: id, name, transport, url | ssh, api_key_masked, created_at, updated_at, last_test."},
