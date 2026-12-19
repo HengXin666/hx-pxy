@@ -43,22 +43,25 @@ Page {
     Card {
         title: "实时速率 (每秒)"
         actions: [
+            Button { size: "sm"; kind: "ghost"; iconName: "arrow-up-right"; text: "查看连接"; onClicked: page.navigate(3) },
             Badge {
+                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                 text: !page.live ? "未连接" : page.st.mode === "global" ? "全局模式" : page.st.mode === "direct" ? "直连模式" : "规则模式"
                 tone: page.live ? "brand" : "neutral"
                 dot: true
             }
         ]
         RowLayout {
+            id: stats
             Layout.fillWidth: true
-            spacing: Theme.space8
+            // narrow windows (1000 px) squeeze the gaps instead of pushing the card past the page
+            spacing: page.width < 1100 ? Theme.space4 : Theme.space8
             StatTile { value: page.speedValue(backend.traffic.upText); unit: "/s"; caption: "上传"; tint: Theme.chart1; Layout.preferredWidth: 130 }
             StatTile { value: page.speedValue(backend.traffic.downText); unit: "/s"; caption: "下载"; tint: Theme.chart2; Layout.preferredWidth: 130 }
             StatTile { value: backend.formatBytes(backend.connectionModel.uploadTotal); caption: "上传总量" }
             StatTile { value: backend.formatBytes(backend.connectionModel.downloadTotal); caption: "下载总量" }
             StatTile { value: String(backend.connectionModel.count); caption: "活动连接" }
             Item { Layout.fillWidth: true }
-            Button { size: "sm"; kind: "ghost"; iconName: "arrow-up-right"; text: "查看连接"; onClicked: page.navigate(3) }
         }
         AreaChart {
             Layout.fillWidth: true
