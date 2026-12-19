@@ -376,6 +376,8 @@ type Server struct {
 	clientLogs  ProxyLogService
 	// events is the global revision and change feed (events.go).
 	events *eventHub
+	// remotes registers remote daemons and forwards to them (remotes.go).
+	remotes RemoteService
 }
 
 type errorResponse struct {
@@ -461,6 +463,7 @@ func (s *Server) routes() *http.ServeMux {
 		s.handleItem(writer, request, artifact.KindExport, "/api/v1/exports/")
 	})
 	s.registerEntryRoutes(mux)
+	s.registerRemoteRoutes(mux)
 	mux.HandleFunc(EventsPath, s.handleEvents)
 	if s.client != nil {
 		mux.Handle(ClientPrefix, s.clientAuth(s.clientRoutes()))

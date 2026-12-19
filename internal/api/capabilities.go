@@ -271,7 +271,7 @@ func (s *Server) CapabilityCatalog() CapabilityCatalog {
 			},
 		},
 		Enums:        enums,
-		Endpoints:    append(append(capabilityEndpoints(), networkCapabilityEndpoints()...), entryCapabilityEndpoints()...),
+		Endpoints:    append(append(append(capabilityEndpoints(), networkCapabilityEndpoints()...), entryCapabilityEndpoints()...), remoteCapabilityEndpoints()...),
 		Workflows:    capabilityWorkflows(),
 		NotSupported: capabilityNotSupported(),
 		ObjectModel:  capabilityObjectModel(),

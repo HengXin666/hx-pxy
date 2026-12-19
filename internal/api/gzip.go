@@ -52,6 +52,9 @@ func isNonCompressiblePath(path string) bool {
 		return true
 	case strings.HasPrefix(path, "/__hx-proxy__/"):
 		return true
+	case remotePassthroughPath(path):
+		// The remote compresses on its own; its encoding passes through.
+		return true
 	default:
 		return false
 	}
