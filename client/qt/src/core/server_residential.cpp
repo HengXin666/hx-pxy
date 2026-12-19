@@ -6,6 +6,7 @@
 
 #include "api/api_client.h"
 #include "core/error_text.h"
+#include "models/residential_form.h"
 #include "models/residential_rows.h"
 
 using api::ApiClient;
@@ -45,9 +46,16 @@ void ServerResidential::setError(const QString &e) {
 void ServerResidential::refresh() {
     sync();
     setError({});
+    if (m_catalog.isEmpty()) {
+        m_api->get(QStringLiteral("/residential/presets"), this, [this](const Reply &r) {
+            if (r.ok()) applyPresets(r.json().object());
+        });
+    }
     begin();
     m_api->get(QStringLiteral("/proxy-groups"), this, [this](const Reply &g) {
         const QJsonArray groups = g.json().object().value("items").toArray();
+        m_groups = groups;
+        emit choicesChanged();
         m_api->get(QStringLiteral("/residential/providers"), this, [this, groups](const Reply &r) {
             end();
             if (!r.ok()) return setError(errtext::forCode(r.code, r.message));
@@ -66,13 +74,22 @@ void ServerResidential::applyProviders(const QJsonArray &items, const QJsonArray
     QHash<QString, QString> names;
     for (const auto &v : groups) names.insert(v.toObject().value("id").toString(), v.toObject().value("name").toString());
     QList<QVariantMap> rows;
-    for (const auto &v : items) rows << residential::providerRow(v.toObject(), names);
+    m_rawProviders.clear();
+    m_providerOrder = items;
+    for (const auto &v : items) {
+        rows << residential::providerRow(v.toObject(), names);
+        m_rawProviders.insert(v.toObject().value("id").toString(), v.toObject());
+    }
     m_providers->replace(rows);
 }
 
 void ServerResidential::applyChannels(const QJsonArray &items) {
     QList<QVariantMap> rows;
-    for (const auto &v : items) rows << residential::channelRow(v.toObject());
+    m_rawChannels.clear();
+    for (const auto &v : items) {
+        rows << residential::channelRow(v.toObject());
+        m_rawChannels.insert(v.toObject().value("id").toString(), v.toObject());
+    }
     m_channels->replace(rows);
 }
 
@@ -123,4 +140,104 @@ void ServerResidential::removeProvider(const QString &id) {
 
 void ServerResidential::removeChannel(const QString &id) {
     removeAt(m_channels, QStringLiteral("/residential/channels"), id);
+}
+
+void ServerResidential::applyPresets(const QJsonObject &catalog) {
+    m_catalog = catalog;
+    emit choicesChanged();
+}
+
+QVariantList ServerResidential::presets() const {
+    QVariantList out;
+    for (const auto &v : m_catalog.value("items").toArray()) {
+        const QJsonObject p = v.toObject();
+        out << QVariantMap{{"vendor", p.value("vendor").toString()}, {"label", p.value("label").toString()},
+                           {"verified", p.value("verified").toBool()}};
+    }
+    return out;
+}
+
+QStringList ServerResidential::workerProtocols() const {
+    QStringList out;
+    for (const auto &v : m_catalog.value("worker_protocols").toArray()) out << v.toString();
+    return out;
+}
+
+QVariantList ServerResidential::groupChoices() const {
+    QVariantList out;
+    for (const auto &v : m_groups) {
+        const QJsonObject g = v.toObject();
+        if (g.value("enabled").toBool()) out << QVariantMap{{"id", g.value("id").toString()}, {"name", g.value("name").toString()}};
+    }
+    return out;
+}
+
+QVariantMap ServerResidential::providerForm(const QString &id) const {
+    if (!id.isEmpty()) return resform::providerForm(m_rawProviders.value(id));
+    // a new provider starts from the BestProxy preset, as on the Web console
+    return applyPreset(resform::providerForm(), QStringLiteral("bestproxy"));
+}
+
+QVariantMap ServerResidential::applyPreset(const QVariantMap &form, const QString &vendor) const {
+    QJsonObject preset;
+    for (const auto &v : m_catalog.value("items").toArray())
+        if (v.toObject().value("vendor").toString() == vendor) preset = v.toObject();
+    QVariantMap f = resform::applyPreset(form, preset, vendor);
+    f.insert("id", form.value("id"));
+    f.insert("version", form.value("version"));
+    return f;
+}
+
+QStringList ServerResidential::protocolChoices(const QString &rotationMode) const {
+    return resform::protocolChoices(rotationMode, workerProtocols());
+}
+
+QString ServerResidential::providerProblem(const QVariantMap &form) const {
+    const QString p = resform::providerProblem(form);
+    if (!p.isEmpty()) return p;
+    if (!protocolChoices(form.value("rotationMode").toString()).contains(form.value("protocol").toString()))
+        return QStringLiteral("这种轮换模式不支持协议 %1").arg(form.value("protocol").toString().toUpper());
+    return {};
+}
+
+QVariantMap ServerResidential::channelForm(const QString &id) const {
+    if (!id.isEmpty()) return resform::channelForm(m_rawChannels.value(id));
+    // the first enabled provider, else the first one
+    QJsonObject pick;
+    for (const auto &v : m_providerOrder) {
+        if (pick.isEmpty() || (!pick.value("enabled").toBool() && v.toObject().value("enabled").toBool())) pick = v.toObject();
+    }
+    return resform::channelForm({}, pick);
+}
+
+QVariantMap ServerResidential::withProvider(const QVariantMap &form, const QString &providerId) const {
+    return resform::withProvider(form, m_rawProviders.value(providerId));
+}
+
+QString ServerResidential::channelProblem(const QVariantMap &form) const { return resform::channelProblem(form); }
+
+void ServerResidential::save(const QString &kind, const QString &path, const QString &id, const QJsonObject &body) {
+    sync();
+    m_api->sendJson(id.isEmpty() ? "POST" : "PUT", id.isEmpty() ? path : path + QLatin1Char('/') + ApiClient::seg(id),
+                    QJsonDocument(body), this,
+                    [this, kind, id](const Reply &r) {
+                        emit saved(kind, r.ok(), r.ok() ? QString() : errtext::forCode(r.code, r.message));
+                        if (!r.ok()) return;
+                        const QString what = kind == QLatin1String("provider") ? QStringLiteral("供应商") : QStringLiteral("渠道");
+                        emit result(id.isEmpty() ? QStringLiteral("已新建%1").arg(what) : QStringLiteral("%1已保存").arg(what), false);
+                        refresh();
+                    },
+                    false);
+}
+
+void ServerResidential::saveProvider(const QVariantMap &form) {
+    const QString problem = providerProblem(form);
+    if (!problem.isEmpty()) return emit saved(QStringLiteral("provider"), false, problem);
+    save(QStringLiteral("provider"), QStringLiteral("/residential/providers"), form.value("id").toString(), resform::providerBody(form));
+}
+
+void ServerResidential::saveChannel(const QVariantMap &form) {
+    const QString problem = channelProblem(form);
+    if (!problem.isEmpty()) return emit saved(QStringLiteral("channel"), false, problem);
+    save(QStringLiteral("channel"), QStringLiteral("/residential/channels"), form.value("id").toString(), resform::channelBody(form));
 }
