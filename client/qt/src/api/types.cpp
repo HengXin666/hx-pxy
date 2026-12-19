@@ -124,6 +124,7 @@ Connection Connection::fromJson(const QJsonObject &o) {
     c.inbound = o.value("inbound").toString();
     c.inboundType = o.value("inboundType").toString();
     c.inboundPort = o.value("inboundPort").toInt();
+    c.source = o.value("source").toString();
     c.upload = i64(o.value("upload"));
     c.download = i64(o.value("download"));
     c.upSpeed = i64(o.value("upSpeed"));

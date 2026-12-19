@@ -84,7 +84,10 @@ type Connection struct {
 	// Inbound / InboundType / InboundPort: the Mihomo listener the connection
 	// entered by (inboundName, metadata type such as Tun or HTTP, inboundPort);
 	// the client's 拓扑 page groups its 入口 column by them (CLIENT_API §3.4).
-	Inbound     string    `json:"inbound,omitempty"`
+	Inbound string `json:"inbound,omitempty"`
+	// Source: where the connection came from, host:port as Mihomo saw it (a LAN device, a container, or this
+	// machine); empty when Mihomo reports none.
+	Source      string    `json:"source,omitempty"`
 	InboundType string    `json:"inboundType,omitempty"`
 	InboundPort int       `json:"inboundPort,omitempty"`
 	Upload      int64     `json:"upload"`

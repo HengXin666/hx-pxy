@@ -28,7 +28,7 @@ Qt ≥ 6.8 (Arch 当前 6.12; CI / 本仓库开发容器是 Debian 的 6.8.2)。
 
 ## 构建与运行
 
-CMake 用 FetchContent 拉 HX-UI-Qt 的固定标签 (`GIT_TAG v0.3.0`)。本地开发 (或离线) 指向一个 checkout:
+CMake 用 FetchContent 拉 HX-UI-Qt 的固定标签 (`GIT_TAG v0.3.1`)。本地开发 (或离线) 指向一个 checkout:
 
 ```sh
 cmake -S client/qt -B build/qt -G Ninja -DFETCHCONTENT_SOURCE_DIR_HXUIQT=$HOME/code/HX-UI-Qt   # 不加则从 GitHub 拉
@@ -125,7 +125,7 @@ linuxdeploy, linuxdeploy-plugin-qt, appimagetool 与 Mihomo 都按 `bundle.lock`
 安装:
 
 ```sh
-client/qt/packaging/install-local.sh dist/HX-Pxy-0.3.1-x86_64.AppImage   # --apps-dir 或 HX_APPS_DIR, 默认 ~/Apps
+client/qt/packaging/install-local.sh dist/HX-Pxy-0.3.2-x86_64.AppImage   # --apps-dir 或 HX_APPS_DIR, 默认 ~/Apps
 ```
 
 它把文件放进 `~/Apps`, 建稳定入口 `~/Apps/HX-Pxy.AppImage` (软链), 写 `~/.local/share/applications/hx-pxy.desktop`

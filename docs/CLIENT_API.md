@@ -152,7 +152,7 @@
 
 ### 3.4 连接与规则
 
-- `GET /connections` (`chains` 为 Mihomo 顺序: `chains[0]` 是最终出口) → `{"uploadTotal":0,"downloadTotal":0,"items":[{"id":"…","host":"…","destination":"1.2.3.4:443","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com","chains":["节点","组"],"inbound":"DEFAULT-MIXED","inboundType":"HTTP","inboundPort":7897,"upload":0,"download":0,"upSpeed":0,"downSpeed":0,"start":"…"}]}`
+- `GET /connections` (`chains` 为 Mihomo 顺序: `chains[0]` 是最终出口) → `{"uploadTotal":0,"downloadTotal":0,"items":[{"id":"…","host":"…","destination":"1.2.3.4:443","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com","chains":["节点","组"],"inbound":"DEFAULT-MIXED","inboundType":"HTTP","inboundPort":7897,"source":"192.168.1.20:51234","upload":0,"download":0,"upSpeed":0,"downSpeed":0,"start":"…"}]}`
   `inbound` / `inboundType` / `inboundPort` (可选, 旧守护进程不给) 是 Mihomo 连接元数据的 `inboundName` / `type` / `inboundPort`: 连接从哪个监听器进来 (如 `DEFAULT-TUN` + `Tun`, `DEFAULT-MIXED` + `HTTP` + 混合端口); 客户端拓扑页据此分入口
 - `DELETE /connections/{id}`, `DELETE /connections`
 - `GET /rules` → `[{"type":"DOMAIN-SUFFIX","payload":"bilibili.com","proxy":"DIRECT","source":"enhancement:rules"}]` (`source`: `profile` | `enhancement:<kind>` | `global:<kind>` | `client`)

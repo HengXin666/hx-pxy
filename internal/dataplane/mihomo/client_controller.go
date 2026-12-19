@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -308,6 +309,8 @@ type controllerConnections struct {
 		RulePayload string    `json:"rulePayload"`
 		Metadata    struct {
 			Network         string `json:"network"`
+			SourceIP        string `json:"sourceIP"`
+			SourcePort      string `json:"sourcePort"`
 			DestinationIP   string `json:"destinationIP"`
 			DestinationPort string `json:"destinationPort"`
 			Host            string `json:"host"`
@@ -342,9 +345,22 @@ func (m *Manager) Connections(ctx context.Context) (clientprofile.ConnectionsSna
 			Process: item.Metadata.Process, Rule: item.Rule, RulePayload: item.RulePayload,
 			Chains: append([]string{}, item.Chains...), Upload: item.Upload, Download: item.Download, Start: item.Start,
 			Inbound: item.Metadata.InboundName, InboundType: item.Metadata.Type, InboundPort: inboundPort,
+			Source: hostPort(item.Metadata.SourceIP, item.Metadata.SourcePort),
 		})
 	}
 	return snapshot, nil
+}
+
+// hostPort joins an address and port the way the 连接 page shows them; either may be missing.
+func hostPort(ip, port string) string {
+	switch {
+	case ip == "":
+		return ""
+	case port == "" || port == "0":
+		return ip
+	default:
+		return net.JoinHostPort(ip, port)
+	}
 }
 
 func (m *Manager) CloseConnection(ctx context.Context, id string) error {

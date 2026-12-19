@@ -24,8 +24,8 @@ func TestManagerConnectionsCarriesInbound(t *testing.T) {
 		}
 		writer.Header().Set("Content-Type", "application/json")
 		_, _ = writer.Write([]byte(`{"connections":[
-			{"id":"a","chains":["hk01","select"],"rule":"MATCH","metadata":{"type":"Tun","inboundName":"DEFAULT-TUN","inboundPort":"0","host":"a.example"}},
-			{"id":"b","chains":["DIRECT"],"metadata":{"type":"HTTP","inboundName":"DEFAULT-MIXED","inboundPort":"7897"}},
+			{"id":"a","chains":["hk01","select"],"rule":"MATCH","metadata":{"type":"Tun","inboundName":"DEFAULT-TUN","inboundPort":"0","host":"a.example","sourceIP":"192.168.250.93","sourcePort":"51000"}},
+			{"id":"b","chains":["DIRECT"],"metadata":{"type":"HTTP","inboundName":"DEFAULT-MIXED","inboundPort":"7897","sourceIP":"fd00::2","sourcePort":"40000"}},
 			{"id":"c","metadata":{}}
 		]}`))
 	})}
@@ -49,6 +49,9 @@ func TestManagerConnectionsCarriesInbound(t *testing.T) {
 	}
 	if b.Inbound != "DEFAULT-MIXED" || b.InboundType != "HTTP" || b.InboundPort != 7897 {
 		t.Fatalf("mixed connection = %+v", b)
+	}
+	if a.Source != "192.168.250.93:51000" || b.Source != "[fd00::2]:40000" || c.Source != "" {
+		t.Fatalf("sources = %q %q %q", a.Source, b.Source, c.Source)
 	}
 	if c.Inbound != "" || c.InboundType != "" || c.InboundPort != 0 {
 		t.Fatalf("connection without inbound = %+v", c)
