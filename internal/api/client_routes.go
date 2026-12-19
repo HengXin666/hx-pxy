@@ -18,6 +18,7 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("GET "+p+"/status", func(w http.ResponseWriter, r *http.Request) { s.writeStatus(w, r) })
 	mux.HandleFunc("PUT "+p+"/mode", s.handleClientMode)
 	mux.HandleFunc("PUT "+p+"/tun", s.handleClientTUN)
+	mux.HandleFunc("PUT "+p+"/tun-bypass", s.handleClientTUNBypass)
 	mux.HandleFunc("PUT "+p+"/system-proxy", s.handleClientSystemProxy)
 	mux.HandleFunc("GET "+p+"/profiles", s.handleClientProfiles)
 	mux.HandleFunc("POST "+p+"/profiles", s.handleClientCreateProfile)
@@ -79,6 +80,19 @@ func (s *Server) handleClientTUN(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	if err := s.client.SetTUN(request.Context(), body.Enabled, expected); err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	s.writeStatus(writer, request)
+}
+
+func (s *Server) handleClientTUNBypass(writer http.ResponseWriter, request *http.Request) {
+	var body clientprofile.TUNBypass
+	expected, ok := s.clientRevision(writer, request)
+	if !ok || !s.decodeClientBody(writer, request, &body) {
+		return
+	}
+	if err := s.client.SetTUNBypass(request.Context(), body, expected); err != nil {
 		s.writeClientError(writer, request, err)
 		return
 	}
