@@ -75,6 +75,7 @@ void GroupModel::rebuild(const QList<api::Group> &visible) {
         applyView(r.nodes);
         r.nodes->setNodes(g.all, g.now);
         r.nodes->setFilter(m_filter);
+        r.nodes->setSingleTesting(m_single);
         m_rows << r;
     }
     endResetModel();
@@ -145,6 +146,12 @@ void GroupModel::setProgress(const QString &group, const QString &progress, cons
     if (row < 0) return;
     m_rows.at(row).nodes->setPending(pending);
     emit dataChanged(index(row), index(row), {ProgressRole});
+}
+
+void GroupModel::setNodeTesting(const QString &node, bool on) {
+    if (on == m_single.contains(node)) return;
+    if (on) m_single.insert(node); else m_single.remove(node);
+    for (auto &r : m_rows) r.nodes->setSingleTesting(m_single);
 }
 
 QStringList GroupModel::memberNames(const QString &group) const {

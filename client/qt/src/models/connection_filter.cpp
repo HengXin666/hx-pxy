@@ -75,7 +75,7 @@ bool ConnectionFilter::filterAcceptsRow(int sourceRow, const QModelIndex &) cons
     if (!m_class.isEmpty() && ConnectionModel::chainClass(c.chains) != m_class) return false;
     if (m_text.isEmpty()) return true;
     const auto has = [this](const QString &s) { return s.contains(m_text, Qt::CaseInsensitive); };
-    if (has(c.host) || has(c.process) || has(c.destination) || has(c.rulePayload) || has(c.rule)) return true;
+    if (has(c.host) || has(c.process) || has(c.destination) || has(c.rulePayload) || has(c.rule) || has(c.inbound)) return true;
     for (const auto &ch : c.chains)
         if (has(ch)) return true;
     return false;

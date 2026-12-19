@@ -6,8 +6,10 @@
 #include <QStringList>
 #include <QTimer>
 
+class QQuickItem;
 class QQuickWindow;
 class Backend;
+class SiteTester;
 
 class ScreenshotRunner : public QObject {
     Q_OBJECT
@@ -16,6 +18,8 @@ public:
                      QString prefix, QObject *parent = nullptr);
 
     void start();
+    // the "tests" shot seeds its finished results (the mock has no internet)
+    void setSiteTester(SiteTester *t) { m_siteTester = t; }
 
     static QStringList allShots();
 
@@ -24,6 +28,8 @@ private:
     void next();
     void grab();
     void writeTrayIcons();
+    // shots Main.qml does not know: overview-hover pins the speed chart's tooltip
+    void prepareExtra(const QString &name);
     void finish(int code);
 
     QQuickWindow *m_window;
@@ -33,4 +39,5 @@ private:
     QString m_prefix;
     int m_theme = 0, m_shot = -1, m_waited = 0;
     QTimer m_timer;
+    SiteTester *m_siteTester = nullptr;
 };

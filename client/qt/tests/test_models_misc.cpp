@@ -113,6 +113,25 @@ private slots:
         QVERIFY(!i.data(ProfileModel::ActiveRole).toBool());
         const auto now = QDateTime::currentDateTimeUtc();
         QCOMPARE(ProfileModel::relative(now.addSecs(-7200), now), QString("2 小时前"));
+
+        // a refetch with the same ids updates rows in place (cards keep their state), no reset
+        QCOMPARE(i.data(ProfileModel::ExpireDaysRole).toInt(), ProfileModel::kNoExpiry);
+        QSignalSpy reset(&m, &QAbstractItemModel::modelReset);
+        QSignalSpy changed(&m, &QAbstractItemModel::dataChanged);
+        l.items[0].usage.expire = now.addSecs(3 * 86400 + 60);
+        m.replace(l);
+        QCOMPARE(reset.count(), 0);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(i.data(ProfileModel::ExpireDaysRole).toInt(), 3);
+        m.setUpdating("p_1", true);
+        QVERIFY(i.data(ProfileModel::UpdatingRole).toBool());
+        m.setUpdating("p_1", false);
+        QVERIFY(!i.data(ProfileModel::UpdatingRole).toBool());
+        l.items << p;
+        l.items[1].id = "p_2";
+        m.replace(l);
+        QCOMPARE(reset.count(), 1);
+        QCOMPARE(m.rowCount(), 2);
     }
 
     void traffic() {

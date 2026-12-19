@@ -1,6 +1,7 @@
 #include "models/connection_model.h"
 
 #include "core/format.h"
+#include "models/brand_match.h"
 
 ConnectionModel::ConnectionModel(QObject *parent) : QAbstractListModel(parent) {}
 
@@ -59,6 +60,7 @@ QVariant ConnectionModel::data(const QModelIndex &index, int role) const {
     case DownSpeedTextRole: return c.downSpeed > 0 ? fmt::speed(c.downSpeed) : QStringLiteral("-");
     case StartTextRole: return c.start.toLocalTime().toString(QStringLiteral("HH:mm:ss"));
     case ClassRole: return chainClass(c.chains);
+    case BrandRole: return brand::forHost(c.host.isEmpty() ? c.destination : c.host);
     default: return {};
     }
 }
@@ -73,7 +75,8 @@ QHash<int, QByteArray> ConnectionModel::roleNames() const {
             {DownSpeedRole, "downSpeed"}, {StartRole, "start"},
             {UploadTextRole, "uploadText"}, {DownloadTextRole, "downloadText"},
             {UpSpeedTextRole, "upSpeedText"}, {DownSpeedTextRole, "downSpeedText"},
-            {StartTextRole, "startText"}, {ClassRole, "cls"}};
+            {StartTextRole, "startText"}, {ClassRole, "cls"},
+            {BrandRole, "brand"}};
 }
 
 void ConnectionModel::reindex(int from) {
@@ -131,6 +134,7 @@ void ConnectionModel::apply(const api::ConnectionsSnapshot &snap) {
     }
 
     if (m_rows.size() != before) emit countChanged();
+    emit applied();
     if (snap.uploadTotal != m_upTotal || snap.downloadTotal != m_downTotal) {
         m_upTotal = snap.uploadTotal;
         m_downTotal = snap.downloadTotal;
@@ -148,6 +152,7 @@ void ConnectionModel::removeId(const QString &id) {
     endRemoveRows();
     for (int i = row; i < m_rows.size(); ++i) m_index[m_rows.at(i).id] = i;
     emit countChanged();
+    emit applied();
 }
 
 void ConnectionModel::clear() {
@@ -157,4 +162,29 @@ void ConnectionModel::clear() {
     m_index.clear();
     endResetModel();
     emit countChanged();
+}
+
+QVariantMap ConnectionModel::get(const QString &id) const {
+    const auto it = m_index.constFind(id);
+    if (it == m_index.cend()) return {};
+    const auto &c = m_rows.at(it.value());
+    QStringList hops;
+    for (auto h = c.chains.crbegin(); h != c.chains.crend(); ++h) hops << *h;
+    const QString host = c.host.isEmpty() ? c.destination : c.host;
+    return {{"connId", c.id},
+            {"host", host},
+            {"destination", c.destination},
+            {"network", c.network},
+            {"process", c.process},
+            {"rule", c.rule},
+            {"rulePayload", c.rulePayload},
+            {"hops", hops},
+            {"cls", chainClass(c.chains)},
+            {"upload", c.upload},
+            {"download", c.download},
+            {"upSpeed", c.upSpeed},
+            {"downSpeed", c.downSpeed},
+            {"start", c.start.isValid() ? c.start.toMSecsSinceEpoch() : 0},
+            {"startText", c.start.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))},
+            {"brand", brand::forHost(host)}};
 }

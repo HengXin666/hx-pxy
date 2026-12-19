@@ -1,4 +1,5 @@
-// 配置: profiles on the left (usage, expiry, refresh, set active, delete), the enhancement editor beside them
+// 配置: subscription cards on the left, the enhancement editor beside them. Dropping a YAML file adds it as a
+// local profile; dropping a link opens 添加订阅 with it filled in.
 import QtQuick
 import QtQuick.Controls.Basic as B
 import QtQuick.Layouts
@@ -18,15 +19,25 @@ Page {
         importDlg.open();
         importDlg.start();
     }
+    // a dropped file, link or text: files become local profiles, the first http(s) link a subscription
+    function importDropped(urls, text) {
+        let link = "";
+        for (const u of urls) {
+            const s = u.toString();
+            if (s.startsWith("file:")) backend.addProfileFromFile(u);
+            else if (/^https?:/.test(s) && !link) link = s;
+        }
+        if (!link && /^\s*https?:\/\/\S+\s*$/.test(text || "")) link = text.trim();
+        if (link) addDlg.openWithUrl(link);
+    }
 
     scrollable: false
     title: "配置"
-    subtitle: backend.profiles.count + " 个配置 · 当前 「" + backend.profiles.activeName + "」"
-              + (width >= 1100 ? " · 增强层按 全局 → 配置 的顺序叠加" : "")
+    subtitle: backend.profiles.count + " 个配置 · 当前 " + backend.profiles.activeName
     actions: [
-        Button { size: "sm"; kind: "ghost"; iconName: "download"; text: "从 Clash Verge 导入"; onClicked: { importDlg.reset(); importDlg.open(); } },
-        Button { size: "sm"; kind: "secondary"; iconName: "file-text"; text: "本地配置"; onClicked: addDlg.openAs("local") },
-        Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "添加订阅"; onClicked: addDlg.openAs("remote") }
+        Button { size: "sm"; kind: "ghost"; iconName: "download"; text: "导入"; tip: "从 Clash Verge Rev 导入订阅与增强"; onClicked: { importDlg.reset(); importDlg.open(); } },
+        Button { size: "sm"; kind: "secondary"; iconName: "file-text"; text: "本地"; tip: "粘贴一份 Clash / Mihomo YAML (也可以直接把文件拖进来)"; onClicked: addDlg.openAs("local") },
+        Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "订阅"; tip: "添加远程订阅 (也可以把链接拖进来)"; onClicked: addDlg.openAs("remote") }
     ]
 
     RowLayout {
@@ -43,13 +54,16 @@ Page {
             boundsBehavior: Flickable.StopAtBounds
             model: backend.profiles
             B.ScrollBar.vertical: ScrollBar {}
+            add: Transition { NumberAnimation { properties: "opacity"; from: 0; to: 1; duration: Theme.durBase } }
+            displaced: Transition { NumberAnimation { properties: "y"; duration: Theme.durBase; easing.type: Easing.OutCubic } }
             delegate: ProfileRow {
                 width: list.width - 2
+                x: 1
                 editing: page.editScope === profileId
                 onEditRequested: { page.editScope = profileId; editor.open(profileId, name); }
                 onDeleteRequested: {
                     confirm.profileId = profileId;
-                    confirm.text = "删除配置「" + name + "」及其增强层? 订阅快照也会一并删除。";
+                    confirm.text = "删除「" + name + "」及其增强层?";
                     confirm.open();
                 }
             }
@@ -59,7 +73,7 @@ Page {
                 visible: list.count === 0
                 iconName: "file-text"
                 title: "还没有配置"
-                text: "添加一个订阅, 或从 Clash Verge 一键导入"
+                text: "添加订阅, 或把配置文件拖到这里"
                 actionText: "添加订阅"
                 actionIcon: "plus"
                 onAction: addDlg.openAs("remote")
@@ -70,6 +84,34 @@ Page {
             Layout.fillWidth: true
             Layout.fillHeight: true
             onScopeChanged: page.editScope = scope
+        }
+    }
+
+    // drag a YAML file or a subscription link anywhere onto the page
+    DropArea {
+        id: drop
+        parent: page
+        anchors.fill: parent
+        onDropped: ev => {
+            page.importDropped(ev.hasUrls ? ev.urls : [], ev.hasText ? ev.text : "");
+            ev.acceptProposedAction();
+        }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Theme.space3
+            radius: Theme.radiusXl
+            color: Qt.rgba(Theme.brand.r, Theme.brand.g, Theme.brand.b, 0.08)
+            border.color: Theme.brand
+            border.width: 2
+            opacity: drop.containsDrag ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Theme.durFast } }
+            Column {
+                anchors.centerIn: parent
+                spacing: Theme.space2
+                Icon { anchors.horizontalCenter: parent.horizontalCenter; name: "upload"; size: 32; color: Theme.brand }
+                Text { text: "松开导入配置文件或订阅链接"; color: Theme.foreground; font.pixelSize: Theme.fontBody + 1; font.weight: Font.Medium }
+            }
         }
     }
 

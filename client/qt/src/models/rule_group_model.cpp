@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QJsonArray>
 
+#include "models/brand_match.h"
 #include "models/rule_model.h"
 
 namespace {
@@ -62,6 +63,8 @@ QVariant RuleGroupModel::data(const QModelIndex &index, int role) const {
             return g.first == g.last ? QStringLiteral("#%1").arg(g.first)
                                      : QStringLiteral("#%1 – #%2").arg(g.first).arg(g.last);
         case ExpandedRole: return m_open.contains(g.key);
+        case BrandRole: return brand::forName(g.proxy.isEmpty() ? g.label : g.proxy);
+        case ProxyBrandRole: return brand::forName(g.proxy);
         default: return {};
         }
     }
@@ -77,6 +80,8 @@ QVariant RuleGroupModel::data(const QModelIndex &index, int role) const {
         if (r.setBehavior.isEmpty() && r.setCount == 0) return QString();
         return (r.setBehavior.isEmpty() ? QString() : r.setBehavior + QStringLiteral(" · ")) +
                QStringLiteral("%1 条").arg(r.setCount);
+    case BrandRole: return brand::forRule(r.type, r.payload);
+    case ProxyBrandRole: return brand::forName(r.proxy);
     default: return {};
     }
 }
@@ -87,7 +92,7 @@ QHash<int, QByteArray> RuleGroupModel::roleNames() const {
             {CountRole, "count"},       {TotalRole, "total"},    {RuleSetsRole, "ruleSets"},
             {CoverageRole, "coverage"}, {RangeRole, "range"},    {ExpandedRole, "expanded"},
             {IndexRole, "ruleIndex"},   {TypeRole, "ruleType"},  {PayloadRole, "payload"},
-            {SetTextRole, "setText"}};
+            {SetTextRole, "setText"},   {BrandRole, "brand"},    {ProxyBrandRole, "proxyBrand"}};
 }
 
 void RuleGroupModel::rebuild() {
@@ -193,6 +198,7 @@ QVariant RuleProviderModel::data(const QModelIndex &index, int role) const {
     case RuleCountRole: return p.value("ruleCount").toInt();
     case UpdatedRole: return updatedText(p.value("updatedAt").toString());
     case RefreshingRole: return m_refreshing.contains(p.value("name").toString());
+    case BrandRole: return brand::forName(p.value("name").toString());
     default: return {};
     }
 }
@@ -200,7 +206,7 @@ QVariant RuleProviderModel::data(const QModelIndex &index, int role) const {
 QHash<int, QByteArray> RuleProviderModel::roleNames() const {
     return {{NameRole, "name"},       {BehaviorRole, "behavior"}, {FormatRole, "format"},
             {VehicleRole, "vehicle"}, {RuleCountRole, "ruleCount"}, {UpdatedRole, "updated"},
-            {RefreshingRole, "refreshing"}};
+            {RefreshingRole, "refreshing"}, {BrandRole, "brand"}};
 }
 
 void RuleProviderModel::replace(const QJsonArray &arr) {

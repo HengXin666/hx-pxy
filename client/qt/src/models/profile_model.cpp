@@ -38,6 +38,9 @@ QVariant ProfileModel::data(const QModelIndex &index, int role) const {
                                   : QString();
     case LastErrorRole: return p.lastError;
     case ActiveRole: return p.id == m_active;
+    case ExpireDaysRole:
+        return u.expire.isValid() ? int(QDateTime::currentDateTimeUtc().secsTo(u.expire) / 86400) : kNoExpiry;
+    case UpdatingRole: return m_updating.contains(p.id);
     default: return {};
     }
 }
@@ -48,16 +51,44 @@ QHash<int, QByteArray> ProfileModel::roleNames() const {
             {UpdatedTextRole, "updatedText"}, {IntervalTextRole, "intervalText"},
             {HasUsageRole, "hasUsage"},     {UsageFractionRole, "usageFraction"},
             {UsageTextRole, "usageText"},   {ExpireTextRole, "expireText"},
-            {LastErrorRole, "lastError"},   {ActiveRole, "active"}};
+            {LastErrorRole, "lastError"},   {ActiveRole, "active"},
+            {ExpireDaysRole, "expireDays"}, {UpdatingRole, "updating"}};
 }
 
 void ProfileModel::replace(const api::ProfileList &list) {
+    bool sameIds = list.items.size() == m_items.size();
+    for (int i = 0; sameIds && i < m_items.size(); ++i) sameIds = m_items.at(i).id == list.items.at(i).id;
+    if (sameIds) {
+        const bool activeMoved = list.active != m_active;
+        m_active = list.active;
+        for (int i = 0; i < m_items.size(); ++i) {
+            const bool changed = !(m_items.at(i) == list.items.at(i));
+            if (changed) m_items[i] = list.items.at(i);
+            if (changed || activeMoved) emit dataChanged(index(i), index(i));
+        }
+        emit activeChanged();  // a rename changes activeName with the same id
+        return;
+    }
     beginResetModel();
     m_items = list.items;
     m_active = list.active;
     endResetModel();
     emit countChanged();
     emit activeChanged();  // activeName depends on the items too, not just the id
+}
+
+int ProfileModel::rowOf(const QString &id) const {
+    for (int i = 0; i < m_items.size(); ++i)
+        if (m_items.at(i).id == id) return i;
+    return -1;
+}
+
+void ProfileModel::setUpdating(const QString &id, bool on) {
+    if (on == m_updating.contains(id)) return;
+    if (on) m_updating.insert(id);
+    else m_updating.remove(id);
+    const int r = rowOf(id);
+    if (r >= 0) emit dataChanged(index(r), index(r), {UpdatingRole});
 }
 
 void ProfileModel::setActive(const QString &id) {
