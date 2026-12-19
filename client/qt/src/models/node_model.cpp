@@ -1,5 +1,7 @@
 #include "models/node_model.h"
 
+#include <algorithm>
+
 NodeModel::NodeModel(QObject *parent) : QAbstractListModel(parent) {}
 
 int NodeModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_visible.size()); }
@@ -24,24 +26,77 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const {
         if (n.type == QLatin1String("direct") || n.type == QLatin1String("reject")) return QString();
         return delayText(n.delay, tested);
     case SelectedRole: return n.name == m_now;
+    case TestingRole: return !m_testingNode.isEmpty() && n.name == m_testingNode;
     default: return {};
     }
 }
 
 QHash<int, QByteArray> NodeModel::roleNames() const {
     return {{NameRole, "name"},   {TypeRole, "type"},          {UdpRole, "udp"},          {DelayRole, "delay"},
-            {AliveRole, "alive"}, {DelayTextRole, "delayText"}, {SelectedRole, "selected"}};
+            {AliveRole, "alive"}, {DelayTextRole, "delayText"}, {SelectedRole, "selected"}, {TestingRole, "testing"}};
 }
 
 bool NodeModel::accepts(const api::ProxyNode &n) const {
+    if (m_hideDead && n.name != m_now && !n.alive && n.type != QLatin1String("direct") && n.type != QLatin1String("reject"))
+        return false;
     return m_filter.isEmpty() || n.name.contains(m_filter, Qt::CaseInsensitive) ||
            n.type.contains(m_filter, Qt::CaseInsensitive);
 }
 
-void NodeModel::rebuildVisible() {
-    m_visible.clear();
+QList<int> NodeModel::computeVisible() const {
+    QList<int> out;
     for (int i = 0; i < m_all.size(); ++i)
-        if (accepts(m_all.at(i))) m_visible << i;
+        if (accepts(m_all.at(i))) out << i;
+    if (m_sort == Sort::Name) {
+        std::stable_sort(out.begin(), out.end(), [this](int a, int b) {
+            return QString::localeAwareCompare(m_all.at(a).name, m_all.at(b).name) < 0;
+        });
+    } else if (m_sort == Sort::Latency) {
+        // measured fastest first, then timeouts, then untested; ties keep config order
+        const auto rank = [this](int i) {
+            const auto &n = m_all.at(i);
+            if (n.delay > 0) return qint64(n.delay);
+            return n.alive ? qint64(2) << 40 : qint64(1) << 40;
+        };
+        std::stable_sort(out.begin(), out.end(), [&rank](int a, int b) { return rank(a) < rank(b); });
+    }
+    return out;
+}
+
+void NodeModel::rebuildVisible() { m_visible = computeVisible(); }
+
+void NodeModel::refreshVisible(const QList<int> &changedAll, const QList<int> &roles) {
+    const QList<int> next = computeVisible();
+    if (next != m_visible) {
+        beginResetModel();
+        m_visible = next;
+        endResetModel();
+        emit countChanged();
+        return;
+    }
+    for (int i : changedAll) {
+        const int row = int(m_visible.indexOf(i));
+        if (row >= 0) emit dataChanged(index(row), index(row), roles);
+    }
+}
+
+void NodeModel::setView(Sort sort, bool hideDead) {
+    if (sort == m_sort && hideDead == m_hideDead) return;
+    m_sort = sort;
+    m_hideDead = hideDead;
+    refreshVisible({}, {});
+}
+
+void NodeModel::setTestingNode(const QString &name) {
+    if (name == m_testingNode) return;
+    QList<int> changed;
+    for (int i = 0; i < m_all.size(); ++i)
+        if (m_all.at(i).name == name || m_all.at(i).name == m_testingNode) changed << i;
+    m_testingNode = name;
+    for (int i : changed) {
+        const int row = int(m_visible.indexOf(i));
+        if (row >= 0) emit dataChanged(index(row), index(row), {TestingRole});
+    }
 }
 
 void NodeModel::setNodes(const QList<api::ProxyNode> &nodes, const QString &now) {
@@ -58,15 +113,15 @@ void NodeModel::setNodes(const QList<api::ProxyNode> &nodes, const QString &now)
     }
     const QString oldNow = m_now;
     m_now = now;
-    for (int row = 0; row < m_visible.size(); ++row) {
-        const int i = m_visible.at(row);
+    QList<int> changed;
+    for (int i = 0; i < nodes.size(); ++i) {
         const bool nodeChanged = !(m_all.at(i) == nodes.at(i));
         const bool selChanged = (m_all.at(i).name == oldNow) != (m_all.at(i).name == now);
-        if (nodeChanged) m_all[i] = nodes.at(i);
-        if (nodeChanged || selChanged) emit dataChanged(index(row), index(row));
+        m_all[i] = nodes.at(i);
+        if (nodeChanged || selChanged) changed << i;
     }
-    // Rows filtered out still take the new values.
-    for (int i = 0; i < nodes.size(); ++i) m_all[i] = nodes.at(i);
+    // Rows filtered out still take the new values; a sort by latency or a hidden dead node may reorder.
+    refreshVisible(changed, {});
 }
 
 void NodeModel::setFilter(const QString &text) {
@@ -79,7 +134,7 @@ void NodeModel::setFilter(const QString &text) {
 }
 
 bool NodeModel::applyDelays(const QHash<QString, int> &delays) {
-    bool any = false;
+    QList<int> changed;
     for (int i = 0; i < m_all.size(); ++i) {
         const auto it = delays.constFind(m_all.at(i).name);
         if (it == delays.cend()) continue;
@@ -87,9 +142,9 @@ bool NodeModel::applyDelays(const QHash<QString, int> &delays) {
         if (n.delay == it.value() && n.alive == (it.value() > 0)) continue;
         n.delay = it.value();
         n.alive = it.value() > 0;
-        any = true;
-        const int row = int(m_visible.indexOf(i));
-        if (row >= 0) emit dataChanged(index(row), index(row), {DelayRole, AliveRole, DelayTextRole});
+        changed << i;
     }
-    return any;
+    if (changed.isEmpty()) return false;
+    refreshVisible(changed, {DelayRole, AliveRole, DelayTextRole});
+    return true;
 }

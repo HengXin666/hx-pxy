@@ -21,7 +21,8 @@ Page {
 
     scrollable: false
     title: "配置"
-    subtitle: backend.profiles.count + " 个配置 · 当前 「" + backend.profiles.activeName + "」 · 增强层按 全局 → 配置 的顺序叠加"
+    subtitle: backend.profiles.count + " 个配置 · 当前 「" + backend.profiles.activeName + "」"
+              + (width >= 1100 ? " · 增强层按 全局 → 配置 的顺序叠加" : "")
     actions: [
         Button { size: "sm"; kind: "ghost"; iconName: "download"; text: "从 Clash Verge 导入"; onClicked: { importDlg.reset(); importDlg.open(); } },
         Button { size: "sm"; kind: "secondary"; iconName: "file-text"; text: "本地配置"; onClicked: addDlg.openAs("local") },

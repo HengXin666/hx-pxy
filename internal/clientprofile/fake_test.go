@@ -23,6 +23,11 @@ type fakeDataplane struct {
 	validate   func(Document) error
 	selections map[string]string
 	tun        TUNAvailability
+	groups     []Group // when set, ClientGroups answers these
+	delays     map[string]int
+	rules      []Rule
+	providers  []RuleProvider
+	refreshed  []string
 }
 
 func newFakeDataplane() *fakeDataplane {
@@ -66,6 +71,15 @@ func (f *fakeDataplane) TUNAvailability(context.Context) TUNAvailability {
 func (f *fakeDataplane) ClientGroups(context.Context) ([]Group, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.groups != nil {
+		groups := append([]Group(nil), f.groups...)
+		for index := range groups {
+			if now, chosen := f.selections[groups[index].Name]; chosen {
+				groups[index].Now = now
+			}
+		}
+		return groups, nil
+	}
 	if len(f.applied) == 0 {
 		return nil, nil
 	}
@@ -86,7 +100,13 @@ func (f *fakeDataplane) SelectProxy(_ context.Context, group, proxy string) erro
 }
 
 func (f *fakeDataplane) GroupDelay(context.Context, string, string, time.Duration) (map[string]int, error) {
-	return map[string]int{}, nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	result := map[string]int{}
+	for name, delay := range f.delays {
+		result[name] = delay
+	}
+	return result, nil
 }
 func (f *fakeDataplane) ProxyDelay(context.Context, string, string, time.Duration) (int, error) {
 	return 42, nil
@@ -96,7 +116,21 @@ func (f *fakeDataplane) Connections(context.Context) (ConnectionsSnapshot, error
 }
 func (f *fakeDataplane) CloseConnection(context.Context, string) error { return nil }
 func (f *fakeDataplane) CloseConnections(context.Context) error        { return nil }
-func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error)   { return nil, nil }
+func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error)   { return f.rules, nil }
+func (f *fakeDataplane) RuleProviders(context.Context) ([]RuleProvider, error) {
+	return append([]RuleProvider(nil), f.providers...), nil
+}
+func (f *fakeDataplane) RefreshRuleProvider(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, provider := range f.providers {
+		if provider.Name == name {
+			f.refreshed = append(f.refreshed, name)
+			return nil
+		}
+	}
+	return ErrNotFound
+}
 
 func newTestService(t *testing.T, options ...Option) (*Service, *fakeDataplane, *store.Store) {
 	t.Helper()

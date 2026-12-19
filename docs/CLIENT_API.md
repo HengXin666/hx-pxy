@@ -6,7 +6,8 @@
 
 ## 1. 连接与鉴权
 
-- 地址: 现有管理 API `HX_PXY_LISTEN` (默认 `127.0.0.1:19090`), 前缀 `/api/v1/client`
+- 地址: 现有管理 API `HX_PXY_LISTEN`, 前缀 `/api/v1/client`。Qt 客户端只用内置守护进程的 `127.0.0.1:19390`
+  (除非 `HX_PXY_URL` 或设置页另指地址); `127.0.0.1:19090` 是服务端形态的默认地址, 客户端从不去连
 - 鉴权二选一: 现有管理员 Session (Web 控制台), 或本机令牌 `Authorization: Bearer <token>`
 - 本机令牌: 客户端层首次启动时生成 32 字节随机值, hex 写入 `$HX_PXY_DATA_DIR/client-token` (权限 0600);
   Qt 客户端按 `HX_PXY_CLIENT_TOKEN_FILE` > `system/info` 公布的 `client_token_file` (§1.1) > `~/.local/share/hx-pxy/client-token` > 数据目录 读取
@@ -48,7 +49,7 @@
   "mode": "rule",
   "tun": {"enabled": false, "available": true, "reason": ""},
   "systemProxy": {"enabled": true, "desktop": "kde", "bypass": ["localhost","127.0.0.0/8","::1"]},
-  "ports": {"mixed": 7897, "socks": 0, "http": 0, "sharedInbound": 7890, "entry": 7880},
+  "ports": {"mixed": 7897, "socks": 0, "http": 0, "probe": 0, "sharedInbound": 7890, "entry": 7880},
   "activeProfile": "p_良心云",
   "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": ""},
   "foreignTun": []
@@ -100,15 +101,55 @@
 [{"name":"良心云","type":"select","now":"🇺🇸美国洛杉矶01","hidden":false,"icon":"",
   "all":[{"name":"🇺🇸美国洛杉矶01","type":"vless","udp":true,"delay":182,"alive":true}]}]
 ```
+- `type` 用配置里的写法: `select` `url-test` `fallback` `load-balance` `relay` (Mihomo 运行时的 `Selector` 等已换算)
 - `PUT /groups/{name}` `{"now":"节点名"}` → 该组; 选择持久化 (按 profile 记住, 切回时恢复)
 - `POST /groups/{name}/delay` `{"url":"https://www.gstatic.com/generate_204","timeoutMs":5000}` → `{"节点名":182,"另一个":0}` (0 = 超时)
-- `POST /proxies/{name}/delay` 同上 → `{"delay":182}`
+- `POST /proxies/{name}/delay` 同上 → `{"delay":182}`。这两个是 Mihomo 的 URL 测试: 每次新建到节点的连接, 含握手 (Verge 的「延迟」)
+- `POST /proxies/{name}/real-delay` 同上 → `{"node":"🇺🇸美国01","delay":96,"cold":231,"error":""}`: 真延迟。经测试入口 (§3.5)
+  对该节点发两次请求, `cold` 是第一次 (握手 + 请求), `delay` 是复用隧道的第二次, 即连上之后的往返; 0 + `error` 为失败。
+  `name` 是组时测它当前选中的节点 (`node` 给出实际节点)。同一时刻只跑一个测试, 忙时 409 `probe_busy`
+- `POST /groups/{name}/best` 同 delay 的 body, 带 If-Match → `{"group":"节点选择","now":"🇯🇵日本03","delay":89,"delays":{…}}`:
+  优选, 测整组后选中最快的可用成员 (并列取靠前的); 全部超时则 `now` 为空且不改选择; 只对 `select` 组, 其余 400
+
+### 3.5 测试入口与网速测试
+
+第一次真延迟或网速测试时, 守护进程挑一个空闲的环回端口存进 `ports.probe`, 并在编译结果里加一个隐藏的 select 组
+`hx-probe` (`include-all`, 外加 DIRECT) 与同名的 mixed 监听器 `127.0.0.1:<probe>`, 监听器的 `proxy` 直接指向该组,
+不过规则。测试时先在 `hx-probe` 上选中节点, 再经该监听器发请求, 用户自己的组与规则不受影响。`hx-probe` 不出现在
+`/groups` (GLOBAL 的成员里也去掉); 订阅里的组或监听器重名时编译失败 `name_conflict`。
+
+`GET /speedtest?proxy=<节点或组>&url=<下载地址>&maxBytes=<字节>&maxSeconds=<秒>` (SSE): 经该节点下载测试文件。
+- `url` 默认 `https://speed.cloudflare.com/__down?bytes=25000000`, 只接受 http/https; `maxBytes` 默认 25 MB, 上限 200 MB;
+  `maxSeconds` 默认 15, 上限 60; 先到者为止。关闭连接即取消。与真延迟共用一把锁, 忙时 409 `probe_busy`
+- 开始前的错误是普通 JSON 错误体; 开始后:
+
+| event | data |
+|---|---|
+| `start` | `{"node":"🇯🇵日本03","url":"…","maxBytes":25000000,"maxSeconds":15}` (实际节点与生效的上限) |
+| `progress` | `{"bytes":4194304,"elapsedMs":750,"bytesPerSec":6291456,"avgBytesPerSec":5592405}` 约每 250 ms, `bytesPerSec` 为最近一段 |
+| `done` | `{"node":"…","url":"…","bytes":25000000,"elapsedMs":3100,"ttfbMs":210,"avgBytesPerSec":…,"peakBytesPerSec":…,"reason":"size_cap"}` (`complete` 文件读完, `size_cap`, `time_cap`) |
+| `error` | `{"code":"speedtest_failed","message":"HTTP 502"}` (或 `canceled`) |
 
 ### 3.4 连接与规则
 
 - `GET /connections` → `{"uploadTotal":0,"downloadTotal":0,"items":[{"id":"…","host":"…","destination":"1.2.3.4:443","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com","chains":["节点","组"],"upload":0,"download":0,"upSpeed":0,"downSpeed":0,"start":"…"}]}`
 - `DELETE /connections/{id}`, `DELETE /connections`
 - `GET /rules` → `[{"type":"DOMAIN-SUFFIX","payload":"bilibili.com","proxy":"DIRECT","source":"enhancement:rules"}]` (`source`: `profile` | `enhancement:<kind>` | `global:<kind>` | `client`)
+- `GET /rules/groups?by=segment|source|proxy|type&q=<搜索>` → 折叠后的规则表:
+  ```json
+  {"by":"segment","query":"","total":412,"matched":412,"providers":[…同 /rule-providers…],
+   "groups":[{"key":"segment:2","label":"订阅 → DIRECT","source":"profile","proxy":"DIRECT","first":2,"last":311,
+              "count":310,"total":310,"ruleSets":1,"coverage":5309,
+              "rules":[{"index":2,"type":"DomainSuffix","payload":"bilibili.com","proxy":"DIRECT","source":"profile"},
+                       {"index":40,"type":"RuleSet","payload":"cn","proxy":"DIRECT","source":"profile","setBehavior":"Domain","setCount":5000}]}]}
+  ```
+  `segment` (默认) 把相邻且来源与策略相同的规则并成一段, 段的顺序就是匹配顺序; `source` `proxy` `type` 按该字段归组
+  (`proxy` `type` 按条数降序)。`q` 不分大小写匹配类型, 内容, 策略, 来源; `count` 为命中条数, `total` 为该组总条数,
+  没有命中的组不返回。`coverage` 把 RULE-SET 按其规则数计 (RULE-SET 行带 `setBehavior` `setCount`); `index` 从 1 起
+- `GET /rule-providers` → `[{"name":"cn","behavior":"Domain","format":"YamlRule","vehicleType":"HTTP","ruleCount":5000,"updatedAt":"2026-12-19T06:00:00Z"}]` (按名字排序; `updatedAt` 无法解析时原样给出, 从未下载为空)
+- `POST /rule-providers/{name}/refresh` → 该 provider 的新状态; 不改 revision
+
+`GET /traffic` → `{"up":1234,"down":5678}` (字节/秒, 同 `traffic` 事件): 给读不了事件流的轮询方 (KDE 面板小部件), 每秒一次即可
 
 ## 4. 事件流
 

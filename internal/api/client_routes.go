@@ -37,6 +37,13 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("DELETE "+p+"/connections", s.handleClientCloseConnections)
 	mux.HandleFunc("DELETE "+p+"/connections/{id}", s.handleClientCloseConnection)
 	mux.HandleFunc("GET "+p+"/rules", s.handleClientRules)
+	mux.HandleFunc("GET "+p+"/rules/groups", s.handleClientRuleGroups)
+	mux.HandleFunc("GET "+p+"/rule-providers", s.handleClientRuleProviders)
+	mux.HandleFunc("POST "+p+"/rule-providers/{name}/refresh", s.handleClientRefreshRuleProvider)
+	mux.HandleFunc("POST "+p+"/groups/{name}/best", s.handleClientGroupBest)
+	mux.HandleFunc("POST "+p+"/proxies/{name}/real-delay", s.handleClientRealDelay)
+	mux.HandleFunc("GET "+p+"/speedtest", s.handleClientSpeedTest)
+	mux.HandleFunc("GET "+p+"/traffic", s.handleClientTraffic)
 	mux.HandleFunc("GET "+p+"/events", s.handleClientEvents)
 	mux.HandleFunc(ClientPrefix, func(w http.ResponseWriter, r *http.Request) {
 		s.writeClientError(w, r, clientprofile.ErrNotFound)

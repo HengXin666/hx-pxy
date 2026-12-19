@@ -29,6 +29,10 @@ type Dataplane interface {
 	CloseConnection(ctx context.Context, id string) error
 	CloseConnections(ctx context.Context) error
 	ClientRules(ctx context.Context) ([]Rule, error)
+	// RuleProviders lists the running rule providers (RULE-SET sources);
+	// RefreshRuleProvider downloads one again.
+	RuleProviders(ctx context.Context) ([]RuleProvider, error)
+	RefreshRuleProvider(ctx context.Context, name string) error
 }
 
 type DataplaneStatus struct {
@@ -93,4 +97,17 @@ type Rule struct {
 	Payload string `json:"payload"`
 	Proxy   string `json:"proxy"`
 	Source  string `json:"source"`
+}
+
+// RuleProvider is one rule-providers entry as the running data plane reports
+// it (CLIENT_API §3.4).
+type RuleProvider struct {
+	Name        string `json:"name"`
+	Behavior    string `json:"behavior"`
+	Format      string `json:"format"`
+	VehicleType string `json:"vehicleType"`
+	RuleCount   int    `json:"ruleCount"`
+	// UpdatedAt is RFC 3339 when the data plane's answer parses, else its
+	// own text; empty when it never reported one.
+	UpdatedAt string `json:"updatedAt"`
 }

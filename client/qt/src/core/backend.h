@@ -6,6 +6,7 @@
 #pragma once
 
 #include <QFutureWatcher>
+#include <QTimer>
 #include <QObject>
 #include <QVariantMap>
 #include <functional>
@@ -14,11 +15,14 @@
 // Full types: moc needs them for the pointer properties QML reads.
 #include "core/app_settings.h"
 #include "core/client_status.h"
+#include "core/speed_test.h"
+#include "core/view_prefs.h"
 #include "models/connection_filter.h"
 #include "models/connection_model.h"
 #include "models/group_model.h"
 #include "models/log_model.h"
 #include "models/profile_model.h"
+#include "models/rule_group_model.h"
 #include "models/rule_model.h"
 #include "models/traffic_history.h"
 
@@ -40,6 +44,12 @@ class Backend : public QObject {
     Q_PROPERTY(ProfileModel *profiles READ profiles CONSTANT)
     Q_PROPERTY(TrafficHistory *traffic READ traffic CONSTANT)
     Q_PROPERTY(AppSettings *settings READ settings CONSTANT)
+    Q_PROPERTY(UiPrefs *prefs READ prefs CONSTANT)
+    Q_PROPERTY(SpeedTest *speedTest READ speedTest CONSTANT)
+    Q_PROPERTY(RuleGroupModel *ruleGroups READ ruleGroups CONSTANT)
+    Q_PROPERTY(RuleProviderModel *ruleProviders READ ruleProviders CONSTANT)
+    // the group a sequential 真延迟 run is measuring, empty when none (one run at a time, like the daemon's lock)
+    Q_PROPERTY(QString realTestGroup READ realTestGroup NOTIFY realTestChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(QString connectionError READ connectionError NOTIFY connectedChanged)
     Q_PROPERTY(bool wantConnections READ wantConnections WRITE setWantConnections NOTIFY wantConnectionsChanged)
@@ -60,6 +70,11 @@ public:
     ProfileModel *profiles() const { return m_profiles; }
     TrafficHistory *traffic() const { return m_traffic; }
     AppSettings *settings() const { return m_settings; }
+    UiPrefs *prefs() const { return m_prefs; }
+    SpeedTest *speedTest() const { return m_speedTest; }
+    RuleGroupModel *ruleGroups() const { return m_ruleGroups; }
+    RuleProviderModel *ruleProviders() const { return m_ruleProviders; }
+    QString realTestGroup() const { return m_realGroup; }
     api::ApiClient *apiClient() const { return m_api; }
 
     bool connected() const { return m_connected; }
@@ -75,6 +90,18 @@ public:
     Q_INVOKABLE void selectNode(const QString &group, const QString &node);
     Q_INVOKABLE void testGroup(const QString &group);
     Q_INVOKABLE void testNode(const QString &node);
+    // --- latency, 优选, rule providers (backend_probe.cpp) ---
+    // the group's latency button: URL test or 真延迟 by prefs.latencyMode
+    Q_INVOKABLE void testGroupLatency(const QString &group);
+    // 真延迟 of every testable member, one after another (the daemon runs one probe at a time)
+    Q_INVOKABLE void testGroupReal(const QString &group);
+    Q_INVOKABLE void cancelRealTest();
+    Q_INVOKABLE void testNodeReal(const QString &node);
+    // 优选: measure the group and select its fastest live member (select groups only)
+    Q_INVOKABLE void bestGroup(const QString &group);
+    Q_INVOKABLE void refreshRuleProvider(const QString &name);
+    Q_INVOKABLE void refreshRuleView();
+    Q_INVOKABLE QString defaultSpeedTarget() const;
     Q_INVOKABLE void closeConnection(const QString &id);
     Q_INVOKABLE void closeAllConnections();
     Q_INVOKABLE void addRemoteProfile(const QString &name, const QString &url, int autoUpdateMinutes);
@@ -93,6 +120,7 @@ public:
     void restoreNetwork(std::function<void()> done);
 
 signals:
+    void realTestChanged();
     void connectedChanged();
     void wantConnectionsChanged();
     void proxyCommandChanged();
@@ -113,6 +141,7 @@ private:
     void refreshGroups();
     void refreshProfiles();
     void refreshRules();
+    void realTestNext();
     void parseConnectionsAsync(const QByteArray &data);
     void updateConnStream();
     void setConnected(bool c, const QString &error = {});
@@ -134,6 +163,15 @@ private:
     RuleFilter *m_ruleFilter;
     ProfileModel *m_profiles;
     TrafficHistory *m_traffic;
+    UiPrefs *m_prefs;
+    SpeedTest *m_speedTest;
+    RuleGroupModel *m_ruleGroups;
+    RuleProviderModel *m_ruleProviders;
+    QTimer *m_ruleDebounce;
+    QString m_realGroup;
+    QStringList m_realQueue;
+    int m_realDone = 0, m_realTotal = 0;
+    quint64 m_ruleSeq = 0;
     QFutureWatcher<api::ConnectionsSnapshot> m_connWatcher;
     QByteArray m_connPending;
     bool m_connected = false;

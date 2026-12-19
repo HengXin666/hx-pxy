@@ -119,6 +119,9 @@ type Ports struct {
 	Mixed int `json:"mixed"`
 	Socks int `json:"socks"`
 	HTTP  int `json:"http"`
+	// Probe is the loopback listener the latency and speed tests dial through
+	// (probe.go); zero until the first test allocates it.
+	Probe int `json:"probe,omitempty"`
 }
 
 // DefaultMixedPort is the client mixed port before anything was imported.

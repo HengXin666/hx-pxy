@@ -186,6 +186,9 @@ func mergeClientDocument(document map[string]any, client clientprofile.Document,
 	if err != nil {
 		return clientMerge{}, err
 	}
+	if endpoints, err = addClientProbe(document, client, hxEndpoints, endpoints); err != nil {
+		return clientMerge{}, err
+	}
 	result.endpoints = endpoints
 	result.tun = client.TUN
 	return result, nil

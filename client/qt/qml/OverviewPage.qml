@@ -43,22 +43,25 @@ Page {
     Card {
         title: "实时速率 (每秒)"
         actions: [
+            Button { size: "sm"; kind: "ghost"; iconName: "arrow-up-right"; text: "查看连接"; onClicked: page.navigate(3) },
             Badge {
+                anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                 text: !page.live ? "未连接" : page.st.mode === "global" ? "全局模式" : page.st.mode === "direct" ? "直连模式" : "规则模式"
                 tone: page.live ? "brand" : "neutral"
                 dot: true
             }
         ]
         RowLayout {
+            id: stats
             Layout.fillWidth: true
-            spacing: Theme.space8
+            // narrow windows (1000 px) squeeze the gaps instead of pushing the card past the page
+            spacing: page.width < 1100 ? Theme.space4 : Theme.space8
             StatTile { value: page.speedValue(backend.traffic.upText); unit: "/s"; caption: "上传"; tint: Theme.chart1; Layout.preferredWidth: 130 }
             StatTile { value: page.speedValue(backend.traffic.downText); unit: "/s"; caption: "下载"; tint: Theme.chart2; Layout.preferredWidth: 130 }
             StatTile { value: backend.formatBytes(backend.connectionModel.uploadTotal); caption: "上传总量" }
             StatTile { value: backend.formatBytes(backend.connectionModel.downloadTotal); caption: "下载总量" }
             StatTile { value: String(backend.connectionModel.count); caption: "活动连接" }
             Item { Layout.fillWidth: true }
-            Button { size: "sm"; kind: "ghost"; iconName: "arrow-up-right"; text: "查看连接"; onClicked: page.navigate(3) }
         }
         AreaChart {
             Layout.fillWidth: true
@@ -132,13 +135,18 @@ Page {
                 font.pixelSize: Theme.fontCaption
                 wrapMode: Text.Wrap
             }
+            // 授权 TUN: pkexec setcap on the bundled Mihomo, then restart the daemon (DaemonLauncher::enableTun).
+            // A daemon this client did not start is the user's to grant; the button says so instead.
             Button {
-                visible: daemon.managed && page.st.tunReason === "no_capability"
+                visible: page.live && !page.st.tunEnabled && page.st.tunReason === "no_capability"
                 size: "sm"
                 kind: "soft"
                 iconName: "shield-check"
-                text: daemon.tunBusy ? "正在授权…" : "启用 TUN 权限"
+                text: daemon.tunBusy ? "正在授权…" : "授权 TUN"
                 loading: daemon.tunBusy
+                enabled: daemon.managed
+                tip: daemon.managed ? "用 pkexec 给 Mihomo 加 CAP_NET_ADMIN 后重启守护进程"
+                                    : "守护进程不是本客户端启动的, 请自行 setcap cap_net_admin,cap_net_bind_service+ep"
                 onClicked: if (!daemon.tunBusy) daemon.enableTun()
             }
         }

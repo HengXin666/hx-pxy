@@ -12,7 +12,7 @@ Page {
     title: "连接"
     subtitle: backend.connections.count + (backend.connections.filterText.length > 0 ? " / " + backend.connectionModel.count : "") + " 条 · 上传 "
               + backend.formatBytes(backend.connectionModel.uploadTotal) + " · 下载 " + backend.formatBytes(backend.connectionModel.downloadTotal)
-              + " · 右键行可关闭或复制"
+              + (width >= 1100 ? " · 右键行可关闭或复制" : "")
     actions: [
         SearchField {
             id: search
@@ -40,6 +40,8 @@ Page {
         sortKey: backend.connections.sortKey
         sortAscending: !backend.connections.descending
         rowHeight: 34
+        // below ~860 px (a 1000 px window) the ↑ rate and ↓ total columns step aside for host / rule / chain
+        readonly property bool narrow: width < 860
         columns: [
             { key: "host", title: "主机", flex: 2 },
             { key: "process", title: "进程", width: 104, format: v => v || "—" },
@@ -53,7 +55,7 @@ Page {
             { key: "download", title: "↓ 总量", width: 80, align: "right", format: v => backend.formatBytes(v) },
             { key: "start", title: "开始", width: 84, align: "right", mono: true, format: (v, r) => r.startText },
             { key: "close", icon: "x", tip: "关闭连接", danger: true, width: 38 }
-        ]
+        ].filter(c => !narrow || (c.key !== "upSpeed" && c.key !== "download"))
         onSortRequested: (key, asc) => {
             // a new numeric column starts with the largest first
             const fresh = key !== backend.connections.sortKey;

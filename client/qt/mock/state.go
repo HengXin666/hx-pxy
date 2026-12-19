@@ -1,0 +1,162 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	mrand "math/rand"
+	"strings"
+	"time"
+)
+
+// ---- events ----
+
+func (s *server) publish(event string, data any) {
+	b, _ := json.Marshal(data)
+	topic := event
+	if event == "log" {
+		topic = "logs"
+	}
+	for ch, topics := range s.subs {
+		if topics[topic] {
+			select {
+			case ch <- [2]string{event, string(b)}:
+			default: // slow subscriber: drop, like a bounded queue
+			}
+		}
+	}
+}
+
+func (s *server) bump() { s.revision++; s.publish("state", s.status()) }
+
+func (s *server) tick() {
+	t := time.NewTicker(time.Second)
+	logT := time.NewTicker(350 * time.Millisecond)
+	for {
+		select {
+		case <-logT.C:
+			s.mu.Lock()
+			s.publish("log", s.fakeLog())
+			s.mu.Unlock()
+		case <-t.C:
+			s.mu.Lock()
+			var up, down int64
+			kept := s.conns[:0]
+			for _, c := range s.conns {
+				if mrand.Intn(100) < 3 {
+					continue
+				}
+				if mrand.Intn(3) == 0 {
+					c.UpSpeed = int64(mrand.ExpFloat64() * 2000)
+					c.DownSpeed = int64(mrand.ExpFloat64() * 9000)
+				} else {
+					c.UpSpeed, c.DownSpeed = c.UpSpeed/2, c.DownSpeed/2
+				}
+				c.Upload += c.UpSpeed
+				c.Download += c.DownSpeed
+				up, down = up+c.UpSpeed, down+c.DownSpeed
+				kept = append(kept, c)
+			}
+			s.conns = kept
+			for missing := s.target - len(s.conns); missing > 0; missing-- {
+				s.conns = append(s.conns, s.newConn())
+			}
+			s.upTotal, s.downTotal = s.upTotal+up, s.downTotal+down
+			s.lastUp, s.lastDown = up, down
+			s.publish("traffic", obj{"up": up, "down": down})
+			s.publish("connections", s.connections())
+			s.mu.Unlock()
+		}
+	}
+}
+
+func (s *server) fakeLog() obj {
+	lv := []string{"info", "info", "info", "debug", "warning", "error"}[mrand.Intn(6)]
+	c := s.conns[mrand.Intn(len(s.conns))]
+	msg := fmt.Sprintf("[TCP] 127.0.0.1:%d(%s) --> %s match %s(%s) using %s", 30000+mrand.Intn(30000), c.Process, c.Host, c.Rule, c.RulePayload, strings.Join(c.Chains, "/"))
+	src := "dataplane"
+	switch lv {
+	case "warning":
+		msg = fmt.Sprintf("[TCP] dial %s (match %s) error: i/o timeout", c.Host, c.Rule)
+	case "error":
+		msg, src = "profile WorkBuddy: 刷新失败: 502 Bad Gateway, 保留上一份", "control"
+	}
+	return obj{"time": time.Now().UTC().Format(time.RFC3339Nano), "level": lv, "source": src, "message": msg}
+}
+
+// ---- views ----
+
+func (s *server) status() obj {
+	reason := s.tunReason
+	if len(s.foreign) > 0 {
+		reason = "foreign_tun"
+	}
+	foreign := s.foreign
+	if foreign == nil {
+		foreign = []string{}
+	}
+	return obj{"revision": s.revision, "mode": s.mode,
+		"tun":           obj{"enabled": s.tun, "available": reason == "", "reason": reason},
+		"systemProxy":   obj{"enabled": s.sysProxy, "desktop": "kde", "bypass": []string{"localhost", "127.0.0.0/8", "::1"}},
+		"ports":         obj{"mixed": 7897, "socks": 0, "http": 0, "probe": 41871, "sharedInbound": 7890, "entry": 7880},
+		"activeProfile": s.active, "dataplane": obj{"running": true, "version": "v1.19.29", "lastApplyError": ""}, "foreignTun": foreign}
+}
+
+func (s *server) groupView(g *group) obj {
+	all := make([]*node, 0, len(g.All))
+	for _, n := range g.All {
+		if nd, ok := s.nodes[n]; ok {
+			all = append(all, nd)
+		} else { // a group used as a member
+			d := s.resolve(n)
+			all = append(all, &node{Name: n, Type: "group", UDP: true, Delay: d.Delay, Alive: d.Alive})
+		}
+	}
+	return obj{"name": g.Name, "type": g.Type, "now": g.Now, "hidden": g.Hidden, "icon": g.Icon, "all": all}
+}
+
+func (s *server) groupsView() []obj {
+	out := make([]obj, 0, len(s.groups))
+	for _, g := range s.groups {
+		out = append(out, s.groupView(g))
+	}
+	return out
+}
+
+// resolve follows a group's selection down to a real node.
+func (s *server) resolve(name string) *node {
+	for i := 0; i < 8; i++ {
+		if n, ok := s.nodes[name]; ok {
+			return n
+		}
+		g := s.find(name)
+		if g == nil {
+			break
+		}
+		name = g.Now
+	}
+	return &node{}
+}
+
+func (s *server) find(name string) *group {
+	for _, g := range s.groups {
+		if g.Name == name {
+			return g
+		}
+	}
+	return nil
+}
+
+func (s *server) connections() obj {
+	return obj{"uploadTotal": s.upTotal, "downloadTotal": s.downTotal, "items": s.conns}
+}
+
+func (s *server) profilesView() obj { return obj{"active": s.active, "items": s.profiles} }
+
+func (s *server) profileByID(id string) *profile {
+	for _, p := range s.profiles {
+		if p.ID == id {
+			return p
+		}
+	}
+	return nil
+}
