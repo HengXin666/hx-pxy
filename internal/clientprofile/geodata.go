@@ -19,6 +19,9 @@ func WithGeoDataDirectory(directory string) Option {
 	return func(s *Service) { s.geoDataDirectory = directory }
 }
 
+// SeedGeoData is seedGeoData for hx-pxyd adopt (internal/adopt).
+func SeedGeoData(source, target string) ([]string, error) { return seedGeoData(source, target) }
+
 // seedGeoData copies each geo database the source has and the target lacks;
 // existing files are never overwritten. It returns the names copied.
 func seedGeoData(source, target string) ([]string, error) {
