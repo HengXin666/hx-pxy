@@ -214,8 +214,11 @@ func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, erro
 		if !exists {
 			continue
 		}
-		group := clientprofile.Group{Name: name, Type: strings.ToLower(proxy.Type), Now: proxy.Now, Hidden: proxy.Hidden, Icon: proxy.Icon, All: []clientprofile.GroupMember{}}
+		group := clientprofile.Group{Name: name, Type: clientGroupType(proxy.Type), Now: proxy.Now, Hidden: proxy.Hidden, Icon: proxy.Icon, All: []clientprofile.GroupMember{}}
 		for _, memberName := range proxy.All {
+			if memberName == clientprofile.ProbeGroup {
+				continue // the hidden test group (compiler_client_probe.go) is no choice for the user
+			}
 			member := clientprofile.GroupMember{Name: memberName, Alive: true}
 			if detail, known := payload.Proxies[memberName]; known {
 				member.Type = strings.ToLower(detail.Type)
@@ -232,6 +235,20 @@ func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, erro
 		groups = append(groups, group)
 	}
 	return groups, nil
+}
+
+// clientGroupType spells Mihomo's runtime group types (Selector, URLTest,
+// ...) the way the configuration and CLIENT_API §3.3 do (select, url-test).
+func clientGroupType(runtime string) string {
+	switch strings.ToLower(runtime) {
+	case "selector":
+		return "select"
+	case "urltest":
+		return "url-test"
+	case "loadbalance":
+		return "load-balance"
+	}
+	return strings.ToLower(runtime)
 }
 
 // GroupDelay tests every member of a group; a member without an answer
