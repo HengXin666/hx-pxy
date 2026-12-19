@@ -142,3 +142,30 @@ Web 控制台 ──────┤                                             
 - `internal/sysproxy`: KDE / GNOME / `environment.d`, 先写 `$XDG_STATE_HOME/hx-pxy/restore.json`, 正常退出与崩溃后启动都还原
 - TUN 可用性: Mihomo 可执行文件的 CAP_NET_ADMIN (xattr) 与外来 UP TUN
 - 未做: 特权助手 `hx-pxy-netd`, SO_MARK 策略路由, Qt 客户端 (另行开发)
+
+## 12. TUN 绕过 (`tunBypass`, #41)
+
+客户端设置里的 `tunBypass` (`PUT /api/v1/client/tun-bypass`, 见 `CLIENT_API.md` §3.1) 让列出的流量开着 TUN 也从物理网卡直接出去,
+源地址是网卡地址而不是 TUN 的 198.18.0.1。典型场景: 微信输入法语音 (`wxv-ime-voice`) 连 `wetype.weixin.qq.com`, 腾讯的 IP 经常轮换。
+
+```json
+{"domains": ["wetype.weixin.qq.com"], "cidrs": ["203.0.113.0/24"], "uids": [1001]}
+```
+
+- `domains`: 后缀匹配 (含子域)。编译时加进 `dns.fake-ip-filter` (`+.<域名>`, 规则模式下前插 `DOMAIN-SUFFIX,<域名>,real-ip`,
+  白名单模式不加), 所以应用拿到真实 IP; 规则表最前加 `DOMAIN-SUFFIX,<域名>,DIRECT`。守护进程每 15 秒 (以及每次应用后)
+  向 Mihomo 自己的 DNS (`/dns/query`) 查 A / AAAA, 每个地址写一条 `ip rule to <ip> lookup main priority 8990 protocol 161`,
+  排在 Mihomo auto-route 的 9000+ 之前。连接建立时内核就按 main 表选了物理网卡和源地址, 之后与 Mihomo 无关:
+  热更新, 重启数据面或 hx-pxyd 都不会断已绕过的连接。地址最后一次出现在 DNS 应答里 24 小时后才删除; 状态存在
+  `<runtimeDir>/tun-bypass-routes.json`, 重启后接着用。守护进程只碰 protocol 161 + priority 8990 的规则, 停止和重载时不清空
+- `cidrs`: 加进 TUN 的 `route-exclude-address`
+- `uids`: 加进 TUN 的 `exclude-uid` (在 65534 之后)
+- 写 ip rule 需要 CAP_NET_ADMIN: Qt 客户端"开启 TUN"的一次性 pkexec 授权同时给 Mihomo 和数据目录里的 hx-pxyd 加能力。
+  没有能力时 `/status` 的 `tun.bypassReason` 为 `no_capability`, 每 15 秒重试一次, 不空转
+
+限制:
+
+- DNS 竞争: 腾讯的应答在缓存过期时可能换成新 IP, 应用先连上新 IP 而守护进程还没查到时, 那一条连接仍进 TUN
+  (规则走 DIRECT, 源地址是 198.18.0.1); 下一次查询后新连接就绕过了
+- 按进程 (cgroup) 绕过没有做: 连接建立后再打包标记 (SO_MARK / cgroup 匹配加 fwmark) 改不了 `connect()` 时已经选定的源地址,
+  需要 cgroup BPF `sock_create` 钩子在建 socket 时就绑到物理网卡, 复杂度和权限都更高, 先不做

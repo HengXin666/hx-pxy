@@ -81,6 +81,9 @@ type Manager struct {
 	withheld dockerEntryState
 	// egress follows the host egress after startup; see egress_watch.go.
 	egress egressWatchState
+	// bypass is what Apply shares with the TUN bypass route keeper; see
+	// tun_bypass_routes.go.
+	bypass tunBypassShared
 }
 
 type ManagerOption func(*Manager) error
@@ -263,6 +266,7 @@ func (m *Manager) Apply(ctx context.Context) error {
 		}
 	}
 	m.recordClientLayerLocked(compiled.ClientLayerError)
+	m.bypass.publish(compiled.TUNBypassDomains)
 	m.withheld.set(compiled.WithheldEntries)
 	if m.entrySink != nil {
 		m.entrySink(compiled.Entry)

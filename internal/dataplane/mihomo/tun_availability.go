@@ -18,7 +18,13 @@ const capNetAdmin = 12
 // must hold CAP_NET_ADMIN (file capability, or the daemon runs as root and
 // so does its child), and no other TUN device may be up, since two TUNs
 // fighting over routes is the loop docs/CLIENT.md exists to remove.
-func (m *Manager) TUNAvailability(_ context.Context) clientprofile.TUNAvailability {
+func (m *Manager) TUNAvailability(ctx context.Context) clientprofile.TUNAvailability {
+	availability := m.tunAvailability(ctx)
+	availability.BypassReason = m.bypass.currentReason()
+	return availability
+}
+
+func (m *Manager) tunAvailability(_ context.Context) clientprofile.TUNAvailability {
 	devices, err := net.Interfaces()
 	if err == nil {
 		if foreign := foreignTUNDevices(linuxSysClassNet, devices); len(foreign) > 0 {

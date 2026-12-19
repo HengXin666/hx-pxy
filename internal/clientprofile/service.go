@@ -153,6 +153,7 @@ type Status struct {
 	Revision      uint64            `json:"revision"`
 	Mode          Mode              `json:"mode"`
 	TUN           TUNStatus         `json:"tun"`
+	TUNBypass     TUNBypass         `json:"tunBypass"`
 	SystemProxy   SystemProxyStatus `json:"systemProxy"`
 	Ports         StatusPorts       `json:"ports"`
 	ActiveProfile string            `json:"activeProfile"`
@@ -164,6 +165,9 @@ type TUNStatus struct {
 	Enabled   bool   `json:"enabled"`
 	Available bool   `json:"available"`
 	Reason    string `json:"reason"`
+	// BypassReason is why the TUN bypass routes cannot be kept, such as
+	// no_capability; empty when they are kept or none are configured.
+	BypassReason string `json:"bypassReason"`
 }
 
 type SystemProxyStatus struct {
@@ -191,6 +195,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		Revision:      s.revision.Load(),
 		Mode:          settings.Mode,
 		TUN:           TUNStatus{Enabled: settings.TUN, Available: true},
+		TUNBypass:     settings.TUNBypass.lists(),
 		SystemProxy:   SystemProxyStatus{Enabled: settings.SystemProxy, Desktop: "env", Bypass: []string{}},
 		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP, Probe: settings.Ports.Probe, Fetch: settings.Ports.Fetch},
 		ActiveProfile: settings.ActiveProfile,
@@ -208,6 +213,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		availability := s.dataplane.TUNAvailability(ctx)
 		status.TUN.Available = availability.Available
 		status.TUN.Reason = availability.Reason
+		status.TUN.BypassReason = availability.BypassReason
 		status.ForeignTUN = append(status.ForeignTUN, availability.Foreign...)
 	}
 	return status, nil

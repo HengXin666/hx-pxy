@@ -105,6 +105,8 @@ type clientMerge struct {
 	ruleSources []string
 	proxyCount  int
 	tun         bool
+	// bypassDomains are the TUN bypass domains, empty while TUN is off.
+	bypassDomains []string
 }
 
 // mergeClientDocument merges the client profile into the control plane's
@@ -179,7 +181,12 @@ func mergeClientDocument(document map[string]any, client clientprofile.Document,
 	if len(subRules) > 0 {
 		document["sub-rules"] = subRules
 	}
-	document["rules"], result.ruleSources = mergeClientRules(document["rules"], profile["rules"], client.RuleSources)
+	mergedRules, mergedSources := mergeClientRules(document["rules"], profile["rules"], client.RuleSources)
+	if client.TUN {
+		mergedRules, mergedSources = prependTUNBypassRules(mergedRules, mergedSources, client.TUNBypass.Domains)
+		result.bypassDomains = client.TUNBypass.Domains
+	}
+	document["rules"], result.ruleSources = mergedRules, mergedSources
 	if mode, _ := document["find-process-mode"].(string); mode == "off" {
 		// PROCESS-NAME never matches with process lookup off.
 		document["find-process-mode"] = "strict"
@@ -187,6 +194,9 @@ func mergeClientDocument(document map[string]any, client clientprofile.Document,
 	endpoints, err := applyClientOverrides(document, client, hxEndpoints)
 	if err != nil {
 		return clientMerge{}, err
+	}
+	if client.TUN {
+		applyTUNBypass(document, client.TUNBypass)
 	}
 	if endpoints, err = addClientProbe(document, client, hxEndpoints, endpoints); err != nil {
 		return clientMerge{}, err

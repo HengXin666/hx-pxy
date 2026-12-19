@@ -28,6 +28,7 @@ type ClientService interface {
 	Status(context.Context) (clientprofile.Status, error)
 	SetMode(context.Context, clientprofile.Mode, *uint64) error
 	SetTUN(context.Context, bool, *uint64) error
+	SetTUNBypass(context.Context, clientprofile.TUNBypass, *uint64) error
 	SetSystemProxy(context.Context, bool, *uint64) error
 	ListProfiles(context.Context) (clientprofile.ProfileList, error)
 	CreateProfile(context.Context, clientprofile.CreateProfileRequest, *uint64) (clientprofile.ProfileView, error)
@@ -65,6 +66,7 @@ type ClientService interface {
 客户端形态后端: Clash profile 合并进 hx-pxy 自己的数据面文档
 .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
 .agents/notes/implemented/feature/2026-12-19-client-group-hide-delete.md
+.agents/notes/implemented/feature/2026-12-20-client-tun-bypass.md
 */
 func WithClient(service ClientService, token string) Option {
 	return func(server *Server) error {

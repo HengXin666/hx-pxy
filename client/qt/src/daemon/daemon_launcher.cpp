@@ -361,11 +361,14 @@ void DaemonLauncher::enableTun() {
     m_tunBusy = true;
     emit changed();
     const QString mihomo = QDir(m_plan.binDir).filePath(QStringLiteral("mihomo"));
+    // hx-pxyd needs CAP_NET_ADMIN for the TUN bypass ip rules; one setcap, one prompt, both files
+    const QString daemon = QDir(m_plan.binDir).filePath(QStringLiteral("hx-pxyd"));
     runInWorker(
-        [this, mihomo]() -> QString {
+        [this, mihomo, daemon]() -> QString {
             QString out;
             const int rc = m_runner->run(QStringLiteral("pkexec"),
-                                         {QStringLiteral("setcap"), QStringLiteral("cap_net_admin,cap_net_bind_service=+ep"), mihomo},
+                                         {QStringLiteral("setcap"), QStringLiteral("cap_net_admin,cap_net_bind_service=+ep"), mihomo,
+                                          QStringLiteral("cap_net_admin=+ep"), daemon},
                                          180000, &out);
             if (rc != 0)
                 return rc == 126 ? QStringLiteral("已取消授权")
