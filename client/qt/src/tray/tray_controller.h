@@ -1,4 +1,4 @@
-// System tray: live speed icon redrawn each second, tooltip, and the menu (mode, system proxy, TUN,
+// System tray: live speed icon (托盘样式: HX-UI-Qt TrayIndicator, numbers, or app icon) redrawn each second, tooltip with exact rates, and the menu (mode, system proxy, TUN,
 // one submenu per selector group, open window, copy proxy command, two kinds of quit).
 #pragma once
 
