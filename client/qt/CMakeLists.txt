@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hx-pxy-client VERSION 0.3.1 LANGUAGES CXX)
+project(hx-pxy-client VERSION 0.3.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +20,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 include(FetchContent)
 FetchContent_Declare(HxUiQt
     GIT_REPOSITORY https://github.com/HengXin666/HX-UI-Qt.git
-    GIT_TAG        v0.3.0
+    GIT_TAG        v0.3.1
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(HxUiQt)
 
