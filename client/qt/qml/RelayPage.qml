@@ -8,18 +8,19 @@ import HxUi
 
 Page {
     id: page
-    function closeOverlays() { lanDlg.close(); resetDlg.close(); dockerDlg.close(); secretDlg.close(); }
+    function closeOverlays() { lanDlg.close(); resetDlg.close(); dockerDlg.close(); secretDlg.close(); serviceDlg.close(); tenantDlg.close(); }
     function refresh() { serverRelay.refresh(); serverEntry.refresh(); }
     // screenshot mode: "relay-lan" asks to open the first eligible service to the LAN, "relay-secret" resets the
-    // first tenant's secret (against the mock) and shows it
+    // first tenant's secret (against the mock) and shows it, "relay-service" fills the new-service dialog,
+    // "relay-service-edit" edits the first service, "relay-tenant" edits the first tenant
     property string demoName: ""
     Connections {
         target: serverRelay.services
-        function onCountChanged() { if (page.demoName === "relay-lan") page.demo(page.demoName); }
+        function onCountChanged() { if (page.demoName === "relay-lan" || page.demoName === "relay-service-edit") page.demo(page.demoName); }
     }
     Connections {
         target: serverEntry.tenants
-        function onCountChanged() { if (page.demoName === "relay-secret") page.demo(page.demoName); }
+        function onCountChanged() { if (page.demoName === "relay-secret" || page.demoName === "relay-tenant") page.demo(page.demoName); }
     }
     Connections {
         target: serverEntry.slotRows
@@ -39,6 +40,9 @@ Page {
             serverEntry.resetSecret(serverEntry.tenants.idAt(0));
             demoName = "";
         }
+        if (name === "relay-service") { serviceDlg.demoFill(); demoName = ""; }
+        if (name === "relay-service-edit" && serverRelay.services.count > 0) { serviceDlg.openEdit(serverRelay.services.idAt(0)); demoName = ""; }
+        if (name === "relay-tenant" && serverEntry.tenants.count > 0) { tenantDlg.openEdit(serverEntry.tenants.idAt(0)); demoName = ""; }
     }
 
     function askLan(id, on) {
@@ -60,7 +64,8 @@ Page {
     subtitle: serverRelay.services.count + " 个代理服务 · " + (serverRelay.sharedOn ? "共享入口 " + serverRelay.sharedAddress : "共享入口未启用")
               + (serverEntry.available && serverEntry.listen.length > 0 ? " · 统一入口 " + serverEntry.listen : "")
     actions: [
-        Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"; loading: serverRelay.loading || serverEntry.loading; onClicked: page.refresh() }
+        Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"; loading: serverRelay.loading || serverEntry.loading; onClicked: page.refresh() },
+        Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "新建代理服务"; onClicked: serviceDlg.openNew() }
     ]
 
     onVisibleChanged: if (visible) refresh()
@@ -85,6 +90,7 @@ Page {
                 visible: !shared
                 onLanAsked: (id, on) => page.askLan(id, on)
                 onResetAsked: (id, name) => resetDlg.ask("service", id, name)
+                onEditAsked: id => serviceDlg.openEdit(id)
             }
         }
         EmptyState {
@@ -92,7 +98,10 @@ Page {
             visible: serverRelay.services.count === 0 && !serverRelay.loading
             iconName: "plug"
             title: "还没有代理服务"
-            text: "在 Web 控制台的 代理服务 页新建, 选协议, 端口与出网的代理组"
+            text: "选出口来源, 入口协议与登录账号, 一次建好入口与它的代理组"
+            actionText: "新建代理服务"
+            actionIcon: "plus"
+            onAction: serviceDlg.openNew()
         }
     }
 
@@ -131,6 +140,7 @@ Page {
                 visible: shared
                 memberView: true
                 onResetAsked: (id, name) => resetDlg.ask("service", id, name)
+                onEditAsked: id => serviceDlg.openEdit(id)
             }
         }
     }
@@ -138,6 +148,14 @@ Page {
     EntryCard {
         Layout.fillWidth: true
         onResetAsked: (id, name) => resetDlg.ask("tenant", id, name)
+        onCreateAsked: tenantDlg.openNew()
+        onEditAsked: id => tenantDlg.openEdit(id)
+    }
+    ServiceDialog { id: serviceDlg }
+    TenantDialog { id: tenantDlg }
+    Connections {
+        target: serverServices
+        function onSaved(ok, error) { if (ok) serverRelay.refresh(); }
     }
 
     ConfirmDialog {
