@@ -13,6 +13,9 @@
 #include "models/traffic_history.h"
 #include "tray/tray_icon_renderer.h"
 
+#include <QLocale>
+#include <desktop/trayindicator.h>
+
 TrayController::TrayController(Backend *backend, QObject *parent) : QObject(parent), m_backend(backend) {
     m_tray = new QSystemTrayIcon(this);
     m_menu = new QMenu();
@@ -151,14 +154,30 @@ void TrayController::redraw() {
     const auto *t = m_backend->traffic();
     const bool live = m_backend->connected();
     const qint64 up = live ? t->up() : 0, down = live ? t->down() : 0;
-    const int state = (live ? 1 : 0) | (darkPanel() ? 2 : 0);
+    // 托盘样式 (设置): indicator = HX-UI-Qt's glyph meter (no digits; numbers in the tooltip), text = the numbers
+    // drawn into the icon, icon = the static app icon.
+    const QString style = m_backend->prefs()->trayStyle();
+    const int styleId = style == QLatin1String("text") ? 1 : style == QLatin1String("icon") ? 2 : 0;
+    const int state = (live ? 1 : 0) | (darkPanel() ? 2 : 0) | (styleId << 2);
     if (up != m_lastUp || down != m_lastDown || state != m_lastState) {
         m_lastUp = up;
         m_lastDown = down;
         m_lastState = state;
-        // Offline there is no rate to draw: show the app icon (the drawn "offline" icon if it is missing).
-        const QIcon fallback = live ? QIcon() : tray::appIcon();
-        m_tray->setIcon(!fallback.isNull() ? fallback : tray::speedIcon(up, down, {darkPanel(), live}));
+        const QIcon app = tray::appIcon();
+        if (styleId == 2 && !app.isNull()) {
+            m_tray->setIcon(app);
+        } else if (styleId == 1) {
+            // Offline there is no rate to draw: show the app icon (the drawn "offline" icon if it is missing).
+            const QIcon fallback = live ? QIcon() : app;
+            m_tray->setIcon(!fallback.isNull() ? fallback : tray::speedIcon(up, down, {darkPanel(), live}));
+        } else {
+            hxui::TrayIndicator::Style st;
+            st.darkPanel = darkPanel();
+            const auto ind = !live ? hxui::TrayIndicator::Offline
+                             : (up < 1024 && down < 1024) ? hxui::TrayIndicator::Idle
+                                                          : hxui::TrayIndicator::Busy;
+            m_tray->setIcon(hxui::TrayIndicator::icon(double(up), double(down), ind, st));
+        }
     }
     const auto &s = m_backend->status()->value();
     QString tip;
@@ -168,8 +187,9 @@ void TrayController::redraw() {
         const QString mode = s.mode == QLatin1String("global") ? QStringLiteral("全局")
                              : s.mode == QLatin1String("direct") ? QStringLiteral("直连")
                                                                  : QStringLiteral("规则");
-        tip = QStringLiteral("HX-Pxy · %1模式\n↑ %2   ↓ %3\n系统代理 %4 · TUN %5")
-                  .arg(mode, fmt::speed(up), fmt::speed(down),
+        // exact rates: the indicator icon carries no digits
+        tip = QStringLiteral("HX-Pxy · %1模式\n↑ %2 (%3 B/s)\n↓ %4 (%5 B/s)\n系统代理 %6 · TUN %7")
+                  .arg(mode, fmt::speed(up), QLocale::c().toString(up), fmt::speed(down), QLocale::c().toString(down),
                        s.systemProxyEnabled ? QStringLiteral("开") : QStringLiteral("关"),
                        s.tunEnabled ? QStringLiteral("开") : QStringLiteral("关"));
     }

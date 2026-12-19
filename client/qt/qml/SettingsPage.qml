@@ -1,4 +1,5 @@
-// 设置: update status first, then the backend connection, appearance, startup, latency test, TUN
+// 设置: update status first, then the backend connection, appearance, startup, desktop (tray style, floating speed
+// bar, KDE panel widget), latency and speed test, TUN
 // permission and about. Only local UI preferences live here; proxy state is in hx-pxyd.
 import QtQuick
 import QtQuick.Layouts
@@ -125,6 +126,60 @@ Page {
     }
 
     Card {
+        title: "桌面"
+        subtitle: "托盘图标, 悬浮网速窗与 KDE 面板小部件"
+        spacing: Theme.space4
+        SettingRow {
+            iconName: "activity"
+            title: "托盘样式"
+            text: "指示器: 上下两列的网速格, 精确数字在悬停提示里; 数字: 图标里直接写网速; 图标: 只显示应用图标"
+            SegmentedControl {
+                size: "sm"
+                model: ["指示器", "数字", "图标"]
+                currentIndex: Math.max(0, ["indicator", "text", "icon"].indexOf(backend.prefs.trayStyle))
+                onActivated: i => backend.prefs.trayStyle = ["indicator", "text", "icon"][i]
+            }
+        }
+        SettingRow {
+            iconName: "picture-in-picture-2"
+            divider: true
+            title: "悬浮网速窗"
+            text: "置顶的小窗显示实时网速, 可拖动; 双击打开主窗口 (Wayland 下位置由合成器决定)"
+            ToggleSwitch { checked: backend.prefs.speedBar; onToggled: backend.prefs.speedBar = checked }
+        }
+        SettingRow {
+            visible: backend.prefs.speedBar
+            iconName: "eye-off"
+            title: "鼠标穿透"
+            text: "点击落到下面的窗口; 打开后要在这里关掉才能再拖动"
+            ToggleSwitch { checked: backend.prefs.speedBarClickThrough; onToggled: backend.prefs.speedBarClickThrough = checked }
+        }
+        SettingRow {
+            visible: backend.prefs.speedBar
+            iconName: "activity"
+            title: "显示曲线"
+            ToggleSwitch { checked: backend.prefs.speedBarGraph; onToggled: backend.prefs.speedBarGraph = checked }
+        }
+        SettingRow {
+            iconName: "layout-dashboard"
+            divider: true
+            title: "KDE 面板小部件"
+            text: plasmoid.message.length > 0 ? plasmoid.message
+                  : plasmoid.available ? "在 Plasma 6 面板上显示 ↑/↓ 网速 (kpackagetool6 安装到 ~/.local/share/plasma)"
+                  : "需要 KDE Plasma 6 (kpackagetool6)"
+            Button {
+                size: "sm"
+                kind: "secondary"
+                iconName: "download"
+                text: plasmoid.busy ? "正在安装…" : "安装 / 更新"
+                loading: plasmoid.busy
+                enabled: plasmoid.available && !plasmoid.busy
+                onClicked: plasmoid.install()
+            }
+        }
+    }
+
+    Card {
         title: "延迟测试"
         spacing: Theme.space4
         SettingRow {
@@ -154,6 +209,44 @@ Page {
                 onEditingFinished: page.cfg.latencyTimeoutMs = parseInt(text) || 5000
             }
             Text { text: "ms"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+        }
+        SettingRow {
+            iconName: "gauge"
+            divider: true
+            title: "网速测试地址"
+            text: "代理页 网速测试 经所选节点下载此文件"
+            TextField {
+                implicitWidth: 320
+                size: "sm"
+                font.family: Theme.fontMono
+                text: backend.prefs.speedTestUrl
+                onEditingFinished: backend.prefs.speedTestUrl = text
+            }
+        }
+        SettingRow {
+            iconName: "timer"
+            title: "网速测试上限"
+            text: "先到者为止 (最多 60 秒, 200 MB)"
+            TextField {
+                implicitWidth: 64
+                size: "sm"
+                font.family: Theme.fontMono
+                horizontalAlignment: TextInput.AlignRight
+                text: backend.prefs.speedTestSeconds
+                validator: IntValidator { bottom: 3; top: 60 }
+                onEditingFinished: backend.prefs.speedTestSeconds = parseInt(text) || 15
+            }
+            Text { text: "秒"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            TextField {
+                implicitWidth: 64
+                size: "sm"
+                font.family: Theme.fontMono
+                horizontalAlignment: TextInput.AlignRight
+                text: backend.prefs.speedTestMaxMB
+                validator: IntValidator { bottom: 1; top: 200 }
+                onEditingFinished: backend.prefs.speedTestMaxMB = parseInt(text) || 25
+            }
+            Text { text: "MB"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
         }
     }
 

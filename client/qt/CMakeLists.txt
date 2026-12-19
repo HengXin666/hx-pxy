@@ -53,12 +53,15 @@ add_library(hxpxy_core STATIC
     src/models/profile_model.cpp src/models/profile_model.h
     src/models/traffic_history.cpp src/models/traffic_history.h
     src/tray/tray_icon_renderer.cpp src/tray/tray_icon_renderer.h
+    src/desktop/plasmoid_installer.cpp src/desktop/plasmoid_installer.h
     src/daemon/launch_plan.cpp src/daemon/launch_plan.h
     src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h
 )
 target_include_directories(hxpxy_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hxpxy_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent)
 target_compile_options(hxpxy_core PRIVATE -Wall -Wextra)
+# source builds find the KDE panel widget in the checkout; installs and the AppImage use share/hx-pxy-client/plasmoid
+target_compile_definitions(hxpxy_core PRIVATE HXPXY_SOURCE_PLASMOID="${CMAKE_CURRENT_SOURCE_DIR}/../plasmoid")
 
 qt_add_executable(hx-pxy-client
     src/main.cpp
@@ -95,12 +98,13 @@ qt_add_resources(hx-pxy-client "app_icons" PREFIX "/icons" BASE assets/icons FIL
 
 install(TARGETS hx-pxy-client RUNTIME DESTINATION bin)
 install(FILES packaging/hx-pxy.desktop DESTINATION share/applications)
+install(DIRECTORY ../plasmoid/ DESTINATION share/hx-pxy-client/plasmoid PATTERN "README.md" EXCLUDE)
 
 option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

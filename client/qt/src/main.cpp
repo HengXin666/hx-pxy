@@ -16,6 +16,7 @@
 #include "core/backend.h"
 #include "core/client_status.h"
 #include "daemon/daemon_launcher.h"
+#include "desktop/plasmoid_installer.h"
 #include "models/connection_filter.h"
 #include "models/connection_model.h"
 #include "models/group_model.h"
@@ -145,6 +146,9 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
     engine.rootContext()->setContextProperty("appUpdater", &updater);
     engine.rootContext()->setContextProperty("daemon", &launcher);
+    PlasmoidInstaller plasmoid;
+    engine.rootContext()->setContextProperty("plasmoid", &plasmoid);
+    engine.rootContext()->setContextProperty("screenshotMode", screenshot);
     engine.loadFromModule("HxPxy", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());

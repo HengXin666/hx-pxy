@@ -40,6 +40,21 @@ AppWindow {
         value: win.visible && win.visibility !== Window.Minimized && (win.page === 0 || win.page === 3)
     }
 
+    // 悬浮网速窗 (设置 → 桌面): HX-UI-Qt SpeedBar, a small always-on-top window; double click shows this window.
+    SpeedBar {
+        visible: backend.prefs.speedBar && !screenshotMode
+        up: backend.traffic.up
+        down: backend.traffic.down
+        upValues: backend.traffic.upSeries
+        downValues: backend.traffic.downSeries
+        showGraph: backend.prefs.speedBarGraph
+        offline: !backend.connected
+        clickThrough: backend.prefs.speedBarClickThrough
+        barOpacity: backend.prefs.speedBarOpacity
+        settingsCategory: "speedBar"
+        onActivated: { win.show(); win.raise(); win.requestActivate(); }
+    }
+
     Connections {
         target: backend
         function onToast(text, error) { win.toast(text, error ? "error" : "success"); }
