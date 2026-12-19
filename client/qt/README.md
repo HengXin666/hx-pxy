@@ -11,8 +11,10 @@ HX-UI-Qt 再用, 不在这里拷贝 (`.agents/notes/implemented/feature/2026-12-
 - 托盘: 图标上每秒画上下行速率; 菜单切模式, 系统代理, TUN (不可用时写明原因), 每个手动组的节点,
   复制 `export http_proxy=...`, 「退出 (还原代理)」与「关闭界面」
 - 页面: 概览 (速率图, 当前节点, 出口 IP, 接管开关, 配置, 数据面, 端口) / 代理 / 测试 / 配置 (订阅卡片, 增强层编辑, 从 Clash Verge 导入, 拖入文件或订阅链接) / 连接 / 拓扑 / 规则 /
-  日志 / 设置 / 节点 (节点池与住宅渠道, 供应商) / 出口 (代理组, 出站网卡, 站点别名) / 中转 (代理服务的局域网开关与复制, 共享入口, 统一入口租户与槽位); 页面第一次打开时才加载, 切换时淡入
-  (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8, 节点 9, 出口 10, 中转 11)
+  日志 / 设置 / 节点 (节点池与住宅渠道, 供应商) / 出口 (代理组, 出站网卡, 站点别名) / 中转 (代理服务的局域网开关与复制, 共享入口, 统一入口租户与槽位) / 服务器 (远程 hx-pxyd 的状态灯, 版本,
+  数据面, 今日流量; HTTPS + API Key 或 SSH 隧道登记; 「切换到此服务器」把节点, 出口, 中转页换到远程, 顶部横幅「返回本机」,
+  远程时隐藏代理与流量两组); 页面第一次打开时才加载, 切换时淡入
+  (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8, 节点 9, 出口 10, 中转 11, 服务器 12)
 - 关闭主窗口只是藏到托盘; 再次启动程序会唤起已有窗口 (单实例)
 
 ## 依赖
@@ -63,7 +65,9 @@ HX_PXY_URL=http://127.0.0.1:19190 HX_PXY_CLIENT_TOKEN_FILE=/tmp/hx-pxy-mock/clie
 `HX_PXY_EXIT_IP_URL=http://127.0.0.1:19190/mock/geoip` 让概览的出口 IP 卡查它。 `mock/pool.go` 与 `pool_misc.go` 模仿
 节点页与出口页用的服务端路由 (`/api/v1/subscriptions`, `nodes`, `proxy-groups`, `dataplane/status`, `system/network/inspect`,
 `routing-rules`, `residential/*`); 新建与配置里的组同名的代理组回 422 `name_conflict`。`mock/relay.go` 模仿中转页的
-`listeners` (含共享入口成员与 Docker 入口), `settings`, `docker-access`, `/sub/<token>` 与 `entry/*`; 无认证的监听器开到局域网回 422。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
+`listeners` (含共享入口成员与 Docker 入口), `settings`, `docker-access`, `/sub/<token>` 与 `entry/*`; 无认证的监听器开到局域网回 422。`mock/remotes.go` 模仿 `/api/v1/remotes`
+(三台远程: 在线, SSH 隧道, 版本过旧) 与它们的 `test`; 在线的远程把透传 `/remotes/{id}/api/...` 交给 mock 自己的服务端路由,
+其余回 502 `remote_unreachable`。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
 
 ## 测试
 
@@ -90,6 +94,7 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `server_nodes` | 节点池的行与原地刷新, SSH 表单生成的 inline 源 |
 | `exit_page` | 出口页: 代理组的来源 / 串联 / 并联 / 检测文案, 成员换成节点名且刷新不丢, 新建与启停的请求体, 与配置重名本地拒绝, 站点别名与只改一项的请求体, 出站网卡; 住宅供应商与渠道的文案 |
 | `relay_page` | 中转页: 服务行 (组或钉死节点, 地址, 局域网开关为何锁定), 只改绑定地址的请求体, 无认证时本地拒绝且不发请求, 带分享凭据的 `export` / Docker / Clash 复制, 共享入口的用户名与只改绑定的设置体; 统一入口租户, 槽位, 新密码示例, 未启用 (404); 设了 mock 环境变量时对 mock 跑一遍局域网开关, Docker, 令牌重置, 换槽位 |
+| `remotes_page` | 服务器页: 远程行 (状态灯, 地址, 数据面, 今日流量, 掩码 Key, 行里不带 Key), 各失败 code 的文案, 添加表单的校验与请求体, 目标切换只把服务端页挪到 `/api/v1/remotes/{id}/api` 而登记留在本机, 本机令牌不发给远程; 设了 mock 环境变量时对 mock 跑测试, 切换, 经透传读中转页, 添加与删除; 设了 `HXPXY_REMOTES_URL` / `HXPXY_REMOTES_TOKEN_FILE` (真实 hx-pxyd 与它的 API Key, 已登记至少一台可达远程) 时切到真实远程并经守护进程列出节点 |
 | `backend_live` | 模式往返, 过期 revision 被拒并刷新, 选节点, 422 内联且不保存, 连接只在需要时订阅, 整组测速, 导入, 删除使用中配置被拒 |
 
 ## 截图 (界面检查)
