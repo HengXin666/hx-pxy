@@ -49,7 +49,7 @@
   "mode": "rule",
   "tun": {"enabled": false, "available": true, "reason": ""},
   "systemProxy": {"enabled": true, "desktop": "kde", "bypass": ["localhost","127.0.0.0/8","::1"]},
-  "ports": {"mixed": 7897, "socks": 0, "http": 0, "probe": 0, "sharedInbound": 7890, "entry": 7880},
+  "ports": {"mixed": 7897, "socks": 0, "http": 0, "probe": 0, "fetch": 0, "sharedInbound": 7890, "entry": 7880},
   "activeProfile": "p_良心云",
   "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": ""},
   "foreignTun": []
@@ -184,6 +184,28 @@
   两次采样之间开了又关的短连接只计入总量不计入分类, 所以三类之和可能小于 `up` `down`
 - `top`: 按 (出口节点, 规则选中的组) 合并, 按 up+down 降序最多 5 条; `class` 同上; 没有流量时为 `[]`
 - `GET /connections` 每条连接的 `chains` 同样可以用这条规则在前端分类 (直连 / 代理 / 拒绝)
+
+
+### 3.6 最快节点出口 `POST /fetch-proxy`
+
+编译结果总带一个隐藏的 url-test 组 `hx-fastest` (`include-all`, 排除 Direct / Reject, 每 10 分钟测
+`https://www.gstatic.com/generate_204`); 订阅没有节点时没有这个组。只需要快速下载, 不在乎走哪个节点的流量经它出去:
+hx-pxy 加的规则集 (见下) 与客户端自更新。
+
+`POST /fetch-proxy` → `{"address":"127.0.0.1:41234"}`: 第一次调用时守护进程挑一个空闲环回端口存进 `ports.fetch`, 编译出同名
+mixed 监听器, 其 `proxy` 直接指向 `hx-fastest` (无节点时 DIRECT), 不过规则; 监听器就绪后返回。`hx-fastest` 不出现在 `/groups`。
+
+规则集: 订阅开头连续的 REJECT 规则之后插入三条 `source: client` 的规则, 规则集来自 MetaCubeX/meta-rules-dat (每天构建),
+mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
+
+| provider | 文件 | 规则 |
+|---|---|---|
+| `hx-private` | `geo/geosite/private.mrs` | `RULE-SET,hx-private,DIRECT` |
+| `hx-cn` | `geo/geosite/cn.mrs` | `RULE-SET,hx-cn,DIRECT` |
+| `hx-cn-ip` | `geo/geoip/cn.mrs` | `RULE-SET,hx-cn-ip,DIRECT,no-resolve` |
+
+另外默认 `geo-auto-update: true`, `geo-update-interval: 24`, `geox-url` 指向同一仓库的 release, 订阅里的 GEOSITE / GEOIP
+规则也每天更新; 订阅自己写了这些键时以订阅为准。订阅里的组, 监听器或规则集与上述名字重名时编译失败 `name_conflict`。
 
 ## 4. 事件流
 

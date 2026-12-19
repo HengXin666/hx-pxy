@@ -217,8 +217,8 @@ func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, erro
 		}
 		group := clientprofile.Group{Name: name, Type: clientGroupType(proxy.Type), Now: proxy.Now, Hidden: proxy.Hidden, Icon: proxy.Icon, All: []clientprofile.GroupMember{}}
 		for _, memberName := range proxy.All {
-			if memberName == clientprofile.ProbeGroup {
-				continue // the hidden test group (compiler_client_probe.go) is no choice for the user
+			if memberName == clientprofile.ProbeGroup || memberName == clientprofile.FetchGroup {
+				continue // hidden groups of hx-pxy (compiler_client_probe.go, compiler_client_fresh.go) are no choice for the user
 			}
 			member := clientprofile.GroupMember{Name: memberName, Alive: true}
 			if detail, known := payload.Proxies[memberName]; known {

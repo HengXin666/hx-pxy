@@ -122,6 +122,9 @@ type Ports struct {
 	// Probe is the loopback listener the latency and speed tests dial through
 	// (probe.go); zero until the first test allocates it.
 	Probe int `json:"probe,omitempty"`
+	// Fetch is the loopback listener that takes the fastest node (fetch_proxy.go);
+	// zero until the client first asks for it.
+	Fetch int `json:"fetch,omitempty"`
 }
 
 // DefaultMixedPort is the client mixed port before anything was imported.

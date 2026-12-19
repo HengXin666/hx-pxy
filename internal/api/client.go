@@ -53,6 +53,7 @@ type ClientService interface {
 	RefreshRuleProvider(context.Context, string) (clientprofile.RuleProvider, error)
 	BestOfGroup(context.Context, string, clientprofile.DelayRequest, *uint64) (clientprofile.BestResult, error)
 	RealDelay(context.Context, string, clientprofile.DelayRequest) (clientprofile.RealDelayResult, error)
+	FetchProxy(context.Context) (clientprofile.FetchProxy, error)
 	HiddenGroups(context.Context) (clientprofile.HiddenGroups, error)
 	SetGroupHidden(context.Context, string, bool, *uint64) (clientprofile.HiddenGroups, error)
 	DeleteGroup(context.Context, string, *uint64) (clientprofile.DeleteGroupResult, error)

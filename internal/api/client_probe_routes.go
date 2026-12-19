@@ -134,3 +134,12 @@ func (s *Server) handleClientSpeedTest(writer http.ResponseWriter, request *http
 	}
 	emit("done", result)
 }
+
+func (s *Server) handleClientFetchProxy(writer http.ResponseWriter, request *http.Request) {
+	result, err := s.client.FetchProxy(request.Context())
+	if err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	s.writeClientJSON(writer, http.StatusOK, result)
+}
