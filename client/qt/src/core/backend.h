@@ -6,6 +6,7 @@
 #pragma once
 
 #include <QFutureWatcher>
+#include <QHash>
 #include <QTimer>
 #include <QObject>
 #include <QVariantMap>
@@ -25,6 +26,12 @@
 #include "models/rule_group_model.h"
 #include "models/rule_model.h"
 #include "models/traffic_history.h"
+
+class LatencyRun;
+
+// Whole-group URL tests run this many requests at once (Mihomo itself tests a group with no limit; 8 keeps the
+// tiles visibly streaming and the daemon's controller calls bounded).
+inline constexpr int kLatencyConcurrency = 8;
 
 namespace api {
 class ApiClient;
@@ -88,17 +95,25 @@ public:
     Q_INVOKABLE void setTun(bool on);
     Q_INVOKABLE void setSystemProxy(bool on);
     Q_INVOKABLE void selectNode(const QString &group, const QString &node);
-    Q_INVOKABLE void testGroup(const QString &group);
     Q_INVOKABLE void testNode(const QString &node);
-    // --- latency, 优选, rule providers (backend_probe.cpp) ---
+    // --- streaming group tests (backend_latency.cpp): every member's result shows as it arrives ---
     // the group's latency button: URL test or 真延迟 by prefs.latencyMode
     Q_INVOKABLE void testGroupLatency(const QString &group);
+    // URL test of every testable member, at most kLatencyConcurrency at once
+    Q_INVOKABLE void testGroup(const QString &group);
     // 真延迟 of every testable member, one after another (the daemon runs one probe at a time)
     Q_INVOKABLE void testGroupReal(const QString &group);
-    Q_INVOKABLE void cancelRealTest();
-    Q_INVOKABLE void testNodeReal(const QString &node);
-    // 优选: measure the group and select its fastest live member (select groups only)
+    // 优选: URL-test the group, then select its fastest live member if nobody changed the selection meanwhile
     Q_INVOKABLE void bestGroup(const QString &group);
+    Q_INVOKABLE void cancelGroupTest(const QString &group);
+    Q_INVOKABLE void cancelRealTest();
+    Q_INVOKABLE bool groupTesting(const QString &group) const { return m_runs.contains(group); }
+    // --- hide / delete groups (backend_groups.cpp, CLIENT_API §3.3.1) ---
+    Q_INVOKABLE void setGroupHidden(const QString &group, bool hidden);
+    // DELETE /groups/{name}; a group still referenced answers groupDeleteRefused with the list
+    Q_INVOKABLE void deleteGroup(const QString &group);
+    // --- 真延迟 of one node, rule providers (backend_probe.cpp) ---
+    Q_INVOKABLE void testNodeReal(const QString &node);
     Q_INVOKABLE void refreshRuleProvider(const QString &name);
     Q_INVOKABLE void refreshRuleView();
     Q_INVOKABLE QString defaultSpeedTarget() const;
@@ -130,6 +145,8 @@ signals:
     void enhancementSaved(const QString &scope, const QString &kind, bool ok, const QString &error);
     void profileAdded(bool ok, const QString &error);
     void importFinished(const QVariantMap &summary, const QString &error);
+    // references: [{kind, name}], total may exceed the list
+    void groupDeleteRefused(const QString &group, const QVariantList &references, int total);
 
 private:
     void applyConnectionSettings();
@@ -141,7 +158,8 @@ private:
     void refreshGroups();
     void refreshProfiles();
     void refreshRules();
-    void realTestNext();
+    enum class RunKind { Url, Real, Best };
+    void startRun(const QString &group, RunKind kind);
     void parseConnectionsAsync(const QByteArray &data);
     void updateConnStream();
     void setConnected(bool c, const QString &error = {});
@@ -168,9 +186,8 @@ private:
     RuleGroupModel *m_ruleGroups;
     RuleProviderModel *m_ruleProviders;
     QTimer *m_ruleDebounce;
+    QHash<QString, LatencyRun *> m_runs;  // by group; at most one 真延迟 run (m_realGroup)
     QString m_realGroup;
-    QStringList m_realQueue;
-    int m_realDone = 0, m_realTotal = 0;
     quint64 m_ruleSeq = 0;
     QFutureWatcher<api::ConnectionsSnapshot> m_connWatcher;
     QByteArray m_connPending;

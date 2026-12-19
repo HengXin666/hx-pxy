@@ -26,7 +26,7 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const {
         if (n.type == QLatin1String("direct") || n.type == QLatin1String("reject")) return QString();
         return delayText(n.delay, tested);
     case SelectedRole: return n.name == m_now;
-    case TestingRole: return !m_testingNode.isEmpty() && n.name == m_testingNode;
+    case TestingRole: return m_pending.contains(n.name);
     default: return {};
     }
 }
@@ -87,12 +87,12 @@ void NodeModel::setView(Sort sort, bool hideDead) {
     refreshVisible({}, {});
 }
 
-void NodeModel::setTestingNode(const QString &name) {
-    if (name == m_testingNode) return;
+void NodeModel::setPending(const QSet<QString> &names) {
+    if (names == m_pending) return;
     QList<int> changed;
     for (int i = 0; i < m_all.size(); ++i)
-        if (m_all.at(i).name == name || m_all.at(i).name == m_testingNode) changed << i;
-    m_testingNode = name;
+        if (names.contains(m_all.at(i).name) != m_pending.contains(m_all.at(i).name)) changed << i;
+    m_pending = names;
     for (int i : changed) {
         const int row = int(m_visible.indexOf(i));
         if (row >= 0) emit dataChanged(index(row), index(row), {TestingRole});

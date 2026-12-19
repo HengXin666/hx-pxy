@@ -55,7 +55,24 @@ private slots:
     void contrast() {
         const double onDark = meanLuma(tray::renderSpeedIcon(999, 999999, 32, {true, true}));
         const double onLight = meanLuma(tray::renderSpeedIcon(999, 999999, 32, {false, true}));
-        QVERIFY(onDark > onLight + 60);
+        // coloured digits (amber / teal) narrow the gap the old white / black ink had; brighter on dark panels still
+        QVERIFY2(onDark > onLight + 12, qPrintable(QStringLiteral("%1 vs %2").arg(onDark).arg(onLight)));
+    }
+    // Widget colours (2026-12-19, 0.2.1): the upload line is amber (red > blue), the download line teal (blue > red).
+    void lineColours() {
+        for (bool dark : {true, false}) {
+            const QImage img = tray::renderSpeedIcon(2 << 20, 3 << 20, 32, {dark, true});
+            qint64 r[2] = {0, 0}, b[2] = {0, 0};
+            for (int y = 0; y < 32; ++y)
+                for (int x = 0; x < 32; ++x) {
+                    const QRgb p = img.pixel(x, y);
+                    if (qAlpha(p) < 230) continue;
+                    r[y >= 16] += qRed(p);
+                    b[y >= 16] += qBlue(p);
+                }
+            QVERIFY2(r[0] > b[0] * 2, "upload line is not amber");
+            QVERIFY2(b[1] > r[1] * 2, "download line is not teal");
+        }
     }
     void hiDpi() {
         const QImage img = tray::renderSpeedIcon(1, 2, 22, {true, true}, 2.0);
