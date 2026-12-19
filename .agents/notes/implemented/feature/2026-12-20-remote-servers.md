@@ -9,8 +9,6 @@ Decision-ID: remote-servers
 - `internal/remote/service.go`
 - `internal/api/remotes.go`
 - `internal/store/remotes.go`
-- `client/qt/src/core/server_remotes.cpp`
-- `client/qt/src/models/remote_rows.cpp`
 
 ## Problem
 
@@ -33,7 +31,7 @@ Qt 与 Web 控制台都只连本机守护进程, 远程的地址, API Key 与 SS
 
 ## Decision
 
-- 透传只到远程 `/api/v1/`: 编码的点段与 `%2F` 拒绝; `auth/*` 写拒绝 (403); WebSocket 升级回 501 (U6); 请求体 ≤ 4 MiB;
+- 透传只到远程 `/api/v1/`: 编码的点段与 `%2F` 拒绝; `auth/*` 写拒绝 (403); WebSocket 升级只放行远程终端 (`2026-12-20-remote-terminal.md`), 其余回 501; 请求体 ≤ 4 MiB;
   普通应答 30 s, `text/event-stream` 应答在响应头到达后取消计时, 逐事件 Flush, 每次写前延长写截止时间以越过
   服务器的 `WriteTimeout`。心跳由远程自己的流发, 透传不插入
 - 出站去掉本机凭据与转发头 (`Authorization`, `Cookie`, `X-API-Key`, `X-CSRF-Token`, `Forwarded`, `X-Forwarded-*`,
@@ -62,7 +60,6 @@ Qt 与 Web 控制台都只连本机守护进程, 远程的地址, API Key 与 SS
 - 本机守护进程进入远程管理路径, 但只转管理请求, 不转用户流量 (AGENTS.md §1, §8)
 - ssh 传输依赖守护进程环境里的 `SSH_AUTH_SOCK` 或免口令私钥; 系统服务没有 agent 时用 `identity_file`
 - 未知主机密钥由用户的 `~/.ssh/config` 决定, `BatchMode` 下会失败并把 ssh 的原话报成 `unreachable`
-- 远程终端 (WebSocket 透传) 留给 U6
 
 ## Testing
 

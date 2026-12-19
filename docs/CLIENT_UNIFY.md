@@ -1,7 +1,8 @@
 # 客户端与服务端合一: 桌面上的完整 hx-pxy
 
 状态: U1 / U2 已实现 (`feat/client-unify-u1`), U3 已实现 (#35), U3b / U4 已实现 (#38 / #39), U5 已实现 (远程服务器:
-`/api/v1/remotes` 登记, 透传与 SSH 隧道, Qt 服务器页与目标切换, 见 `docs/CLIENT_API.md` §7), U6 设计中 · 2026-12-20 · 前置: `docs/CLIENT.md`, `docs/CLIENT_API.md` · 决策记录:
+`/api/v1/remotes` 登记, 透传与 SSH 隧道, Qt 服务器页与目标切换, 见 `docs/CLIENT_API.md` §7), U6 已实现 (远程终端经远程 2FA 打开与断线重连, 远程一键系统更新, 见 `docs/CLIENT_API.md` §7.4;
+文件页未做; 验收只对 mock 与 Go 测试里的远程替身跑过, 未对真实远程跑) · 2026-12-20 · 前置: `docs/CLIENT.md`, `docs/CLIENT_API.md` · 决策记录:
 `.agents/notes/proposed/architecture/2026-12-19-client-unify.md`, 已实现部分
 `.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md` · 架构图: `docs/img/client-unify.svg`
 
@@ -171,7 +172,7 @@ Web 控制台 ─┤
 | `POST /api/v1/remotes/{id}/test` | 连通性 + `system/info`: 版本, profile, features, 延迟; 错误 code: `unreachable` `unauthorized` `version_skew` `tls_error` |
 | `ANY /api/v1/remotes/{id}/api/{path...}` | 透传到远程 `/api/v1/{path}`, 注入 `Authorization: Bearer <api_key>`; SSE 流式转发 (Flush, 心跳); 请求体 ≤ 4 MiB, 超时 30 s (SSE 除外); 只允许 `/api/v1/` 下路径, 拒绝 `auth/*` 写操作 |
 | `ssh` 传输 | 守护进程按需起 `ssh -N -L 127.0.0.1:<随机>:127.0.0.1:<remote_port>` (OpenSSH, 用户自己的 `~/.ssh/config` 与 agent), 有界: 每个远程至多一个隧道, 空闲 10 分钟关闭, 进程随守护进程退出; 不在 hx-pxy 里实现 SSH |
-| 终端 (后期) | `GET /api/v1/remotes/{id}/api/terminal/ws` 做 WebSocket 透传; 2FA 仍在远程完成 |
+| 终端 (U6) | `POST/DELETE /api/v1/remotes/{id}/terminal/session` 用 API Key + 验证码换远程 2FA 会话, 守护进程只在内存持有; `GET /api/v1/remotes/{id}/api/terminal/ws` 做 WebSocket 透传; 2FA 仍在远程完成 |
 
 Qt 的"连接目标"抽象: `Target { local | remote(id) }`, API 客户端 base = 本机 或 本机 + `/api/v1/remotes/{id}/api`; 所有页面只依赖这个 base 与 `features`。
 
@@ -184,7 +185,7 @@ Qt 的"连接目标"抽象: `Target { local | remote(id) }`, API 客户端 base 
 | **节点** | 订阅源列表 (刷新, 间隔, 错误); 节点池表 (协议, 地区, 延迟, 可用率, 来源, 筛选/搜索, 上千行用 C++ 模型); 手动添加: 粘贴分享链接 / Clash YAML / **SSH 服务器表单** (host, port, user, 私钥或密码) → 生成 inline 源 "手动节点"; 住宅供应商与渠道 tab | `subscriptions`, `nodes`, `node-settings`, `residential/*` |
 | **中转 / 入口** | 代理服务列表 (组 → 监听器, 协议, 端口, 认证, 绑定环回/局域网开关并显示风险提示); 共享入口 (用户名 → 组, 一条 URL); 统一入口租户与槽位; 每项: 复制 `export http_proxy=…`, Clash 订阅链接, Docker 访问地址, 分享令牌重置 | `proxy-services`, `listeners`, `settings.shared_inbound`, `entry/*`, `docker-access` |
 | **出口** | 代理组 (成员, 类型, 当前选择, 串联/并联, 检测策略); 出口网卡与跟随状态; 站点别名 (仅入站作用域规则, 页面写明); 与 active profile 名字冲突即时提示 | `proxy-groups`, `system/network*`, `routing-rules` |
-| **服务器** | 远程列表 (状态灯, 版本, 数据面, 今日流量); 添加 (HTTPS + API Key / SSH 隧道); "切换到此服务器" 把整个窗口的目标换成远程; 远程专属: 告警, 备份, 系统更新, 终端与文件 (后期) | `remotes/*`, 透传后的全部服务端路由 |
+| **服务器** | 远程列表 (状态灯, 版本, 数据面, 今日流量); 添加 (HTTPS + API Key / SSH 隧道); "切换到此服务器" 把整个窗口的目标换成远程; 远程专属: 告警, 备份, 系统更新 (U6), 终端 (U6, 独立的终端页), 文件 (后期) | `remotes/*`, 透传后的全部服务端路由 |
 
 约束沿用: 单文件 ≤ 500 行, QML 不拼 JSON, 列表走 `QAbstractListModel` 增量更新, 截图入 `docs/screenshots/`。
 
@@ -198,7 +199,7 @@ Qt 的"连接目标"抽象: `Target { local | remote(id) }`, API 客户端 base 
 | U3 节点 + 出口页 | Qt 节点页 (含 SSH 表单), 出口页 | E2E: Qt 粘贴 vless 链接与添加 SSH 节点 → 节点池出现并检测 → 建组 → 建环回监听器 → `curl -x` 真实请求成功 → 流量统计有数; 与 profile 同名组提示 `name_conflict` 且数据面保持上一版 |
 | U4 中转/入口页 | 代理服务, 共享入口, 统一入口, Docker 访问 | 局域网另一台机器经桌面共享入口 (用户名选组) 出网; 统一入口槽位切换后出口 IP 变化; 关掉局域网开关后外部连接被拒 |
 | U5 远程服务器 | `remotes` 登记 + 透传 + SSH 隧道; Qt 服务器页与目标切换 | 对一台 server 形态 hx-pxyd (19090) 经 HTTPS+API Key 与经 SSH 隧道各完成: 加节点, 建监听器, 改统一入口槽位, 查日志; CLIENT.md §7 清单中除终端外全部不再需要 SSH shell; API Key 不出现在日志与 Qt 设置文件 |
-| U6 远程终端与更新 | WS 透传; Qt 终端/文件页; 远程系统更新 | 远程终端经 2FA 打开, 断网重连恢复; 远程一键更新后版本号变化 |
+| U6 远程终端与更新 (已实现, 文件页除外) | WS 透传; Qt 终端/文件页; 远程系统更新 | 远程终端经 2FA 打开, 断网重连恢复; 远程一键更新后版本号变化 |
 
 每期独立合入, 每期带 Agent Note 更新与 `docs/CLIENT_API.md` 同步; U1 之前 Qt 不做新页面。
 
