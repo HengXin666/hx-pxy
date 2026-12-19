@@ -239,6 +239,42 @@ private slots:
         QCOMPARE(brand::flagOf("🌏 亚太"), QString());  // a globe is not a flag
         QCOMPARE(brand::flagOf("香港"), QString());
     }
+
+    // 代理页: only the group in use (the first manual group) starts open; a choice sticks across replaces
+    void onlyGroupInUseStartsExpanded() {
+        GroupModel gm;
+        api::Group auto_{"自动", "url-test", "x", {}, false, false, {node("x", "vless", 10)}};
+        api::Group a{"A", "select", "x", {}, false, false, {node("x", "vless", 10)}};
+        api::Group b{"B", "select", "x", {}, false, false, {node("x", "vless", 10)}};
+        gm.replace({auto_, a, b});
+        const auto open = [&gm](int row) { return gm.data(gm.index(row), GroupModel::ExpandedRole).toBool(); };
+        QVERIFY(!open(0));
+        QVERIFY(open(1));
+        QVERIFY(!open(2));
+        gm.setExpanded("A", false);
+        gm.setExpanded("B", true);
+        gm.replace({auto_, a, b});
+        QVERIFY(!open(1));
+        QVERIFY(open(2));
+    }
+
+    // sorted by latency, a streaming group test holds the order (no reset, no moves); the end settles it with moves
+    void latencyOrderHeldWhileTesting() {
+        NodeModel m;
+        m.setView(NodeModel::Sort::Latency, false);
+        m.setNodes({node("a", "vless", 300), node("b", "vless", 200), node("c", "vless", 100)}, "a");
+        QCOMPARE(m.data(m.index(0), NodeModel::NameRole).toString(), QString("c"));
+        m.setPending({"a", "b", "c"});
+        QSignalSpy reset(&m, &NodeModel::modelReset);
+        QSignalSpy moved(&m, &NodeModel::rowsMoved);
+        m.setNodes({node("a", "vless", 50), node("b", "vless", 200), node("c", "vless", 100)}, "a");
+        QCOMPARE(m.data(m.index(0), NodeModel::NameRole).toString(), QString("c"));
+        QCOMPARE(moved.count(), 0);
+        m.setPending({});
+        QCOMPARE(m.data(m.index(0), NodeModel::NameRole).toString(), QString("a"));
+        QVERIFY(moved.count() > 0);
+        QCOMPARE(reset.count(), 0);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestC4)

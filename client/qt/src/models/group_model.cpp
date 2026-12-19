@@ -34,7 +34,7 @@ QVariant GroupModel::data(const QModelIndex &index, int role) const {
     case NodeCountRole: return int(g.all.size());
     case SelectableRole: return g.type == QLatin1String("select");
     case TestingRole: return m_testing.contains(g.name);
-    case ExpandedRole: return !m_collapsed.contains(g.name);
+    case ExpandedRole: return expandedOf(index.row());
     case ProgressRole: return m_progress.value(g.name);
     case UserHiddenRole: return g.userHidden;
     case AliveCountRole: {
@@ -217,16 +217,33 @@ void GroupModel::setTesting(const QString &group, bool on) {
     if (row >= 0) emit dataChanged(index(row), index(row), {TestingRole});
 }
 
+int GroupModel::primaryRow() const {
+    for (int i = 0; i < m_rows.size(); ++i) {
+        const auto &g = m_rows.at(i).group;
+        if (g.type == QLatin1String("select") && g.name != QLatin1String("GLOBAL")) return i;
+    }
+    return -1;
+}
+
+bool GroupModel::expandedOf(int row) const {
+    const QString &name = m_rows.at(row).group.name;
+    if (m_opened.contains(name)) return true;
+    if (m_collapsed.contains(name)) return false;
+    return row == primaryRow();
+}
+
 void GroupModel::setExpanded(const QString &group, bool on) {
-    if (on != m_collapsed.contains(group)) return;
-    if (on) m_collapsed.remove(group); else m_collapsed.insert(group);
     const int row = rowOf(group);
+    if (row >= 0 && expandedOf(row) == on) return;
+    if (on) { m_opened.insert(group); m_collapsed.remove(group); }
+    else { m_opened.remove(group); m_collapsed.insert(group); }
     if (row >= 0) emit dataChanged(index(row), index(row), {ExpandedRole});
 }
 
 void GroupModel::expandAll(bool on) {
     for (const auto &r : m_rows) {
-        if (on) m_collapsed.remove(r.group.name); else m_collapsed.insert(r.group.name);
+        if (on) { m_opened.insert(r.group.name); m_collapsed.remove(r.group.name); }
+        else { m_opened.remove(r.group.name); m_collapsed.insert(r.group.name); }
     }
     if (!m_rows.isEmpty()) emit dataChanged(index(0), index(int(m_rows.size()) - 1), {ExpandedRole});
 }
