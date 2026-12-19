@@ -1,7 +1,7 @@
 // 测试: brand tiles that check whether common sites answer, and how fast, through the client's proxy port
 // (代理) or without it (直连), like Clash Verge Rev's 网站测试 and Mihomo Party's 测试 page. All state is in
 // `tester` (C++ SiteTester, context property `siteTester`); nothing runs until a tile or 全部测试 is pressed.
-// Wiring in Main.qml: `TestsPage { id: testsPage }` in the page stack; prepareShot("tests") selects it.
+// Wiring in Main.qml: page 8 in a lazy PageHost; prepareShot("tests*") selects it and calls demo(name).
 import QtQuick
 import QtQuick.Layouts
 import HxUi

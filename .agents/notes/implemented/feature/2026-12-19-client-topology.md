@@ -17,7 +17,7 @@ Decision-ID: client-topology
 - `client/qt/src/api/types.{h,cpp}`, `internal/clientprofile/dataplane.go`,
   `internal/dataplane/mihomo/client_controller.go` (连接的 `inbound` / `inboundType` / `inboundPort`)
 - `client/qt/src/models/connection_filter.cpp` (筛选也匹配 `inbound`), `client/qt/qml/ConnectionsPage.qml` (外部设的筛选词回填搜索框)
-- `client/qt/src/app/screenshot_runner.cpp` (`topology` 截图在 Main.qml 还没有这一页时叠一个 TopologyPage)
+- `client/qt/qml/Main.qml` (页 7, `wantConnections` 含拓扑页, 点节点经 `navigate` 跳到连接页)
 
 ## Decision
 
@@ -44,7 +44,7 @@ Decision-ID: client-topology
 
 ## Consequences
 
-- Main.qml 的 `wantConnections` 绑定要包含拓扑页, 否则页面打开时没有连接快照 (导航由另一项改动加)
+- Main.qml 的 `wantConnections` 绑定要包含拓扑页, 否则页面打开时没有连接快照
 - `inbound*` 是可选字段; mock 按权重给 TUN / 混合端口 / 共享入口, 规则集按主机名给 openai / youtube / github 等
 
 ## Testing

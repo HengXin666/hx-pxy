@@ -3,8 +3,6 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QImage>
-#include <QQmlComponent>
-#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
@@ -141,49 +139,13 @@ void ScreenshotRunner::grab() {
     if (img.isNull() || !img.save(name)) std::fprintf(stderr, "screenshot: failed to save %s\n", qPrintable(name));
     else std::printf("%s\n", qPrintable(name));
     std::fflush(stdout);
-    cleanupExtra();
     next();
 }
 
-QQuickItem *ScreenshotRunner::findItem(const char *typePrefix, bool visibleOnly) const {
-    QList<QQuickItem *> todo{m_window->contentItem()};
-    while (!todo.isEmpty()) {
-        QQuickItem *it = todo.takeFirst();
-        if (QByteArray(it->metaObject()->className()).startsWith(typePrefix) && (!visibleOnly || it->isVisible())) return it;
-        todo += it->childItems();
-    }
-    return nullptr;
-}
-
 void ScreenshotRunner::prepareExtra(const QString &name) {
-    if (QQuickItem *overview = findItem("OverviewPage", false))
+    // the overview's speed chart pins its tooltip for overview-hover and releases it for every other shot
+    if (QQuickItem *overview = findPage(m_window->contentItem(), "OverviewPage"))
         QMetaObject::invokeMethod(overview, "demoHover", Q_ARG(QVariant, name == QLatin1String("overview-hover")));
-    if (name != QLatin1String("topology") || findItem("TopologyPage", true)) return;
-    // Main.qml has no 拓扑 entry yet: lay a TopologyPage over the page that is showing, same geometry
-    QQuickItem *under = findItem("OverviewPage", true);
-    QQmlEngine *engine = qmlEngine(m_window);
-    if (!under || !engine) return;
-    QQmlComponent comp(engine, QStringLiteral("HxPxy"), QStringLiteral("TopologyPage"));
-    auto *page = qobject_cast<QQuickItem *>(comp.create(engine->rootContext()));
-    if (!page) {
-        std::fprintf(stderr, "screenshot: TopologyPage: %s\n", qPrintable(comp.errorString()));
-        return;
-    }
-    const QPointF at = under->mapToItem(m_window->contentItem(), QPointF(0, 0));
-    page->setParentItem(m_window->contentItem());
-    page->setPosition(at);
-    page->setSize(under->size());
-    page->setZ(10);
-    under->setOpacity(0);
-    m_overlay = page;
-    m_covered = under;
-}
-
-void ScreenshotRunner::cleanupExtra() {
-    if (m_covered) m_covered->setOpacity(1);
-    if (m_overlay) m_overlay->deleteLater();
-    m_overlay = nullptr;
-    m_covered = nullptr;
 }
 
 void ScreenshotRunner::writeTrayIcons() {
