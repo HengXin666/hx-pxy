@@ -48,6 +48,8 @@ Web 控制台 ──────┤                                             
   访问按规则分流的域名会在宿主里绕圈出不了网关。
 - 私有网段: TUN 默认把 10/8, 172.16/12, 192.168/16 等留给系统路由 (局域网, Docker, 本机虚拟机), 但规则用 `IP-CIDR` 把某段
   送去代理时 (如 `IP-CIDR,10.0.0.0/8,IOA-VM`), 该段从排除列表里减掉, 否则包不进 TUN, 规则永远不生效。
+- 嗅探: 订阅没写 `sniffer` 时 TUN 打开 TLS / HTTP / QUIC 嗅探。浏览器自带 DoH (火狐 TRR) 时按 IP 连接, 不经 fake-ip,
+  靠 SNI 还原域名, 域名规则 (如 `DOMAIN-SUFFIX,woa.com,IOA-VM`) 才能命中。
 
 ## 4. 客户端功能 (对标 Clash Verge)
 
