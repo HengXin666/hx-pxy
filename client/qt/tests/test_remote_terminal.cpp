@@ -54,7 +54,7 @@ private slots:
         TerminalBuffer b;
         b.feed("$ lss\b \b");  // bash erasing a typo
         QCOMPARE(b.lines().last(), QString("$ ls "));
-        b.feed("\b\x1b[K -la");  // backspace, erase to end of line
+        b.feed("\x1b[K -la");  // the cursor sits after "ls": erase to end of line, then type
         QCOMPARE(b.lines().last(), QString("$ ls -la"));
         b.feed("\r$ pwd\x1b[K");  // redraw from column 0
         QCOMPARE(b.lines().last(), QString("$ pwd"));
