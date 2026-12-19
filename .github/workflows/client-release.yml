@@ -53,13 +53,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      # Qt 6.8 LTS; the default archives include qtbase, qtdeclarative (Qt Quick) and qtwayland.
+      # Qt 6.8 LTS; the default archives include qtbase, qtdeclarative (Qt Quick) and qtwayland; qtwebsockets
+      # (the remote terminal) is an add-on module.
       - uses: jurplel/install-qt-action@v4
         with:
           version: "6.8.*"
           host: linux
           target: desktop
           arch: linux_gcc_64
+          modules: qtwebsockets
           cache: true
 
       - name: Unit tests (Qt client)

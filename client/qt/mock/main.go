@@ -1,5 +1,5 @@
 // mockserver: hx-pxy client profile API (docs/CLIENT_API.md) in memory, for developing and screenshotting the Qt client.
-// Standard library only. Run: go run ./client/qt/mock [-addr 127.0.0.1:19390] [-token-file path] [-foreign-tun] [-tun-reason no_capability]
+// Standard library only (the terminal WebSocket is a minimal RFC 6455 server in terminal.go). Run: go run ./client/qt/mock [-addr 127.0.0.1:19390] [-token-file path] [-foreign-tun] [-tun-reason no_capability]
 // Files: main.go (types, seed), state.go (events, views), http.go (plumbing, core routes), profiles.go, groups.go,
 // tests.go (real latency, 优选, speed test), rules.go (grouped rules, providers), group_edit.go (hide / delete groups, traffic split).
 package main
@@ -71,6 +71,7 @@ type profile struct {
 
 type server struct {
 	mu        sync.Mutex
+	terminals *terminals
 	token     string
 	revision  uint64
 	mode      string
@@ -115,7 +116,7 @@ func main() {
 	_, _ = rand.Read(b)
 	s := &server{token: hex.EncodeToString(b), mode: "rule", sysProxy: true, enh: map[string]string{},
 		nodes: map[string]*node{}, subs: map[chan [2]string]map[string]bool{},
-		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}, pool: newPool(), relay: newRelay(), remotes: newRemotes()}
+		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}, pool: newPool(), relay: newRelay(), remotes: newRemotes(), terminals: newTerminals()}
 	if *foreign {
 		s.foreign = []string{"Meta"}
 	}

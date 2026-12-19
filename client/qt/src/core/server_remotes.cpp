@@ -1,6 +1,8 @@
 #include "core/server_remotes.h"
 
+#include <QDateTime>
 #include <QJsonDocument>
+#include <QTimer>
 
 #include "api/api_client.h"
 #include "core/error_text.h"
@@ -19,7 +21,7 @@ ServerRemotes::ServerRemotes(ApiClient *main, QObject *parent)
       m_api(new ApiClient(this)),
       m_rows(new KeyedRowModel({"id", "name", "transport", "transportText", "address", "keyMasked", "status",
                                 "statusText", "version", "dataplaneText", "todayText", "current", "features",
-                                "publicBase", "testing"},
+                                "publicBase", "testing", "updating", "updateText"},
                                this)) {
     m_api->setPrefix(QStringLiteral("/api/v1"));
 }
@@ -98,6 +100,9 @@ void ServerRemotes::rebuild() {
         if (m_tests.contains(id)) item.insert("last_test", m_tests.value(id));
         QVariantMap row = remoterows::row(item, m_targetId);
         row.insert("testing", m_testing.contains(id));
+        const Update update = m_updates.value(id);
+        row.insert("updating", m_updates.contains(id) && update.running);
+        row.insert("updateText", update.text);
         rows << row;
     }
     m_rows->replace(rows);
@@ -210,4 +215,58 @@ void ServerRemotes::switchLocal() {
     m_main->setServerTarget({}, {});
     rebuild();
     emit targetChanged();
+}
+
+void ServerRemotes::update(const QString &id) {
+    const int row = m_rows->rowOf(id);
+    if (row < 0 || (m_updates.contains(id) && m_updates.value(id).running)) return;
+    sync();
+    Update update;
+    update.before = m_rows->at(row).value("version").toString();
+    update.text = QStringLiteral("正在请求更新…");
+    m_updates.insert(id, update);
+    rebuild();
+    m_api->sendJson("POST", QStringLiteral("/remotes/%1/api/system/update").arg(ApiClient::seg(id)), QJsonDocument(QJsonObject{}), this,
+                    [this, id](const Reply &r) {
+                        if (!r.ok()) {
+                            const QString why = r.code == QLatin1String("update_unavailable")
+                                                    ? QStringLiteral("远程无法自动更新: ") + r.message
+                                                    : errtext::forCode(r.code, r.message);
+                            return endUpdate(id, why, true);
+                        }
+                        Update &u = m_updates[id];
+                        u.deadline = QDateTime::currentMSecsSinceEpoch() + m_updateTimeoutMs;
+                        u.text = QStringLiteral("已开始更新, 等待 hx-pxyd 重启 (当前 %1)…").arg(u.before.isEmpty() ? QStringLiteral("—") : u.before);
+                        rebuild();
+                        QTimer::singleShot(m_updatePollMs, this, [this, id] { pollUpdate(id); });
+                    },
+                    false);
+}
+
+void ServerRemotes::pollUpdate(const QString &id) {
+    if (!m_updates.contains(id) || !m_updates.value(id).running) return;
+    testThen(id, [this, id](bool ok) {
+        if (!m_updates.contains(id)) return;
+        const Update u = m_updates.value(id);
+        const int row = m_rows->rowOf(id);
+        const QString now = row >= 0 ? m_rows->at(row).value("version").toString() : QString();
+        if (ok && !now.isEmpty() && now != u.before) {
+            if (id == m_targetId && m_targetVersion != now) {
+                m_targetVersion = now;
+                emit targetChanged();
+            }
+            return endUpdate(id, QStringLiteral("已更新 %1 → %2").arg(u.before.isEmpty() ? QStringLiteral("—") : u.before, now), false);
+        }
+        if (QDateTime::currentMSecsSinceEpoch() > u.deadline)
+            return endUpdate(id, QStringLiteral("更新超时: 版本仍为 %1; 在服务器上查看 journalctl -u hx-pxy-update").arg(u.before), true);
+        QTimer::singleShot(m_updatePollMs, this, [this, id] { pollUpdate(id); });
+    });
+}
+
+void ServerRemotes::endUpdate(const QString &id, const QString &text, bool error) {
+    Update &u = m_updates[id];
+    u.running = false;
+    u.text = text;
+    rebuild();
+    emit result(text, error);
 }

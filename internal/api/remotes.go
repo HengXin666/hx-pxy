@@ -102,6 +102,8 @@ func (s *Server) handleRemote(writer http.ResponseWriter, request *http.Request)
 			return
 		}
 		writeJSON(writer, http.StatusOK, result)
+	case tail == "terminal/session":
+		s.handleRemoteTerminalSession(writer, request, id)
 	case tail == "api" || strings.HasPrefix(tail, "api/"):
 		s.handleRemotePassthrough(writer, request, id)
 	default:
@@ -129,12 +131,14 @@ func (s *Server) handleRemoteItem(writer http.ResponseWriter, request *http.Requ
 			s.handleRemoteError(writer, request, err)
 			return
 		}
+		s.remoteSessions.drop(id)
 		writeJSON(writer, http.StatusOK, updated)
 	case http.MethodDelete:
 		if err := s.remotes.Delete(request.Context(), id); err != nil {
 			s.handleRemoteError(writer, request, err)
 			return
 		}
+		s.remoteSessions.drop(id)
 		writer.WriteHeader(http.StatusNoContent)
 	default:
 		methodNotAllowed(writer, request, http.MethodGet, http.MethodPut, http.MethodDelete)
