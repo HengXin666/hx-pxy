@@ -143,6 +143,9 @@ func (s *Server) handleRemoteItem(writer http.ResponseWriter, request *http.Requ
 
 // handleRemoteError maps registry and connection errors. A connection failure
 // is a 502 whose code says why; its message never carries the API key.
+// Connection codes carry a remote_ prefix in error bodies (remote_unreachable,
+// remote_unauthorized, remote_tls_error), so a client never reads a refused
+// remote key as its own credential failing.
 func (s *Server) handleRemoteError(writer http.ResponseWriter, request *http.Request, err error) {
 	var failure *remote.Failure
 	switch {
@@ -153,8 +156,10 @@ func (s *Server) handleRemoteError(writer http.ResponseWriter, request *http.Req
 	case errors.Is(err, remote.ErrConflict):
 		s.writeAPIError(writer, request, http.StatusConflict, "conflict", "a remote with this name already exists")
 	case errors.As(err, &failure):
-		s.writeAPIError(writer, request, http.StatusBadGateway, failure.Code, failure.Message)
+		s.writeAPIError(writer, request, http.StatusBadGateway, remoteErrorCode(failure), failure.Message)
 	default:
 		s.handleError(writer, request, err)
 	}
 }
+
+func remoteErrorCode(failure *remote.Failure) string { return "remote_" + failure.Code }
