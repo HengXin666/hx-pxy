@@ -8,6 +8,13 @@ import (
 
 const managedTUNDevice = "hx-pxy-tun"
 
+// The client TUN leaves local virtual machines alone: libvirt's NAT bridges
+// forward guest traffic straight out of the physical interface, and
+// libvirt's dnsmasq resolves for the guests as nobody (65534).
+var clientTUNExcludedInterfaces = []string{"virbr0", "virbr1", "virbr2", "virbr3"}
+
+const clientTUNExcludedUID = 65534
+
 // Only the TUN inbound uses this default route; dedicated services keep theirs.
 // See .agents/notes/implemented/feature/2026-10-14-managed-tun.md.
 func compileTUN(settings systemsettings.Settings, groups []store.ProxyGroupRecord) (map[string]any, string, error) {
