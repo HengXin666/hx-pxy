@@ -132,13 +132,18 @@ Page {
                 font.pixelSize: Theme.fontCaption
                 wrapMode: Text.Wrap
             }
+            // 授权 TUN: pkexec setcap on the bundled Mihomo, then restart the daemon (DaemonLauncher::enableTun).
+            // A daemon this client did not start is the user's to grant; the button says so instead.
             Button {
-                visible: daemon.managed && page.st.tunReason === "no_capability"
+                visible: page.live && !page.st.tunEnabled && page.st.tunReason === "no_capability"
                 size: "sm"
                 kind: "soft"
                 iconName: "shield-check"
-                text: daemon.tunBusy ? "正在授权…" : "启用 TUN 权限"
+                text: daemon.tunBusy ? "正在授权…" : "授权 TUN"
                 loading: daemon.tunBusy
+                enabled: daemon.managed
+                tip: daemon.managed ? "用 pkexec 给 Mihomo 加 CAP_NET_ADMIN 后重启守护进程"
+                                    : "守护进程不是本客户端启动的, 请自行 setcap cap_net_admin,cap_net_bind_service+ep"
                 onClicked: if (!daemon.tunBusy) daemon.enableTun()
             }
         }

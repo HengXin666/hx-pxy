@@ -17,6 +17,8 @@ Card {
     required property bool selectable
     required property bool testing
     required property bool expanded
+    required property string progress   // "3/18" during a 真延迟 run
+    required property int aliveCount
     property var nodeMenu: null
 
     readonly property string kindText: type === "select" ? "手动选择" : type === "url-test" ? "自动测速"
@@ -29,7 +31,9 @@ Card {
     Collapsible {
         Layout.fillWidth: true
         title: card.name
-        subtitle: card.kindText + "  ·  " + card.nodeCount + " 个节点" + (card.now.length > 0 ? "  ·  当前 " + card.now : "")
+        subtitle: card.kindText + "  ·  " + card.nodeCount + " 个节点"
+                  + (card.aliveCount > 0 ? " (" + card.aliveCount + " 可用)" : "")
+                  + (card.now.length > 0 ? "  ·  当前 " + card.now : "")
         expanded: card.expanded
         autoToggle: false
         onToggled: want => backend.groups.setExpanded(card.name, want)
@@ -41,15 +45,35 @@ Card {
                 text: card.nowDelayText
                 tone: card.tone(card.nowDelay)
             },
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: card.progress.length > 0
+                text: card.progress
+                color: Theme.mutedForeground
+                font.pixelSize: Theme.fontCaption
+                font.family: Theme.fontMono
+            },
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
-                iconName: "zap"
+                iconName: backend.prefs.latencyMode === "real" ? "timer" : "zap"
                 size: 28
                 iconSize: 15
                 busy: card.testing
-                tip: card.testing ? "测速中…" : "测试整组延迟"
+                tip: card.progress.length > 0 ? "真延迟 " + card.progress + " (点击停止)"
+                     : card.testing ? "测速中…" : backend.prefs.latencyMode === "real" ? "逐个测试真延迟" : "测试整组延迟"
                 enabled: backend.connected
-                onClicked: if (!card.testing) backend.testGroup(card.name)
+                onClicked: card.progress.length > 0 ? backend.cancelRealTest()
+                                                    : !card.testing && backend.testGroupLatency(card.name)
+            },
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: card.selectable
+                iconName: "trophy"
+                size: 28
+                iconSize: 15
+                tip: "优选: 测试整组并选中最快的节点"
+                enabled: backend.connected && !card.testing
+                onClicked: backend.bestGroup(card.name)
             }
         ]
 
@@ -83,7 +107,7 @@ Card {
                             value: delay
                             unit: "ms"
                             emptyText: delayText
-                            busy: card.testing && type !== "direct" && type !== "reject"
+                            busy: model.testing || (card.testing && card.progress.length === 0 && type !== "direct" && type !== "reject")
                             selected: model.selected
                             onClicked: if (card.selectable && !model.selected) backend.selectNode(card.name, name)
                             TapHandler {

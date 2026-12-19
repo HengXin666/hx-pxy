@@ -41,6 +41,7 @@ add_library(hxpxy_core STATIC
     src/core/app_settings.cpp src/core/app_settings.h
     src/core/autostart.cpp src/core/autostart.h
     src/core/backend.cpp src/core/backend_actions.cpp src/core/backend.h
+    src/core/backend_probe.cpp
     src/core/speed_test.cpp src/core/speed_test.h src/core/view_prefs.h
     src/models/connection_model.cpp src/models/connection_model.h
     src/models/connection_filter.cpp src/models/connection_filter.h
@@ -48,6 +49,7 @@ add_library(hxpxy_core STATIC
     src/models/group_model.cpp src/models/group_model.h
     src/models/log_model.cpp src/models/log_model.h
     src/models/rule_model.cpp src/models/rule_model.h
+    src/models/rule_group_model.cpp src/models/rule_group_model.h
     src/models/profile_model.cpp src/models/profile_model.h
     src/models/traffic_history.cpp src/models/traffic_history.h
     src/tray/tray_icon_renderer.cpp src/tray/tray_icon_renderer.h

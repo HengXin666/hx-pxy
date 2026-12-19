@@ -50,12 +50,14 @@ AppWindow {
         profilesPage.closeOverlays();
         proxiesPage.closeOverlays();
         win.clearToasts();
-        const map = { overview: 0, proxies: 1, "proxies-menu": 1, profiles: 2, "profiles-editor": 2,
-                      "profiles-import": 2, connections: 3, rules: 4, logs: 5, settings: 6, "settings-about": 6 };
+        const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, profiles: 2, "profiles-editor": 2,
+                      "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-about": 6 };
         page = map[name] !== undefined ? map[name] : 0;
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
+        if (name === "proxies-speedtest") proxiesPage.demoSpeedTest();
+        rulesPage.demo(name === "rules-expanded");
         settingsPage.contentY = name === "settings-about" ? Math.max(0, settingsPage.contentHeight - settingsPage.height) : 0;
     }
 
@@ -134,7 +136,7 @@ AppWindow {
                 iconName: win.pages[p].i
                 selected: win.page === p
                 count: p === 3 && backend.wantConnections && backend.connectionModel.count > 0 ? backend.connectionModel.count
-                     : p === 4 && backend.rules.count > 0 ? backend.rules.count : -1
+                     : p === 4 && backend.ruleGroups.total > 0 ? backend.ruleGroups.total : -1
                 onClicked: win.page = p
             }
         }
@@ -178,7 +180,7 @@ AppWindow {
             ProxiesPage { id: proxiesPage }
             ProfilesPage { id: profilesPage }
             ConnectionsPage {}
-            RulesPage {}
+            RulesPage { id: rulesPage }
             LogsPage {}
             SettingsPage { id: settingsPage }
         }
