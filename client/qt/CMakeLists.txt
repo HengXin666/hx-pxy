@@ -41,6 +41,7 @@ add_library(hxpxy_core STATIC
     src/core/app_settings.cpp src/core/app_settings.h
     src/core/autostart.cpp src/core/autostart.h
     src/core/backend.cpp src/core/backend_actions.cpp src/core/backend.h
+    src/core/speed_test.cpp src/core/speed_test.h src/core/view_prefs.h
     src/models/connection_model.cpp src/models/connection_model.h
     src/models/connection_filter.cpp src/models/connection_filter.h
     src/models/node_model.cpp src/models/node_model.h

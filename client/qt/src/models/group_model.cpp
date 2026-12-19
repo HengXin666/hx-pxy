@@ -35,6 +35,12 @@ QVariant GroupModel::data(const QModelIndex &index, int role) const {
     case SelectableRole: return g.type == QLatin1String("select");
     case TestingRole: return m_testing.contains(g.name);
     case ExpandedRole: return !m_collapsed.contains(g.name);
+    case ProgressRole: return m_progress.value(g.name);
+    case AliveCountRole: {
+        int alive = 0;
+        for (const auto &n : g.all) alive += n.alive && n.delay > 0;
+        return alive;
+    }
     default: return {};
     }
 }
@@ -45,7 +51,7 @@ QHash<int, QByteArray> GroupModel::roleNames() const {
             {NowDelayTextRole, "nowDelayText"}, {IconRole, "icon"},
             {NodesRole, "nodes"},       {NodeCountRole, "nodeCount"},
             {SelectableRole, "selectable"}, {TestingRole, "testing"},
-            {ExpandedRole, "expanded"}};
+            {ExpandedRole, "expanded"}, {ProgressRole, "progress"}, {AliveCountRole, "aliveCount"}};
 }
 
 QList<api::Group> GroupModel::visibleOf(const QList<api::Group> &groups) const {
@@ -61,6 +67,7 @@ void GroupModel::rebuild(const QList<api::Group> &visible) {
     m_rows.clear();
     for (const auto &g : visible) {
         Row r{g, new NodeModel(this)};
+        applyView(r.nodes);
         r.nodes->setNodes(g.all, g.now);
         r.nodes->setFilter(m_filter);
         m_rows << r;
@@ -69,7 +76,25 @@ void GroupModel::rebuild(const QList<api::Group> &visible) {
     emit countChanged();
 }
 
-void GroupModel::replace(const QList<api::Group> &groups) {
+QList<api::Group> GroupModel::withOverlay(QList<api::Group> groups) const {
+    if (m_overlay.isEmpty()) return groups;
+    for (auto &g : groups)
+        for (auto &n : g.all)
+            if (const auto it = m_overlay.constFind(n.name); it != m_overlay.cend()) {
+                n.delay = it.value();
+                n.alive = it.value() > 0;
+            }
+    return groups;
+}
+
+void GroupModel::applyView(NodeModel *nodes) const {
+    const auto sort = m_sortMode == QLatin1String("name") ? NodeModel::Sort::Name
+                    : m_sortMode == QLatin1String("latency") ? NodeModel::Sort::Latency : NodeModel::Sort::Config;
+    nodes->setView(sort, m_hideUnreachable);
+}
+
+void GroupModel::replace(const QList<api::Group> &incoming) {
+    const QList<api::Group> groups = withOverlay(incoming);
     m_all = groups;
     const QList<api::Group> visible = visibleOf(groups);
     bool same = visible.size() == m_rows.size();
@@ -84,11 +109,15 @@ void GroupModel::replace(const QList<api::Group> &groups) {
         r.group = visible.at(i);
         r.nodes->setNodes(r.group.all, r.group.now);
         emit dataChanged(index(i), index(i), {TypeRole, NowRole, NowDelayRole, NowDelayTextRole, IconRole,
-                                              NodeCountRole, SelectableRole});
+                                              NodeCountRole, SelectableRole, AliveCountRole});
     }
 }
 
-void GroupModel::applyDelays(const QHash<QString, int> &delays) {
+void GroupModel::applyDelays(const QHash<QString, int> &delays, bool sticky) {
+    for (auto it = delays.cbegin(); it != delays.cend(); ++it) {
+        if (sticky) m_overlay.insert(it.key(), it.value());
+        else m_overlay.remove(it.key());
+    }
     for (auto &g : m_all)
         for (auto &n : g.all)
             if (const auto it = delays.constFind(n.name); it != delays.cend()) {
@@ -99,8 +128,40 @@ void GroupModel::applyDelays(const QHash<QString, int> &delays) {
         auto &r = m_rows[i];
         if (!r.nodes->applyDelays(delays)) continue;
         r.group.all = r.nodes->all();
-        emit dataChanged(index(i), index(i), {NowDelayRole, NowDelayTextRole});
+        emit dataChanged(index(i), index(i), {NowDelayRole, NowDelayTextRole, AliveCountRole});
     }
+}
+
+void GroupModel::setProgress(const QString &group, const QString &progress, const QString &testingNode) {
+    if (progress.isEmpty()) m_progress.remove(group);
+    else m_progress.insert(group, progress);
+    const int row = rowOf(group);
+    if (row < 0) return;
+    m_rows.at(row).nodes->setTestingNode(testingNode);
+    emit dataChanged(index(row), index(row), {ProgressRole});
+}
+
+QStringList GroupModel::testableMembers(const QString &group) const {
+    QStringList out;
+    for (const auto &g : m_all)
+        if (g.name == group)
+            for (const auto &n : g.all)
+                if (n.type != QLatin1String("direct") && n.type != QLatin1String("reject")) out << n.name;
+    return out;
+}
+
+void GroupModel::setSortMode(const QString &m) {
+    if (m == m_sortMode) return;
+    m_sortMode = m;
+    for (auto &r : m_rows) applyView(r.nodes);
+    emit viewChanged();
+}
+
+void GroupModel::setHideUnreachable(bool on) {
+    if (on == m_hideUnreachable) return;
+    m_hideUnreachable = on;
+    for (auto &r : m_rows) applyView(r.nodes);
+    emit viewChanged();
 }
 
 int GroupModel::rowOf(const QString &name) const {

@@ -55,3 +55,15 @@ func TestClientAPIBestAndSpeedTestErrors(t *testing.T) {
 		t.Fatalf("speedtest without proxy: %d %s", noProxy.Code, noProxy.Body)
 	}
 }
+
+func TestClientAPITrafficPoll(t *testing.T) {
+	server, _ := newClientTestServer(t)
+	got := clientRequest(t, server.Handler(), http.MethodGet, "/api/v1/client/traffic", "", nil)
+	if got.Code != http.StatusOK {
+		t.Fatalf("traffic: %d %s", got.Code, got.Body)
+	}
+	var traffic clientprofile.Traffic
+	if err := json.Unmarshal(got.Body.Bytes(), &traffic); err != nil {
+		t.Fatal(err)
+	}
+}
