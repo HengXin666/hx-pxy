@@ -26,8 +26,21 @@ void AppSettings::setTokenFile(const QString &f) {
     emit connectionChanged();
 }
 
-QString AppSettings::effectiveBaseUrl() const { return api::resolveBaseUrl(baseUrl()); }
-QString AppSettings::effectiveTokenFile() const { return api::resolveTokenFile(tokenFile()); }
+QString AppSettings::effectiveBaseUrl() const {
+    return api::resolveBaseUrl(baseUrl().isEmpty() ? m_sessionUrl : baseUrl());
+}
+
+QString AppSettings::effectiveTokenFile() const {
+    if (!m_sessionToken.isEmpty() && !tokenFromEnv() && tokenFile().isEmpty()) return m_sessionToken;
+    return api::resolveTokenFile(tokenFile());
+}
+
+void AppSettings::setSessionConnection(const QString &url, const QString &tokenFile) {
+    if (url == m_sessionUrl && tokenFile == m_sessionToken) return;
+    m_sessionUrl = url;
+    m_sessionToken = tokenFile;
+    emit connectionChanged();
+}
 bool AppSettings::urlFromEnv() const { return !qEnvironmentVariableIsEmpty("HX_PXY_URL"); }
 bool AppSettings::tokenFromEnv() const { return !qEnvironmentVariableIsEmpty("HX_PXY_CLIENT_TOKEN_FILE"); }
 

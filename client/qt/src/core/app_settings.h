@@ -41,6 +41,9 @@ public:
 
     // Session override (--theme on the command line, screenshot mode); not persisted.
     void overrideTheme(const QString &t);
+    // The bundled daemon's address and token for this session (daemon/launch_plan.h); not persisted.
+    // Ranks below HX_PXY_URL / HX_PXY_CLIENT_TOKEN_FILE and the 设置 fields, above the defaults.
+    void setSessionConnection(const QString &url, const QString &tokenFile);
 
 signals:
     void connectionChanged();
@@ -52,4 +55,6 @@ signals:
 private:
     QSettings m_s;
     QString m_themeOverride;
+    QString m_sessionUrl;
+    QString m_sessionToken;
 };

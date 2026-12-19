@@ -2,18 +2,24 @@
 #include <QApplication>
 #include <QFontDatabase>
 #include <QCommandLineParser>
+#include <QFileInfo>
 #include <QIcon>
+#include <QProcess>
+#include <QSettings>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtQml/qqml.h>
 #include <QQuickStyle>
 #include <QQuickWindow>
 
+#include "hxpxy_version.h"
+
 #include "app/screenshot_runner.h"
 #include "app/single_instance.h"
 #include "core/app_settings.h"
 #include "core/backend.h"
 #include "core/client_status.h"
+#include "daemon/daemon_launcher.h"
 #include "models/connection_filter.h"
 #include "models/connection_model.h"
 #include "models/group_model.h"
@@ -24,6 +30,8 @@
 #include "models/traffic_history.h"
 #include "tray/tray_controller.h"
 #include "tray/tray_icon_renderer.h"
+#include "update/installer.h"
+#include "update/updater.h"
 
 namespace {
 
@@ -58,6 +66,32 @@ void raise(QQuickWindow *w) {
     w->requestActivate();
 }
 
+// Update preferences live next to the UI preferences (~/.config/HX/hx-pxy-client.conf, [update]).
+hxpxy::UpdatePrefs loadUpdatePrefs() {
+    QSettings s(QSettings::IniFormat, QSettings::UserScope, "HX", "hx-pxy-client");
+    return {s.value("update/autoCheck", true).toBool(), s.value("update/autoInstall", false).toBool(),
+            s.value("update/lastCheck", 0).toLongLong()};
+}
+
+void saveUpdatePrefs(const hxpxy::UpdatePrefs &p) {
+    QSettings s(QSettings::IniFormat, QSettings::UserScope, "HX", "hx-pxy-client");
+    s.setValue("update/autoCheck", p.autoCheck);
+    s.setValue("update/autoInstall", p.autoInstall);
+    s.setValue("update/lastCheck", p.lastCheck);
+}
+
+// Self-update restart: the new AppImage must not inherit this one's mount paths from AppRun.
+void startDetachedClean(const QString &path) {
+    QProcess p;
+    QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
+    for (const char *k : {"LD_LIBRARY_PATH", "QT_PLUGIN_PATH", "QML_IMPORT_PATH", "QML2_IMPORT_PATH", "APPDIR",
+                          "APPIMAGE", "ARGV0", "OWD"})
+        e.remove(QString::fromLatin1(k));
+    p.setProgram(path);
+    p.setProcessEnvironment(e);
+    p.startDetached();
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -66,7 +100,7 @@ int main(int argc, char *argv[]) {
     QApplication::setApplicationName("hx-pxy-client");
     QApplication::setApplicationDisplayName("HX-Pxy");
     QApplication::setApplicationVersion(HXPXY_VERSION);
-    QApplication::setDesktopFileName("hx-pxy-client");
+    QApplication::setDesktopFileName("hx-pxy");  // packaging/hx-pxy.desktop
     QApplication::setQuitOnLastWindowClosed(false);  // closing the window hides to the tray
 
     QCommandLineParser cli;
@@ -93,17 +127,49 @@ int main(int argc, char *argv[]) {
     }
 
     QQuickStyle::setStyle("Basic");
-    QApplication::setWindowIcon(tray::speedIcon(0, 0, {true, true}));
+    const QIcon icon = tray::appIcon();
+    QApplication::setWindowIcon(icon.isNull() ? tray::speedIcon(0, 0, {true, true}) : icon);
 
     AppSettings settings;
     if (cli.isSet(theme)) settings.overrideTheme(cli.value(theme));
     Backend backend(&settings);
+
+    // Which hx-pxyd to use, starting the bundled one when nothing usable answers (daemon/launch_plan.h).
+    hxpxy::daemon::DaemonLauncher launcher(hxpxy::daemon::DaemonLauncher::inputsFromEnvironment(settings.baseUrl()));
+    QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::ready, &backend,
+                     [&settings, &backend](const hxpxy::daemon::Plan &plan) {
+                         settings.setSessionConnection(plan.baseUrl, plan.tokenFile);
+                         backend.start();
+                     });
+    QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::tunSetupFinished, &backend,
+                     [&backend](bool ok, const QString &message) {
+                         emit backend.toast(message, !ok);
+                         if (ok) backend.reconnect();  // re-reads /status: TUN availability
+                     });
+
+    // $APPIMAGE resolved: launched through the HX-Pxy.AppImage link, the versioned file is what gets replaced.
+    const QString appImage = qEnvironmentVariableIsEmpty("APPIMAGE")
+                                 ? QString()
+                                 : QFileInfo(qEnvironmentVariable("APPIMAGE")).canonicalFilePath();
+    hxpxy::Updater updater({HXPXY_VERSION, appImage, hxpxy::Updater::defaultReleaseUrl(),
+                            hxpxy::update::defaultDesktopFiles()},
+                           loadUpdatePrefs());
+    QObject::connect(&updater, &hxpxy::Updater::prefsChanged, &updater, [&updater] { saveUpdatePrefs(updater.prefs()); });
+    QString restartPath;
+    // Restart keeps the daemon and the proxy running: only the UI is replaced.
+    QObject::connect(&updater, &hxpxy::Updater::restartRequested, &app, [&restartPath](const QString &path) {
+        restartPath = path;
+        QCoreApplication::quit();
+    });
 
     registerTypes();
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("monoFamily", monoFamily());
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
+    engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
+    engine.rootContext()->setContextProperty("updater", &updater);
+    engine.rootContext()->setContextProperty("daemon", &launcher);
     engine.loadFromModule("HxPxy", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -112,14 +178,25 @@ int main(int argc, char *argv[]) {
     if (!screenshot) {
         tray = new TrayController(&backend, &app);
         QObject::connect(tray, &TrayController::showWindowRequested, window, [window] { raise(window); });
-        QObject::connect(tray, &TrayController::quitRequested, &app, [&backend](bool restore) {
-            if (restore) backend.restoreNetwork([] { QCoreApplication::quit(); });
+        QObject::connect(tray, &TrayController::quitRequested, &app, [&backend, &launcher](bool restore) {
+            // 退出 (还原代理) also stops the bundled daemon when it is ours; 关闭界面 leaves it running.
+            if (restore) backend.restoreNetwork([&launcher] {
+                launcher.stopIfManaged();
+                QCoreApplication::quit();
+            });
             else QCoreApplication::quit();
         });
+        QObject::connect(tray, &TrayController::enableTunRequested, &launcher,
+                         &hxpxy::daemon::DaemonLauncher::enableTun);
+        QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::changed, tray,
+                         [tray, &launcher] { tray->setDaemonManaged(launcher.managed()); });
         QObject::connect(&single, &SingleInstance::messageReceived, window, [window] { raise(window); });
     }
 
-    backend.start();
+    // Screenshot mode runs against HX_PXY_URL (the mock) and never starts a daemon.
+    if (screenshot) backend.start();
+    else launcher.start();
+    if (!screenshot) updater.checkOnStartup();
 
     // Without a tray there is no way back to a hidden window, so show it regardless of --hidden.
     if (screenshot || !cli.isSet(hidden) || !tray || !tray->available()) raise(window);
@@ -137,5 +214,9 @@ int main(int argc, char *argv[]) {
     }
     const int rc = app.exec();
     delete tray;
+    if (!restartPath.isEmpty()) {
+        single.close();
+        startDetachedClean(restartPath);
+    }
     return rc;
 }

@@ -16,6 +16,9 @@ QImage renderSpeedIcon(qint64 up, qint64 down, int size, const IconStyle &style,
 
 // All standard tray sizes in one QIcon, so the shell picks the crisp one.
 QIcon speedIcon(qint64 up, qint64 down, const IconStyle &style);
+// The app icon (assets/icons, compiled into the executable as :/icons): window icon, and the tray icon
+// while there is no speed to draw (not connected). Empty when the resources are not linked (unit tests).
+QIcon appIcon();
 
 inline constexpr int kSizes[] = {16, 22, 24, 32, 48, 64};
 
