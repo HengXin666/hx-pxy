@@ -19,10 +19,13 @@ public:
     ~TrayController() override;
 
     bool available() const;
+    // The bundled daemon is ours, so "启用 TUN 权限" can setcap its mihomo (daemon/daemon_launcher.h).
+    void setDaemonManaged(bool managed);
 
 signals:
     void showWindowRequested();
     void quitRequested(bool restoreNetwork);
+    void enableTunRequested();
 
 private:
     void buildMenu();
@@ -37,6 +40,8 @@ private:
     QActionGroup *m_modeGroup = nullptr;
     QAction *m_modeRule = nullptr, *m_modeGlobal = nullptr, *m_modeDirect = nullptr;
     QAction *m_sysProxy = nullptr, *m_tun = nullptr, *m_groupsAnchor = nullptr, *m_copyCmd = nullptr;
+    QAction *m_tunSetup = nullptr;
+    bool m_daemonManaged = false;
     QList<QPointer<QMenu>> m_groupMenus;
     QString m_groupsSignature;
     QTimer m_tick;

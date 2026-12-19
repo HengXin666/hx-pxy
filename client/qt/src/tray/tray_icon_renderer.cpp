@@ -1,5 +1,6 @@
 #include "tray/tray_icon_renderer.h"
 
+#include <QFile>
 #include <QFont>
 #include <QFontMetricsF>
 #include <QPainter>
@@ -123,6 +124,15 @@ QImage renderSpeedIcon(qint64 up, qint64 down, int size, const IconStyle &style,
 QIcon speedIcon(qint64 up, qint64 down, const IconStyle &style) {
     QIcon icon;
     for (int s : kSizes) icon.addPixmap(QPixmap::fromImage(renderSpeedIcon(up, down, s, style)));
+    return icon;
+}
+
+QIcon appIcon() {
+    QIcon icon;
+    for (int size : {16, 32, 48, 64, 128, 256, 512}) {
+        const QString path = QStringLiteral(":/icons/hx-pxy-%1.png").arg(size);
+        if (QFile::exists(path)) icon.addFile(path, QSize(size, size));
+    }
     return icon;
 }
 

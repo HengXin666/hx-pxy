@@ -36,6 +36,11 @@ TrayController::TrayController(Backend *backend, QObject *parent) : QObject(pare
 
 TrayController::~TrayController() { delete m_menu; }
 
+void TrayController::setDaemonManaged(bool managed) {
+    m_daemonManaged = managed;
+    syncState();
+}
+
 bool TrayController::available() const { return QSystemTrayIcon::isSystemTrayAvailable(); }
 
 bool TrayController::darkPanel() const {
@@ -70,6 +75,8 @@ void TrayController::buildMenu() {
     m_tun = m_menu->addAction(QStringLiteral("TUN 模式"));
     m_tun->setCheckable(true);
     connect(m_tun, &QAction::triggered, this, [this](bool on) { m_backend->setTun(on); });
+    m_tunSetup = m_menu->addAction(QStringLiteral("启用 TUN 权限…"), this, &TrayController::enableTunRequested);
+    m_tunSetup->setVisible(false);
     m_groupsAnchor = m_menu->addSeparator();
 
     m_copyCmd = m_menu->addAction(QStringLiteral("复制终端代理命令"), this, [this] {
@@ -96,6 +103,8 @@ void TrayController::syncState() {
                        ? QStringLiteral("TUN 模式 (%1)").arg(ClientStatus::reasonText(s.tunReason, s.foreignTun))
                        : QStringLiteral("TUN 模式"));
     m_copyCmd->setEnabled(s.mixedPort > 0);
+    // One-time pkexec setcap, offered only when the missing capability is what blocks TUN on our own mihomo.
+    m_tunSetup->setVisible(m_daemonManaged && live && s.tunReason == QLatin1String("no_capability"));
     if (!live) rebuildGroups();
     redraw();
 }
@@ -147,7 +156,9 @@ void TrayController::redraw() {
         m_lastUp = up;
         m_lastDown = down;
         m_lastState = state;
-        m_tray->setIcon(tray::speedIcon(up, down, {darkPanel(), live}));
+        // Offline there is no rate to draw: show the app icon (the drawn "offline" icon if it is missing).
+        const QIcon fallback = live ? QIcon() : tray::appIcon();
+        m_tray->setIcon(!fallback.isNull() ? fallback : tray::speedIcon(up, down, {darkPanel(), live}));
     }
     const auto &s = m_backend->status()->value();
     QString tip;

@@ -14,6 +14,8 @@ public:
     bool notifyRunning(const QByteArray &message = "show");
     // Starts listening; returns false when the socket could not be claimed.
     bool listen();
+    // Releases the socket now, so a process started right after (self-update restart) can claim it.
+    void close();
 
     static QString defaultName();
 

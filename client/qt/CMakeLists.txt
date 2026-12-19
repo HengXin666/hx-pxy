@@ -14,6 +14,9 @@ endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Qml Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.8)
 
+# Single version source: project(VERSION) -> hxpxy_version.h (About/设置, updater, --version).
+configure_file(src/app_version.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/hxpxy_version.h @ONLY)
+
 # Everything that does not need the QML engine: API client, SSE, models, formatting, tray rendering.
 # Unit tests link this.
 add_library(hxpxy_core STATIC
@@ -37,8 +40,15 @@ add_library(hxpxy_core STATIC
     src/models/profile_model.cpp src/models/profile_model.h
     src/models/traffic_history.cpp src/models/traffic_history.h
     src/tray/tray_icon_renderer.cpp src/tray/tray_icon_renderer.h
+    src/daemon/launch_plan.cpp src/daemon/launch_plan.h
+    src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h
+    # AppImage self-update; TO BE MOVED to HX-UI-Qt (shared with HXLoLi-Studio)
+    src/update/version.cpp src/update/version.h
+    src/update/github.cpp src/update/github.h
+    src/update/installer.cpp src/update/installer.h
+    src/update/updater.cpp src/update/updater.h
 )
-target_include_directories(hxpxy_core PUBLIC src)
+target_include_directories(hxpxy_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hxpxy_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent)
 target_compile_options(hxpxy_core PRIVATE -Wall -Wextra)
 
@@ -50,7 +60,6 @@ qt_add_executable(hx-pxy-client
 )
 # the generated QML type registration includes <speed_chart.h> by bare name
 target_include_directories(hx-pxy-client PRIVATE src/ui)
-target_compile_definitions(hx-pxy-client PRIVATE HXPXY_VERSION="${PROJECT_VERSION}")
 target_compile_options(hx-pxy-client PRIVATE -Wall -Wextra)
 
 file(GLOB HXPXY_QML CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml)
@@ -70,13 +79,24 @@ qt_add_qml_module(hx-pxy-client
 )
 target_link_libraries(hx-pxy-client PRIVATE hxpxy_core Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 
+# App icon: window icon and tray fallback come from :/icons; the hicolor copies serve the .desktop entry.
+set(HXPXY_ICON_SIZES 16 32 48 64 128 256 512)
+set(HXPXY_ICON_FILES)
+foreach(size ${HXPXY_ICON_SIZES})
+    list(APPEND HXPXY_ICON_FILES assets/icons/hx-pxy-${size}.png)
+    install(FILES assets/icons/hx-pxy-${size}.png
+        DESTINATION share/icons/hicolor/${size}x${size}/apps RENAME hx-pxy.png)
+endforeach()
+qt_add_resources(hx-pxy-client "app_icons" PREFIX "/icons" BASE assets/icons FILES ${HXPXY_ICON_FILES})
+
 install(TARGETS hx-pxy-client RUNTIME DESTINATION bin)
+install(FILES packaging/hx-pxy.desktop DESTINATION share/applications)
 
 option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live updater daemon_launcher)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

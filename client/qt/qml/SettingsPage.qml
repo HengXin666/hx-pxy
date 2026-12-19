@@ -132,11 +132,6 @@ Flickable {
             }
         }
 
-        Text {
-            Layout.topMargin: 4
-            text: "hx-pxy-client " + Qt.application.version + " · Qt " + qtVersion
-            color: Theme.textFaint
-            font.pixelSize: 11
-        }
+        UpdateStatus { Layout.topMargin: 4; Layout.fillWidth: true }
     }
 }
