@@ -177,6 +177,7 @@ type StatusPorts struct {
 	Socks         int `json:"socks"`
 	HTTP          int `json:"http"`
 	Probe         int `json:"probe"`
+	Fetch         int `json:"fetch"`
 	SharedInbound int `json:"sharedInbound"`
 	Entry         int `json:"entry"`
 }
@@ -191,7 +192,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		Mode:          settings.Mode,
 		TUN:           TUNStatus{Enabled: settings.TUN, Available: true},
 		SystemProxy:   SystemProxyStatus{Enabled: settings.SystemProxy, Desktop: "env", Bypass: []string{}},
-		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP, Probe: settings.Ports.Probe},
+		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP, Probe: settings.Ports.Probe, Fetch: settings.Ports.Fetch},
 		ActiveProfile: settings.ActiveProfile,
 		ForeignTUN:    []string{},
 	}

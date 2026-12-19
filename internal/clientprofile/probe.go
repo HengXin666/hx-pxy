@@ -60,19 +60,27 @@ func (s *Service) probeAddress(ctx context.Context) (string, error) {
 		}
 	}
 	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	if err := waitLoopback(ctx, address, "the test listener"); err != nil {
+		return "", err
+	}
+	return address, nil
+}
+
+// waitLoopback waits until a listener the last apply added accepts.
+func waitLoopback(ctx context.Context, address, what string) error {
 	deadline := time.Now().Add(probeReadyTimeout)
 	for {
 		connection, err := (&net.Dialer{Timeout: 500 * time.Millisecond}).DialContext(ctx, "tcp", address)
 		if err == nil {
 			_ = connection.Close()
-			return address, nil
+			return nil
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
-			return "", fmt.Errorf("%w: the test listener %s does not answer", ErrDataplaneNotReady, address)
+			return fmt.Errorf("%w: %s %s does not answer", ErrDataplaneNotReady, what, address)
 		}
 		select {
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return ctx.Err()
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
