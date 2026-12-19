@@ -99,6 +99,7 @@ type server struct {
 	hidden    map[string][]string // profile id -> hidden group names
 	pool      *pool               // /api/v1 server routes (节点, 出口)
 	relay     *relay              // /api/v1 server routes (中转)
+	remotes   *remotes            // /api/v1/remotes (服务器) and the passthrough
 }
 
 const prefix = "/api/v1/client"
@@ -114,7 +115,7 @@ func main() {
 	_, _ = rand.Read(b)
 	s := &server{token: hex.EncodeToString(b), mode: "rule", sysProxy: true, enh: map[string]string{},
 		nodes: map[string]*node{}, subs: map[chan [2]string]map[string]bool{},
-		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}, pool: newPool(), relay: newRelay()}
+		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}, pool: newPool(), relay: newRelay(), remotes: newRemotes()}
 	if *foreign {
 		s.foreign = []string{"Meta"}
 	}
