@@ -9,6 +9,8 @@ Decision-ID: remote-servers
 - `internal/remote/service.go`
 - `internal/api/remotes.go`
 - `internal/store/remotes.go`
+- `client/qt/src/core/server_remotes.cpp`
+- `client/qt/src/models/remote_rows.cpp`
 
 ## Problem
 
@@ -36,7 +38,9 @@ Qt 与 Web 控制台都只连本机守护进程, 远程的地址, API Key 与 SS
   服务器的 `WriteTimeout`。心跳由远程自己的流发, 透传不插入
 - 出站去掉本机凭据与转发头 (`Authorization`, `Cookie`, `X-API-Key`, `X-CSRF-Token`, `Forwarded`, `X-Forwarded-*`,
   `X-Real-IP`), 只放远程 Key; 回来的 `Set-Cookie` 丢掉
-- 远程回 401 改写为 502 `unauthorized`: 本机的 401 表示调用者自己的本机凭据错了, 客户端不能因为远程 Key 被拒就丢掉本机令牌
+- 远程回 401 改写为 502 `remote_unauthorized`: 本机的 401 表示调用者自己的本机凭据错了, 客户端不能因为远程 Key 被拒就丢掉本机令牌。
+  透传与登记的错误体里连接类 code 都带 `remote_` 前缀 (`remote_unreachable`, `remote_tls_error`, `remote_timeout`),
+  `test` 结果里的 `code` 用 §6.3 的原名 (它是结果字段, 不是错误体)
 - 透传写不改本机 revision, 也不经本机 gzip: 远程有自己的 revision 与事件流 (经透传读 `events`), 编码原样透过
 - 连接失败分类为 `unreachable` (含 ssh 的 stderr 尾部), `tls_error`, `unauthorized`, `version_skew` (`system/info`
   没有 `features`, 即 U1 之前的守护进程, 或不是 hx-pxyd); 错误消息去掉 `*url.Error` 的方法与 URL
@@ -65,6 +69,8 @@ Qt 与 Web 控制台都只连本机守护进程, 远程的地址, API Key 与 SS
 `go test ./internal/remote`: 输入校验 (ssh 字段不能以 `-` 开头, 明文 http 只到环回), 参数向量, 掩码, 封存与 PUT 保留 /
 清空 Key, `test` 的成功 (版本, 数据面, 今日流量) 与 `unauthorized` / `version_skew` / `unreachable` / `tls_error`,
 测试二进制自己扮演 `ssh` 做端口转发: 两次 `Dial` 共用一个隧道, 空闲关闭后端口不再接受, `Close` 杀掉活隧道, ssh 认证失败报
-`unreachable` 并带 stderr。`go test ./internal/api -run Remote`: 掩码与 test, 远程 Key 被拒为 502 `unauthorized`,
+`unreachable` 并带 stderr。`go test ./internal/api -run Remote`: 掩码与 test, 远程 Key 被拒为 502 `remote_unauthorized`,
 透传 GET (查询串原样) / POST, 本机 Cookie / CSRF / 转发头不到远程, `auth/*` 写 403, 编码点段 400, 超过 4 MiB 413,
 透传写不改本机 revision, SSE 在远程未关流时逐事件到达且不被 gzip, 日志里没有 Key。
+`client/qt/tests/test_remotes_page.cpp` (`remotes_page`): 行与文案, 表单, 目标切换只挪服务端页且本机令牌不发给远程,
+对 mock 与对真实 hx-pxyd 各跑一遍切换。
