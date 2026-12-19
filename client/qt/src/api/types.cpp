@@ -97,6 +97,7 @@ Group Group::fromJson(const QJsonObject &o) {
     g.now = o.value("now").toString();
     g.icon = o.value("icon").toString();
     g.hidden = o.value("hidden").toBool();
+    g.userHidden = o.value("userHidden").toBool();
     const auto all = o.value("all").toArray();
     g.all.reserve(all.size());
     for (const auto &v : all) g.all << ProxyNode::fromJson(v.toObject());
@@ -165,7 +166,22 @@ LogEntry LogEntry::fromJson(const QJsonObject &o) {
     return e;
 }
 
-Traffic Traffic::fromJson(const QJsonObject &o) { return {i64(o.value("up")), i64(o.value("down"))}; }
+Traffic Traffic::fromJson(const QJsonObject &o) {
+    Traffic t;
+    t.up = i64(o.value("up"));
+    t.down = i64(o.value("down"));
+    const auto rate = [](const QJsonValue &v) { return Rate{i64(v.toObject().value("up")), i64(v.toObject().value("down"))}; };
+    t.hasSplit = o.contains("direct") && o.contains("proxy");
+    t.direct = rate(o.value("direct"));
+    t.proxy = rate(o.value("proxy"));
+    t.reject = rate(o.value("reject"));
+    for (const auto &v : o.value("top").toArray()) {
+        const auto e = v.toObject();
+        t.top << TrafficEntry{e.value("node").toString(), e.value("group").toString(), e.value("class").toString(),
+                              i64(e.value("up")), i64(e.value("down"))};
+    }
+    return t;
+}
 
 ImportSummary ImportSummary::fromJson(const QJsonObject &o) {
     ImportSummary s;

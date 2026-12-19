@@ -35,6 +35,7 @@ public:
         UpSpeedTextRole,
         DownSpeedTextRole,
         StartTextRole,
+        ClassRole,      // direct | proxy | reject, by the final hop (chainClass)
     };
     Q_ENUM(Role)
 
@@ -57,6 +58,8 @@ public:
 
     static QString ruleText(const api::Connection &c);
     static QString chainText(const api::Connection &c);
+    // CLIENT_API §3.4.1: the final hop (chains[0]) DIRECT -> direct, REJECT* -> reject, a node -> proxy
+    static QString chainClass(const QStringList &chains);
     static QString ruleShort(const QString &type);  // DOMAIN-SUFFIX -> 后缀, for the narrow table cell
 
 signals:

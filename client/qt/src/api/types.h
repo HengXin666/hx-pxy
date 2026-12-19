@@ -68,7 +68,8 @@ struct ProxyNode {
 
 struct Group {
     QString name, type, now, icon;
-    bool hidden = false;
+    bool hidden = false;      // the config's own `hidden: true`
+    bool userHidden = false;  // hidden on the 代理 page for this profile (CLIENT_API §3.3.1)
     QList<ProxyNode> all;
 
     static Group fromJson(const QJsonObject &o);
@@ -109,8 +110,20 @@ struct LogEntry {
     static LogEntry fromJson(const QJsonObject &o);
 };
 
+// GET /traffic and the `traffic` event (CLIENT_API §3.4.1): totals plus the split by final hop.
+struct Rate {
+    qint64 up = 0, down = 0;
+    qint64 sum() const { return up + down; }
+};
+struct TrafficEntry {
+    QString node, group, cls;  // cls: direct | proxy | reject
+    qint64 up = 0, down = 0;
+};
 struct Traffic {
     qint64 up = 0, down = 0;
+    Rate direct, proxy, reject;
+    bool hasSplit = false;  // older daemons send only up/down
+    QList<TrafficEntry> top;
     static Traffic fromJson(const QJsonObject &o);
 };
 

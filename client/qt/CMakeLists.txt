@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hx-pxy-client VERSION 0.2.0 LANGUAGES CXX)
+project(hx-pxy-client VERSION 0.2.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,7 +20,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 include(FetchContent)
 FetchContent_Declare(HxUiQt
     GIT_REPOSITORY https://github.com/HengXin666/HX-UI-Qt.git
-    GIT_TAG        v0.2.0
+    GIT_TAG        v0.2.1
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(HxUiQt)
 
@@ -41,7 +41,8 @@ add_library(hxpxy_core STATIC
     src/core/app_settings.cpp src/core/app_settings.h
     src/core/autostart.cpp src/core/autostart.h
     src/core/backend.cpp src/core/backend_actions.cpp src/core/backend.h
-    src/core/backend_probe.cpp
+    src/core/backend_probe.cpp src/core/backend_latency.cpp src/core/backend_groups.cpp
+    src/core/latency_run.cpp src/core/latency_run.h
     src/core/speed_test.cpp src/core/speed_test.h src/core/view_prefs.h
     src/models/connection_model.cpp src/models/connection_model.h
     src/models/connection_filter.cpp src/models/connection_filter.h
@@ -104,7 +105,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

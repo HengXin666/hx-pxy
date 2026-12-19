@@ -63,11 +63,65 @@ Page {
             StatTile { value: String(backend.connectionModel.count); caption: "活动连接" }
             Item { Layout.fillWidth: true }
         }
+        // 直连 vs 代理 (vs 拒绝), up+down stacked: the top edge is the total (CLIENT_API §3.4.1); an older daemon
+        // without the split keeps the plain up / down chart
+        // a Flow: at 1000 px the three legends and 最忙出口 do not fit one line, wrap instead of widening the card
+        Flow {
+            visible: backend.traffic.hasSplit
+            Layout.fillWidth: true
+            spacing: Theme.space6
+            Repeater {
+                model: [
+                    { name: "直连", hint: "DIRECT, 不经订阅", color: Theme.success, rate: backend.traffic.directRate, total: backend.traffic.directTotal },
+                    { name: "代理", hint: "经代理节点", color: Theme.brand, rate: backend.traffic.proxyRate, total: backend.traffic.proxyTotal },
+                    { name: "拒绝", hint: "REJECT", color: Theme.destructive, rate: backend.traffic.rejectRate, total: backend.traffic.rejectTotal }
+                ]
+                delegate: RowLayout {
+                    required property var modelData
+                    spacing: Theme.space2
+                    Rectangle { implicitWidth: 10; implicitHeight: 10; radius: 3; color: modelData.color }
+                    Column {
+                        Text {
+                            text: modelData.name + "  " + backend.formatBytes(modelData.rate) + "/s"
+                            color: Theme.foreground
+                            font.pixelSize: Theme.fontSmall
+                            font.weight: Font.Medium
+                            font.features: { "tnum": 1 }
+                        }
+                        Text {
+                            text: modelData.hint + " · 本次共 " + backend.formatBytes(modelData.total)
+                            color: Theme.textFaint
+                            font.pixelSize: Theme.fontCaption
+                        }
+                    }
+                }
+            }
+            Text {
+                visible: backend.traffic.top.length > 0
+                width: Math.min(implicitWidth, 360)
+                height: 30
+                verticalAlignment: Text.AlignVCenter
+                text: {
+                    const t = backend.traffic.top[0];
+                    return t ? "最忙出口  " + (t.cls === "direct" ? "直连" : t.node) + (t.group && t.group !== t.node ? " · " + t.group : "")
+                               + "  " + backend.formatBytes(t.up + t.down) + "/s" : "";
+                }
+                color: Theme.mutedForeground
+                font.pixelSize: Theme.fontCaption
+                elide: Text.ElideRight
+            }
+        }
         AreaChart {
             Layout.fillWidth: true
             chartHeight: 110
             capacity: 60
-            series: [
+            stacked: backend.traffic.hasSplit
+            legend: !backend.traffic.hasSplit
+            series: backend.traffic.hasSplit ? [
+                { name: "直连", values: backend.traffic.directSeries, color: Theme.success },
+                { name: "代理", values: backend.traffic.proxySeries, color: Theme.brand },
+                { name: "拒绝", values: backend.traffic.rejectSeries, color: Theme.destructive }
+            ] : [
                 { name: "下载", values: backend.traffic.downSeries, color: Theme.chart2 },
                 { name: "上传", values: backend.traffic.upSeries, color: Theme.chart1 }
             ]

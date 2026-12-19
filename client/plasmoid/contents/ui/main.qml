@@ -16,6 +16,10 @@ PlasmoidItem {
 
     property real up: 0
     property real down: 0
+    // up+down by final hop (CLIENT_API §3.4.1); -1 = an older daemon without the split
+    property real directRate: -1
+    property real proxyRate: -1
+    property real rejectRate: -1
     property bool online: false
     property string error: ""
     // candidates: [{ url, token }], tried in order until one answers
@@ -77,6 +81,10 @@ PlasmoidItem {
                     const j = JSON.parse(xhr.responseText);
                     up = j.up || 0;
                     down = j.down || 0;
+                    const sum = r => r ? (r.up || 0) + (r.down || 0) : -1;
+                    directRate = sum(j.direct);
+                    proxyRate = sum(j.proxy);
+                    rejectRate = sum(j.reject);
                     online = true;
                     error = "";
                     return;
@@ -116,8 +124,14 @@ PlasmoidItem {
     }
 
     Plasmoid.icon: "network-transmit-receive"
+    // upload amber, download teal; idle (<1 KB/s) dimmed, >=1 MB/s bold
+    readonly property color upColor: "#f5a524"
+    readonly property color downColor: "#2dd4bf"
     toolTipMainText: "HX-Pxy"
-    toolTipSubText: online ? "↑ " + rate(up) + "   ↓ " + rate(down) : (error || "未连接")
+    toolTipSubText: !online ? (error || "未连接")
+        : "↑ " + rate(up) + "   ↓ " + rate(down)
+          + (directRate < 0 ? "" : "\n直连 " + rate(directRate) + " · 代理 " + rate(proxyRate)
+                                   + (rejectRate > 0 ? " · 拒绝 " + rate(rejectRate) : ""))
 
     compactRepresentation: MouseArea {
         Layout.minimumWidth: grid.implicitWidth + Kirigami.Units.smallSpacing * 2
@@ -131,15 +145,19 @@ PlasmoidItem {
             columnSpacing: Kirigami.Units.smallSpacing * 2
             PlasmaComponents.Label {
                 text: "↑ " + root.rate(root.up)
+                color: root.online ? root.upColor : Kirigami.Theme.disabledTextColor
                 font.pixelSize: root.twoLines ? Kirigami.Theme.smallFont.pixelSize : Kirigami.Theme.defaultFont.pixelSize
                 font.features: ({ "tnum": 1 })
-                opacity: root.online ? 1 : 0.5
+                font.weight: root.up >= 1048576 ? Font.DemiBold : Font.Normal
+                opacity: !root.online ? 0.5 : (root.up < 1024 ? 0.6 : 1)
             }
             PlasmaComponents.Label {
                 text: "↓ " + root.rate(root.down)
+                color: root.online ? root.downColor : Kirigami.Theme.disabledTextColor
                 font.pixelSize: root.twoLines ? Kirigami.Theme.smallFont.pixelSize : Kirigami.Theme.defaultFont.pixelSize
                 font.features: ({ "tnum": 1 })
-                opacity: root.online ? 1 : 0.5
+                font.weight: root.down >= 1048576 ? Font.DemiBold : Font.Normal
+                opacity: !root.online ? 0.5 : (root.down < 1024 ? 0.6 : 1)
             }
         }
     }

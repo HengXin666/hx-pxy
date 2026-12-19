@@ -36,6 +36,7 @@ QVariant GroupModel::data(const QModelIndex &index, int role) const {
     case TestingRole: return m_testing.contains(g.name);
     case ExpandedRole: return !m_collapsed.contains(g.name);
     case ProgressRole: return m_progress.value(g.name);
+    case UserHiddenRole: return g.userHidden;
     case AliveCountRole: {
         int alive = 0;
         for (const auto &n : g.all) alive += n.alive && n.delay > 0;
@@ -51,13 +52,17 @@ QHash<int, QByteArray> GroupModel::roleNames() const {
             {NowDelayTextRole, "nowDelayText"}, {IconRole, "icon"},
             {NodesRole, "nodes"},       {NodeCountRole, "nodeCount"},
             {SelectableRole, "selectable"}, {TestingRole, "testing"},
-            {ExpandedRole, "expanded"}, {ProgressRole, "progress"}, {AliveCountRole, "aliveCount"}};
+            {ExpandedRole, "expanded"}, {ProgressRole, "progress"}, {AliveCountRole, "aliveCount"},
+            {UserHiddenRole, "userHidden"}};
 }
 
 QList<api::Group> GroupModel::visibleOf(const QList<api::Group> &groups) const {
     QList<api::Group> out;
-    for (const auto &g : groups)
-        if (!g.hidden || (m_showGlobal && g.name == QLatin1String("GLOBAL"))) out << g;
+    for (const auto &g : groups) {
+        if (g.hidden && !(m_showGlobal && g.name == QLatin1String("GLOBAL"))) continue;
+        if (g.userHidden && !m_showHidden) continue;
+        out << g;
+    }
     return out;
 }
 
@@ -109,8 +114,9 @@ void GroupModel::replace(const QList<api::Group> &incoming) {
         r.group = visible.at(i);
         r.nodes->setNodes(r.group.all, r.group.now);
         emit dataChanged(index(i), index(i), {TypeRole, NowRole, NowDelayRole, NowDelayTextRole, IconRole,
-                                              NodeCountRole, SelectableRole, AliveCountRole});
+                                              NodeCountRole, SelectableRole, AliveCountRole, UserHiddenRole});
     }
+    emit countChanged();  // hiddenCount may have moved without a reset
 }
 
 void GroupModel::applyDelays(const QHash<QString, int> &delays, bool sticky) {
@@ -132,13 +138,40 @@ void GroupModel::applyDelays(const QHash<QString, int> &delays, bool sticky) {
     }
 }
 
-void GroupModel::setProgress(const QString &group, const QString &progress, const QString &testingNode) {
+void GroupModel::setProgress(const QString &group, const QString &progress, const QSet<QString> &pending) {
     if (progress.isEmpty()) m_progress.remove(group);
     else m_progress.insert(group, progress);
     const int row = rowOf(group);
     if (row < 0) return;
-    m_rows.at(row).nodes->setTestingNode(testingNode);
+    m_rows.at(row).nodes->setPending(pending);
     emit dataChanged(index(row), index(row), {ProgressRole});
+}
+
+QStringList GroupModel::memberNames(const QString &group) const {
+    QStringList out;
+    for (const auto &g : m_all)
+        if (g.name == group)
+            for (const auto &n : g.all) out << n.name;
+    return out;
+}
+
+QString GroupModel::nowOf(const QString &group) const {
+    for (const auto &g : m_all)
+        if (g.name == group) return g.now;
+    return {};
+}
+
+int GroupModel::hiddenCount() const {
+    int n = 0;
+    for (const auto &g : m_all) n += g.userHidden && !g.hidden;
+    return n;
+}
+
+void GroupModel::setShowHidden(bool on) {
+    if (on == m_showHidden) return;
+    m_showHidden = on;
+    rebuild(visibleOf(m_all));
+    emit showHiddenChanged();
 }
 
 QStringList GroupModel::testableMembers(const QString &group) const {

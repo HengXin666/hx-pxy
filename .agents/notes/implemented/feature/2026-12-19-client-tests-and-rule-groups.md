@@ -4,6 +4,9 @@ Status: implemented
 
 Decision-ID: client-tests-and-rule-groups
 
+Partially superseded: Qt 客户端的整组测速与优选改为客户端逐节点流式发起, 见
+[Qt 客户端的整组测速, 优选与真延迟改为客户端流式](2026-12-19-client-latency-streaming.md); 下文 `POST /groups/{name}/best` 仍保留。
+
 ## Problem
 
 用户第二轮反馈: 客户端只有 Mihomo 的 URL 测试, 没有 Verge 那样的真延迟, 没有「优选」(一键选整组最快的节点),
@@ -68,3 +71,8 @@ Mihomo 的 `/proxies/{name}/delay` 每次新建到节点的连接, 测出来的�
 优选选最快可用, 拒绝 url-test 组, 全部超时不改; 编译只在端口设置后加入口, 端口冲突与重名失败; 组类型换算。
 另在容器里用真 Mihomo v1.19.29 跑了 client 形态的 hx-pxyd: `/rules/groups`, `/rule-providers`, 真延迟 (DIRECT 与死节点),
 优选 (选中 DIRECT), 网速测试 (Cloudflare 25 MB, size_cap) 均按契约返回。
+
+## Related
+
+- [Qt 客户端的整组测速, 优选与真延迟改为客户端流式](2026-12-19-client-latency-streaming.md) — 替代了下文「优选在前端做」
+  被否决的那条: 客户端用「开始与结束时选择未变」换来进度与取消

@@ -8,7 +8,11 @@
 #include <QMutex>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
+#include <memory>
+#include <optional>
 
 #include "daemon/daemon_launcher.h"
 #include "daemon/launch_plan.h"
@@ -78,6 +82,29 @@ QString env(const QList<QPair<QString, QString>> &list, const QString &key) {
         if (k == key) return v;
     return {};
 }
+
+
+// A pre-`features` server-profile hx-pxyd (e.g. the HX-webx managed one): /health/live 200, no
+// /api/v1/system/info, and its global auth answers every /api/v1/* (client routes too) with 401.
+class OldServerDaemon : public QTcpServer {
+public:
+    QStringList paths;
+    OldServerDaemon() {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            QTcpSocket *s = nextPendingConnection();
+            auto buf = std::make_shared<QByteArray>();
+            connect(s, &QTcpSocket::readyRead, s, [this, s, buf] {
+                *buf += s->readAll();
+                if (!buf->contains("\r\n\r\n")) return;
+                const QByteArray path = buf->split(' ').value(1);
+                paths << QString::fromLatin1(path);
+                const QByteArray status = path == "/health/live" ? "200 OK" : "401 Unauthorized";
+                s->write("HTTP/1.1 " + status + "\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+                s->disconnectFromHost();
+            });
+        });
+    }
+};
 
 } // namespace
 
@@ -322,6 +349,20 @@ private slots:
         QTRY_COMPARE(done.size(), 2);
         QVERIFY(!done.value(1).value(0).toBool());
         QVERIFY(!runner.saw("restart"));
+    }
+
+    // Regression 2026-12-19: the legacy /api/v1/client/status probe (401 = client) only runs on the bundled
+    // port; any other port without `features` is a Server, so an old 19090 server no longer hijacks the app.
+    void defaultProberOldServerIsNotClient() {
+        OldServerDaemon srv;
+        QVERIFY(srv.listen(QHostAddress::LocalHost));
+        QObject ctx;
+        std::optional<Backend> got;
+        DaemonLauncher::defaultProber()(QStringLiteral("http://127.0.0.1:%1").arg(srv.serverPort()), &ctx,
+                                        [&](Probe p) { got = p.backend; });
+        QTRY_VERIFY_WITH_TIMEOUT(got.has_value(), 5000);
+        QCOMPARE(*got, Backend::Server);
+        QVERIFY(!srv.paths.contains("/api/v1/client/status"));
     }
 
     void unmanagedNeverStopsOrSetcaps() {

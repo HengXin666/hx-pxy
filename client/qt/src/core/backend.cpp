@@ -159,7 +159,7 @@ QString Backend::formatBytes(qint64 n) const { return fmt::bytes(n); }
 void Backend::onEvent(const QByteArray &name, const QByteArray &data) {
     if (name == "traffic") {
         const auto t = api::Traffic::fromJson(QJsonDocument::fromJson(data).object());
-        m_traffic->push(t.up, t.down);
+        m_traffic->push(t);
     } else if (name == "state") {
         onState(api::Status::fromJson(QJsonDocument::fromJson(data).object()));
     } else if (name == "groups") {

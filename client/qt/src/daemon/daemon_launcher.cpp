@@ -13,6 +13,7 @@
 #include <QSaveFile>
 #include <QThread>
 #include <QTimer>
+#include <QUrl>
 #include <QtConcurrent/QtConcurrentRun>
 #include <csignal>
 #include <cstdio>
@@ -116,8 +117,15 @@ Prober DaemonLauncher::defaultProber() {
             r.setTransferTimeout(kProbeTimeoutMs);
             return r;
         };
-        // Older daemons: the client routes answer 401 without a token, a server profile 404.
+        // Older daemons without `features`: only the bundled port can be a client-profile daemon. An older
+        // server profile (e.g. the HX-webx managed one on 19090) answers /api/v1/client/* with 401 from its
+        // global auth before routing, which looked like a client and hijacked the app (2026-12-19).
+        const bool bundledPort = QUrl(base).port() == QUrl(QStringLiteral("http://") + QLatin1String(kBundledListen)).port();
         const auto legacy = [=] {
+            if (!bundledPort) {
+                nam->deleteLater();
+                return done(Backend::Server);
+            }
             QNetworkReply *st = nam->get(request(QStringLiteral("/api/v1/client/status")));
             QObject::connect(st, &QNetworkReply::finished, context, [=] {
                 st->deleteLater();
