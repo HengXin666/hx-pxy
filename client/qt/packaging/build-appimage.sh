@@ -62,6 +62,27 @@ find_qmake() {
     command -v qmake6 || command -v qmake || die "no qmake found; set QMAKE or QT_ROOT_DIR"
 }
 
+# The wayland platform plugins load a shell integration (xdg-shell), a graphics integration (wayland-egl) and
+# client decorations at runtime; linuxdeploy-plugin-qt deploys none of them, and without xdg-shell Qt falls back
+# to xcb on a Wayland session. Copy them next to the deployed plugins with the same $ORIGIN rpath.
+deploy_wayland_integrations() {
+    local plugdir="$1" qtlibs="$2" dir lib
+    [[ -f "${APPDIR}/usr/plugins/platforms/libqwayland-egl.so" ]] || return 0
+    for dir in wayland-shell-integration wayland-graphics-integration-client wayland-decoration-client; do
+        [[ -d "${plugdir}/${dir}" ]] || continue
+        mkdir -p "${APPDIR}/usr/plugins/${dir}"
+        cp -L "${plugdir}/${dir}"/*.so "${APPDIR}/usr/plugins/${dir}/"
+        patchelf --set-rpath '$ORIGIN/../../lib' "${APPDIR}/usr/plugins/${dir}"/*.so
+    done
+    for lib in libQt6WaylandEglClientHwIntegration.so.6 libQt6WlShellIntegration.so.6; do
+        [[ -e "${qtlibs}/${lib}" && ! -e "${APPDIR}/usr/lib/${lib}" ]] || continue
+        cp -L "${qtlibs}/${lib}" "${APPDIR}/usr/lib/"
+        patchelf --set-rpath '$ORIGIN' "${APPDIR}/usr/lib/${lib}"
+    done
+    [[ -f "${APPDIR}/usr/plugins/wayland-shell-integration/libxdg-shell.so" ]] ||
+        die "wayland platform deployed without the xdg-shell integration"
+}
+
 main() {
     mkdir -p "${BUILD_DIR}" "${DIST_DIR}" "${TOOLS}"
     rm -rf "${APPDIR}"
@@ -139,6 +160,7 @@ main() {
             --custom-apprun "${HERE}/AppRun" \
             --plugin qt
     )
+    deploy_wayland_integrations "${plugdir}" "$("${qmake}" -query QT_INSTALL_LIBS)"
     # linuxdeploy links the root icon to its preferred 64 px hicolor size; the AppImage icon (.DirIcon, what
     # file managers show) should be the 256 px one, so pack with appimagetool after fixing it.
     rm -f "${APPDIR}/hx-pxy.png" "${APPDIR}/.DirIcon"

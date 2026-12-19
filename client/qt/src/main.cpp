@@ -2,6 +2,8 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QIcon>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtQml/qqml.h>
@@ -11,6 +13,7 @@
 #include "hxpxy_version.h"
 
 #include "app/screenshot_runner.h"
+#include "api/api_client.h"
 #include "app/single_instance.h"
 #include "core/app_settings.h"
 #include "core/backend.h"
@@ -149,6 +152,16 @@ int main(int argc, char *argv[]) {
                                                     QStringLiteral("{data}/applications/hx-pxy.desktop")});
     updater.setProperty("handleRestart", false);
     updater.setSettingsGroup(QStringLiteral("update"));
+    // The check and the download take the profile's fastest node: hx-pxyd's fetch listener (CLIENT_API §3.6)
+    QObject::connect(&backend, &Backend::connectedChanged, &updater, [&backend, &updater] {
+        if (!backend.connected()) return;
+        backend.apiClient()->sendJson(
+            "POST", QStringLiteral("/fetch-proxy"), QJsonDocument(QJsonObject{}), &updater,
+            [&updater](const api::Reply &r) {
+                updater.setProxy(r.ok() ? r.json().object().value(QStringLiteral("address")).toString() : QString());
+            },
+            false);
+    });
     QString restartPath;
     QObject::connect(&updater, &hxui::HxUpdater::restartRequested, &app, [&restartPath](const QString &path) {
         restartPath = path;
