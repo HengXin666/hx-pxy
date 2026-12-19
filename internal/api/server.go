@@ -20,6 +20,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/artifact"
 	"github.com/HengXin666/hx-pxy/internal/auth"
 	"github.com/HengXin666/hx-pxy/internal/bundle"
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
 	"github.com/HengXin666/hx-pxy/internal/hostnetwork"
 	"github.com/HengXin666/hx-pxy/internal/listener"
@@ -106,6 +107,11 @@ type SystemInfo struct {
 	UpdateCommand      string   `json:"update_command"`
 	AutomaticUpdate    bool     `json:"automatic_update"`
 	SupportedProtocols []string `json:"supported_protocols"`
+	// Profile is server or client (HX_PXY_PROFILE); empty reads as server.
+	Profile string `json:"profile"`
+	// ClientTokenFile is the local token path; system_info.go shows it to
+	// local callers only, and only with the client layer.
+	ClientTokenFile string `json:"-"`
 }
 
 type UpdaterService interface {
@@ -368,6 +374,8 @@ type Server struct {
 	client      ClientService
 	clientToken string
 	clientLogs  ProxyLogService
+	// events is the global revision and change feed (events.go).
+	events *eventHub
 }
 
 type errorResponse struct {
@@ -392,6 +400,7 @@ func NewServer(bundles BundleService, logger *slog.Logger, options ...Option) (*
 		logger:           logger,
 		overviewInterval: time.Second,
 		edgeSlots:        make(chan struct{}, maxEdgeRelayConnections),
+		events:           newEventHub(time.Now()),
 	}
 	for _, option := range options {
 		if option == nil {
@@ -422,7 +431,8 @@ func WithWebRoot(root string) Option {
 
 func (s *Server) Handler() http.Handler {
 	mux := s.routes()
-	var handler http.Handler = mux
+	// trackWrites sits inside authentication: only admitted writes count.
+	var handler http.Handler = s.trackWrites(mux)
 	if s.auth != nil {
 		s.registerAuthRoutes(mux)
 		handler = s.requireAuth(handler)
@@ -451,6 +461,7 @@ func (s *Server) routes() *http.ServeMux {
 		s.handleItem(writer, request, artifact.KindExport, "/api/v1/exports/")
 	})
 	s.registerEntryRoutes(mux)
+	mux.HandleFunc(EventsPath, s.handleEvents)
 	if s.client != nil {
 		mux.Handle(ClientPrefix, s.clientAuth(s.clientRoutes()))
 	}
@@ -586,21 +597,6 @@ func (s *Server) routes() *http.ServeMux {
 		mux.Handle("/", newSPAHandler(s.webRoot))
 	}
 	return mux
-}
-
-func (s *Server) handleSystemInfo(writer http.ResponseWriter, request *http.Request) {
-	if request.Method != http.MethodGet {
-		methodNotAllowed(writer, request, http.MethodGet)
-		return
-	}
-	response := struct {
-		SystemInfo
-		DataPlaneVersion string `json:"dataplane_version,omitempty"`
-	}{SystemInfo: *s.systemInfo}
-	if s.dataplane != nil {
-		response.DataPlaneVersion = s.dataplane.Status().Version
-	}
-	writeJSON(writer, http.StatusOK, response)
 }
 
 func (s *Server) SetReady(ready bool) {
@@ -768,6 +764,12 @@ func (s *Server) handleVerify(writer http.ResponseWriter, request *http.Request,
 }
 
 func (s *Server) handleError(writer http.ResponseWriter, request *http.Request, err error) {
+	// A write the client layer cannot merge with (name_conflict).
+	var compileErr *clientprofile.CompileError
+	if errors.As(err, &compileErr) {
+		s.writeAPIError(writer, request, http.StatusUnprocessableEntity, compileErr.Code, compileErr.Err.Error())
+		return
+	}
 	switch {
 	case errors.Is(err, auth.ErrSessionExpired):
 		s.writeAPIError(writer, request, http.StatusUnauthorized, "unauthenticated", "authentication required")

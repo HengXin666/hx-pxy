@@ -137,3 +137,21 @@ func TestConfigProfile(t *testing.T) {
 		t.Fatal("an unknown profile must be rejected")
 	}
 }
+
+func TestConfigClientLayer(t *testing.T) {
+	t.Setenv("HX_PXY_PROFILE", "")
+	t.Setenv("HX_PXY_CLIENT_LAYER", "")
+	if cfg := Default(); cfg.HasClientLayer() || cfg.ProfileName() != ProfileServer {
+		t.Fatalf("default server must not carry the client layer: %+v", cfg.ClientLayer)
+	}
+	t.Setenv("HX_PXY_CLIENT_LAYER", "1")
+	cfg := Default()
+	if !cfg.HasClientLayer() || cfg.IsClient() || cfg.ProfileName() != ProfileServer {
+		t.Fatal("HX_PXY_CLIENT_LAYER=1 adds the layer to a server profile and keeps it server")
+	}
+	t.Setenv("HX_PXY_CLIENT_LAYER", "")
+	t.Setenv("HX_PXY_PROFILE", "client")
+	if cfg := Default(); !cfg.HasClientLayer() || cfg.ProfileName() != ProfileClient {
+		t.Fatal("the client profile always has the client layer")
+	}
+}

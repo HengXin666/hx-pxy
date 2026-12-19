@@ -42,6 +42,9 @@ type Status struct {
 	EgressInterface string     `json:"egress_interface,omitempty"`
 	MaxProcs        int        `json:"max_procs"`
 	LogMaxBytes     int64      `json:"log_max_bytes"`
+	// ClientLayerError is why the running document leaves the optional
+	// client layer out (compiler_client.go compileServing); empty otherwise.
+	ClientLayerError string `json:"client_layer_error,omitempty"`
 }
 
 type process struct {
@@ -257,6 +260,7 @@ func (m *Manager) Apply(ctx context.Context) error {
 			return err
 		}
 	}
+	m.recordClientLayerLocked(compiled.ClientLayerError)
 	m.withheld.set(compiled.WithheldEntries)
 	if m.entrySink != nil {
 		m.entrySink(compiled.Entry)

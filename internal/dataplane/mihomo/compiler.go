@@ -66,6 +66,10 @@ type Compiled struct {
 	// server profile. See compiler_client.go.
 	ClientGroups      []string
 	ClientRuleSources []string
+	// ClientLayerError is why the client layer was left out of this
+	// document; only set when the layer is optional (a server profile with
+	// HX_PXY_CLIENT_LAYER=1). See compiler_client.go compileServing.
+	ClientLayerError string
 }
 
 type Compiler struct {
@@ -85,6 +89,9 @@ type Compiler struct {
 	// daemon runs as HX_PXY_PROFILE=client; nil in the server profile.
 	// See compiler_client.go.
 	client ClientSource
+	// clientOptional keeps the server document running when the client
+	// layer cannot merge (server profile + HX_PXY_CLIENT_LAYER=1).
+	clientOptional bool
 }
 
 func NewCompiler(repository Repository, cipher Cipher) (*Compiler, error) {
@@ -110,7 +117,7 @@ func (c *Compiler) Compile(ctx context.Context) (Compiled, error) {
 }
 
 func (c *Compiler) compile(ctx context.Context, hub EntryHub) (Compiled, error) {
-	return c.compileWith(ctx, hub, nil)
+	return c.compileServing(ctx, hub)
 }
 
 // compileWith compiles with clientOverride standing in for the client
@@ -121,6 +128,12 @@ func (c *Compiler) compileWith(ctx context.Context, hub EntryHub, clientOverride
 	if err != nil {
 		return Compiled{}, err
 	}
+	return c.compileDocument(ctx, hub, clientDocument)
+}
+
+// compileDocument compiles the control plane's document and merges
+// clientDocument into it; nil compiles the server document alone.
+func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocument *clientprofile.Document) (Compiled, error) {
 	settings, err := systemsettings.Load(ctx, c.repository)
 	if err != nil {
 		return Compiled{}, fmt.Errorf("load global settings: %w", err)
@@ -448,7 +461,7 @@ func (c *Compiler) compileWith(ctx context.Context, hub EntryHub, clientOverride
 	var client clientMerge
 	if clientDocument != nil {
 		if client, err = mergeClientDocument(document, *clientDocument, endpoints); err != nil {
-			return Compiled{}, err
+			return Compiled{}, &clientMergeError{err: err}
 		}
 		endpoints = append(endpoints, client.endpoints...)
 	}

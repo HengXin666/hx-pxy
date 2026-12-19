@@ -92,6 +92,7 @@ DaemonLauncher::~DaemonLauncher() {
 Inputs DaemonLauncher::inputsFromEnvironment(const QString &settingsUrl) {
     Inputs in;
     in.urlEnv = qEnvironmentVariable("HX_PXY_URL");
+    in.tokenFileEnv = qEnvironmentVariable("HX_PXY_CLIENT_TOKEN_FILE");
     in.settingsUrl = settingsUrl;
     in.xdgDataHome = qEnvironmentVariable("XDG_DATA_HOME");
     in.home = QDir::homePath();
@@ -107,13 +108,23 @@ Inputs DaemonLauncher::inputsFromEnvironment(const QString &settingsUrl) {
 }
 
 Prober DaemonLauncher::defaultProber() {
-    return [](const QString &base, QObject *context, std::function<void(Backend)> done) {
+    return [](const QString &base, QObject *context, std::function<void(Probe)> done) {
         auto *nam = new QNetworkAccessManager(context);
         nam->setProxy(QNetworkProxy::NoProxy); // http_proxy may point at the very proxy we are about to start
         const auto request = [base](const QString &path) {
             QNetworkRequest r(QUrl(base + path));
             r.setTransferTimeout(kProbeTimeoutMs);
             return r;
+        };
+        // Older daemons: the client routes answer 401 without a token, a server profile 404.
+        const auto legacy = [=] {
+            QNetworkReply *st = nam->get(request(QStringLiteral("/api/v1/client/status")));
+            QObject::connect(st, &QNetworkReply::finished, context, [=] {
+                st->deleteLater();
+                nam->deleteLater();
+                const int code = st->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                done(code == 404 ? Backend::Server : code > 0 ? Backend::Client : Backend::None);
+            });
         };
         QNetworkReply *live = nam->get(request(QStringLiteral("/health/live")));
         QObject::connect(live, &QNetworkReply::finished, context, [=] {
@@ -123,12 +134,18 @@ Prober DaemonLauncher::defaultProber() {
                 nam->deleteLater();
                 return done(Backend::None);
             }
-            QNetworkReply *st = nam->get(request(QStringLiteral("/api/v1/client/status")));
-            QObject::connect(st, &QNetworkReply::finished, context, [=] {
-                st->deleteLater();
+            QNetworkReply *info = nam->get(request(QStringLiteral("/api/v1/system/info")));
+            QObject::connect(info, &QNetworkReply::finished, context, [=] {
+                info->deleteLater();
+                const int code = info->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                const std::optional<Probe> probe =
+                    code == 200 ? probeFromSystemInfo(info->readAll(), [](const QString &path) {
+                        return QFileInfo(path).isReadable();
+                    })
+                                : std::nullopt;
+                if (!probe) return legacy();
                 nam->deleteLater();
-                const int code = st->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-                done(code == 404 ? Backend::Server : code > 0 ? Backend::Client : Backend::None);
+                done(*probe);
             });
         });
     };
@@ -159,14 +176,19 @@ void DaemonLauncher::start() {
     // Both probes at once: the bundled port is only consulted when the default is not a client.
     auto probes = std::make_shared<Probes>();
     auto pending = std::make_shared<int>(2);
-    const auto one = [this, probes, pending](Backend *slot) {
-        return [this, probes, pending, slot](Backend b) {
-            *slot = b;
-            if (--*pending == 0) decideAndRun(*probes);
-        };
+    const auto arrived = [this, probes, pending] {
+        if (--*pending == 0) decideAndRun(*probes);
     };
-    m_prober(QString::fromLatin1(kDefaultUrl), this, one(&probes->atDefault));
-    m_prober(QStringLiteral("http://") + QLatin1String(kBundledListen), this, one(&probes->atBundled));
+    m_prober(QString::fromLatin1(kDefaultUrl), this, [probes, arrived](Probe p) {
+        probes->atDefault = p.backend;
+        probes->defaultTokenFile = p.tokenFile;
+        probes->defaultTokenAdvertised = p.tokenAdvertised;
+        arrived();
+    });
+    m_prober(QStringLiteral("http://") + QLatin1String(kBundledListen), this, [probes, arrived](Probe p) {
+        probes->atBundled = p.backend;
+        arrived();
+    });
 }
 
 void DaemonLauncher::decideAndRun(const Probes &probes) {
@@ -296,8 +318,8 @@ void DaemonLauncher::stopDetached() {
 }
 
 void DaemonLauncher::waitHealthy(int attemptsLeft) {
-    m_prober(m_plan.baseUrl, this, [this, attemptsLeft](Backend b) {
-        if (b == Backend::Client) return finish();
+    m_prober(m_plan.baseUrl, this, [this, attemptsLeft](Probe p) {
+        if (p.backend == Backend::Client) return finish();
         if (attemptsLeft <= 1) {
             m_plan.reason = QStringLiteral("内置守护进程 15 秒内没有就绪; 日志: %1")
                                 .arg(m_viaSystemd ? QStringLiteral("journalctl --user -u ") + QLatin1String(kUnitName)

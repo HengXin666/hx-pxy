@@ -22,7 +22,12 @@ type Config struct {
 	// Profile is HX_PXY_PROFILE: server (default) or client. Only the client
 	// profile registers /api/v1/client/* and merges a Clash profile into the
 	// data plane document.
-	Profile           string
+	Profile string
+	// ClientLayer is HX_PXY_CLIENT_LAYER=1: a server-profile daemon also
+	// serves the client layer (/api/v1/client/*, Clash profile, TUN, system
+	// proxy) on the same Mihomo. The client profile always has it.
+	// See docs/CLIENT_UNIFY.md §3.
+	ClientLayer       bool
 	ListenAddress     string
 	DataDirectory     string
 	ApplicationConfig string
@@ -70,6 +75,7 @@ func Default() Config {
 	dataDirectory := envOrDefault("HX_PXY_DATA_DIR", "./data")
 	return Config{
 		Profile:           strings.ToLower(envOrDefault("HX_PXY_PROFILE", ProfileServer)),
+		ClientLayer:       envOrDefault("HX_PXY_CLIENT_LAYER", "0") == "1",
 		ListenAddress:     envOrDefault("HX_PXY_LISTEN", "127.0.0.1:19090"),
 		DataDirectory:     dataDirectory,
 		ApplicationConfig: envOrDefault("HX_PXY_CONFIG", "./config.yaml"),
@@ -146,6 +152,18 @@ func (config Config) Validate() error {
 
 // IsClient reports the desktop client profile; empty means server.
 func (config Config) IsClient() bool { return config.Profile == ProfileClient }
+
+// HasClientLayer reports whether this daemon serves the client layer: the
+// client profile, or a server profile with HX_PXY_CLIENT_LAYER=1.
+func (config Config) HasClientLayer() bool { return config.IsClient() || config.ClientLayer }
+
+// ProfileName is the profile reported by /api/v1/system/info.
+func (config Config) ProfileName() string {
+	if config.IsClient() {
+		return ProfileClient
+	}
+	return ProfileServer
+}
 
 func (config Config) EnsureDirectories() error {
 	directories := []string{

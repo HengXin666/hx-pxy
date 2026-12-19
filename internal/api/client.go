@@ -75,7 +75,9 @@ func (s *Server) clientAuth(next http.Handler) http.Handler {
 			s.writeAPIError(writer, request, http.StatusForbidden, "loopback_only", "the client API only accepts local callers")
 			return
 		}
-		if token := bearerToken(request); token != "" &&
+		// A relayed request (forwarding headers) is never local, so the
+		// token alone does not admit it (local_auth.go).
+		if token := bearerToken(request); token != "" && localCaller(request) &&
 			subtle.ConstantTimeCompare([]byte(token), []byte(s.clientToken)) == 1 {
 			next.ServeHTTP(writer, request)
 			return
