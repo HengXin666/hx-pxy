@@ -1,5 +1,6 @@
 // 统一入口 on the 中转 page: one port speaking HTTP and SOCKS5 whose username picks the exit
-// (租户-pool-sub-cc-us-session-任务-ttl-30). Tenants (pools, usage, on / off, Clash subscription, secret reset) and
+// (租户-pool-sub-cc-us-session-任务-ttl-30). Tenants (pools, usage, on / off, Clash subscription, secret reset, create
+// and edit through `createAsked` / `editAsked`) and
 // the session slots, where 换出口 releases a slot's binding so the next connection dials a new exit.
 import QtQuick
 import QtQuick.Layouts
@@ -8,6 +9,8 @@ import HxUi
 Card {
     id: card
     signal resetAsked(string id, string name)
+    signal createAsked()
+    signal editAsked(string id)
 
     component Cell: Text {
         color: Theme.mutedForeground
@@ -17,6 +20,7 @@ Card {
 
     title: "统一入口"
     subtitle: serverEntry.statusText
+    actions: [Button { visible: serverEntry.available; size: "sm"; kind: "secondary"; iconName: "plus"; text: "新建租户"; onClicked: card.createAsked() }]
 
     Banner { Layout.fillWidth: true; shown: serverEntry.problem.length > 0; tone: "error"; text: serverEntry.problem }
     Banner { Layout.fillWidth: true; shown: serverEntry.error.length > 0; tone: "error"; text: serverEntry.error }
@@ -24,7 +28,7 @@ Card {
     Text {
         visible: serverEntry.available
         Layout.fillWidth: true
-        text: "用户名选出口: 租户-pool-sub-cc-us-session-任务名-ttl-30; 去掉 session 每个连接换一次出口。新建租户在 Web 控制台。"
+        text: "用户名选出口: 租户-pool-sub-cc-us-session-任务名-ttl-30; 去掉 session 每个连接换一次出口。"
         wrapMode: Text.Wrap
         color: Theme.textFaint
         font.pixelSize: Theme.fontCaption
@@ -62,13 +66,14 @@ Card {
                 onToggled: serverEntry.setEnabled(tenant.rowId, checked)
                 Tooltip { shown: parent.hovered; text: tenant.enabled ? "停用: 用它的连接立刻失败" : "启用" }
             }
+            IconButton { iconName: "pencil"; size: 28; iconSize: 14; tip: "编辑池, 代理组, 流量上限与备注"; onClicked: card.editAsked(tenant.rowId) }
             IconButton { iconName: "cloud"; size: 28; iconSize: 14; tip: "复制 Clash 订阅链接"; onClicked: serverEntry.copyClash(tenant.rowId) }
             IconButton { iconName: "key"; size: 28; iconSize: 14; tip: "重置密码与订阅令牌"; onClicked: card.resetAsked(tenant.rowId, tenant.name) }
         }
     }
     Cell {
         visible: serverEntry.available && serverEntry.tenants.count === 0 && !serverEntry.loading
-        text: "还没有租户; 在 Web 控制台的 统一入口 页新建, 拿到密码就能接入"
+        text: "还没有租户; 点「新建租户」, 拿到密码就能接入"
     }
 
     Text {

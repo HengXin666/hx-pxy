@@ -1,6 +1,7 @@
 // One proxy service on the 中转 page: name, protocol, group, address, auth, and the loopback / LAN switch; the
 // menu copies `export http_proxy=…`, the connection URL, the Clash subscription and the Docker address, or resets
-// the share token. Rows come from serverRelay.services; `lanAsked` and `resetAsked` go to the page's dialogs.
+// the share token, or opens the edit dialog. Rows come from serverRelay.services; `lanAsked`, `resetAsked` and
+// `editAsked` go to the page's dialogs.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -24,6 +25,7 @@ RowLayout {
     property bool memberView: false
     signal lanAsked(string id, bool on)
     signal resetAsked(string id, string name)
+    signal editAsked(string id)
 
     spacing: Theme.space3
     opacity: enabled ? 1 : 0.6
@@ -87,6 +89,8 @@ RowLayout {
     }
     Menu {
         id: menu
+        MenuItem { text: "编辑服务"; iconName: "pencil"; onTriggered: row.editAsked(row.rowId) }
+        MenuSeparator {}
         MenuItem { text: "复制终端代理命令"; iconName: "terminal"; onTriggered: serverRelay.copyExport(row.rowId) }
         MenuItem { text: "复制连接 URL"; iconName: "link"; enabled: row.hasShare; onTriggered: serverRelay.copyUri(row.rowId) }
         MenuItem { text: "复制 Clash 订阅链接"; iconName: "cloud"; enabled: row.hasShare; onTriggered: serverRelay.copyClash(row.rowId) }

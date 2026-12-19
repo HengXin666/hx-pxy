@@ -27,17 +27,17 @@ type pool struct {
 func newPool() *pool {
 	p := &pool{now: map[string]string{}}
 	p.subs = []obj{
-		{"id": "sub_1", "name": "良心云", "source_type": "remote", "enabled": true, "consecutive_failures": 0},
-		{"id": "sub_2", "name": "手动节点", "source_type": "inline", "enabled": true, "consecutive_failures": 0},
+		{"id": "sub_1", "name": "良心云", "source_type": "remote", "source_class": "subscription", "enabled": true, "consecutive_failures": 0},
+		{"id": "sub_2", "name": "手动节点", "source_type": "inline", "source_class": "subscription", "enabled": true, "consecutive_failures": 0},
 	}
 	names := []string{"🇭🇰香港 01", "🇭🇰香港 02", "🇯🇵东京 01", "🇸🇬新加坡 01", "🇺🇸洛杉矶 01", "🇺🇸洛杉矶 02"}
 	for i, n := range names {
 		p.nodes = append(p.nodes, obj{"id": fmt.Sprintf("n%d", i+1), "display_name": n, "protocol": "vless",
 			"fingerprint": fmt.Sprintf("%016x", 0xa0+i) + "ffff", "lifecycle_state": "healthy", "last_latency_ms": 80 + 37*i,
-			"sources": []obj{{"subscription_name": "良心云"}}})
+			"sources": []obj{{"subscription_id": "sub_1", "subscription_name": "良心云"}}})
 	}
 	p.nodes = append(p.nodes, obj{"id": "n9", "display_name": "root@203.0.113.8", "protocol": "ssh",
-		"fingerprint": "00000000000000ffffff", "lifecycle_state": "candidate", "sources": []obj{{"subscription_name": "手动节点"}}})
+		"fingerprint": "00000000000000ffffff", "lifecycle_state": "candidate", "sources": []obj{{"subscription_id": "sub_2", "subscription_name": "手动节点"}}})
 	spec := func(extra obj) obj {
 		s := obj{"node_ids": []string{}, "include_direct": false}
 		for k, v := range extra {
