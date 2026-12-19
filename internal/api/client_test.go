@@ -50,7 +50,20 @@ func (d *clientDataplane) Connections(context.Context) (clientprofile.Connection
 func (d *clientDataplane) CloseConnection(context.Context, string) error { return nil }
 func (d *clientDataplane) CloseConnections(context.Context) error        { return nil }
 func (d *clientDataplane) ClientRules(context.Context) ([]clientprofile.Rule, error) {
-	return nil, nil
+	return []clientprofile.Rule{
+		{Type: "DomainSuffix", Payload: "bilibili.com", Proxy: "DIRECT", Source: "profile"},
+		{Type: "DomainSuffix", Payload: "hdslb.com", Proxy: "DIRECT", Source: "profile"},
+		{Type: "RuleSet", Payload: "proxy", Proxy: "节点选择", Source: "profile"},
+	}, nil
+}
+func (d *clientDataplane) RuleProviders(context.Context) ([]clientprofile.RuleProvider, error) {
+	return []clientprofile.RuleProvider{{Name: "proxy", Behavior: "Domain", RuleCount: 1200, VehicleType: "HTTP"}}, nil
+}
+func (d *clientDataplane) RefreshRuleProvider(_ context.Context, name string) error {
+	if name != "proxy" {
+		return clientprofile.ErrNotFound
+	}
+	return nil
 }
 
 func newClientTestServer(t *testing.T) (*Server, *clientDataplane) {

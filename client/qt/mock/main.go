@@ -1,0 +1,209 @@
+// mockserver: hx-pxy client profile API (docs/CLIENT_API.md) in memory, for developing and screenshotting the Qt client.
+// Standard library only. Run: go run ./client/qt/mock [-addr 127.0.0.1:19390] [-token-file path] [-foreign-tun] [-tun-reason no_capability]
+// Files: main.go (types, seed), state.go (events, views), http.go (plumbing, core routes), profiles.go, groups.go,
+// tests.go (real latency, 优选, speed test), rules.go (grouped rules, providers).
+package main
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"flag"
+	"fmt"
+	"log"
+	mrand "math/rand"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type obj = map[string]any
+
+type node struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	UDP   bool   `json:"udp"`
+	Delay int    `json:"delay"`
+	Alive bool   `json:"alive"`
+}
+
+type group struct {
+	Name   string   `json:"name"`
+	Type   string   `json:"type"`
+	Now    string   `json:"now"`
+	Hidden bool     `json:"hidden"`
+	Icon   string   `json:"icon"`
+	All    []string `json:"-"`
+}
+
+type conn struct {
+	ID          string   `json:"id"`
+	Host        string   `json:"host"`
+	Destination string   `json:"destination"`
+	Network     string   `json:"network"`
+	Process     string   `json:"process"`
+	Rule        string   `json:"rule"`
+	RulePayload string   `json:"rulePayload"`
+	Chains      []string `json:"chains"`
+	Upload      int64    `json:"upload"`
+	Download    int64    `json:"download"`
+	UpSpeed     int64    `json:"upSpeed"`
+	DownSpeed   int64    `json:"downSpeed"`
+	Start       string   `json:"start"`
+}
+
+type profile struct {
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	Type              string `json:"type"`
+	URLMasked         string `json:"urlMasked,omitempty"`
+	UpdatedAt         string `json:"updatedAt"`
+	AutoUpdateMinutes int    `json:"autoUpdateMinutes"`
+	Usage             *obj   `json:"usage,omitempty"`
+	LastError         string `json:"lastError"`
+	content           string
+}
+
+type server struct {
+	mu        sync.Mutex
+	token     string
+	revision  uint64
+	mode      string
+	tun       bool
+	sysProxy  bool
+	foreign   []string
+	active    string
+	profiles  []*profile
+	nextID    int
+	enh       map[string]string
+	nodes     map[string]*node
+	groups    []*group
+	conns     []*conn
+	connSeq   int
+	upTotal   int64
+	downTotal int64
+	rules     []obj
+	imported  bool
+	target    int
+	subs      map[chan [2]string]map[string]bool
+	tunReason string
+	probe     sync.Mutex // one real latency / speed test at a time, like hx-pxyd
+	providers []obj
+	lastUp    int64
+	lastDown  int64
+}
+
+const prefix = "/api/v1/client"
+
+func main() {
+	addr := flag.String("addr", "127.0.0.1:19390", "listen address (default 19390, clear of a real hx-pxyd on 19090; point the client at it with HX_PXY_URL)")
+	tokenFile := flag.String("token-file", "/tmp/hx-pxy-mock/client-token", "where to write the bearer token")
+	foreign := flag.Bool("foreign-tun", false, "pretend a foreign TUN (Clash Verge) is present")
+	tunReason := flag.String("tun-reason", "", "pretend the TUN is unavailable for this reason (no_capability)")
+	nconn := flag.Int("connections", 2000, "number of fake live connections")
+	flag.Parse()
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	s := &server{token: hex.EncodeToString(b), mode: "rule", sysProxy: true, enh: map[string]string{},
+		nodes: map[string]*node{}, subs: map[chan [2]string]map[string]bool{}}
+	if *foreign {
+		s.foreign = []string{"Meta"}
+	}
+	s.tunReason = *tunReason
+	_ = os.MkdirAll(filepath.Dir(*tokenFile), 0o700)
+	if err := os.WriteFile(*tokenFile, []byte(s.token+"\n"), 0o600); err != nil {
+		log.Fatal(err)
+	}
+	s.seed(*nconn)
+	go s.tick()
+	mux := http.NewServeMux()
+	s.routes(mux)
+	log.Printf("mock hx-pxyd on http://%s%s, token in %s", *addr, prefix, *tokenFile)
+	log.Fatal(http.ListenAndServe(*addr, s.auth(mux)))
+}
+
+func (s *server) seed(nconn int) {
+	add := func(name, typ string) string {
+		s.nodes[name] = &node{Name: name, Type: typ, UDP: typ != "http", Delay: 60 + mrand.Intn(400), Alive: true}
+		return name
+	}
+	var lxy []string
+	for i := 1; i <= 6; i++ {
+		lxy = append(lxy, add(fmt.Sprintf("🇺🇸美国洛杉矶%02d", i), "vless"))
+	}
+	for i := 1; i <= 5; i++ {
+		lxy = append(lxy, add(fmt.Sprintf("🇭🇰香港%02d", i), "trojan"))
+	}
+	for i := 1; i <= 4; i++ {
+		lxy = append(lxy, add(fmt.Sprintf("🇯🇵日本东京%02d", i), "vmess"))
+	}
+	for i := 1; i <= 3; i++ {
+		lxy = append(lxy, add(fmt.Sprintf("🇸🇬新加坡%02d", i), "hysteria2"))
+	}
+	s.nodes["🇯🇵日本东京04"].Delay, s.nodes["🇯🇵日本东京04"].Alive = 0, false
+	// names that exercise font fallback and eliding: flags, CJK, Hangul, Thai, box and arrow symbols, a long one
+	intl := []string{add("🇰🇷 서울 01 │ IPLC", "vless"), add("🇹🇭 กรุงเทพ 01", "trojan"), add("🇯🇵 東京 → 大阪 中継 ‖ 2x", "vmess"),
+		add("🇩🇪 Frankfurt ‖ 0.5x 超长名称测试节点 用来检查文字溢出与省略号是否正常工作", "hysteria2"), add("🇹🇼 台北 ⚡ 原生", "tuic")}
+	wb := []string{add("WB-广州电信", "ss"), add("WB-上海移动", "ss"), add("WB-北京联通", "ss")}
+	cf := []string{add("CF-Tunnel-hkg", "vless"), add("CF-Tunnel-sjc", "vless")}
+	add("DIRECT", "direct")
+	add("REJECT", "reject")
+	auto := &group{Name: "自动选择", Type: "url-test", All: lxy}
+	auto.Now = "🇭🇰香港02"
+	s.groups = []*group{
+		{Name: "良心云", Type: "select", Now: lxy[0], All: append([]string{"自动选择"}, lxy...)},
+		auto,
+		{Name: "CLAUDE", Type: "select", Now: "🇺🇸美国洛杉矶03", All: append([]string{"良心云", "自动选择"}, lxy[:6]...)},
+		{Name: "WorkBuddy", Type: "select", Now: wb[0], All: append(wb, "DIRECT")},
+		{Name: "🌏 亚太‖多语言 → 测试", Type: "select", Now: intl[0], All: intl},
+		{Name: "CF-Tunnel", Type: "fallback", Now: cf[0], All: cf},
+		{Name: "漏网之鱼", Type: "select", Now: "良心云", All: []string{"良心云", "DIRECT", "自动选择"}},
+	}
+	var all []string
+	for _, g := range s.groups {
+		all = append(all, g.Name)
+	}
+	all = append(append(all, "DIRECT", "REJECT"), lxy...)
+	s.groups = append(s.groups, &group{Name: "GLOBAL", Type: "select", Now: "良心云", Hidden: true, All: all})
+
+	usage := obj{"upload": int64(12805313808), "download": int64(211086932053), "total": int64(549755813888), "expire": "2027-01-03T00:00:00Z"}
+	usage2 := obj{"upload": int64(805313808), "download": int64(9086932053), "total": int64(107374182400), "expire": "2027-06-30T00:00:00Z"}
+	now := time.Now().UTC()
+	s.profiles = []*profile{
+		{ID: "p_1", Name: "良心云", Type: "remote", URLMasked: "https://sub.liangxin.example/…", UpdatedAt: now.Add(-83 * time.Minute).Format(time.RFC3339), AutoUpdateMinutes: 1440, Usage: &usage, content: "proxies: []\n"},
+		{ID: "p_2", Name: "WorkBuddy", Type: "remote", URLMasked: "https://wb.example.cn/api/…", UpdatedAt: now.Add(-26 * time.Hour).Format(time.RFC3339), AutoUpdateMinutes: 720, Usage: &usage2, LastError: "上次刷新失败: 502 Bad Gateway, 保留上一份"},
+		{ID: "p_3", Name: "本地测试", Type: "local", UpdatedAt: now.Add(-72 * time.Hour).Format(time.RFC3339), content: "mixed-port: 7897\nproxies: []\n"},
+	}
+	s.nextID, s.active = 4, "p_1"
+	s.enh["global/merge"] = "# 全局 Merge\nprepend-rules:\n  - DOMAIN-SUFFIX,anthropic.com,CLAUDE\n  - DOMAIN-SUFFIX,claude.ai,CLAUDE\n"
+	s.enh["global/script"] = "function main(config, profileName) {\n  return config\n}\n"
+	s.enh["p_1/rules"] = "prepend:\n  - DOMAIN-SUFFIX,bilibili.com,DIRECT\nappend: []\ndelete: []\n"
+	s.target = nconn
+	for i := 0; i < nconn; i++ {
+		s.conns = append(s.conns, s.newConn())
+	}
+	s.seedRules()
+}
+
+var hosts = []string{"www.google.com", "github.com", "api.anthropic.com", "claude.ai", "www.bilibili.com", "api.github.com",
+	"objects.githubusercontent.com", "www.youtube.com", "i.ytimg.com", "discord.com", "telegram.org", "steamcdn-a.akamaihd.net",
+	"registry.npmjs.org", "proxy.golang.org", "archlinux.org", "aur.archlinux.org", "copilot-proxy.githubusercontent.com",
+	"open.spotify.com", "twitter.com", "pbs.twimg.com", "chat.openai.com", "workbuddy.example.cn", "dns.google", "cdn.jsdelivr.net"}
+var procs = []string{"firefox", "chrome", "code", "claude", "steam", "telegram-desktop", "discord", "go", "yay", "node", "spotify", "hx-pxyd"}
+
+func (s *server) newConn() *conn {
+	s.connSeq++
+	h := hosts[mrand.Intn(len(hosts))]
+	g := s.groups[mrand.Intn(4)]
+	rule, payload := "DOMAIN-SUFFIX", h[strings.Index(h, ".")+1:]
+	if mrand.Intn(5) == 0 {
+		rule, payload = "MATCH", ""
+	}
+	return &conn{ID: fmt.Sprintf("c%06d-%04x", s.connSeq, mrand.Intn(65535)), Host: h,
+		Destination: fmt.Sprintf("%d.%d.%d.%d:443", 20+mrand.Intn(200), mrand.Intn(255), mrand.Intn(255), 1+mrand.Intn(254)),
+		Network:     []string{"tcp", "tcp", "tcp", "udp"}[mrand.Intn(4)], Process: procs[mrand.Intn(len(procs))], Rule: rule, RulePayload: payload,
+		Chains: []string{g.Now, g.Name}, Upload: int64(mrand.Intn(200000)), Download: int64(mrand.Intn(5000000)),
+		Start: time.Now().Add(-time.Duration(mrand.Intn(3600)) * time.Second).UTC().Format(time.RFC3339)}
+}

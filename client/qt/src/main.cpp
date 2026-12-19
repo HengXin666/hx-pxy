@@ -16,6 +16,7 @@
 #include "core/backend.h"
 #include "core/client_status.h"
 #include "daemon/daemon_launcher.h"
+#include "desktop/plasmoid_installer.h"
 #include "models/connection_filter.h"
 #include "models/connection_model.h"
 #include "models/group_model.h"
@@ -46,6 +47,10 @@ void registerTypes() {
     qmlRegisterAnonymousType<ProfileModel>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<TrafficHistory>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<AppSettings>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<UiPrefs>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<SpeedTest>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<RuleGroupModel>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<RuleProviderModel>("HxPxy.Backend", 1);
 }
 
 void raise(QQuickWindow *w) {
@@ -79,7 +84,8 @@ int main(int argc, char *argv[]) {
     const QCommandLineOption shotPages("screenshot-pages", "Comma separated subset of shots.", "names");
     const QCommandLineOption shotThemes("screenshot-themes", "Comma separated themes (default dark,light).", "names");
     const QCommandLineOption shotPrefix("screenshot-prefix", "File name prefix for screenshots.", "prefix");
-    cli.addOptions({hidden, page, theme, shotDir, shotAll, shotPages, shotThemes, shotPrefix});
+    const QCommandLineOption shotSize("screenshot-size", "Window size for screenshots, WxH (default 1220x800).", "size");
+    cli.addOptions({hidden, page, theme, shotDir, shotAll, shotPages, shotThemes, shotPrefix, shotSize});
     cli.process(app);
 
     const bool screenshot = cli.isSet(shotDir) && (cli.isSet(shotAll) || cli.isSet(shotPages));
@@ -134,12 +140,15 @@ int main(int argc, char *argv[]) {
     });
 
     registerTypes();
+    PlasmoidInstaller plasmoid;  // before the engine: QML bindings read it until the engine is gone
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
     engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
     engine.rootContext()->setContextProperty("appUpdater", &updater);
     engine.rootContext()->setContextProperty("daemon", &launcher);
+    engine.rootContext()->setContextProperty("plasmoid", &plasmoid);
+    engine.rootContext()->setContextProperty("screenshotMode", screenshot);
     engine.loadFromModule("HxPxy", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -179,6 +188,10 @@ int main(int argc, char *argv[]) {
                                                        : ScreenshotRunner::allShots();
         const QStringList themes = cli.isSet(shotThemes) ? cli.value(shotThemes).split(',', Qt::SkipEmptyParts)
                                                          : QStringList{"dark", "light"};
+        if (cli.isSet(shotSize)) {
+            const QStringList wh = cli.value(shotSize).split('x');
+            if (wh.size() == 2) window->resize(wh.at(0).toInt(), wh.at(1).toInt());
+        }
         runner = new ScreenshotRunner(window, &backend, cli.value(shotDir), shots, themes, cli.value(shotPrefix), &app);
         runner->start();
     }

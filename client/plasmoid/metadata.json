@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Heng_Xin" }],
+        "Category": "System Information",
+        "Description": "HX-Pxy live upload / download speed",
+        "Description[zh_CN]": "HX-Pxy 实时上传 / 下载网速",
+        "Icon": "network-transmit-receive",
+        "Id": "io.github.hengxin666.hxpxy.speed",
+        "License": "MIT",
+        "Name": "HX-Pxy Speed",
+        "Name[zh_CN]": "HX-Pxy 网速",
+        "Version": "0.2.0",
+        "Website": "https://github.com/HengXin666/hx-pxy"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

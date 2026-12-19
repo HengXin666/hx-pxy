@@ -48,6 +48,12 @@ type ClientService interface {
 	CloseConnection(context.Context, string) error
 	CloseConnections(context.Context) error
 	Rules(context.Context) ([]clientprofile.Rule, error)
+	RuleGroups(context.Context, clientprofile.RuleGroupBy, string) (clientprofile.RuleGroups, error)
+	RuleProviders(context.Context) ([]clientprofile.RuleProvider, error)
+	RefreshRuleProvider(context.Context, string) (clientprofile.RuleProvider, error)
+	BestOfGroup(context.Context, string, clientprofile.DelayRequest, *uint64) (clientprofile.BestResult, error)
+	RealDelay(context.Context, string, clientprofile.DelayRequest) (clientprofile.RealDelayResult, error)
+	SpeedTest(context.Context, clientprofile.SpeedTestRequest, func(clientprofile.SpeedTestStart), func(clientprofile.SpeedSample)) (clientprofile.SpeedResult, error)
 }
 
 // WithClient registers /api/v1/client/* with the local bearer token.
@@ -159,6 +165,8 @@ func (s *Server) writeClientError(writer http.ResponseWriter, request *http.Requ
 		s.writeAPIError(writer, request, http.StatusNotFound, "not_found", "resource not found")
 	case errors.Is(err, clientprofile.ErrProfileActive):
 		s.writeAPIError(writer, request, http.StatusConflict, "profile_active", "the active profile cannot be deleted")
+	case errors.Is(err, clientprofile.ErrProbeBusy):
+		s.writeAPIError(writer, request, http.StatusConflict, "probe_busy", "another latency or speed test is running")
 	case errors.Is(err, clientprofile.ErrTUNUnavailable):
 		s.writeAPIError(writer, request, http.StatusConflict, "tun_unavailable", err.Error())
 	case errors.As(err, &compileErr):

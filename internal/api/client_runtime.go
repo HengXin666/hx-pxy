@@ -90,6 +90,17 @@ func (s *Server) handleClientCloseConnection(writer http.ResponseWriter, request
 	s.writeClientNoContent(writer)
 }
 
+// handleClientTraffic is GET /traffic: the current rate, for pollers that
+// cannot read an event stream (the KDE panel widget).
+func (s *Server) handleClientTraffic(writer http.ResponseWriter, request *http.Request) {
+	traffic, err := s.client.Traffic(request.Context())
+	if err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	s.writeClientJSON(writer, http.StatusOK, traffic)
+}
+
 func (s *Server) handleClientRules(writer http.ResponseWriter, request *http.Request) {
 	rules, err := s.client.Rules(request.Context())
 	if err != nil {
