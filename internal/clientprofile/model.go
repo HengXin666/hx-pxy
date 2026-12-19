@@ -141,6 +141,9 @@ type Settings struct {
 	SystemProxy   bool   `json:"systemProxy"`
 	AllowLAN      bool   `json:"allowLan"`
 	Ports         Ports  `json:"ports"`
+	// TUNBypass is traffic that leaves by the physical NIC even with the
+	// TUN on (tun_bypass.go); it only takes effect while TUN is on.
+	TUNBypass TUNBypass `json:"tunBypass"`
 }
 
 func DefaultSettings() Settings {
@@ -157,6 +160,7 @@ type Document struct {
 	TUN         bool
 	AllowLAN    bool
 	Ports       Ports
+	TUNBypass   TUNBypass
 }
 
 // Rule sources (CLIENT_API §3.4).

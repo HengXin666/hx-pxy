@@ -87,6 +87,7 @@ func main() {
 .agents/notes/implemented/architecture/2026-10-03-rename-to-hx-pxy.md
 .agents/notes/implemented/bug-fix/2026-12-18-egress-follows-host-after-startup.md
 .agents/notes/implemented/feature/2026-10-14-log-retention-by-mtime.md
+.agents/notes/implemented/feature/2026-12-20-client-tun-bypass.md
 */
 func run(logger *slog.Logger) error {
 	cfg := config.Default()
@@ -592,9 +593,9 @@ func run(logger *slog.Logger) error {
 		serverErrors <- nil
 	}()
 
-	// 6 个 scheduler/service 后台任务 + 日志保留清理 + Docker 入口网桥观察 + 出口网卡跟随 = 9;
-	// 客户端形态再加订阅自动更新。
-	backgroundTasks := 9
+	// 6 个 scheduler/service 后台任务 + 日志保留清理 + Docker 入口网桥观察 + 出口网卡跟随
+	// + TUN 绕过路由 = 10; 客户端形态再加订阅自动更新。
+	backgroundTasks := 10
 	clientTask := client.backgroundTask()
 	if clientTask != nil {
 		backgroundTasks++
@@ -629,6 +630,7 @@ func run(logger *slog.Logger) error {
 	runBackground("log_retention", logRetentionRunner.Run)
 	runBackground("docker_entry_watch", mihomoManager.RunDockerEntryWatch)
 	runBackground("egress_watch", mihomoManager.RunEgressWatch)
+	runBackground("tun_bypass_routes", mihomoManager.RunTUNBypassRoutes)
 	if clientTask != nil {
 		runBackground("client_profile_auto_update", clientTask)
 	}

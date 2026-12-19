@@ -340,7 +340,8 @@ private slots:
         QTRY_COMPARE(done.size(), 1);
         QVERIFY(done.value(0).value(0).toBool());
         QVERIFY(runner.saw("pkexec setcap cap_net_admin,cap_net_bind_service=+ep " +
-                           m_tmp.filePath("data/hx-pxy-client/bin/mihomo")));
+                           m_tmp.filePath("data/hx-pxy-client/bin/mihomo") + " cap_net_admin=+ep " +
+                           m_tmp.filePath("data/hx-pxy-client/bin/hx-pxyd")));
         QVERIFY(runner.saw("systemctl --user restart"));
 
         runner.pkexecCode = 126; // dismissed the polkit dialog

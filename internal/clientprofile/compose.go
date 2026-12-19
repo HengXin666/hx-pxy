@@ -49,6 +49,7 @@ func Compose(ctx context.Context, input ComposeInput) (Document, error) {
 		TUN:         input.ClientSettings.TUN,
 		AllowLAN:    input.ClientSettings.AllowLAN,
 		Ports:       input.ClientSettings.Ports,
+		TUNBypass:   input.ClientSettings.TUNBypass,
 	}, nil
 }
 

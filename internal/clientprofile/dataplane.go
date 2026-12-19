@@ -51,6 +51,9 @@ type TUNAvailability struct {
 	Available bool
 	Reason    string
 	Foreign   []string
+	// BypassReason is why the TUN bypass routes cannot be kept
+	// (TUNReasonNoCapability: the daemon lacks CAP_NET_ADMIN).
+	BypassReason string
 }
 
 type Group struct {
