@@ -10,10 +10,17 @@ Page {
 
     scrollable: false
     title: "连接"
-    subtitle: backend.connections.count + (backend.connections.filterText.length > 0 ? " / " + backend.connectionModel.count : "") + " 条 · 上传 "
+    subtitle: backend.connections.count + (backend.connections.filterText.length > 0 || backend.connections.classFilter.length > 0 ? " / " + backend.connectionModel.count : "") + " 条 · 上传 "
               + backend.formatBytes(backend.connectionModel.uploadTotal) + " · 下载 " + backend.formatBytes(backend.connectionModel.downloadTotal)
               + (width >= 1100 ? " · 右键行可关闭或复制" : "")
     actions: [
+        // by final hop (CLIENT_API §3.4.1): 直连 = DIRECT, 代理 = a node, 拒绝 = REJECT
+        SegmentedControl {
+            size: "sm"
+            model: [{ text: "全部" }, { text: "直连" }, { text: "代理" }, { text: "拒绝" }]
+            currentIndex: ["", "direct", "proxy", "reject"].indexOf(backend.connections.classFilter)
+            onActivated: i => backend.connections.classFilter = ["", "direct", "proxy", "reject"][i]
+        },
         SearchField {
             id: search
             width: 260
@@ -44,11 +51,14 @@ Page {
         readonly property bool narrow: width < 860
         columns: [
             { key: "host", title: "主机", flex: 2 },
+            { key: "cls", title: "出口", width: 64, align: "center", sortable: false,
+              format: v => v === "direct" ? "直连" : v === "reject" ? "拒绝" : "代理",
+              badge: v => v === "direct" ? "success" : v === "reject" ? "danger" : "brand" },
             { key: "process", title: "进程", width: 104, format: v => v || "—" },
             { key: "rule", title: "规则", flex: 1.1, mono: true, format: (v, r) => r.rulePayload || r.ruleType },
             // the node first (cells elide at the end), then the group it was picked in
             { key: "chain", title: "链路", flex: 1.5, format: v => { const p = v.split(" › "); return p.length > 1 ? p[p.length - 1] + "  ·  " + p[0] : v; },
-              color: v => v === "DIRECT" ? Theme.mutedForeground : Theme.brand },
+              color: (v, r) => r.cls === "direct" ? Theme.success : r.cls === "reject" ? Theme.destructive : Theme.brand },
             { key: "downSpeed", title: "↓ 速率", width: 88, align: "right", format: v => v > 0 ? backend.formatBytes(v) + "/s" : "—",
               color: v => v > 0 ? Theme.chart2 : Theme.textFaint },
             { key: "upSpeed", title: "↑ 速率", width: 84, align: "right", format: v => v > 0 ? backend.formatBytes(v) + "/s" : "—" },

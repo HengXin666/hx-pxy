@@ -16,6 +16,16 @@ ConnectionFilter::ConnectionFilter(ConnectionModel *source, QObject *parent)
 void ConnectionFilter::setFilterText(const QString &t) {
     if (t == m_text) return;
     m_text = t;
+    refilter();
+}
+
+void ConnectionFilter::setClassFilter(const QString &c) {
+    if (c == m_class) return;
+    m_class = c;
+    refilter();
+}
+
+void ConnectionFilter::refilter() {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     beginFilterChange();
     endFilterChange(QSortFilterProxyModel::Direction::Rows);
@@ -61,8 +71,9 @@ void ConnectionFilter::resort() {
 }
 
 bool ConnectionFilter::filterAcceptsRow(int sourceRow, const QModelIndex &) const {
-    if (m_text.isEmpty()) return true;
     const auto &c = m_src->at(sourceRow);
+    if (!m_class.isEmpty() && ConnectionModel::chainClass(c.chains) != m_class) return false;
+    if (m_text.isEmpty()) return true;
     const auto has = [this](const QString &s) { return s.contains(m_text, Qt::CaseInsensitive); };
     if (has(c.host) || has(c.process) || has(c.destination) || has(c.rulePayload) || has(c.rule)) return true;
     for (const auto &ch : c.chains)

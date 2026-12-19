@@ -13,9 +13,10 @@ namespace tray {
 
 namespace {
 
-// HX-UI chart colours: up = brand indigo, down = teal (chart-2); bright variants on dark panels.
-QColor upColor(bool dark) { return dark ? QColor("#8f9cff") : QColor("#4c56d8"); }
-QColor downColor(bool dark) { return dark ? QColor("#2fd6c9") : QColor("#00897f"); }
+// Same colours as the Plasma widget (client/plasmoid main.qml): upload amber, download teal; darker variants
+// on light panels so the digits keep contrast.
+QColor upColor(bool dark) { return dark ? QColor("#f5a524") : QColor("#92400e"); }
+QColor downColor(bool dark) { return dark ? QColor("#2dd4bf") : QColor("#115e59"); }
 QColor ink(bool dark) { return dark ? QColor("#f4f5f6") : QColor("#0e0f12"); }
 QColor halo(bool dark) { return dark ? QColor(0, 0, 0, 150) : QColor(255, 255, 255, 170); }
 
@@ -116,7 +117,10 @@ QImage renderSpeedIcon(qint64 up, qint64 down, int size, const IconStyle &style,
         const QRectF ar(pad, baseline - cap / 2 - ah / 2, arrowW, ah);
         const QColor c = line == 0 ? upColor(dark) : downColor(dark);
         arrow(p, ar, line == 0, c);
-        text(p, line == 0 ? a : b, f, right, baseline, ink(dark), halo(dark), haloW);
+        // digits in the line colour like the widget; an idle rate (< 1 KB/s) is dimmed
+        QColor fg = c;
+        if ((line == 0 ? up : down) < 1024) fg.setAlphaF(0.6);
+        text(p, line == 0 ? a : b, f, right, baseline, fg, halo(dark), haloW);
     }
     return img;
 }

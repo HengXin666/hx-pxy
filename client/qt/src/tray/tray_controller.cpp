@@ -173,6 +173,9 @@ void TrayController::redraw() {
         } else {
             hxui::TrayIndicator::Style st;
             st.darkPanel = darkPanel();
+            // the Plasma widget's colours: upload amber, download teal (tray_icon_renderer.cpp, plasmoid main.qml)
+            st.up = st.darkPanel ? QColor("#f5a524") : QColor("#92400e");
+            st.down = st.darkPanel ? QColor("#2dd4bf") : QColor("#115e59");
             const auto ind = !live ? hxui::TrayIndicator::Offline
                              : (up < 1024 && down < 1024) ? hxui::TrayIndicator::Idle
                                                           : hxui::TrayIndicator::Busy;

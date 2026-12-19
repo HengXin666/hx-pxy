@@ -47,20 +47,6 @@ void Backend::selectNode(const QString &group, const QString &node) {
                     });
 }
 
-void Backend::testGroup(const QString &group) {
-    m_groups->setTesting(group, true);
-    const QJsonObject body{{"url", m_settings->latencyUrl()}, {"timeoutMs", m_settings->latencyTimeoutMs()}};
-    m_api->sendJson(
-        "POST", "/groups/" + ApiClient::seg(group) + "/delay", QJsonDocument(body), this,
-        [this, group](const Reply &r) {
-            m_groups->setTesting(group, false);
-            if (!check(r)) return;
-            m_groups->applyDelays(api::delaysFromJson(r.json().object()));
-            emit groupsReplaced();
-        },
-        false);
-}
-
 void Backend::testNode(const QString &node) {
     const QJsonObject body{{"url", m_settings->latencyUrl()}, {"timeoutMs", m_settings->latencyTimeoutMs()}};
     m_api->sendJson(

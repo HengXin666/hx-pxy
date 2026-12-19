@@ -33,7 +33,8 @@ ScreenshotRunner::ScreenshotRunner(QQuickWindow *window, Backend *backend, QStri
 }
 
 QStringList ScreenshotRunner::allShots() {
-    return {"overview", "proxies", "proxies-menu", "proxies-speedtest", "profiles", "profiles-editor",
+    return {"overview", "proxies", "proxies-menu", "proxies-speedtest", "proxies-streaming", "proxies-groupmenu",
+            "proxies-refused", "proxies-hidden", "profiles", "profiles-editor",
             "profiles-import", "connections", "rules", "rules-expanded", "logs", "settings", "settings-mid", "settings-about"};
 }
 

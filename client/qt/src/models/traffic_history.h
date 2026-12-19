@@ -2,7 +2,10 @@
 #pragma once
 
 #include <QObject>
+#include <QVariantList>
 #include <QVector>
+
+#include "api/types.h"
 
 class TrafficHistory : public QObject {
     Q_OBJECT
@@ -14,13 +17,40 @@ class TrafficHistory : public QObject {
     // the window as chart series (HX-UI-Qt AreaChart / Sparkline values), oldest first
     Q_PROPERTY(QList<qreal> upSeries READ upSeries NOTIFY updated)
     Q_PROPERTY(QList<qreal> downSeries READ downSeries NOTIFY updated)
+    // the split by final hop (CLIENT_API §3.4.1), up+down per class: series, the current rate and the bytes seen
+    // since this window opened (sum of the per-second rates); hasSplit is false against an older daemon
+    Q_PROPERTY(bool hasSplit READ hasSplit NOTIFY updated)
+    Q_PROPERTY(QList<qreal> directSeries READ directSeries NOTIFY updated)
+    Q_PROPERTY(QList<qreal> proxySeries READ proxySeries NOTIFY updated)
+    Q_PROPERTY(QList<qreal> rejectSeries READ rejectSeries NOTIFY updated)
+    Q_PROPERTY(qint64 directRate READ directRate NOTIFY updated)
+    Q_PROPERTY(qint64 proxyRate READ proxyRate NOTIFY updated)
+    Q_PROPERTY(qint64 rejectRate READ rejectRate NOTIFY updated)
+    Q_PROPERTY(qint64 directTotal READ directTotal NOTIFY updated)
+    Q_PROPERTY(qint64 proxyTotal READ proxyTotal NOTIFY updated)
+    Q_PROPERTY(qint64 rejectTotal READ rejectTotal NOTIFY updated)
+    // [{node, group, cls, up, down}] busiest outbounds now
+    Q_PROPERTY(QVariantList top READ top NOTIFY updated)
 public:
     static constexpr int kSeconds = 120;
 
     explicit TrafficHistory(QObject *parent = nullptr);
 
     void push(qint64 up, qint64 down);
+    void push(const api::Traffic &t);
     void clear();
+
+    bool hasSplit() const { return m_hasSplit; }
+    QList<qreal> directSeries() const { return series(m_direct); }
+    QList<qreal> proxySeries() const { return series(m_proxy); }
+    QList<qreal> rejectSeries() const { return series(m_reject); }
+    qint64 directRate() const { return m_direct.isEmpty() ? 0 : m_direct.last(); }
+    qint64 proxyRate() const { return m_proxy.isEmpty() ? 0 : m_proxy.last(); }
+    qint64 rejectRate() const { return m_reject.isEmpty() ? 0 : m_reject.last(); }
+    qint64 directTotal() const { return m_totals[0]; }
+    qint64 proxyTotal() const { return m_totals[1]; }
+    qint64 rejectTotal() const { return m_totals[2]; }
+    QVariantList top() const { return m_top; }
 
     qint64 up() const { return m_up.isEmpty() ? 0 : m_up.last(); }
     qint64 down() const { return m_down.isEmpty() ? 0 : m_down.last(); }
@@ -39,5 +69,9 @@ signals:
 
 private:
     static QList<qreal> series(const QVector<qint64> &v) { return QList<qreal>(v.cbegin(), v.cend()); }
-    QVector<qint64> m_up, m_down;
+    static void append(QVector<qint64> &v, qint64 x);
+    QVector<qint64> m_up, m_down, m_direct, m_proxy, m_reject;
+    qint64 m_totals[3] = {0, 0, 0};
+    bool m_hasSplit = false;
+    QVariantList m_top;
 };
