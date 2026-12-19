@@ -195,7 +195,7 @@ hx-pxy 加的规则集 (见下) 与客户端自更新。
 `POST /fetch-proxy` → `{"address":"127.0.0.1:41234"}`: 第一次调用时守护进程挑一个空闲环回端口存进 `ports.fetch`, 编译出同名
 mixed 监听器, 其 `proxy` 直接指向 `hx-fastest` (无节点时 DIRECT), 不过规则; 监听器就绪后返回。`hx-fastest` 不出现在 `/groups`。
 
-规则集: 订阅开头连续的 REJECT 规则之后插入三条 `source: client` 的规则, 规则集来自 MetaCubeX/meta-rules-dat (每天构建),
+规则集: 在最后的 MATCH 之前插入三条 `source: client` 的规则 (订阅与增强的规则全部优先), 规则集来自 MetaCubeX/meta-rules-dat (每天构建),
 mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
 
 | provider | 文件 | 规则 |

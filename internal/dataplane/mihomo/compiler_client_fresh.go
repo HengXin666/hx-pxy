@@ -2,7 +2,6 @@ package mihomo
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 )
@@ -33,8 +32,9 @@ var freshGeoURLs = map[string]any{
 
 // addFreshRules adds the fetch group and listener, the rule providers and
 // their rules, and turns on the geo database refresh. rules and sources are
-// the merged rules; the new rules go after the profile's leading REJECT block
-// (ad blocking keeps priority) and before the rest of the profile.
+// the merged rules; the new rules go last, before the final MATCH, so every
+// rule of the profile and its enhancements (an office domain sent to a VM,
+// ad blocking) still wins and they only catch what nothing else matched.
 func addFreshRules(document map[string]any, profile map[string]any, client clientprofile.Document,
 	rules, sources []string, used []Endpoint, endpoints []Endpoint) ([]string, []string, []Endpoint, error) {
 	via := "DIRECT"
@@ -119,29 +119,12 @@ func addFetchListener(document map[string]any, via string, port int, used, endpo
 	}), nil
 }
 
-// freshRulesAt is the index after hx-pxy's own leading rules and the
-// profile's leading REJECT rules.
-func freshRulesAt(rules, sources []string) int {
-	at := 0
-	for at < len(rules) && at < len(sources) && sources[at] == clientprofile.SourceClient && !isTerminalRule(rules[at]) {
-		at++
+// freshRulesAt is the index of the final MATCH, or the end.
+func freshRulesAt(rules, _ []string) int {
+	if count := len(rules); count > 0 && isTerminalRule(rules[count-1]) {
+		return count - 1
 	}
-	for at < len(rules) && !isTerminalRule(rules[at]) && isRejectRule(rules[at]) {
-		at++
-	}
-	return at
-}
-
-func isRejectRule(rule string) bool {
-	fields := strings.Split(rule, ",")
-	for index := len(fields) - 1; index >= 0; index-- {
-		field := strings.ToUpper(strings.TrimSpace(fields[index]))
-		if field == "NO-RESOLVE" || field == "SRC" {
-			continue
-		}
-		return field == "REJECT" || field == "REJECT-DROP"
-	}
-	return false
+	return len(rules)
 }
 
 func ownedName(kind, name string) error {

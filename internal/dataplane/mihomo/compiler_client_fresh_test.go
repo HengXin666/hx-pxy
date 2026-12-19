@@ -23,7 +23,7 @@ func compileFresh(t *testing.T, document clientprofile.Document) (map[string]any
 	return decodeDocument(t, compiled.YAML), compiled
 }
 
-func TestFreshRulesAfterLeadingRejects(t *testing.T) {
+func TestFreshRulesGoLastBeforeMatch(t *testing.T) {
 	document := clientTestDocument()
 	document.Config["rules"] = []any{"DOMAIN-SUFFIX,ads.example,REJECT", "DOMAIN-KEYWORD,track,REJECT-DROP,no-resolve",
 		"DOMAIN-SUFFIX,example.com,节点选择", "MATCH,节点选择"}
@@ -31,12 +31,12 @@ func TestFreshRulesAfterLeadingRejects(t *testing.T) {
 	got, compiled := compileFresh(t, document)
 	rules := strings.Join(toStringList(got["rules"]), "|")
 	want := strings.Join([]string{clientProcessRule, "DOMAIN-SUFFIX,ads.example,REJECT", "DOMAIN-KEYWORD,track,REJECT-DROP,no-resolve",
-		"RULE-SET,hx-private,DIRECT", "RULE-SET,hx-cn,DIRECT", "RULE-SET,hx-cn-ip,DIRECT,no-resolve",
-		"DOMAIN-SUFFIX,example.com,节点选择", "MATCH,节点选择"}, "|")
+		"DOMAIN-SUFFIX,example.com,节点选择", "RULE-SET,hx-private,DIRECT", "RULE-SET,hx-cn,DIRECT",
+		"RULE-SET,hx-cn-ip,DIRECT,no-resolve", "MATCH,节点选择"}, "|")
 	if rules != want {
 		t.Fatalf("rules = %v\nwant    %v", rules, want)
 	}
-	if sources := strings.Join(compiled.ClientRuleSources, "|"); sources != "client|profile|profile|client|client|client|enhancement:rules|profile" {
+	if sources := strings.Join(compiled.ClientRuleSources, "|"); sources != "client|profile|profile|enhancement:rules|client|client|client|profile" {
 		t.Fatalf("rule sources = %v", sources)
 	}
 	providers := got["rule-providers"].(map[string]any)

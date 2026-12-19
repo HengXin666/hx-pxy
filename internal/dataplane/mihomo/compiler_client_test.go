@@ -107,12 +107,12 @@ func TestCompileMergesClientDocument(t *testing.T) {
 		t.Fatalf("dns = %v, want the profile dns with TUN forcing enable", dns)
 	}
 	rules := toStringList(document["rules"])
-	want := []string{clientProcessRule, "RULE-SET,hx-private,DIRECT", "RULE-SET,hx-cn,DIRECT", "RULE-SET,hx-cn-ip,DIRECT,no-resolve",
-		"DOMAIN-SUFFIX,example.com,节点选择", "MATCH,节点选择"}
+	want := []string{clientProcessRule, "DOMAIN-SUFFIX,example.com,节点选择", "RULE-SET,hx-private,DIRECT", "RULE-SET,hx-cn,DIRECT",
+		"RULE-SET,hx-cn-ip,DIRECT,no-resolve", "MATCH,节点选择"}
 	if strings.Join(rules, "|") != strings.Join(want, "|") {
 		t.Fatalf("rules = %v, want %v (the server TUN rule and MATCH,DIRECT dropped)", rules, want)
 	}
-	if strings.Join(compiled.ClientRuleSources, "|") != "client|client|client|client|enhancement:rules|profile" {
+	if strings.Join(compiled.ClientRuleSources, "|") != "client|enhancement:rules|client|client|client|profile" {
 		t.Fatalf("rule sources = %v", compiled.ClientRuleSources)
 	}
 	if strings.Join(compiled.ClientGroups, "|") != "节点选择" {
