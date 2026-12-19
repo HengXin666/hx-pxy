@@ -314,6 +314,12 @@ func applyClientOverrides(document map[string]any, client clientprofile.Document
 		"auto-route": true, "auto-detect-interface": true, "strict-route": false,
 		"auto-redirect": false, "dns-hijack": []string{"any:53"},
 		"route-exclude-address": []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10", "::1/128"},
+		// Local VMs keep their own path to the network: traffic forwarded from
+		// libvirt bridges skips the TUN routes, and so do the DNS lookups that
+		// libvirt's dnsmasq (running as nobody) makes for the guests, so guests
+		// get real addresses instead of fake-ip ones they could not reach.
+		"exclude-interface": clientTUNExcludedInterfaces,
+		"exclude-uid":       []int{clientTUNExcludedUID},
 	}
 	// TUN mode hijacks DNS, so the DNS module has to be on.
 	if dns, ok := document["dns"].(map[string]any); ok {

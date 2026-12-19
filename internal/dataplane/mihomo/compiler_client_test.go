@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,6 +96,12 @@ func TestCompileMergesClientDocument(t *testing.T) {
 	tun := document["tun"].(map[string]any)
 	if tun["enable"] != true || tun["device"] != managedTUNDevice || tun["stack"] != "mixed" || compiled.TUNDevice != managedTUNDevice {
 		t.Fatalf("tun = %v device=%q", tun, compiled.TUNDevice)
+	}
+	if !slices.Contains(toStringList(tun["exclude-interface"]), "virbr0") {
+		t.Fatalf("tun exclude-interface = %v, want libvirt bridges kept off the TUN", tun["exclude-interface"])
+	}
+	if uids := fmt.Sprint(tun["exclude-uid"]); uids != "[65534]" {
+		t.Fatalf("tun exclude-uid = %v, want libvirt dnsmasq (nobody) resolving without fake-ip", tun["exclude-uid"])
 	}
 	if dns := document["dns"].(map[string]any); dns["enable"] != true || dns["enhanced-mode"] != "fake-ip" {
 		t.Fatalf("dns = %v, want the profile dns with TUN forcing enable", dns)
