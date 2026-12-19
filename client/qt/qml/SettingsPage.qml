@@ -14,6 +14,7 @@ Page {
     subtitle: "这里只有本机界面偏好; 代理状态都在 hx-pxyd 里, 与 Web 控制台共享"
     maxContentWidth: 880
 
+
     Card {
         title: "版本与更新"
         subtitle: "从 GitHub Release (client-v*) 下载新的 AppImage, 校验 SHA256 后原地替换"
@@ -126,6 +127,7 @@ Page {
     }
 
     Card {
+        id: desktopCard
         title: "桌面"
         subtitle: "托盘图标, 悬浮网速窗与 KDE 面板小部件"
         spacing: Theme.space4
@@ -221,6 +223,7 @@ Page {
                 font.family: Theme.fontMono
                 text: backend.prefs.speedTestUrl
                 onEditingFinished: backend.prefs.speedTestUrl = text
+                Component.onCompleted: cursorPosition = 0  // show where the URL starts, not its tail
             }
         }
         SettingRow {
