@@ -37,6 +37,9 @@ public:
     QString baseUrl() const { return m_base; }
     void setToken(const QByteArray &token) { m_token = token; }
     bool hasToken() const { return !m_token.isEmpty(); }
+    QByteArray token() const { return m_token; }
+    // Path prefix after the base URL: /api/v1/client (default) or /api/v1 for the server routes (节点 page).
+    void setPrefix(const QString &prefix) { m_prefix = prefix; }
 
     // Last revision the daemon reported. Authoritative sources (state event, GET /status) set it;
     // response headers only move it forward, so a late reply cannot roll it back.
@@ -70,6 +73,7 @@ private:
     QNetworkAccessManager *m_nam;
     QString m_base;
     QByteArray m_token;
+    QString m_prefix = QStringLiteral("/api/v1/client");
     quint64 m_revision = 0;
 };
 

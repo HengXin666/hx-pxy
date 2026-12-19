@@ -28,11 +28,13 @@ AppWindow {
         { t: "日志", i: "terminal" },
         { t: "设置", i: "settings" },
         { t: "拓扑", i: "network" },
-        { t: "测试", i: "gauge" }
+        { t: "测试", i: "gauge" },
+        { t: "节点", i: "server" }
     ]
     // sidebar order (page indices stay stable for navigate(int), Ctrl+N and the tray)
     readonly property var proxyNav: [1, 8, 2]
     readonly property var trafficNav: [3, 7, 4, 5]
+    readonly property var poolNav: [9]  // 节点与中转 (docs/CLIENT_UNIFY.md §7)
     property Item navTarget: null // the selected sidebar row (null: 设置 in the footer)
 
     closeHides: trayAvailable
@@ -79,7 +81,7 @@ AppWindow {
         win.clearToasts();
         const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
                       "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6,
-                      topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8 };
+                      topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8, nodes: 9 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
@@ -232,6 +234,18 @@ AppWindow {
                      : p === 4 && backend.ruleGroups.total > 0 ? backend.ruleGroups.total : -1
             }
         }
+        SidebarSection { text: "节点与中转" }
+        Repeater {
+            model: win.poolNav
+            delegate: NavItem {
+                required property int modelData
+                p: modelData
+                page: win.page; pages: win.pages; sliding: navPill.sliding
+                onPick: p => win.page = p
+                onBecameCurrent: item => win.navTarget = item
+                count: p === 9 && serverNodes.nodes.count > 0 ? serverNodes.nodes.count : -1
+            }
+        }
         footer: [
             SidebarItem {
                 text: backend.connected ? "已连接" : "未连接"
@@ -303,6 +317,7 @@ AppWindow {
             PageHost { id: settingsHost; current: win.page === 6; sourceComponent: Component { SettingsPage {} } }
             PageHost { current: win.page === 7; sourceComponent: Component { TopologyPage { onNavigate: p => win.page = p } } }
             PageHost { id: testsHost; current: win.page === 8; sourceComponent: Component { TestsPage {} } }
+            PageHost { current: win.page === 9; sourceComponent: Component { NodesPage {} } }
         }
     }
 }
