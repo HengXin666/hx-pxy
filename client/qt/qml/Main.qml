@@ -32,7 +32,8 @@ AppWindow {
         { t: "节点", i: "server" },
         { t: "出口", i: "route" },
         { t: "中转", i: "send" },
-        { t: "服务器", i: "hard-drive" }
+        { t: "服务器", i: "hard-drive" },
+        { t: "终端", i: "terminal" }
     ]
     // sidebar order (page indices stay stable for navigate(int), Ctrl+N and the tray)
     readonly property var proxyNav: [1, 8, 2]
@@ -41,12 +42,13 @@ AppWindow {
     // Managing a remote hx-pxyd (服务器 page): the 本机订阅 groups (代理, 流量) belong to this machine and hide; the
     // server pages follow the target and show only when it serves their feature.
     readonly property bool remote: serverRemotes.remote
-    readonly property var poolFeature: ({ 9: "nodes", 10: "proxy-groups", 11: "listeners" })
+    readonly property var poolFeature: ({ 9: "nodes", 10: "proxy-groups", 11: "listeners", 13: "terminal" })
     function serves(p) {
         const f = serverRemotes.features;
         return f.length === 0 || f.indexOf(poolFeature[p]) >= 0;
     }
-    onRemoteChanged: if (remote && page !== 6 && page < 9) page = 12
+    // 终端 (13) is the managed remote's shell: it exists only while the target is a remote
+    onRemoteChanged: if (remote && page !== 6 && page < 9) page = 12; else if (!remote && page === 13) page = 12
     property Item navTarget: null // the selected sidebar row (null: 设置 in the footer)
 
     closeHides: trayAvailable
@@ -109,12 +111,12 @@ AppWindow {
         relayHost.item?.closeOverlays();
         serversHost.item?.closeOverlays();
         win.clearToasts();
-        if (win.remote && name !== "servers-remote") serverRemotes.switchLocal();
+        if (win.remote && name !== "servers-remote" && !name.startsWith("terminal")) serverRemotes.switchLocal();
         const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
                       "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6,
                       topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8, nodes: 9, "nodes-residential": 9,
                       exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11,
-                      servers: 12, "servers-add": 12, "servers-remote": 12 };
+                      servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
@@ -122,6 +124,7 @@ AppWindow {
         if (name.startsWith("exit")) exitHost.item.demo(name);
         if (name.startsWith("relay")) relayHost.item.demo(name);
         if (name.startsWith("servers")) serversHost.item.demo(name);
+        if (name.startsWith("terminal")) terminalHost.item.demo(name);
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
@@ -297,6 +300,13 @@ AppWindow {
             onBecameCurrent: item => win.navTarget = item
             count: serverRemotes.remotes.count > 0 ? serverRemotes.remotes.count : -1
         }
+        NavItem {
+            visible: win.remote && win.serves(13)
+            p: 13
+            page: win.page; pages: win.pages; sliding: navPill.sliding
+            onPick: p => win.page = p
+            onBecameCurrent: item => win.navTarget = item
+        }
         footer: [
             SidebarItem {
                 text: backend.connected ? "已连接" : "未连接"
@@ -385,6 +395,7 @@ AppWindow {
             PageHost { id: exitHost; current: win.page === 10; sourceComponent: Component { ExitPage {} } }
             PageHost { id: relayHost; current: win.page === 11; sourceComponent: Component { RelayPage {} } }
             PageHost { id: serversHost; current: win.page === 12; sourceComponent: Component { ServersPage {} } }
+            PageHost { id: terminalHost; current: win.page === 13; sourceComponent: Component { TerminalPage {} } }
         }
     }
 }
