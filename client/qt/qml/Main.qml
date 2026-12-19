@@ -90,6 +90,10 @@ AppWindow {
         function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
     }
     Connections {
+        target: serverRemotes
+        function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
+    }
+    Connections {
         target: serverRelay
         function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
         function onCopy(text, what) { backend.copyText(text, what); }
@@ -394,7 +398,7 @@ AppWindow {
             PageHost { id: nodesHost; current: win.page === 9; sourceComponent: Component { NodesPage {} } }
             PageHost { id: exitHost; current: win.page === 10; sourceComponent: Component { ExitPage {} } }
             PageHost { id: relayHost; current: win.page === 11; sourceComponent: Component { RelayPage {} } }
-            PageHost { id: serversHost; current: win.page === 12; sourceComponent: Component { ServersPage {} } }
+            PageHost { id: serversHost; current: win.page === 12; sourceComponent: Component { ServersPage { onNavigate: p => win.page = p } } }
             PageHost { id: terminalHost; current: win.page === 13; sourceComponent: Component { TerminalPage {} } }
         }
     }
