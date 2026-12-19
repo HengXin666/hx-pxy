@@ -30,12 +30,13 @@ AppWindow {
         { t: "拓扑", i: "network" },
         { t: "测试", i: "gauge" },
         { t: "节点", i: "server" },
-        { t: "出口", i: "route" }
+        { t: "出口", i: "route" },
+        { t: "中转", i: "send" }
     ]
     // sidebar order (page indices stay stable for navigate(int), Ctrl+N and the tray)
     readonly property var proxyNav: [1, 8, 2]
     readonly property var trafficNav: [3, 7, 4, 5]
-    readonly property var poolNav: [9, 10]  // 节点与中转 (docs/CLIENT_UNIFY.md §7)
+    readonly property var poolNav: [9, 11, 10]  // 节点与中转 (docs/CLIENT_UNIFY.md §7)
     property Item navTarget: null // the selected sidebar row (null: 设置 in the footer)
 
     closeHides: trayAvailable
@@ -76,6 +77,16 @@ AppWindow {
         target: serverResidential
         function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
     }
+    Connections {
+        target: serverRelay
+        function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
+        function onCopy(text, what) { backend.copyText(text, what); }
+    }
+    Connections {
+        target: serverEntry
+        function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
+        function onCopy(text, what) { backend.copyText(text, what); }
+    }
 
     // Screenshot mode drives the UI through this (ScreenshotRunner). Pages load lazily; screenshot mode loads them
     // synchronously, so the page's item exists right after `page` is set.
@@ -85,16 +96,18 @@ AppWindow {
         testsHost.item?.closeOverlays();
         nodesHost.item?.closeOverlays();
         exitHost.item?.closeOverlays();
+        relayHost.item?.closeOverlays();
         win.clearToasts();
         const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
                       "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6,
                       topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8, nodes: 9, "nodes-residential": 9,
-                      exit: 10, "exit-dialog": 10 };
+                      exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
         if (name.startsWith("nodes")) nodesHost.item.showTab(name === "nodes-residential" ? 1 : 0);
         if (name.startsWith("exit")) exitHost.item.demo(name);
+        if (name.startsWith("relay")) relayHost.item.demo(name);
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
@@ -254,7 +267,8 @@ AppWindow {
                 onPick: p => win.page = p
                 onBecameCurrent: item => win.navTarget = item
                 count: p === 9 && serverNodes.nodes.count > 0 ? serverNodes.nodes.count
-                     : p === 10 && serverGroups.groups.count > 0 ? serverGroups.groups.count : -1
+                     : p === 10 && serverGroups.groups.count > 0 ? serverGroups.groups.count
+                     : p === 11 && serverRelay.services.count > 0 ? serverRelay.services.count : -1
             }
         }
         footer: [
@@ -330,6 +344,7 @@ AppWindow {
             PageHost { id: testsHost; current: win.page === 8; sourceComponent: Component { TestsPage {} } }
             PageHost { id: nodesHost; current: win.page === 9; sourceComponent: Component { NodesPage {} } }
             PageHost { id: exitHost; current: win.page === 10; sourceComponent: Component { ExitPage {} } }
+            PageHost { id: relayHost; current: win.page === 11; sourceComponent: Component { RelayPage {} } }
         }
     }
 }

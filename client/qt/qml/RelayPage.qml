@@ -1,0 +1,221 @@
+// 中转 / 入口 (docs/CLIENT_UNIFY.md §7): the daemon's proxy services (listener -> group, protocol, port, auth, a
+// loopback / LAN switch with the risk spelled out), the shared inbound (one port, username -> group), and the
+// unified entry's tenants and slots. All state is in serverRelay / serverEntry (C++); this page shows it, asks
+// before anything that opens a port or invalidates a link, and forwards clicks.
+import QtQuick
+import QtQuick.Layouts
+import HxUi
+
+Page {
+    id: page
+    function closeOverlays() { lanDlg.close(); resetDlg.close(); dockerDlg.close(); secretDlg.close(); }
+    function refresh() { serverRelay.refresh(); serverEntry.refresh(); }
+    // screenshot mode: "relay-lan" asks to open the first eligible service to the LAN, "relay-secret" resets the
+    // first tenant's secret (against the mock) and shows it
+    property string demoName: ""
+    Connections {
+        target: serverRelay.services
+        function onCountChanged() { if (page.demoName === "relay-lan") page.demo(page.demoName); }
+    }
+    Connections {
+        target: serverEntry.tenants
+        function onCountChanged() { if (page.demoName === "relay-secret") page.demo(page.demoName); }
+    }
+    Connections {
+        target: serverEntry.slotRows
+        function onCountChanged() { if (page.demoName === "relay-entry") page.demo(page.demoName); }
+    }
+    function demo(name) {
+        demoName = name;
+        contentY = 0;
+        if (name === "relay-entry") Qt.callLater(() => page.contentY = Math.max(0, page.contentHeight - page.height));
+        if (name === "relay-lan") {
+            for (let i = 0; i < serverRelay.services.count; ++i) {
+                const id = serverRelay.services.idAt(i);
+                if (serverRelay.lanRisk(id).length > 0) { askLan(id, true); demoName = ""; return; }
+            }
+        }
+        if (name === "relay-secret" && serverEntry.tenants.count > 0) {
+            serverEntry.resetSecret(serverEntry.tenants.idAt(0));
+            demoName = "";
+        }
+    }
+
+    function askLan(id, on) {
+        if (!on) return serverRelay.setLan(id, false);
+        const risk = serverRelay.lanRisk(id);
+        if (risk.length === 0) return serverRelay.setLan(id, true);  // refused locally; the toast says why
+        lanDlg.serviceId = id;
+        lanDlg.text = risk;
+        lanDlg.open();
+    }
+    function askSharedLan(on) {
+        if (!on) return serverRelay.setSharedLan(false);
+        lanDlg.serviceId = "";
+        lanDlg.text = serverRelay.sharedLanRisk();
+        lanDlg.open();
+    }
+
+    title: "中转"
+    subtitle: serverRelay.services.count + " 个代理服务 · " + (serverRelay.sharedOn ? "共享入口 " + serverRelay.sharedAddress : "共享入口未启用")
+              + (serverEntry.available && serverEntry.listen.length > 0 ? " · 统一入口 " + serverEntry.listen : "")
+    actions: [
+        Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"; loading: serverRelay.loading || serverEntry.loading; onClicked: page.refresh() }
+    ]
+
+    onVisibleChanged: if (visible) refresh()
+    Component.onCompleted: refresh()
+
+    Banner { Layout.fillWidth: true; shown: serverRelay.error.length > 0; tone: "error"; text: serverRelay.error }
+    Banner {
+        Layout.fillWidth: true
+        shown: serverRelay.lanCount > 0
+        tone: "warning"
+        text: serverRelay.lanCount + " 个代理服务开放在局域网; 同一网络里的设备能连上它们, 不用时请关掉"
+    }
+
+    Card {
+        Layout.fillWidth: true
+        title: "代理服务"
+        subtitle: "每个服务是一个入口端口, 经一个代理组出网; 默认只监听本机, 开到局域网必须带账号认证"
+        Repeater {
+            model: serverRelay.services
+            delegate: RelayServiceRow {
+                Layout.fillWidth: true
+                visible: !shared
+                onLanAsked: (id, on) => page.askLan(id, on)
+                onResetAsked: (id, name) => resetDlg.ask("service", id, name)
+            }
+        }
+        EmptyState {
+            Layout.fillWidth: true
+            visible: serverRelay.services.count === 0 && !serverRelay.loading
+            iconName: "plug"
+            title: "还没有代理服务"
+            text: "在 Web 控制台的 代理服务 页新建, 选协议, 端口与出网的代理组"
+        }
+    }
+
+    Card {
+        Layout.fillWidth: true
+        title: "共享入口"
+        subtitle: serverRelay.sharedOn ? "HTTP / SOCKS5 / Mixed 服务共用 " + serverRelay.sharedAddress + ", 用户名决定走哪个组; 一条 URL 就够"
+                                       : "未启用: 每个服务各开一个端口; 在 Web 控制台的 全局配置 里打开"
+        RowLayout {
+            visible: serverRelay.sharedOn
+            Layout.fillWidth: true
+            spacing: Theme.space3
+            Icon { name: "network"; size: 16; color: Theme.mutedForeground }
+            Text { text: serverRelay.sharedAddress; color: serverRelay.sharedLan ? Theme.warning : Theme.foreground; font.family: Theme.fontMono; font.pixelSize: Theme.fontBody }
+            Item { Layout.fillWidth: true }
+            Text { text: serverRelay.sharedLan ? "局域网" : "仅本机"; color: serverRelay.sharedLan ? Theme.warning : Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            ToggleSwitch {
+                checked: serverRelay.sharedLan
+                onToggled: {
+                    const want = checked;
+                    checked = Qt.binding(() => serverRelay.sharedLan);
+                    page.askSharedLan(want);
+                }
+            }
+        }
+        Banner {
+            Layout.fillWidth: true
+            shown: serverRelay.sharedOn && serverRelay.sharedLan
+            tone: "warning"
+            text: "共享入口监听所有网卡: 局域网里知道某个成员用户名和密码的设备都能经它出网。只在本机用时请关掉局域网开关"
+        }
+        Repeater {
+            model: serverRelay.services
+            delegate: RelayServiceRow {
+                Layout.fillWidth: true
+                visible: shared
+                memberView: true
+                onResetAsked: (id, name) => resetDlg.ask("service", id, name)
+            }
+        }
+    }
+
+    EntryCard {
+        Layout.fillWidth: true
+        onResetAsked: (id, name) => resetDlg.ask("tenant", id, name)
+    }
+
+    ConfirmDialog {
+        id: lanDlg
+        property string serviceId: ""
+        title: "开放到局域网"
+        confirmText: "开放"
+        danger: true
+        onAccepted: serviceId.length > 0 ? serverRelay.setLan(serviceId, true) : serverRelay.setSharedLan(true)
+    }
+    ConfirmDialog {
+        id: resetDlg
+        property string kind: ""
+        property string targetId: ""
+        function ask(k, id, name) {
+            kind = k;
+            targetId = id;
+            title = k === "tenant" ? "重置租户「" + name + "」的密码" : "重置「" + name + "」的分享令牌";
+            text = k === "tenant" ? "旧密码与旧的 Clash 订阅链接立刻失效, 用它的程序要换成新密码; 新密码只显示一次"
+                                  : "旧的订阅链接与连接 URL 立刻失效, 已导入的客户端要重新复制";
+            open();
+        }
+        confirmText: "重置"
+        danger: true
+        onAccepted: kind === "tenant" ? serverEntry.resetSecret(targetId) : serverRelay.rotateShare(targetId)
+    }
+    ConfirmDialog {
+        id: dockerDlg
+        property string serviceId: ""
+        title: "创建 Docker 入口"
+        confirmText: "创建并复制"
+        onAccepted: serverRelay.createDocker(serviceId)
+    }
+    Connections {
+        target: serverRelay
+        function onDockerPlan(id, text) { dockerDlg.serviceId = id; dockerDlg.text = text; dockerDlg.open(); }
+    }
+    Connections {
+        target: serverEntry
+        function onSecretRevealed(tenant, secret, examples) { secretDlg.show(tenant, secret, examples); }
+    }
+
+    Dialog {
+        id: secretDlg
+        property string secret: ""
+        property var examples: []
+        function show(tenant, s, ex) {
+            title = "租户 " + tenant + " 的新密码";
+            secret = s;
+            examples = ex;
+            open();
+        }
+        iconName: "key"
+        dialogWidth: 560
+        text: "只显示这一次; 点一行复制"
+        Repeater {
+            model: [secretDlg.secret].concat(secretDlg.examples)
+            delegate: Rectangle {
+                id: line
+                required property string modelData
+                Layout.fillWidth: true
+                implicitHeight: lineText.implicitHeight + Theme.space2 * 2
+                radius: Theme.radiusMd
+                color: area.containsMouse ? Theme.muted : "transparent"
+                border.color: Theme.border
+                Text {
+                    id: lineText
+                    anchors.fill: parent
+                    anchors.margins: Theme.space2
+                    text: line.modelData
+                    wrapMode: Text.WrapAnywhere
+                    color: Theme.foreground
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.fontSmall
+                }
+                MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: backend.copyText(line.modelData, "") }
+            }
+        }
+        buttons: [Button { text: "我已保存"; kind: "primary"; onClicked: secretDlg.close() }]
+    }
+}
