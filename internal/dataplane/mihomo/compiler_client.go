@@ -329,6 +329,12 @@ func applyClientOverrides(document map[string]any, client clientprofile.Document
 		"exclude-interface": clientTUNExcludedInterfaces,
 		"exclude-uid":       []int{clientTUNExcludedUID},
 	}
+	// Browsers with their own DNS over HTTPS (Firefox TRR) connect by IP and
+	// bypass the fake-ip mapping; sniffing TLS / HTTP / QUIC recovers the host
+	// so domain rules still match. A profile's own sniffer is kept.
+	if _, set := document["sniffer"]; !set {
+		document["sniffer"] = clientTUNSniffer()
+	}
 	// TUN mode hijacks DNS, so the DNS module has to be on.
 	if dns, ok := document["dns"].(map[string]any); ok {
 		// A copy: the map may be the profile document's own.

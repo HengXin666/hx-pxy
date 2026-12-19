@@ -34,3 +34,19 @@ func TestTUNRouteExcludesWithoutRules(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestClientTUNSniffsUnlessTheProfileHasASniffer(t *testing.T) {
+	document := clientTestDocument()
+	delete(document.Config, "sniffer")
+	got, _ := compileFresh(t, document)
+	sniffer, _ := got["sniffer"].(map[string]any)
+	if sniffer["enable"] != true || sniffer["parse-pure-ip"] != true || sniffer["override-destination"] != true {
+		t.Fatalf("sniffer = %v, want TLS / HTTP sniffing on for the TUN", got["sniffer"])
+	}
+	document = clientTestDocument()
+	document.Config["sniffer"] = map[string]any{"enable": false}
+	got, _ = compileFresh(t, document)
+	if got["sniffer"].(map[string]any)["enable"] != false {
+		t.Fatalf("profile sniffer overridden: %v", got["sniffer"])
+	}
+}

@@ -85,3 +85,16 @@ func clientRules(document map[string]any) []string {
 	rules, _ := document["rules"].([]string)
 	return rules
 }
+
+// clientTUNSniffer is the sniffer the client TUN turns on when the profile
+// has none: the sniffed host feeds the rules and replaces the destination.
+func clientTUNSniffer() map[string]any {
+	return map[string]any{
+		"enable": true, "force-dns-mapping": true, "parse-pure-ip": true, "override-destination": true,
+		"sniff": map[string]any{
+			"HTTP": map[string]any{"ports": []any{80, "8080-8880"}},
+			"TLS":  map[string]any{"ports": []any{443, 8443}},
+			"QUIC": map[string]any{"ports": []any{443, 8443}},
+		},
+	}
+}
