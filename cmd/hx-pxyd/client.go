@@ -20,16 +20,22 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/systemsettings"
 )
 
-// clientProfile is the HX_PXY_PROFILE=client wiring: the client profile
-// service, its local token and the system proxy. Nil in the server profile.
+// clientProfile is the client layer wiring: the client profile service, its
+// local token and the system proxy. It runs in the client profile and in a
+// server profile with HX_PXY_CLIENT_LAYER=1 (docs/CLIENT_UNIFY.md), where the
+// layer is optional: a merge failure leaves it out instead of stopping the
+// server's listeners. Nil when the daemon has no client layer.
+// See .agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md.
 // See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
 type clientProfile struct {
-	service *clientprofile.Service
-	token   string
+	service   *clientprofile.Service
+	token     string
+	tokenFile string
+	optional  bool
 }
 
 func newClientProfile(cfg config.Config, database *store.Store, secretBox *secret.Box, logger *slog.Logger) (*clientProfile, error) {
-	if !cfg.IsClient() {
+	if !cfg.HasClientLayer() {
 		return nil, nil
 	}
 	token, err := clientprofile.EnsureToken(cfg.DataDirectory)
@@ -53,8 +59,12 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 	if err != nil {
 		return nil, err
 	}
-	logger.Info("client profile enabled", "component", "clientprofile")
-	return &clientProfile{service: service, token: token}, nil
+	tokenFile, err := filepath.Abs(filepath.Join(cfg.DataDirectory, clientprofile.TokenFileName))
+	if err != nil {
+		return nil, err
+	}
+	logger.Info("client layer enabled", "component", "clientprofile", "profile", cfg.ProfileName())
+	return &clientProfile{service: service, token: token, tokenFile: tokenFile, optional: !cfg.IsClient()}, nil
 }
 
 // managerOption merges the client document into every compile.
@@ -62,7 +72,26 @@ func (c *clientProfile) managerOption() mihomo.ManagerOption {
 	if c == nil {
 		return nil
 	}
-	return mihomo.WithClientSource(c.service)
+	source := mihomo.WithClientSource(c.service)
+	if !c.optional {
+		return source
+	}
+	optional := mihomo.WithClientLayerOptional()
+	return func(manager *mihomo.Manager) error {
+		if err := source(manager); err != nil {
+			return err
+		}
+		return optional(manager)
+	}
+}
+
+// advertisedTokenFile is the token path /api/v1/system/info tells local
+// callers about; empty without the client layer.
+func (c *clientProfile) advertisedTokenFile() string {
+	if c == nil {
+		return ""
+	}
+	return c.tokenFile
 }
 
 // start attaches the data plane and reconciles the system proxy with the

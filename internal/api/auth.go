@@ -130,6 +130,23 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(writer, request)
 			return
 		}
+		// The local token is the desktop administrator credential
+		// (local_auth.go); it never opens the terminal routes.
+		if session, ok := s.localTokenSession(request); ok {
+			if s.denyMachineGroupCreation(request, session) {
+				s.writeAPIError(writer, request, http.StatusForbidden, "api_group_create_denied",
+					"creating proxy groups through the API is disabled; create it in the web UI, or clear guard.deny_api_group_create in settings")
+				return
+			}
+			next.ServeHTTP(writer, request)
+			return
+		}
+		// Discovery: a desktop client asks a local daemon what it is before
+		// it holds any credential (system_info.go).
+		if request.URL.Path == "/api/v1/system/info" && localCaller(request) {
+			next.ServeHTTP(writer, request)
+			return
+		}
 		configured, err := s.auth.Configured(request.Context())
 		if err != nil {
 			s.handleError(writer, request, err)

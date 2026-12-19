@@ -13,13 +13,14 @@ revision / `state` 事件不覆盖服务端资源, Qt 没有对应页面, 没有
 
 ## Proposal
 
-- 桌面只跑一个 hx-pxyd (`HX_PXY_PROFILE=client`, 用户服务, 只听环回); "client" 的含义是"桌面部署" = 服务端全部能力 + client 覆盖层, 不新增 profile
+- 桌面只跑一个 hx-pxyd: 现有 server 形态守护进程 (127.0.0.1:19090) 加 `HX_PXY_CLIENT_LAYER=1` 客户端层, 不新增 profile
+  (2026-12-19 更新; U1 / U2 已实现, 见 `.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md`)
 - 本机令牌在环回来源上等同本机管理员, 覆盖 `/api/v1/*`; 终端类路由仍要 2FA
 - 通用事件流 `/api/v1/events`, `state` 为 `{revision, kind, id}`, api 层中间件让所有成功写操作推进 revision; `system/info` 增加 `profile`, `features`, `revision`
 - Qt 新页面 (节点, 中转/入口, 出口, 服务器) 直接调用服务端路由, 同一页面连本机或远程都能用
 - 远程服务器由本机守护进程登记 (API Key 用主密钥 AEAD 存储) 并经 `/api/v1/remotes/{id}/api/*` 透传, 传输为 HTTPS 或由守护进程发起的 OpenSSH `-L` 隧道
-- client 形态默认管理口 17390, 统一入口 hub 17891; server 形态端口不变
-- `hx-pxyd adopt` 以 server 库与主密钥为基底合并旧 client 库, 失败时源目录不变
+- 端口不变: 管理口保留 19090 (下游在用, BotArk 冲突已在 BotArk 侧修复); hub / 入口端口撞车时才用环境变量改
+- `hx-pxyd adopt --from <内置客户端数据目录>` 以 server 数据目录为基底搬入客户端层, 源目录不变
 - 完整设计, 分期与验收见 `docs/CLIENT_UNIFY.md`, 架构图 `docs/img/client-unify.svg`
 
 ## Alternatives considered
@@ -52,7 +53,7 @@ revision / `state` 事件不覆盖服务端资源, Qt 没有对应页面, 没有
 
 ## Acceptance criteria
 
-- 桌面上 hx-pxyd 与 Mihomo 无 18800–30000 端口
+- 19090 上的守护进程同时服务下游与 Qt, 下游无需改地址
 - 管理员已初始化时 Qt 用本机令牌访问服务端路由成功, 非环回来源被拒
 - Qt 内完成: 粘贴分享链接与添加 SSH 节点 → 建组 → 建监听器 → 真实代理请求成功
 - 经 HTTPS + API Key 与经 SSH 隧道各自完整管理一台 server 形态 hx-pxyd, 除终端外不再需要 SSH shell
