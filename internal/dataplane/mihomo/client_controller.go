@@ -31,6 +31,30 @@ func WithClientSource(source ClientSource) ManagerOption {
 	}
 }
 
+// WithClientLayerOptional keeps the server document applied when the client
+// layer cannot merge (server profile with HX_PXY_CLIENT_LAYER=1).
+func WithClientLayerOptional() ManagerOption {
+	return func(manager *Manager) error {
+		manager.compiler.SetClientOptional(true)
+		return nil
+	}
+}
+
+// recordClientLayerLocked publishes why the optional client layer is out of
+// the running document, logging each change once.
+func (m *Manager) recordClientLayerLocked(reason string) {
+	if reason == m.status.ClientLayerError {
+		return
+	}
+	m.status.ClientLayerError = reason
+	if reason != "" {
+		m.logger.Error("client layer left out of the data plane; server listeners keep running",
+			"component", "dataplane", "error", reason)
+	} else {
+		m.logger.Info("client layer merged into the data plane again", "component", "dataplane")
+	}
+}
+
 // ApplyClient is Apply with a missing binary reported as the client
 // service's ErrDataplaneUnavailable.
 func (m *Manager) ApplyClient(ctx context.Context) error {
@@ -107,7 +131,12 @@ func validationSummary(output []byte) string {
 
 func (m *Manager) ClientStatus() clientprofile.DataplaneStatus {
 	status := m.Status()
-	return clientprofile.DataplaneStatus{Running: status.Running, Version: status.Version, LastApplyError: status.LastError}
+	lastError := status.LastError
+	if lastError == "" {
+		// The server document runs, but without the client layer.
+		lastError = status.ClientLayerError
+	}
+	return clientprofile.DataplaneStatus{Running: status.Running, Version: status.Version, LastApplyError: lastError}
 }
 
 // controllerCall sends one request to the running data plane's controller

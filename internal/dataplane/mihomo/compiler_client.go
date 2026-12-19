@@ -2,6 +2,7 @@ package mihomo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -17,6 +18,48 @@ type ClientSource interface {
 
 // SetClientSource turns on the client profile merge.
 func (c *Compiler) SetClientSource(source ClientSource) { c.client = source }
+
+// SetClientOptional makes the client layer optional: a document whose client
+// merge fails (name_conflict, a client port already taken) is compiled
+// without the layer instead of failing, so the server's listeners and the
+// consumers on them keep running. The reason is reported in
+// Compiled.ClientLayerError and the data plane status. Used by a server
+// profile with HX_PXY_CLIENT_LAYER=1; the client profile keeps failing the
+// compile, because there the profile is the point. Validation of a client
+// change (compileWith with an override) always fails on a conflict.
+// See .agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md.
+func (c *Compiler) SetClientOptional(optional bool) { c.clientOptional = optional }
+
+// clientMergeError is a failure of the client merge step, as opposed to a
+// failure of the control plane's own document.
+type clientMergeError struct{ err error }
+
+func (e *clientMergeError) Error() string { return e.err.Error() }
+func (e *clientMergeError) Unwrap() error { return e.err }
+
+// compileServing compiles the document the data plane runs.
+func (c *Compiler) compileServing(ctx context.Context, hub EntryHub) (Compiled, error) {
+	clientDocument, err := c.loadClientDocument(ctx, nil)
+	if err != nil {
+		if !c.clientOptional {
+			return Compiled{}, err
+		}
+		compiled, serverErr := c.compileDocument(ctx, hub, nil)
+		compiled.ClientLayerError = "client layer unavailable: " + err.Error()
+		return compiled, serverErr
+	}
+	compiled, err := c.compileDocument(ctx, hub, clientDocument)
+	var mergeErr *clientMergeError
+	if err == nil || !c.clientOptional || !errors.As(err, &mergeErr) {
+		return compiled, err
+	}
+	compiled, serverErr := c.compileDocument(ctx, hub, nil)
+	if serverErr != nil {
+		return Compiled{}, serverErr
+	}
+	compiled.ClientLayerError = "client layer left out: " + mergeErr.Error()
+	return compiled, nil
+}
 
 func (c *Compiler) loadClientDocument(ctx context.Context, override *clientprofile.Document) (*clientprofile.Document, error) {
 	if override != nil {

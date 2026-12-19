@@ -23,8 +23,8 @@ public:
                                const QString &workdir, const QString &logFile, qint64 *pid);
 };
 
-// Probe of one base URL; calls done(kind) on the GUI thread.
-using Prober = std::function<void(const QString &baseUrl, QObject *context, std::function<void(Backend)> done)>;
+// Probe of one base URL; calls done(result) on the GUI thread.
+using Prober = std::function<void(const QString &baseUrl, QObject *context, std::function<void(Probe)> done)>;
 
 class DaemonLauncher : public QObject {
     Q_OBJECT
@@ -37,9 +37,10 @@ public:
     DaemonLauncher(Inputs in, ProcessRunner *runner = nullptr, Prober prober = {}, QObject *parent = nullptr);
     ~DaemonLauncher() override;
 
-    // HX_PXY_URL, XDG_DATA_HOME, HOME, $APPDIR/usr/bin (else the executable's dir).
+    // HX_PXY_URL, HX_PXY_CLIENT_TOKEN_FILE, XDG_DATA_HOME, HOME, $APPDIR/usr/bin (else the executable's dir).
     static Inputs inputsFromEnvironment(const QString &settingsUrl);
-    // GET /health/live within 1.5 s, then GET /api/v1/client/status without a token: 404 means server profile.
+    // GET /health/live within 1.5 s, then GET /api/v1/system/info without a token (features, client_token_file);
+    // a daemon without features falls back to GET /api/v1/client/status: 404 means no client layer.
     static Prober defaultProber();
     // $XDG_CONFIG_HOME/systemd/user/hx-pxy-client-daemon.service
     static QString unitPath();
