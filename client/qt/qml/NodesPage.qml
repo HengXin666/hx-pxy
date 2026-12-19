@@ -11,6 +11,7 @@ Page {
     property int tab: 0  // 0 节点池, 1 住宅
     readonly property bool pool: tab === 0
     function closeOverlays() { addDlg.close(); confirm.close(); residentialView.closeOverlays(); }
+    function demo(name) { showTab(name === "nodes" ? 0 : 1); residentialView.demo(name); }
     function showTab(t) {
         tab = t;
         if (t === 1) serverResidential.refresh();

@@ -21,7 +21,8 @@ func (p *pool) seedMisc() {
 	}}
 	p.provs = []obj{
 		{"id": "rp_1", "name": "BestProxy 美国", "vendor": "bestproxy", "protocol": "socks5", "gateway_host": "gw.bestproxy.example", "gateway_port": 1080,
-			"rotation_mode": "session-template", "default_region_mode": "fixed", "default_region": "us", "max_concurrent_sessions": 10,
+			"rotation_mode": "session-template", "username_template": "{user}-country-{region}-session-{session}", "session_ttl_seconds": 600,
+			"default_region_mode": "fixed", "default_region": "us", "max_concurrent_sessions": 10,
 			"session_expiry_policy": "rotate", "credentials_configured": true, "enabled": true, "version": 3, "upstream_proxy_group_id": "grp_1"},
 		{"id": "rp_2", "name": "CF Worker 池", "vendor": "cf-worker", "protocol": "vless", "rotation_mode": "cf-worker", "worker_url_configured": true,
 			"default_region_mode": "application-random", "default_random_regions": []string{"jp", "sg", "us"}, "max_concurrent_sessions": 4,

@@ -65,6 +65,7 @@ add_library(hxpxy_core STATIC
     src/models/keyed_row_model.cpp src/models/keyed_row_model.h
     src/models/exit_rows.cpp src/models/exit_rows.h
     src/models/residential_rows.cpp src/models/residential_rows.h
+    src/models/residential_form.cpp src/models/residential_form.h
     src/core/server_groups.cpp src/core/server_groups.h
     src/core/server_egress.cpp src/core/server_egress.h
     src/core/server_residential.cpp src/core/server_residential.h
@@ -128,7 +129,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

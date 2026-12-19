@@ -217,5 +217,6 @@ func (s *server) poolRoutes(m *http.ServeMux) {
 		writeJSON(w, obj{"ok": true, "group": g["name"], "now": proxy})
 	}))
 	s.poolMiscRoutes(m, locked)
+	s.residentialEditRoutes(m, locked)
 	s.relayRoutes(m, locked)
 }
