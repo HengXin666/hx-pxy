@@ -36,3 +36,10 @@ bool SingleInstance::listen() {
     });
     return true;
 }
+
+void SingleInstance::close() {
+    if (!m_server) return;
+    m_server->close();
+    delete m_server;
+    m_server = nullptr;
+}
