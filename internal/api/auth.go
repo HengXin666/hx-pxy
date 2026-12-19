@@ -28,6 +28,7 @@ type AuthService interface {
 	DisableTwoFactor(ctx context.Context, code string) error
 	VerifyTwoFactor(ctx context.Context, token, clientKey, code string) error
 	RenewTwoFactorVerification(ctx context.Context, token string) error
+	OpenTwoFactorSession(ctx context.Context, apiKey, clientKey, code string) (auth.Session, error)
 	CreateAPIKey(ctx context.Context, name string) (auth.APIKey, error)
 	ListAPIKeys(ctx context.Context) ([]auth.APIKey, error)
 	RevokeAPIKey(ctx context.Context, id string) error
@@ -56,6 +57,7 @@ func (s *Server) registerAuthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/auth/2fa/enable", s.handleAuthTwoFactorEnable)
 	mux.HandleFunc("/api/v1/auth/2fa/disable", s.handleAuthTwoFactorDisable)
 	mux.HandleFunc("/api/v1/auth/2fa/verify", s.handleAuthTwoFactorVerify)
+	mux.HandleFunc("/api/v1/auth/2fa/session", s.handleAuthTwoFactorSession)
 	mux.HandleFunc("/api/v1/auth/api-keys", s.handleAuthAPIKeys)
 	mux.HandleFunc("/api/v1/auth/api-keys/", s.handleAuthAPIKey)
 }

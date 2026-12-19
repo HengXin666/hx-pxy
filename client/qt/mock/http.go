@@ -148,6 +148,7 @@ func (s *server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET "+prefix+"/events", s.events)
 	s.poolRoutes(m)
 	s.remoteRoutes(m)
+	s.terminalRoutes(m)
 }
 
 // geoip answers like https://api.ip.sb/geoip for the exit of the first group's current node.

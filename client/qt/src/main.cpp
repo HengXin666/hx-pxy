@@ -21,6 +21,7 @@
 #include "core/server_groups.h"
 #include "core/server_relay.h"
 #include "core/server_remotes.h"
+#include "core/remote_terminal.h"
 #include "core/server_residential.h"
 #include "core/app_settings.h"
 #include "core/backend.h"
@@ -196,6 +197,7 @@ int main(int argc, char *argv[]) {
                          serverRelay.refresh();
                          serverEntry.refresh();
                      });
+    RemoteTerminal remoteTerminal(backend.apiClient());  // 终端 page: the shell of the remote being managed
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("serverNodes", &serverNodes);
@@ -205,6 +207,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("serverRelay", &serverRelay);
     engine.rootContext()->setContextProperty("serverEntry", &serverEntry);
     engine.rootContext()->setContextProperty("serverRemotes", &serverRemotes);
+    engine.rootContext()->setContextProperty("remoteTerminal", &remoteTerminal);
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
     engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
     engine.rootContext()->setContextProperty("appUpdater", &updater);
