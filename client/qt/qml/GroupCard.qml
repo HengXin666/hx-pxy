@@ -1,16 +1,12 @@
-// A proxy group: header (name, kind, current node and its latency, test, expand) and the node grid
+// One proxy group (Verge-like): a Collapsible header (avatar, name, kind, current node and its latency,
+// test button with spinner) over a SelectableTile grid of its nodes. Expansion lives in GroupModel, so it
+// survives refreshes; the grid is only built while expanded. Right click on a node opens `nodeMenu`.
 import QtQuick
 import QtQuick.Layouts
+import HxUi
 
-Rectangle {
+Card {
     id: card
-
-    // First letter or CJK character of the name, skipping leading emoji and symbols
-    // (a surrogate pair cut in half renders as U+FFFD).
-    function initial() {
-        const m = card.name.match(/[A-Za-z0-9\u3400-\u9fff]/)
-        return m ? m[0].toUpperCase() : "#"
-    }
     required property string name
     required property string type
     required property string now
@@ -21,133 +17,91 @@ Rectangle {
     required property bool selectable
     required property bool testing
     required property bool expanded
+    property var nodeMenu: null
 
     readonly property string kindText: type === "select" ? "手动选择" : type === "url-test" ? "自动测速"
-                                     : type === "fallback" ? "故障转移" : type === "load-balance" ? "负载均衡" : type
-    implicitHeight: head.height + (expanded ? grid.height + 14 : 0)
-    radius: Theme.radiusXl
-    color: Theme.card
-    border.color: Theme.border
-    clip: true
-    Behavior on implicitHeight { NumberAnimation { duration: Theme.durBase; easing.type: Easing.OutCubic } }
+        : type === "fallback" ? "故障转移" : type === "load-balance" ? "负载均衡" : type
+    function tone(d) { return d <= 0 ? "neutral" : d <= 200 ? "success" : d <= 500 ? "warning" : "danger"; }
 
-    Item {
-        id: head
-        width: parent.width
-        height: 62
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: backend.groups.setExpanded(card.name, !card.expanded)
-        }
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 10
-            spacing: 12
-            Rectangle {
-                width: 34; height: 34; radius: 10
-                color: Theme.brandSoft
-                Text {
-                    anchors.centerIn: parent
-                    text: card.initial()
-                    color: Theme.brand
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                }
-            }
-            ColumnLayout {
-                spacing: 3
-                Layout.fillWidth: true
-                RowLayout {
-                    spacing: 8
-                    Layout.fillWidth: true
-                    Text { text: card.name; color: Theme.foreground; font.pixelSize: 14; font.weight: Font.DemiBold }
-                    Badge { text: card.kindText; tint: card.selectable ? Theme.brand : Theme.info }
-                    Text { text: card.nodeCount + " 个"; color: Theme.textFaint; font.pixelSize: 11 }
-                    Item { Layout.fillWidth: true }
-                }
-                RowLayout {
-                    spacing: 6
-                    Layout.fillWidth: true
-                    Text {
-                        text: card.now
-                        color: Theme.mutedForeground
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
-                        Layout.maximumWidth: 360
-                    }
-                    LatencyBadge { delay: card.nowDelay; label: card.nowDelayText }
-                    Item { Layout.fillWidth: true }
-                }
-            }
+    padding: Theme.space2
+    spacing: 0
+
+    Collapsible {
+        Layout.fillWidth: true
+        title: card.name
+        subtitle: card.kindText + "  ·  " + card.nodeCount + " 个节点" + (card.now.length > 0 ? "  ·  当前 " + card.now : "")
+        expanded: card.expanded
+        autoToggle: false
+        onToggled: want => backend.groups.setExpanded(card.name, want)
+        leading: [ Avatar { name: card.name; size: 32; round: false } ]
+        trailing: [
+            Badge {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: card.nowDelayText.length > 0 && card.nowDelayText !== "-"
+                text: card.nowDelayText
+                tone: card.tone(card.nowDelay)
+            },
             IconButton {
-                id: testBtn
-                path: card.testing ? Icons.refresh : Icons.bolt
+                anchors.verticalCenter: parent.verticalCenter
+                iconName: "zap"
+                size: 28
+                iconSize: 15
+                busy: card.testing
                 tip: card.testing ? "测速中…" : "测试整组延迟"
-                active: card.testing
                 enabled: backend.connected
                 onClicked: if (!card.testing) backend.testGroup(card.name)
-                RotationAnimator on rotation {
-                    running: card.testing
-                    from: 0; to: 360; duration: 900
-                    loops: Animation.Infinite
-                    onStopped: testBtn.rotation = 0
+            }
+        ]
+
+        Loader {
+            Layout.fillWidth: true
+            active: card.expanded
+            visible: active
+            sourceComponent: ColumnLayout {
+                spacing: 0
+                GridLayout {
+                    id: grid
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: Theme.space2
+                    columns: Math.max(1, Math.floor((width + columnSpacing) / (200 + columnSpacing)))
+                    columnSpacing: Theme.space2
+                    rowSpacing: Theme.space2
+                    Repeater {
+                        model: card.nodes
+                        delegate: SelectableTile {
+                            required property string name
+                            required property string type
+                            required property bool udp
+                            required property int delay
+                            required property string delayText
+                            required property var model // `selected` would shadow the tile's own
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 200
+                            implicitHeight: 54
+                            title: name
+                            subtitle: type + (udp && type !== "direct" && type !== "reject" ? "  ·  UDP" : "")
+                            value: delay
+                            unit: "ms"
+                            emptyText: delayText
+                            busy: card.testing && type !== "direct" && type !== "reject"
+                            selected: model.selected
+                            onClicked: if (card.selectable && !model.selected) backend.selectNode(card.name, name)
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: if (card.nodeMenu) card.nodeMenu.openFor(card.name, name, card.selectable && !model.selected)
+                            }
+                        }
+                    }
+                }
+                Text {
+                    visible: card.nodes && card.nodes.count === 0
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.bottomMargin: Theme.space3
+                    text: "没有匹配的节点"
+                    color: Theme.textFaint
+                    font.pixelSize: Theme.fontSmall
                 }
             }
-            Icon {
-                size: 20
-                path: Icons.expand
-                color: Theme.mutedForeground
-                rotation: card.expanded ? 180 : 0
-                Behavior on rotation { NumberAnimation { duration: Theme.durBase } }
-            }
         }
-    }
-
-    GridView {
-        id: grid
-        visible: card.expanded
-        x: 12
-        y: head.height
-        width: parent.width - 24
-        readonly property int cols: Math.max(1, Math.floor(width / 196))
-        cellWidth: Math.floor(width / cols)
-        cellHeight: 66
-        height: Math.ceil(count / cols) * cellHeight
-        interactive: false
-        reuseItems: true
-        model: card.nodes
-        delegate: Item {
-            required property string name
-            required property string type
-            required property bool udp
-            required property int delay
-            required property string delayText
-            required property bool selected
-            width: grid.cellWidth
-            height: grid.cellHeight
-            NodeTile {
-                anchors.fill: parent
-                anchors.margins: 4
-                name: parent.name
-                type: parent.type
-                udp: parent.udp
-                delay: parent.delay
-                delayText: parent.delayText
-                selected: parent.selected
-                selectable: card.selectable
-                onPicked: backend.selectNode(card.name, parent.name)
-                onTestRequested: backend.testNode(parent.name)
-            }
-        }
-    }
-    Text {
-        visible: card.expanded && grid.count === 0
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: head.height
-        text: "没有匹配的节点"
-        color: Theme.textFaint
-        font.pixelSize: 12
     }
 }

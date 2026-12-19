@@ -1,11 +1,7 @@
 // hx-pxy-client: Qt Quick frontend for hx-pxyd's client profile (docs/CLIENT.md §6.2, docs/CLIENT_API.md).
 #include <QApplication>
-#include <QFontDatabase>
 #include <QCommandLineParser>
-#include <QFileInfo>
 #include <QIcon>
-#include <QProcess>
-#include <QSettings>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtQml/qqml.h>
@@ -30,17 +26,11 @@
 #include "models/traffic_history.h"
 #include "tray/tray_controller.h"
 #include "tray/tray_icon_renderer.h"
-#include "update/installer.h"
-#include "update/updater.h"
+
+#include <HxUi/HxUi.h>
+#include <update/updater.h>  // hxui::HxUpdater (HX-UI-Qt)
 
 namespace {
-
-// HX-UI's mono stack, first installed family wins; else the system fixed font.
-QString monoFamily() {
-    for (const char *f : {"Geist Mono", "JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono"})
-        if (QFontDatabase::hasFamily(QString::fromLatin1(f))) return QString::fromLatin1(f);
-    return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
-}
 
 void registerTypes() {
     // Types reached through Backend's properties; QML reads them, never creates them. Their own URI: registering
@@ -64,32 +54,6 @@ void raise(QQuickWindow *w) {
     if (w->visibility() == QWindow::Minimized) w->showNormal();
     w->raise();
     w->requestActivate();
-}
-
-// Update preferences live next to the UI preferences (~/.config/HX/hx-pxy-client.conf, [update]).
-hxpxy::UpdatePrefs loadUpdatePrefs() {
-    QSettings s(QSettings::IniFormat, QSettings::UserScope, "HX", "hx-pxy-client");
-    return {s.value("update/autoCheck", true).toBool(), s.value("update/autoInstall", false).toBool(),
-            s.value("update/lastCheck", 0).toLongLong()};
-}
-
-void saveUpdatePrefs(const hxpxy::UpdatePrefs &p) {
-    QSettings s(QSettings::IniFormat, QSettings::UserScope, "HX", "hx-pxy-client");
-    s.setValue("update/autoCheck", p.autoCheck);
-    s.setValue("update/autoInstall", p.autoInstall);
-    s.setValue("update/lastCheck", p.lastCheck);
-}
-
-// Self-update restart: the new AppImage must not inherit this one's mount paths from AppRun.
-void startDetachedClean(const QString &path) {
-    QProcess p;
-    QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
-    for (const char *k : {"LD_LIBRARY_PATH", "QT_PLUGIN_PATH", "QML_IMPORT_PATH", "QML2_IMPORT_PATH", "APPDIR",
-                          "APPIMAGE", "ARGV0", "OWD"})
-        e.remove(QString::fromLatin1(k));
-    p.setProgram(path);
-    p.setProcessEnvironment(e);
-    p.startDetached();
 }
 
 }  // namespace
@@ -127,6 +91,7 @@ int main(int argc, char *argv[]) {
     }
 
     QQuickStyle::setStyle("Basic");
+    hxui::init(app);
     const QIcon icon = tray::appIcon();
     QApplication::setWindowIcon(icon.isNull() ? tray::speedIcon(0, 0, {true, true}) : icon);
 
@@ -147,17 +112,23 @@ int main(int argc, char *argv[]) {
                          if (ok) backend.reconnect();  // re-reads /status: TUN availability
                      });
 
-    // $APPIMAGE resolved: launched through the HX-Pxy.AppImage link, the versioned file is what gets replaced.
-    const QString appImage = qEnvironmentVariableIsEmpty("APPIMAGE")
-                                 ? QString()
-                                 : QFileInfo(qEnvironmentVariable("APPIMAGE")).canonicalFilePath();
-    hxpxy::Updater updater({HXPXY_VERSION, appImage, hxpxy::Updater::defaultReleaseUrl(),
-                            hxpxy::update::defaultDesktopFiles()},
-                           loadUpdatePrefs());
-    QObject::connect(&updater, &hxpxy::Updater::prefsChanged, &updater, [&updater] { saveUpdatePrefs(updater.prefs()); });
+    // Self-update (HX-UI-Qt's HxUpdater): client-v* releases of hx-pxy, preferences in [update] of
+    // ~/.config/HX/hx-pxy-client.conf. Restart keeps the daemon and the proxy running: only the UI is replaced,
+    // after this instance has released the single-instance socket (handleRestart off).
+    hxui::HxUpdater updater;
+    updater.setProperty("owner", QStringLiteral("HengXin666"));
+    updater.setProperty("repo", QStringLiteral("hx-pxy"));
+    updater.setProperty("currentVersion", QStringLiteral(HXPXY_VERSION));
+    updater.setProperty("tagPrefix", QStringLiteral("client-v"));
+    updater.setProperty("assetPattern", QStringLiteral("HX-Pxy-{version}-x86_64.AppImage"));
+    updater.setProperty("urlEnv", QStringLiteral("HX_PXY_UPDATE_URL"));
+    updater.setProperty("stableLink", QStringLiteral("HX-Pxy.AppImage"));  // packaging/install-local.sh
+    updater.setProperty("desktopFiles", QStringList{QStringLiteral("{config}/autostart/hx-pxy-client.desktop"),
+                                                    QStringLiteral("{data}/applications/hx-pxy.desktop")});
+    updater.setProperty("handleRestart", false);
+    updater.setSettingsGroup(QStringLiteral("update"));
     QString restartPath;
-    // Restart keeps the daemon and the proxy running: only the UI is replaced.
-    QObject::connect(&updater, &hxpxy::Updater::restartRequested, &app, [&restartPath](const QString &path) {
+    QObject::connect(&updater, &hxui::HxUpdater::restartRequested, &app, [&restartPath](const QString &path) {
         restartPath = path;
         QCoreApplication::quit();
     });
@@ -165,10 +136,9 @@ int main(int argc, char *argv[]) {
     registerTypes();
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
-    engine.rootContext()->setContextProperty("monoFamily", monoFamily());
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
     engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
-    engine.rootContext()->setContextProperty("updater", &updater);
+    engine.rootContext()->setContextProperty("appUpdater", &updater);
     engine.rootContext()->setContextProperty("daemon", &launcher);
     engine.loadFromModule("HxPxy", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
@@ -216,7 +186,7 @@ int main(int argc, char *argv[]) {
     delete tray;
     if (!restartPath.isEmpty()) {
         single.close();
-        startDetachedClean(restartPath);
+        hxui::HxUpdater::startDetachedClean(restartPath);
     }
     return rc;
 }

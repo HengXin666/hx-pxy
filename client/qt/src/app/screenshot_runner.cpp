@@ -16,7 +16,7 @@
 
 namespace {
 constexpr int kPollMs = 250;
-constexpr int kMaxWaitMs = 20000;
+constexpr int kMaxWaitMs = 70000;
 constexpr int kSettleMs = 1400;
 }  // namespace
 
@@ -33,8 +33,8 @@ ScreenshotRunner::ScreenshotRunner(QQuickWindow *window, Backend *backend, QStri
 }
 
 QStringList ScreenshotRunner::allShots() {
-    return {"overview", "proxies", "profiles", "profiles-editor", "profiles-import",
-            "connections", "rules", "logs", "settings"};
+    return {"overview", "proxies", "proxies-menu", "profiles", "profiles-editor", "profiles-import",
+            "connections", "rules", "logs", "settings", "settings-about"};
 }
 
 void ScreenshotRunner::start() {
@@ -46,7 +46,7 @@ void ScreenshotRunner::start() {
 void ScreenshotRunner::waitForData() {
     // Enough traffic samples for the chart to have a shape, plus groups and connections.
     const bool ready = m_backend->status()->valid() && m_backend->groups()->rowCount() > 0 &&
-                       m_backend->traffic()->ups().size() >= 12;
+                       m_backend->traffic()->ups().size() >= 60;
     if (ready) {
         next();
         return;
