@@ -47,7 +47,8 @@
 {
   "revision": 42,
   "mode": "rule",
-  "tun": {"enabled": false, "available": true, "reason": ""},
+  "tun": {"enabled": false, "available": true, "reason": "", "bypassReason": ""},
+  "tunBypass": {"domains": ["wetype.weixin.qq.com"], "cidrs": [], "uids": []},
   "systemProxy": {"enabled": true, "desktop": "kde", "bypass": ["localhost","127.0.0.0/8","::1"]},
   "ports": {"mixed": 7897, "socks": 0, "http": 0, "probe": 0, "fetch": 0, "sharedInbound": 7890, "entry": 7880},
   "activeProfile": "p_良心云",
@@ -61,6 +62,9 @@
 
 `PUT /mode` `{"mode":"global"}` → 新的 `/status`
 `PUT /tun` `{"enabled":true}` → 新的 `/status`; 不可用时 409 `{"code":"tun_unavailable"}`
+`PUT /tun-bypass` `{"domains":["wetype.weixin.qq.com"],"cidrs":["203.0.113.0/24"],"uids":[1001]}` → 新的 `/status`; 整表替换,
+域名按后缀匹配 (含子域), 规范化为小写去重排序; 非法值 400 `invalid_request`。只在 TUN 打开时生效, 见 `CLIENT.md` §12。
+`tun.bypassReason` 非空 (`no_capability`) 表示守护进程没有 CAP_NET_ADMIN, 绕过路由没法写
 `PUT /system-proxy` `{"enabled":true}` → 新的 `/status`
 
 ### 3.2 配置 (Clash 订阅 + 增强层)

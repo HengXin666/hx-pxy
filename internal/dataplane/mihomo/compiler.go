@@ -70,6 +70,9 @@ type Compiled struct {
 	// document; only set when the layer is optional (a server profile with
 	// HX_PXY_CLIENT_LAYER=1). See compiler_client.go compileServing.
 	ClientLayerError string
+	// TUNBypassDomains are the client TUN bypass domains whose resolved
+	// addresses the route keeper keeps off the TUN (tun_bypass_routes.go).
+	TUNBypassDomains []string
 }
 
 type Compiler struct {
@@ -484,6 +487,7 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 		ProxyCount:        len(proxies) + client.proxyCount,
 		ClientGroups:      client.groups,
 		ClientRuleSources: client.ruleSources,
+		TUNBypassDomains:  client.bypassDomains,
 		ControllerSocket:  c.controllerSocket,
 		GroupMembers:      members.memberships(groupNameByID),
 		Entry:             entryCatalog,
