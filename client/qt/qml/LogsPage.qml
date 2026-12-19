@@ -1,135 +1,134 @@
 // 日志: live log lines (ring buffer in C++), level filter, search, pause and clear
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls.Basic as B
 import QtQuick.Layouts
+import HxUi
 
-ColumnLayout {
+Page {
     id: page
-    spacing: 12
     property bool follow: true
-    function levelTint(l) {
-        return l === "error" ? Theme.destructive : l === "warning" ? Theme.warning : l === "debug" ? Theme.textFaint : Theme.info;
-    }
+    function levelTone(l) { return l === "error" ? "danger" : l === "warning" ? "warning" : l === "debug" ? "neutral" : "info"; }
 
-    PageHeader {
-        Layout.leftMargin: 24
-        Layout.rightMargin: 24
-        Layout.topMargin: 22
-        title: "日志"
-        subtitle: backend.logs.count + " 条" + (backend.logModel.paused ? " · 已暂停, 积压 " + backend.logModel.held + " 条" : " · 实时") + " · 最多保留 5000 条"
-        Segmented {
-            itemWidth: 58
-            value: String(backend.logs.minLevel)
-            options: [{ label: "全部", value: "0" }, { label: "信息", value: "1" }, { label: "警告", value: "2" }, { label: "错误", value: "3" }]
-            onPicked: v => backend.logs.minLevel = parseInt(v)
-        }
-        FieldBox {
-            icon: Icons.search
-            placeholder: "搜索"
-            implicitWidth: 180
-            onTextChanged: backend.logs.text = text
-        }
-        PillButton {
+    scrollable: false
+    title: "日志"
+    subtitle: backend.logs.count + " 条" + (backend.logModel.paused ? " · 已暂停, 积压 " + backend.logModel.held + " 条" : " · 实时") + " · 最多保留 5000 条"
+    actions: [
+        SegmentedControl {
+            size: "sm"
+            model: ["全部", "信息", "警告", "错误"]
+            currentIndex: backend.logs.minLevel
+            onActivated: i => {
+                backend.logs.minLevel = i;
+                currentIndex = Qt.binding(() => backend.logs.minLevel);
+            }
+        },
+        SearchField { width: 200; size: "sm"; placeholderText: "搜索日志"; onTextChanged: backend.logs.text = text },
+        Button {
+            size: "sm"
+            kind: backend.logModel.paused ? "soft" : "secondary"
+            iconName: backend.logModel.paused ? "play" : "pause"
             text: backend.logModel.paused ? "继续" : "暂停"
-            icon: backend.logModel.paused ? Icons.play : Icons.pause
-            kind: backend.logModel.paused ? "tint" : "plain"
             onClicked: backend.logModel.paused = !backend.logModel.paused
-        }
-        PillButton { text: "清空"; icon: Icons.clearAll; onClicked: backend.logModel.clear() }
-    }
+        },
+        Button { size: "sm"; kind: "ghost"; iconName: "trash-2"; text: "清空"; onClicked: backend.logModel.clear() }
+    ]
 
-    Rectangle {
-        Layout.fillWidth: true
+Card {
         Layout.fillHeight: true
-        Layout.leftMargin: 24
-        Layout.rightMargin: 24
-        Layout.bottomMargin: 24
-        radius: Theme.radiusXl
-        color: Theme.dark ? "#0c0d10" : Theme.card
-        border.color: Theme.border
-        clip: true
-
-        ListView {
-            id: list
-            anchors.fill: parent
-            anchors.margins: 8
-            clip: true
-            reuseItems: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: backend.logs
-            spacing: 3
-            ScrollBar.vertical: ScrollBar {}
-            // stick to the newest line unless the user scrolled up
-            onCountChanged: if (page.follow && page.visible) Qt.callLater(positionViewAtEnd)
-            onMovementEnded: page.follow = atYEnd
-            onVisibleChanged: if (visible && page.follow) positionViewAtEnd()
-            delegate: RowLayout {
-                required property string timeText
-                required property string level
-                required property string source
-                required property string message
-                width: list.width - 12
-                spacing: 10
-                Text {
-                    Layout.alignment: Qt.AlignTop
-                    text: timeText
-                    color: Theme.textFaint
-                    font.pixelSize: 12
-                    font.family: Theme.fontMono
-                    lineHeightMode: Text.FixedHeight
-                    lineHeight: 18
-                }
-                Text {
-                    Layout.alignment: Qt.AlignTop
-                    Layout.preferredWidth: 58
-                    text: level.toUpperCase()
-                    color: page.levelTint(level)
-                    font.pixelSize: 12
-                    font.family: Theme.fontMono
-                    font.weight: Font.DemiBold
-                    lineHeightMode: Text.FixedHeight
-                    lineHeight: 18
-                }
-                Text {
-                    Layout.alignment: Qt.AlignTop
-                    Layout.preferredWidth: 70
-                    text: source
-                    color: Theme.mutedForeground
-                    font.pixelSize: 12
-                    font.family: Theme.fontMono
-                    elide: Text.ElideRight
-                    lineHeightMode: Text.FixedHeight
-                    lineHeight: 18
-                }
-                Text {
-                    Layout.fillWidth: true
-                    text: message
-                    color: level === "error" ? Theme.destructive : Theme.foreground
-                    font.pixelSize: 12
-                    font.family: Theme.fontMono
-                    wrapMode: Text.WrapAnywhere
-                    // fixed line box: emoji fallback glyphs would otherwise push the baseline down
-                    lineHeightMode: Text.FixedHeight
-                    lineHeight: 18
+        fillContent: true
+        padding: Theme.space2
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            ListView {
+                id: list
+                anchors.fill: parent
+                clip: true
+                reuseItems: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: backend.logs
+                B.ScrollBar.vertical: ScrollBar {}
+                // stick to the newest line unless the user scrolled up
+                onCountChanged: if (page.follow && page.visible) Qt.callLater(positionViewAtEnd)
+                onMovementEnded: page.follow = atYEnd
+                onVisibleChanged: if (visible && page.follow) positionViewAtEnd()
+                delegate: Rectangle {
+                    id: line
+                    required property int index
+                    required property string timeText
+                    required property string level
+                    required property string source
+                    required property string message
+                    width: list.width - 10
+                    implicitHeight: msg.implicitHeight + 10
+                    radius: Theme.radiusSm
+                    color: hover.hovered ? Theme.hover : "transparent"
+                    HoverHandler { id: hover }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.space2
+                        anchors.rightMargin: Theme.space2
+                        spacing: Theme.space3
+                        Text {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 5
+                            text: line.timeText
+                            color: Theme.textFaint
+                            font.pixelSize: Theme.fontSmall
+                            font.family: Theme.fontMono
+                        }
+                        Item {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 4
+                            implicitWidth: 64
+                            implicitHeight: lv.implicitHeight
+                            Badge { id: lv; text: line.level.toUpperCase(); tone: page.levelTone(line.level) }
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 5
+                            Layout.preferredWidth: 72
+                            text: line.source
+                            color: Theme.mutedForeground
+                            font.pixelSize: Theme.fontSmall
+                            font.family: Theme.fontMono
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            id: msg
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 5
+                            text: line.message
+                            color: line.level === "error" ? Theme.destructive : Theme.foreground
+                            font.pixelSize: Theme.fontSmall
+                            font.family: Theme.fontMono
+                            wrapMode: Text.WrapAnywhere
+                            // fixed line box: emoji fallback glyphs would otherwise push the baseline down
+                            lineHeightMode: Text.FixedHeight
+                            lineHeight: 18
+                        }
+                    }
                 }
             }
-        }
-        EmptyState {
-            anchors.centerIn: parent
-            visible: list.count === 0
-            icon: Icons.article
-            title: backend.connected ? "暂无日志" : "未连接"
-        }
-        PillButton {
-            visible: !page.follow && list.count > 0
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 14
-            text: "回到最新"
-            icon: Icons.down
-            kind: "accent"
-            size: 28
-            onClicked: { page.follow = true; list.positionViewAtEnd(); }
+            EmptyState {
+                anchors.centerIn: parent
+                visible: list.count === 0
+                iconName: backend.connected ? "terminal" : "unplug"
+                title: backend.connected ? "暂无日志" : "未连接"
+                text: backend.connected ? "hx-pxyd 与 Mihomo 的日志会实时出现在这里" : ""
+            }
+            Button {
+                visible: !page.follow && list.count > 0
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Theme.space3
+                size: "sm"
+                kind: "primary"
+                iconName: "arrow-down"
+                text: "回到最新"
+                onClicked: { page.follow = true; list.positionViewAtEnd(); }
+            }
         }
     }
 }

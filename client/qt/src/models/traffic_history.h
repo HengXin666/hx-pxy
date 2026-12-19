@@ -11,6 +11,9 @@ class TrafficHistory : public QObject {
     Q_PROPERTY(QString upText READ upText NOTIFY updated)
     Q_PROPERTY(QString downText READ downText NOTIFY updated)
     Q_PROPERTY(qint64 peak READ peak NOTIFY updated)
+    // the window as chart series (HX-UI-Qt AreaChart / Sparkline values), oldest first
+    Q_PROPERTY(QList<qreal> upSeries READ upSeries NOTIFY updated)
+    Q_PROPERTY(QList<qreal> downSeries READ downSeries NOTIFY updated)
 public:
     static constexpr int kSeconds = 120;
 
@@ -24,6 +27,8 @@ public:
     QString upText() const;
     QString downText() const;
     qint64 peak() const;  // largest sample in the window, either direction
+    QList<qreal> upSeries() const { return series(m_up); }
+    QList<qreal> downSeries() const { return series(m_down); }
 
     // Oldest first, at most kSeconds samples.
     const QVector<qint64> &ups() const { return m_up; }
@@ -33,5 +38,6 @@ signals:
     void updated();
 
 private:
+    static QList<qreal> series(const QVector<qint64> &v) { return QList<qreal>(v.cbegin(), v.cend()); }
     QVector<qint64> m_up, m_down;
 };

@@ -17,7 +17,7 @@ Decision-ID: qt-desktop-client
 - `client/qt/src/models/connection_model.cpp` (按 id 的增量 diff)
 - `client/qt/src/tray/` (托盘图标渲染与菜单)
 - `client/qt/mock/mockserver.go` (契约的内存实现, 供开发与截图)
-- `client/qt/tools/gen_theme.py` (HX-UI tokens.json → qml/Theme.qml)
+- 界面组件: HX-UI-Qt (见 `2026-12-19-client-ui-hx-ui-qt.md`)
 
 ## Decision
 
@@ -29,7 +29,7 @@ Decision-ID: qt-desktop-client
   排序与筛选是 C++ 的 QSortFilterProxyModel, 比较直接读 typed 行。
 - 日志: 环形缓冲 5000 条, 120 ms 批量插入; 暂停时积压不丢 (同样有上限)。
 - 托盘图标每秒用 QPainter 画上下行速率, 22/24 px 去掉小数换更大的字, 文字带反差描边以适配深浅面板。
-- 主题由 HX-UI 的 `dist/tokens.json` 生成, 不手写颜色; CSS `#RRGGBBAA` 转为 Qt `#AARRGGBB`。
+- 主题与组件来自 HX-UI-Qt (由 HX-UI 的 `dist/tokens.json` 生成), 客户端不手写颜色, 也不自带组件。
 
 ## Alternatives considered
 

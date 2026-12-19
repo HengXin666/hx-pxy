@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=HX-Pxy
+GenericName=代理客户端
+Comment=hx-pxy 桌面客户端: 托盘网速, 模式, 系统代理与 TUN, 代理组, 连接与日志
+Exec=hx-pxy-client
+Icon=hx-pxy
+Terminal=false
+Categories=Network;Qt;
+Keywords=proxy;clash;mihomo;tun;hx-pxy;
+StartupWMClass=hx-pxy-client
+StartupNotify=true

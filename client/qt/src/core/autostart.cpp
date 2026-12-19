@@ -26,7 +26,7 @@ QString desktopEntry(const QString &exec) {
                "Name=HX-Pxy\n"
                "Comment=hx-pxy 桌面客户端 (托盘)\n"
                "Exec=%1 --hidden\n"
-               "Icon=network-vpn\n"
+               "Icon=hx-pxy\n"
                "Terminal=false\n"
                "Categories=Network;\n"
                "X-GNOME-Autostart-enabled=true\n")

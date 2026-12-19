@@ -1,6 +1,5 @@
 // hx-pxy-client: Qt Quick frontend for hx-pxyd's client profile (docs/CLIENT.md §6.2, docs/CLIENT_API.md).
 #include <QApplication>
-#include <QFontDatabase>
 #include <QCommandLineParser>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -9,11 +8,14 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 
+#include "hxpxy_version.h"
+
 #include "app/screenshot_runner.h"
 #include "app/single_instance.h"
 #include "core/app_settings.h"
 #include "core/backend.h"
 #include "core/client_status.h"
+#include "daemon/daemon_launcher.h"
 #include "models/connection_filter.h"
 #include "models/connection_model.h"
 #include "models/group_model.h"
@@ -25,14 +27,10 @@
 #include "tray/tray_controller.h"
 #include "tray/tray_icon_renderer.h"
 
-namespace {
+#include <HxUi/HxUi.h>
+#include <update/updater.h>  // hxui::HxUpdater (HX-UI-Qt)
 
-// HX-UI's mono stack, first installed family wins; else the system fixed font.
-QString monoFamily() {
-    for (const char *f : {"Geist Mono", "JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono"})
-        if (QFontDatabase::hasFamily(QString::fromLatin1(f))) return QString::fromLatin1(f);
-    return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
-}
+namespace {
 
 void registerTypes() {
     // Types reached through Backend's properties; QML reads them, never creates them. Their own URI: registering
@@ -66,7 +64,7 @@ int main(int argc, char *argv[]) {
     QApplication::setApplicationName("hx-pxy-client");
     QApplication::setApplicationDisplayName("HX-Pxy");
     QApplication::setApplicationVersion(HXPXY_VERSION);
-    QApplication::setDesktopFileName("hx-pxy-client");
+    QApplication::setDesktopFileName("hx-pxy");  // packaging/hx-pxy.desktop
     QApplication::setQuitOnLastWindowClosed(false);  // closing the window hides to the tray
 
     QCommandLineParser cli;
@@ -93,17 +91,55 @@ int main(int argc, char *argv[]) {
     }
 
     QQuickStyle::setStyle("Basic");
-    QApplication::setWindowIcon(tray::speedIcon(0, 0, {true, true}));
+    hxui::init(app);
+    const QIcon icon = tray::appIcon();
+    QApplication::setWindowIcon(icon.isNull() ? tray::speedIcon(0, 0, {true, true}) : icon);
 
     AppSettings settings;
     if (cli.isSet(theme)) settings.overrideTheme(cli.value(theme));
     Backend backend(&settings);
 
+    // Which hx-pxyd to use, starting the bundled one when nothing usable answers (daemon/launch_plan.h).
+    hxpxy::daemon::DaemonLauncher launcher(hxpxy::daemon::DaemonLauncher::inputsFromEnvironment(settings.baseUrl()));
+    QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::ready, &backend,
+                     [&settings, &backend](const hxpxy::daemon::Plan &plan) {
+                         settings.setSessionConnection(plan.baseUrl, plan.tokenFile);
+                         backend.start();
+                     });
+    QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::tunSetupFinished, &backend,
+                     [&backend](bool ok, const QString &message) {
+                         emit backend.toast(message, !ok);
+                         if (ok) backend.reconnect();  // re-reads /status: TUN availability
+                     });
+
+    // Self-update (HX-UI-Qt's HxUpdater): client-v* releases of hx-pxy, preferences in [update] of
+    // ~/.config/HX/hx-pxy-client.conf. Restart keeps the daemon and the proxy running: only the UI is replaced,
+    // after this instance has released the single-instance socket (handleRestart off).
+    hxui::HxUpdater updater;
+    updater.setProperty("owner", QStringLiteral("HengXin666"));
+    updater.setProperty("repo", QStringLiteral("hx-pxy"));
+    updater.setProperty("currentVersion", QStringLiteral(HXPXY_VERSION));
+    updater.setProperty("tagPrefix", QStringLiteral("client-v"));
+    updater.setProperty("assetPattern", QStringLiteral("HX-Pxy-{version}-x86_64.AppImage"));
+    updater.setProperty("urlEnv", QStringLiteral("HX_PXY_UPDATE_URL"));
+    updater.setProperty("stableLink", QStringLiteral("HX-Pxy.AppImage"));  // packaging/install-local.sh
+    updater.setProperty("desktopFiles", QStringList{QStringLiteral("{config}/autostart/hx-pxy-client.desktop"),
+                                                    QStringLiteral("{data}/applications/hx-pxy.desktop")});
+    updater.setProperty("handleRestart", false);
+    updater.setSettingsGroup(QStringLiteral("update"));
+    QString restartPath;
+    QObject::connect(&updater, &hxui::HxUpdater::restartRequested, &app, [&restartPath](const QString &path) {
+        restartPath = path;
+        QCoreApplication::quit();
+    });
+
     registerTypes();
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
-    engine.rootContext()->setContextProperty("monoFamily", monoFamily());
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
+    engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
+    engine.rootContext()->setContextProperty("appUpdater", &updater);
+    engine.rootContext()->setContextProperty("daemon", &launcher);
     engine.loadFromModule("HxPxy", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -112,14 +148,25 @@ int main(int argc, char *argv[]) {
     if (!screenshot) {
         tray = new TrayController(&backend, &app);
         QObject::connect(tray, &TrayController::showWindowRequested, window, [window] { raise(window); });
-        QObject::connect(tray, &TrayController::quitRequested, &app, [&backend](bool restore) {
-            if (restore) backend.restoreNetwork([] { QCoreApplication::quit(); });
+        QObject::connect(tray, &TrayController::quitRequested, &app, [&backend, &launcher](bool restore) {
+            // 退出 (还原代理) also stops the bundled daemon when it is ours; 关闭界面 leaves it running.
+            if (restore) backend.restoreNetwork([&launcher] {
+                launcher.stopIfManaged();
+                QCoreApplication::quit();
+            });
             else QCoreApplication::quit();
         });
+        QObject::connect(tray, &TrayController::enableTunRequested, &launcher,
+                         &hxpxy::daemon::DaemonLauncher::enableTun);
+        QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::changed, tray,
+                         [tray, &launcher] { tray->setDaemonManaged(launcher.managed()); });
         QObject::connect(&single, &SingleInstance::messageReceived, window, [window] { raise(window); });
     }
 
-    backend.start();
+    // Screenshot mode runs against HX_PXY_URL (the mock) and never starts a daemon.
+    if (screenshot) backend.start();
+    else launcher.start();
+    if (!screenshot) updater.checkOnStartup();
 
     // Without a tray there is no way back to a hidden window, so show it regardless of --hidden.
     if (screenshot || !cli.isSet(hidden) || !tray || !tray->available()) raise(window);
@@ -137,5 +184,9 @@ int main(int argc, char *argv[]) {
     }
     const int rc = app.exec();
     delete tray;
+    if (!restartPath.isEmpty()) {
+        single.close();
+        hxui::HxUpdater::startDetachedClean(restartPath);
+    }
     return rc;
 }
