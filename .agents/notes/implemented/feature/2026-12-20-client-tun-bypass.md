@@ -26,7 +26,8 @@ Issue #41「按进程/按域名真正绕过 TUN」。微信输入法语音 (`wxv
 - `internal/api/client_routes.go` (`PUT /api/v1/client/tun-bypass`), `internal/api/client.go` (`ClientService.SetTUNBypass`)
 - `internal/dataplane/mihomo/compiler_client_tun_bypass.go` (`prependTUNBypassRules`, `applyTUNBypass`, `bypassFakeIPFilter`);
   `compiler_client.go` 在 TUN 打开时调用; `compiler.go` 的 `Compiled.TUNBypassDomains`
-- `internal/dataplane/mihomo/tun_bypass_routes.go` (路由守护: 状态, 对账, 状态文件), `tun_bypass_routes_linux.go`
+- `internal/dataplane/mihomo/tun_bypass_routes.go` (路由守护: 状态, 对账, 状态文件), `tun_bypass_learn.go`
+  (从活动连接学地址: `/connections` 匹配 + `/proc/net/tcp{,6}` 解析), `tun_bypass_routes_linux.go`
   (原始 rtnetlink RTM_GETRULE / RTM_NEWRULE / RTM_DELRULE), `tun_bypass_routes_other.go` (非 Linux 不运行);
   `manager.go` 的 `Manager.bypass` 与 `Apply` 成功后 `publish`; `tun_availability.go` 带出 `BypassReason`
 - `cmd/hx-pxyd/main.go` 后台任务 `tun_bypass_routes` (所有者是进程的根 ctx, 退出即停)
@@ -45,7 +46,12 @@ Issue #41「按进程/按域名真正绕过 TUN」。微信输入法语音 (`wxv
   查每个域名的 A / AAAA, 每个公网地址写 `to <ip>/32|/128 lookup main priority 8990 protocol 161`。8990 排在 Mihomo
   auto-route 的 9000+ 之前, 连接建立时内核就按 main 表选物理网卡与源地址, 之后与 Mihomo 无关, 所以热更新与重启都不断。
   protocol 161 (0xa1, iproute2 `rt_protos` 未分配) 加 priority 8990 是"自己的规则"的唯一标识, 别的规则一律不碰
-- 地址保留到最后一次出现在应答里后 24 小时; 状态 `{domain, addr, lastSeen}` 存 `<runtimeDir>/tun-bypass-routes.json`,
+- 自带 HTTPDNS 的应用 (实测 `wxv-ime-voice` 直连 101.91.29.17, Mihomo 的 `/dns/query` 只回 113.96.19.181): 每一拍还经控制
+  socket 读 `GET /connections`, 对 `metadata.host` 或 `sniffHost` 落在绕过域名下 (后缀匹配, 同编译) 的连接, 用
+  `sourceIP:sourcePort` 在 `/proc/net/tcp` 与 `/proc/net/tcp6` 里找本端地址相同的内核 socket, 它的对端就是应用真正拨的地址
+  (嗅探器 override-destination 后 `destinationIP` 为空); `destinationIP` 非空且不在 198.18.0.0/15 时也直接用。
+  学到的地址与 DNS 应答同样记 lastSeen, 同样过滤与保留。只有存在缺 `destinationIP` 的匹配连接时才读 `/proc`, 文件缺失即跳过
+- 地址保留到最后一次出现在应答里 (或活动连接里) 后 24 小时; 状态 `{domain, addr, lastSeen}` 存 `<runtimeDir>/tun-bypass-routes.json`,
   重启后先读回。启动后第一次应用成功前不对账, 停止和重载时不清空, 所以 hx-pxyd 重启期间规则一直在
 - 跳过 198.18.0.0/15 (fake-ip) 与私有地址 (TUN 本来就把私有网段留给系统路由), 避免把 fake-ip 钉到 main 表变成黑洞
 - 没有 CAP_NET_ADMIN 时内核返回 EPERM, 记 `no_capability`, 经 `/status` 的 `tun.bypassReason` 报出, 下一拍再试, 不空转。
@@ -71,6 +77,7 @@ Issue #41「按进程/按域名真正绕过 TUN」。微信输入法语音 (`wxv
 
 ## Consequences
 
+- 自带 HTTPDNS 的应用连新地址时, 第一条连接仍进 TUN (按规则 DIRECT), 守护进程从它学到地址后, 之后的连接才绕过
 - 域名的应答在缓存过期时可能换成新 IP: 应用抢先连上新 IP 时那一条连接仍进 TUN (按规则 DIRECT), 下一次查询后新连接才绕过
 - 删掉一个绕过域名或关掉 TUN 时, 守护进程下一拍删掉对应的规则
 - 内核低于 4.17 不支持 FRA_PROTOCOL: 列表里看不出自己的规则, 只会重复添加 (EEXIST 视为成功) 而不会删除
@@ -81,6 +88,6 @@ Issue #41「按进程/按域名真正绕过 TUN」。微信输入法语音 (`wxv
 
 - `go test ./internal/clientprofile -run 'TUNBypass|BypassReason'`
 - `go test ./internal/api -run TUNBypass`
-- `go test ./internal/dataplane/mihomo -run 'TUNBypass|FIBRule|NetlinkRule'` (假 DNS + 假规则表: 添加, 跨重启保留,
-  24 小时过期, 不碰别人的规则, 无能力上报, 首次应用前不对账; 编码往返; 真实内核的规则 dump)
+- `go test ./internal/dataplane/mihomo -run 'TUNBypass|FIBRule|NetlinkRule|ProcNetTCP|BypassConnection|NeedsSocketTable'` (假 DNS + 假规则表: 添加, 从连接学到的地址, 跨重启保留,
+  24 小时过期, 不碰别人的规则, 无能力上报, 首次应用前不对账; 编码往返; 真实内核的规则 dump; `/proc/net/tcp{,6}` 夹具含实测的 198.18.0.1:59612 -> 101.91.29.17:443, `/connections` 夹具含嗅探清空 `destinationIP` 的连接)
 - 在 `unshare -rn` 的网络命名空间里用真实 netlink 添加 v4 / v6 规则, 重复添加, 删除, 重复删除, 都按预期

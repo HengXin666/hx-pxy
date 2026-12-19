@@ -24,7 +24,9 @@ import (
 // connection never depends on Mihomo: a reload or restart of the data plane
 // or of hx-pxyd leaves it alone. The keeper only ever touches rules carrying
 // its own protocol number and priority, never flushes them on stop or
-// reload, and drops an address 24 hours after Mihomo's DNS last returned it.
+// reload, and drops an address 24 hours after it was last seen in Mihomo's DNS
+// answers or, for apps with their own HTTPDNS, in a live connection to a
+// bypass domain (tun_bypass_learn.go).
 
 const (
 	// TUNBypassInterval is how often the keeper re-resolves the bypass domains.
@@ -140,6 +142,7 @@ func (m *Manager) RunTUNBypassRoutes(ctx context.Context) error {
 		return nil
 	}
 	keeper := newTUNBypassKeeper(table, m.resolveBypassDomain, filepath.Join(m.runtimeDir, tunBypassStateFile), m.logger)
+	keeper.learn = m.learnBypassConnections
 	return keeper.run(ctx, &m.bypass, TUNBypassInterval)
 }
 
@@ -184,6 +187,7 @@ type bypassKey struct {
 type tunBypassKeeper struct {
 	table     ruleTable
 	resolve   bypassResolver
+	learn     bypassLearner // optional: addresses from live connections
 	statePath string
 	logger    *slog.Logger
 	now       func() time.Time
@@ -247,16 +251,14 @@ func (k *tunBypassKeeper) step(ctx context.Context, domains []string) string {
 			// Not running yet, or the answer failed: known addresses stay.
 			continue
 		}
-		for _, addr := range addrs {
-			addr = addr.Unmap()
-			if !bypassRoutable(addr) {
-				continue
-			}
-			key := bypassKey{Domain: domain, Addr: addr}
-			if _, known := k.seen[key]; !known {
-				changed = true
-			}
-			k.seen[key] = now
+		changed = k.note(domain, addrs, now) || changed
+	}
+	if k.learn != nil {
+		learnCtx, cancel := context.WithTimeout(ctx, 2*tunBypassQueryTimeout)
+		learned := k.learn(learnCtx, domains)
+		cancel()
+		for _, domain := range domains {
+			changed = k.note(domain, learned[domain], now) || changed
 		}
 	}
 	changed = k.trim() || changed
@@ -264,6 +266,23 @@ func (k *tunBypassKeeper) step(ctx context.Context, domains []string) string {
 		k.save(now)
 	}
 	return k.reconcile(ctx)
+}
+
+// note marks addrs as seen for domain now; it reports a new address.
+func (k *tunBypassKeeper) note(domain string, addrs []netip.Addr, now time.Time) bool {
+	changed := false
+	for _, addr := range addrs {
+		addr = addr.Unmap()
+		if !bypassRoutable(addr) {
+			continue
+		}
+		key := bypassKey{Domain: domain, Addr: addr}
+		if _, known := k.seen[key]; !known {
+			changed = true
+		}
+		k.seen[key] = now
+	}
+	return changed
 }
 
 // bypassRoutable leaves out addresses that must not be pinned to the main
