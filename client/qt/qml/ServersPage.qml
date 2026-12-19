@@ -1,0 +1,105 @@
+// 服务器 (docs/CLIENT_UNIFY.md §6.3, §7): the remote hx-pxyd servers this machine's daemon manages, each with a
+// status light, version, data plane and today's traffic; add (HTTPS + API key or SSH tunnel), test, delete, and
+// "切换到此服务器", which points 节点 / 出口 / 中转 at that server until 返回本机. State is in serverRemotes (C++).
+import QtQuick
+import QtQuick.Layouts
+import HxUi
+
+Page {
+    id: page
+    function closeOverlays() { addDlg.close(); removeDlg.close(); }
+    // screenshot mode: "servers-add" opens the filled add dialog, "servers-remote" switches to the first live remote
+    function demo(name) {
+        contentY = 0;
+        if (name === "servers-add") addDlg.demoFill();
+        if (name === "servers-remote") {
+            for (let i = 0; i < serverRemotes.remotes.count; ++i) {
+                const id = serverRemotes.remotes.idAt(i);
+                if (id.length > 0) { serverRemotes.switchTo(id); return; }
+            }
+        }
+    }
+
+    title: "服务器"
+    subtitle: serverRemotes.remote ? "正在管理 「" + serverRemotes.targetName + "」 · 节点, 出口与中转页作用于这台服务器"
+                                   : serverRemotes.remotes.count + " 台远程服务器 · 节点, 出口与中转页现在作用于本机"
+    actions: [
+        Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新并测试"; loading: serverRemotes.loading; onClicked: serverRemotes.refresh() },
+        Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "添加服务器"; onClicked: addDlg.openAs("https") }
+    ]
+
+    onVisibleChanged: if (visible) serverRemotes.refresh()
+    Component.onCompleted: serverRemotes.refresh()
+
+    Banner { Layout.fillWidth: true; shown: serverRemotes.error.length > 0; tone: "error"; text: serverRemotes.error }
+
+    Card {
+        Layout.fillWidth: true
+        title: "本机"
+        subtitle: "桌面上的 hx-pxyd; 远程服务器经它登记与转发, 界面只连它"
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.space3
+            Rectangle { width: 10; height: 10; radius: 5; color: backend.connected ? Theme.success : Theme.destructive }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                RowLayout {
+                    spacing: Theme.space2
+                    Text { text: "本机 hx-pxyd"; color: Theme.foreground; font.pixelSize: Theme.fontBody; font.weight: Font.Medium }
+                    Badge { visible: !serverRemotes.remote; text: "当前"; tone: "brand"; dot: true }
+                }
+                Text { text: backend.settings.effectiveBaseUrl; color: Theme.mutedForeground; font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall }
+            }
+            Button {
+                visible: serverRemotes.remote
+                size: "sm"
+                kind: "secondary"
+                iconName: "house"
+                text: "返回本机"
+                onClicked: serverRemotes.switchLocal()
+            }
+        }
+    }
+
+    Card {
+        Layout.fillWidth: true
+        title: "远程服务器"
+        subtitle: "服务器形态的 hx-pxyd; 管理请求经本机守护进程转发, 不经过任何代理流量"
+        Repeater {
+            model: serverRemotes.remotes
+            delegate: RemoteRow {
+                Layout.fillWidth: true
+                onRemoveAsked: (rid, name) => { removeDlg.targetId = rid; removeDlg.title = "删除服务器「" + name + "」"; removeDlg.open(); }
+            }
+        }
+        EmptyState {
+            Layout.fillWidth: true
+            visible: serverRemotes.remotes.count === 0 && !serverRemotes.loading
+            iconName: "hard-drive"
+            title: "还没有远程服务器"
+            text: "添加一台 hx-pxyd: 经 HTTPS + API Key, 或经 SSH 隧道 (不用在服务器上开公网端口)"
+            actionText: "添加服务器"
+            actionIcon: "plus"
+            onAction: addDlg.openAs("https")
+        }
+    }
+
+    Text {
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: "API Key 由本机守护进程用主密钥加密保存, 只显示掩码, 不写进界面的设置文件。SSH 隧道由守护进程按需打开, 闲置 10 分钟关闭。"
+        color: Theme.textFaint
+        font.pixelSize: Theme.fontCaption
+    }
+
+    AddRemoteDialog { id: addDlg }
+    ConfirmDialog {
+        id: removeDlg
+        property string targetId: ""
+        text: "只删除本机的登记与保存的 API Key; 远程服务器上的配置不受影响"
+        confirmText: "删除"
+        danger: true
+        onAccepted: serverRemotes.remove(targetId)
+    }
+}
