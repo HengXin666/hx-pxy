@@ -33,8 +33,8 @@ ScreenshotRunner::ScreenshotRunner(QQuickWindow *window, Backend *backend, QStri
 }
 
 QStringList ScreenshotRunner::allShots() {
-    return {"overview", "proxies", "proxies-menu", "profiles", "profiles-editor", "profiles-import",
-            "connections", "rules", "logs", "settings", "settings-about"};
+    return {"overview", "proxies", "proxies-menu", "proxies-speedtest", "profiles", "profiles-editor",
+            "profiles-import", "connections", "rules", "rules-expanded", "logs", "settings", "settings-about"};
 }
 
 void ScreenshotRunner::start() {
@@ -75,7 +75,9 @@ void ScreenshotRunner::next() {
     if (m_shot == 0) m_backend->settings()->overrideTheme(m_themes.at(m_theme));
     QObject *root = m_window;
     QMetaObject::invokeMethod(root, "prepareShot", Q_ARG(QVariant, m_shots.at(m_shot)));
-    QTimer::singleShot(kSettleMs, this, &ScreenshotRunner::grab);
+    // the speed test shot waits for the mock's run to draw a graph
+    const bool slow = m_shots.at(m_shot).contains(QLatin1String("speedtest"));
+    QTimer::singleShot(slow ? 5000 : kSettleMs, this, &ScreenshotRunner::grab);
 }
 
 void ScreenshotRunner::grab() {

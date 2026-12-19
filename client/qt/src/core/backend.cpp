@@ -36,7 +36,28 @@ Backend::Backend(AppSettings *settings, QObject *parent)
       m_ruleModel(new RuleModel(this)),
       m_ruleFilter(new RuleFilter(m_ruleModel, this)),
       m_profiles(new ProfileModel(this)),
-      m_traffic(new TrafficHistory(this)) {
+      m_traffic(new TrafficHistory(this)),
+      m_prefs(new UiPrefs(this)),
+      m_speedTest(new SpeedTest(m_api, m_prefs, this)),
+      m_ruleGroups(new RuleGroupModel(this)),
+      m_ruleProviders(new RuleProviderModel(this)),
+      m_ruleDebounce(new QTimer(this)) {
+    // 代理 page node order and the 规则 grouping persist in UiPrefs; the models follow them.
+    const auto applyPrefs = [this] {
+        m_groups->setSortMode(m_prefs->proxySort());
+        m_groups->setHideUnreachable(m_prefs->hideUnreachable());
+        m_ruleGroups->setBy(m_prefs->ruleGroupBy());
+    };
+    applyPrefs();
+    connect(m_prefs, &UiPrefs::changed, this, applyPrefs);
+    m_ruleDebounce->setSingleShot(true);
+    m_ruleDebounce->setInterval(250);
+    connect(m_ruleDebounce, &QTimer::timeout, this, &Backend::refreshRuleView);
+    connect(m_ruleGroups, &RuleGroupModel::queryChanged, this, [this] {
+        if (m_prefs->ruleGroupBy() != m_ruleGroups->by()) m_prefs->setRuleGroupBy(m_ruleGroups->by());
+        m_ruleGroups->setLoading(true);
+        m_ruleDebounce->start();
+    });
     connect(m_main, &api::EventStream::event, this, &Backend::onEvent);
     connect(m_connStream, &api::EventStream::event, this, &Backend::onEvent);
     connect(m_main, &api::EventStream::opened, this, [this] {
@@ -208,6 +229,10 @@ void Backend::refreshProfiles() {
 void Backend::refreshRules() {
     m_api->get("/rules", this, [this](const api::Reply &r) {
         if (r.ok()) m_ruleModel->replace(api::rulesFromJson(r.json().array()));
+    });
+    refreshRuleView();
+    m_api->get("/rule-providers", this, [this](const api::Reply &r) {
+        if (r.ok()) m_ruleProviders->replace(r.json().array());
     });
 }
 
