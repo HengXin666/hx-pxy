@@ -102,4 +102,5 @@ private:
     int m_cols = 100;
     int m_rows = 30;
     quint64 m_generation = 0;  // replies of an earlier open() are ignored
+    QString m_forgetting;  // a remote whose session DELETE is in flight: its status check waits for it
 };

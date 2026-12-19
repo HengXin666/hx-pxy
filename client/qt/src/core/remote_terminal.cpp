@@ -110,7 +110,9 @@ void RemoteTerminal::open(const QString &id) {
 }
 
 void RemoteTerminal::check() {
-    if (m_id.isEmpty()) return;
+    // forget() then open(): the DELETE and this GET may run on parallel connections; ask only after the daemon
+    // dropped the session, else the reopen finds it still held and connects without a code
+    if (m_id.isEmpty() || m_id == m_forgetting) return;
     sync();
     const quint64 generation = m_generation;
     m_api->get(QStringLiteral("/remotes/%1/api/terminal/status").arg(ApiClient::seg(m_id)), this,
@@ -225,5 +227,12 @@ void RemoteTerminal::forget() {
     close();
     if (id.isEmpty()) return;
     sync();
-    m_api->del(QStringLiteral("/remotes/%1/terminal/session").arg(ApiClient::seg(id)), this, [](const Reply &) {}, false);
+    m_forgetting = id;
+    m_api->del(QStringLiteral("/remotes/%1/terminal/session").arg(ApiClient::seg(id)), this,
+               [this, id](const Reply &) {
+                   if (m_forgetting != id) return;
+                   m_forgetting.clear();
+                   if (m_id == id && m_state == QLatin1String("checking")) check();
+               },
+               false);
 }
