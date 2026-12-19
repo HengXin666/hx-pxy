@@ -41,6 +41,18 @@ public:
     // Path prefix after the base URL: /api/v1/client (default) or /api/v1 for the server routes (节点 page).
     void setPrefix(const QString &prefix) { m_prefix = prefix; }
 
+    // The connection target of the server routes (docs/CLIENT_UNIFY.md §6.3 Target): this daemon's /api/v1, or a
+    // remote managed through it at /api/v1/remotes/{id}/api. `publicBase` is where the target's token-addressed
+    // routes (/sub/<token>) are fetched: unused for this daemon (its own base), the remote's https URL, or empty
+    // when the remote is only reachable through the daemon's ssh tunnel. Set on the main client; pages follow it.
+    void setServerTarget(const QString &remoteId, const QString &publicBase);
+    QString serverPrefix() const;
+    bool serverRemote() const { return !m_remoteId.isEmpty(); }
+    QString serverRemoteId() const { return m_remoteId; }
+    QString serverPublicBase() const { return serverRemote() ? m_remotePublic : m_base; }
+    // Copies base URL, token and the server prefix of `main`: what every server page does before a request.
+    void followServer(const ApiClient &main);
+
     // Last revision the daemon reported. Authoritative sources (state event, GET /status) set it;
     // response headers only move it forward, so a late reply cannot roll it back.
     quint64 revision() const { return m_revision; }
@@ -74,6 +86,8 @@ private:
     QString m_base;
     QByteArray m_token;
     QString m_prefix = QStringLiteral("/api/v1/client");
+    QString m_remoteId;
+    QString m_remotePublic;
     quint64 m_revision = 0;
 };
 

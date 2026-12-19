@@ -26,10 +26,10 @@ ServerRelay::ServerRelay(ApiClient *main, QObject *parent)
 }
 
 void ServerRelay::sync() {
-    for (ApiClient *c : {m_api, m_pub}) {
-        c->setBaseUrl(m_main->baseUrl());
-        c->setToken(m_main->token());
-    }
+    m_api->followServer(*m_main);
+    // /sub/<token> carries its credential in the path; the local token never goes to a remote host
+    m_pub->setBaseUrl(m_main->serverPublicBase());
+    m_pub->setToken(m_main->serverRemote() ? QByteArray() : m_main->token());
 }
 
 void ServerRelay::begin() {
