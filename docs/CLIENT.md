@@ -156,8 +156,11 @@ Web 控制台 ──────┤                                             
   白名单模式不加), 所以应用拿到真实 IP; 规则表最前加 `DOMAIN-SUFFIX,<域名>,DIRECT`。守护进程每 15 秒 (以及每次应用后)
   向 Mihomo 自己的 DNS (`/dns/query`) 查 A / AAAA, 每个地址写一条 `ip rule to <ip> lookup main priority 8990 protocol 161`,
   排在 Mihomo auto-route 的 9000+ 之前。连接建立时内核就按 main 表选了物理网卡和源地址, 之后与 Mihomo 无关:
-  热更新, 重启数据面或 hx-pxyd 都不会断已绕过的连接。地址最后一次出现在 DNS 应答里 24 小时后才删除; 状态存在
+  热更新, 重启数据面或 hx-pxyd 都不会断已绕过的连接。地址最后一次出现在 DNS 应答 (或活动连接) 里 24 小时后才删除; 状态存在
   `<runtimeDir>/tun-bypass-routes.json`, 重启后接着用。守护进程只碰 protocol 161 + priority 8990 的规则, 停止和重载时不清空
+  自带 HTTPDNS 的应用 (不问 Mihomo 的 DNS, 如微信输入法) 的地址从它们经 TUN 的连接学: 守护进程同时读 Mihomo 的 `/connections`,
+  嗅探出的域名命中绕过列表时, 按连接的源地址端口在 `/proc/net/tcp{,6}` 找到应用真正拨的地址并加规则。所以这类应用连一个新地址时,
+  第一条连接仍走 TUN (规则 DIRECT), 之后的连接才绕过
 - `cidrs`: 加进 TUN 的 `route-exclude-address`
 - `uids`: 加进 TUN 的 `exclude-uid` (在 65534 之后)
 - 写 ip rule 需要 CAP_NET_ADMIN: Qt 客户端"开启 TUN"的一次性 pkexec 授权同时给 Mihomo 和数据目录里的 hx-pxyd 加能力。
