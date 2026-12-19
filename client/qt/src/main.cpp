@@ -16,6 +16,9 @@
 #include "api/api_client.h"
 #include "app/single_instance.h"
 #include "core/server_nodes.h"
+#include "core/server_egress.h"
+#include "core/server_groups.h"
+#include "core/server_residential.h"
 #include "core/app_settings.h"
 #include "core/backend.h"
 #include "core/client_status.h"
@@ -60,6 +63,7 @@ void registerTypes() {
     qmlRegisterAnonymousType<SpeedTest>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<RuleGroupModel>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<RuleProviderModel>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<KeyedRowModel>("HxPxy.Backend", 1);
     // created by pages (import HxPxy.Backend): the 拓扑 aggregation and the 概览 出口 IP lookup
     qmlRegisterType<TopologyModel>("HxPxy.Backend", 1, 0, "TopologyModel");
     qmlRegisterType<ExitIpProbe>("HxPxy.Backend", 1, 0, "ExitIpProbe");
@@ -90,7 +94,7 @@ int main(int argc, char *argv[]) {
     cli.addHelpOption();
     cli.addVersionOption();
     const QCommandLineOption hidden("hidden", "Start in the tray without showing the window.");
-    const QCommandLineOption page("page", "Open on page <n>: 0 概览 1 代理 2 配置 3 连接 4 规则 5 日志 6 设置 7 拓扑 8 测试 9 节点.", "n");
+    const QCommandLineOption page("page", "Open on page <n>: 0 概览 1 代理 2 配置 3 连接 4 规则 5 日志 6 设置 7 拓扑 8 测试 9 节点 10 出口.", "n");
     const QCommandLineOption theme("theme", "Theme for this session: system, dark or light.", "theme");
     const QCommandLineOption shotDir("screenshot-dir", "Write page screenshots to <dir>.", "dir");
     const QCommandLineOption shotAll("screenshot-all", "Capture every page in dark and light, then exit.");
@@ -173,9 +177,15 @@ int main(int argc, char *argv[]) {
     brand::setResolver(&hxui::HxBrands::brandFor);
     PlasmoidInstaller plasmoid;  // before the engine: QML bindings read it until the engine is gone
     ServerNodes serverNodes(backend.apiClient());  // 节点 page: the daemon's own pool (/api/v1)
+    ServerResidential serverResidential(backend.apiClient());  // 节点 · 住宅 tab
+    ServerGroups serverGroups(backend.apiClient(), backend.groups());  // 出口 page
+    ServerEgress serverEgress(backend.apiClient());
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("serverNodes", &serverNodes);
+    engine.rootContext()->setContextProperty("serverResidential", &serverResidential);
+    engine.rootContext()->setContextProperty("serverGroups", &serverGroups);
+    engine.rootContext()->setContextProperty("serverEgress", &serverEgress);
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
     engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
     engine.rootContext()->setContextProperty("appUpdater", &updater);
@@ -214,7 +224,7 @@ int main(int argc, char *argv[]) {
     // Without a tray there is no way back to a hidden window, so show it regardless of --hidden.
     if (screenshot || !cli.isSet(hidden) || !tray || !tray->available()) raise(window);
     window->setProperty("trayAvailable", tray && tray->available());
-    if (cli.isSet(page)) window->setProperty("page", qBound(0, cli.value(page).toInt(), 9));
+    if (cli.isSet(page)) window->setProperty("page", qBound(0, cli.value(page).toInt(), 10));
 
     ScreenshotRunner *runner = nullptr;
     if (screenshot) {
