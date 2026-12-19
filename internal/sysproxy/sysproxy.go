@@ -2,7 +2,6 @@
 // back what was there before. Every change is preceded by a restore record,
 // so a crash never leaves the desktop pointing at a proxy that is gone.
 //
-// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
 // and docs/CLIENT_API.md §6.
 package sysproxy
 
@@ -40,6 +39,10 @@ type ExecRunner struct{}
 
 const commandTimeout = 5 * time.Second
 
+/*
+客户端形态后端: Clash profile 合并进 hx-pxy 自己的数据面文档
+.agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
+*/
 func (ExecRunner) Run(ctx context.Context, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()

@@ -2,7 +2,14 @@
 
 Status: implemented
 
-Decision-ID: client-c4-brands-filter
+Decision-ID: client-c4-proxies-rules-connections
+
+## Code
+
+- `client/qt/src/core/backend_latency.cpp`
+- `client/qt/src/models/brand_match.cpp`
+
+## Context
 
 Extends [客户端整组测速流式化](2026-12-19-client-latency-streaming.md): 它的每组上限 8 现在再加一个所有组共享的上限。
 
@@ -13,7 +20,7 @@ Extends [客户端整组测速流式化](2026-12-19-client-latency-streaming.md)
 过滤和连接详情抽屉。难点是连接页: 2000 条连接每秒一刷, 如果每行每次在 QML 里跑 `HxBrands.brandFor`
 (遍历几百个关键词), 一秒就是几十万次字符串匹配。
 
-## Code
+## Implementation
 
 - `client/qt/src/models/brand_match.h`, `client/qt/src/models/brand_match.cpp` (`brand::forName` / `forHost` / `forRule`, 缓存, `hostKey`, `flagOf`)
 - `client/qt/src/models/node_filter.h`, `client/qt/src/models/node_filter.cpp` (`NodeFilter::parse`)

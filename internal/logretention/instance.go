@@ -57,8 +57,11 @@ func InstanceRoot(homeDirectory string) string {
 //
 // 它必须与 internal/dataplane/mihomo 的 shortControllerSocketPath 给出同一个路径:
 // 那个包按运行目录 sha256 的前 8 字节建目录, 这里用同样的算法算出"当前活跃"的那一个,
-// 交给白名单排除。算法不同 = 保护错对象 (删掉正在用的目录)。见
-// .agents/notes/implemented/architecture/2026-10-14-controller-socket-path-must-match-the-data-plane.md。
+// 交给白名单排除。算法不同 = 保护错对象 (删掉正在用的目录)。见声明顶部的决策引用
+/*
+控制面 socket 路径必须与数据面一致
+.agents/notes/implemented/architecture/2026-10-14-controller-socket-path-must-match-the-data-plane.md
+*/
 func InstanceDirectory(homeDirectory, runtimeDirectory string) string {
 	root := InstanceRoot(homeDirectory)
 	trimmed := strings.TrimSpace(runtimeDirectory)

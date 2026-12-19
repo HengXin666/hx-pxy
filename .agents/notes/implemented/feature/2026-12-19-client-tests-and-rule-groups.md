@@ -4,6 +4,14 @@ Status: implemented
 
 Decision-ID: client-tests-and-rule-groups
 
+## Code
+
+- `internal/api/client_probe_routes.go`
+- `internal/clientprofile/probe.go`
+- `internal/dataplane/mihomo/client_providers.go`
+
+## Context
+
 Partially superseded: Qt 客户端的整组测速与优选改为客户端逐节点流式发起, 见
 [Qt 客户端的整组测速, 优选与真延迟改为客户端流式](2026-12-19-client-latency-streaming.md); 下文 `POST /groups/{name}/best` 仍保留。
 
@@ -16,7 +24,7 @@ RULE-SET 只显示名字, 看不出里面有多少条, 也不能更新。
 Mihomo 的 `/proxies/{name}/delay` 每次新建到节点的连接, 测出来的是握手加一次请求; 它的混合端口按规则走, 没有
 「这一个请求走指定节点」的接口。控制面又不能直连节点替用户转发流量 (AGENTS.md §1)。
 
-## Code
+## Implementation
 
 - `internal/clientprofile/probe.go` (测试入口, 真延迟, 优选)
 - `internal/clientprofile/speedtest.go` (网速测试)

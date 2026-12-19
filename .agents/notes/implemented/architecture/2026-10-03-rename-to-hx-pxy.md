@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: rename-to-hx-pxy
+
+## Code
+
+- `cmd/hx-pxyd/main.go`
+
 ## Problem
 
 同一个项目在仓库里同时存在四种写法, 覆盖了从品牌名到磁盘路径的每一层:

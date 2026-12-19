@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: delete-service-must-not-delete-shared-group
+
+## Code
+
+- `internal/proxygroup/service.go`
+- `web/src/pages/routing-page.tsx`
+
 ## Problem
 
 **用户原话**: 「DELETE /api/v1/listeners/listener-c38b41fc88bc612c686048e0?version=2 这个都失败了,

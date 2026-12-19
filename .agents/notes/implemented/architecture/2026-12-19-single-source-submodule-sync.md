@@ -4,12 +4,16 @@ Status: implemented
 
 Decision-ID: single-source-submodule-sync
 
+## Code
+
+- `.github/workflows/sync-consumers.yml`
+
 ## Problem
 
 hx-pxy 曾有三份源码: 本仓库, HX-BCP 的 `packages/proxy` (git subtree 副本, 在副本里单独加过功能),
 HX-Jungle 的 `toolbox/hx-pxy` (子模块)。修复要手工 subtree 拉取, 两边经常只更新了一边, 已经分叉过一次。
 
-## Code
+## Implementation
 
 - `.github/workflows/sync-consumers.yml`
 

@@ -6,8 +6,6 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/auth"
 )
 
-// Agent Note: .agents/notes/implemented/architecture/2026-10-01-api-cannot-grow-the-group-graph.md
-//
 // This file owns one decision: which write surfaces an API-key caller may not
 // use while the operator has the group-creation guard on. It is deliberately a
 // separate file because the decision has three call sites (proxy-groups,
@@ -43,6 +41,10 @@ var groupCreationGuardPaths = map[string]struct{}{
 // who turns the guard on expects the next request to obey it, and the settings
 // service caches nothing. The cost is one metadata read on three write paths,
 // which is noise next to the writes themselves.
+/*
+机机凭据不许再长代理组 —— 闸门落在请求路径上, 而不是领域服务里
+.agents/notes/implemented/architecture/2026-10-01-api-cannot-grow-the-group-graph.md
+*/
 func (s *Server) denyMachineGroupCreation(request *http.Request, session auth.Session) bool {
 	if request.Method != http.MethodPost {
 		return false

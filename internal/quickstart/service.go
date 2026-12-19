@@ -122,6 +122,10 @@ type Service struct {
 	services      ProxyServiceService
 }
 
+/*
+能力目录是接口面的运行时事实来源, 并配一条一次调用跑通的写入路径
+.agents/notes/implemented/feature/2026-09-16-admin-capability-catalog.md
+*/
 func NewService(subscriptions SubscriptionService, services ProxyServiceService) (*Service, error) {
 	if subscriptions == nil || services == nil {
 		return nil, errors.New("quick start requires the subscription and proxy service applications")

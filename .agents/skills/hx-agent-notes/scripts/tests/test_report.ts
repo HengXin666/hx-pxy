@@ -201,7 +201,9 @@ test('many findings at one location retain counts and bounded detail', async t =
   await f.invoke()
   assert.equal(f.calls.length, 1)
   assert.ok(f.calls[0].body.includes('45 项待审核'))
-  assert.ok(f.calls[0].body.includes('其余 37 项'))
+  assert.equal(f.calls[0].kind, 'pr-create')
+  assert.ok(f.calls[0].body.includes('code-only-diff=45'))
+  assert.ok(!f.calls[0].body.includes('example.md'))
 })
 
 test('diff positions count later hunk headers and removed lines', () => {
@@ -259,7 +261,7 @@ test('deleted files outside the latest commit use the exact comparison base', as
   assert.ok(f.calls[0].body.includes(`/blob/${f.data.base_commit}/src/a.py#L3`))
 })
 
-test('push summaries explain the full range and prioritize errors after review findings', async t => {
+test('push summaries retain all severity and rule counts without details', async t => {
   const f = fixture(t)
   f.context.payload.workflow_run.event = 'push'
   f.data.mode = 'diff'
@@ -269,13 +271,11 @@ test('push summaries explain the full range and prioritize errors after review f
   f.data.issues.push(error)
   f.save()
   await f.invoke()
-  const inline = f.calls.find(call => call.path === 'src/a.py')
-  assert.ok(inline.body.includes('1 项错误, 0 项待审核'))
-  const summary = f.calls.find(call => !call.path)
-  assert.ok(summary.body.includes('0 项错误, 50 项待审核'))
-  assert.ok(summary.body.includes(`/compare/${f.data.base_commit}...${sha}`))
-  assert.ok(summary.body.includes('resource-review: 50'))
-  assert.ok(summary.body.includes('其余 42 项'))
+  assert.equal(f.calls.length, 1)
+  const summary = f.calls[0]
+  assert.ok(summary.body.includes('1 项错误, 50 项待审核'))
+  assert.ok(summary.body.includes('resource-review=50'))
+  assert.ok(summary.body.includes('anchor-cardinality=1'))
   assert.ok(!summary.body.includes('assets/49.md'))
   const original = JSON.parse(require('node:fs').readFileSync('.agent-notes-report/agent-notes-report.json', 'utf8'))
   assert.equal(original.issues.length, 51)

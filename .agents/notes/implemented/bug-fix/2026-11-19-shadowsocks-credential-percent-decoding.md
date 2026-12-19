@@ -4,6 +4,10 @@ Status: implemented
 
 Decision-ID: shadowsocks-credential-percent-decoding
 
+## Code
+
+- `internal/nodeparse/share_uri.go`
+
 ## Problem
 
 2026-11-19 数据面所有 Apply 返回 502: 候选配置里一个 `ss`
@@ -11,10 +15,6 @@ Decision-ID: shadowsocks-credential-percent-decoding
 `%3D` 是 URL userinfo 里的 `=`, 不是密码字节; 直接写入候选配置后密码少了 base64 的末尾填充,
 mihomo 解码密钥失败。分享链接的 userinfo 是 URL 组件, 必须按百分号解码后才得到真正的
 `cipher:password`。
-
-## Code
-
-- `internal/nodeparse/share_uri.go`
 
 ## Decision
 

@@ -16,6 +16,10 @@ struct State {
     int calls = 0;
 };
 
+/**
+ * 代理 / 规则 / 连接页的品牌图标在 C++ 里按名称和主机匹配一次并缓存, 节点过滤改成可解析的语法, 测速并发全局封顶
+ * .agents/notes/implemented/feature/2026-12-19-client-c4-proxies-rules-connections.md
+ */
 State &state() {
     static State s;
     return s;

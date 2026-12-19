@@ -7,8 +7,7 @@ import (
 )
 
 // DockerAccessEntryRecord links a proxy service listener to the companion
-// listener created so containers can dial it. See
-// .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md.
+// listener created so containers can dial it.
 type DockerAccessEntryRecord struct {
 	ListenerID      string
 	EntryListenerID string
@@ -21,6 +20,10 @@ type DockerAccessEntryRecord struct {
 
 // CreateDockerAccessEntry stores a link. A second link for the same source or
 // the same companion is a conflict.
+/*
+Docker access offers a previewed companion entry instead of a dead end
+.agents/notes/implemented/feature/2026-10-15-docker-access-entry.md
+*/
 func (s *Store) CreateDockerAccessEntry(ctx context.Context, record DockerAccessEntryRecord) error {
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO docker_access_entries(listener_id, entry_listener_id, bind_target, created_at)

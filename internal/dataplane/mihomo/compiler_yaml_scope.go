@@ -5,7 +5,6 @@ package mihomo
 // is pinned to a node. Callers must not recover that from the rule text: a
 // group name may contain the "), " separator, and the last "), " is then not
 // the action boundary.
-// See .agents/notes/implemented/feature/2026-10-18-yaml-routing-intent.md.
 type sharedUserRule struct {
 	Text    string
 	GroupID string

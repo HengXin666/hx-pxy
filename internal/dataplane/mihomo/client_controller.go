@@ -20,11 +20,15 @@ import (
 
 // This file implements clientprofile.Dataplane: the client API reaches the
 // running Mihomo only through these methods, over the control socket.
-// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
 
 var _ clientprofile.Dataplane = (*Manager)(nil)
 
 // WithClientSource merges the desktop profile into every compiled document.
+/*
+客户端形态后端: Clash profile 合并进 hx-pxy 自己的数据面文档
+.agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
+.agents/notes/implemented/feature/2026-12-19-client-topology.md
+*/
 func WithClientSource(source ClientSource) ManagerOption {
 	return func(manager *Manager) error {
 		manager.compiler.SetClientSource(source)

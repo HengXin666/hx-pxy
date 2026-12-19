@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: terminal-subpage-scroll-container
+
+## Code
+
+- `web/src/components/terminal/docker-page.tsx`
+
 ## Problem
 
 终端页的 `main` 在 `lg` 断点是 `lg:h-full lg:overflow-hidden` —— 也就是说**它把高度锁死且不滚动**。

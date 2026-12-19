@@ -2,6 +2,14 @@
 
 Status: implemented
 
+Decision-ID: source-class-drives-probe-policy
+
+## Code
+
+- `internal/store/node_quality.go`
+- `web/src/components/create-subscription-form.tsx`
+- `web/src/lib/types.ts`
+
 ## Problem
 
 用户的原话:「你连场景都没有办法分类区分吗?」「这只针对于 proxy-pool 并且是明确的状态, 你其他的东西怎么能这么做呢?」「你怎么能把好端多的代理给他删了呢? 代理根本就没几个节点, 你出几个错, 你把他删了干嘛?」

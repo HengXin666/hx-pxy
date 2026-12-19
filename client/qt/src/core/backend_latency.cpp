@@ -2,7 +2,6 @@
 // /real-delay for 真延迟), at most kLatencyConcurrency in flight across every group's run (a shared
 // LatencyBudget; 1 for 真延迟), and its tile updates the moment its answer lands.
 // 优选 is the URL run followed by PUT /groups/{name}, unless the selection moved meanwhile.
-// .agents/notes/implemented/feature/2026-12-19-client-latency-streaming.md
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -16,6 +15,11 @@
 using api::ApiClient;
 using api::Reply;
 
+/**
+ * 代理 / 规则 / 连接页的品牌图标在 C++ 里按名称和主机匹配一次并缓存, 节点过滤改成可解析的语法, 测速并发全局封顶
+ * .agents/notes/implemented/feature/2026-12-19-client-c4-proxies-rules-connections.md
+ * .agents/notes/implemented/feature/2026-12-19-client-latency-streaming.md
+ */
 void Backend::testGroupLatency(const QString &group) {
     if (m_prefs->latencyMode() == QLatin1String("real")) testGroupReal(group);
     else testGroup(group);

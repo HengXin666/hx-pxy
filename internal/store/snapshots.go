@@ -60,7 +60,6 @@ WHERE subscription_id = ? AND status = 'active'
 `, record.SubscriptionID); err != nil {
 		return fmt.Errorf("retire previous subscription snapshot: %w", err)
 	}
-	// Agent Note: ../../.agents/notes/implemented/bug-fix/2026-10-28-snapshot-retire-sweep-cost.md
 	if err := pruneInactiveSnapshotLinks(ctx, transaction, record.SubscriptionID, record.ID); err != nil {
 		return err
 	}

@@ -13,8 +13,7 @@ import (
 // DefaultProxy, DefaultDirect and DefaultReject are the only YAML defaults.
 // None of them is a Mihomo rule by itself. The compiler reads Config.Default
 // and places the inbound catch-all, or the reject lines, around TUN and the
-// residential fallback. See
-// .agents/notes/implemented/feature/2026-10-18-yaml-routing-intent.md.
+// residential fallback.
 const (
 	DefaultProxy  = "proxy"
 	DefaultDirect = "direct"

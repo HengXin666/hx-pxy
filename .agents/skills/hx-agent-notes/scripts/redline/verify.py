@@ -1,6 +1,7 @@
 #!/usr/bin/env -S uv run
 """Strict note gate: exact graph, AST placement, diff pairing, and machine-readable diagnostics."""
 import argparse
+from collections import Counter
 import json
 import sys
 from pathlib import Path, PurePosixPath
@@ -17,7 +18,7 @@ def arguments():
     parser.add_argument('--base', help='比较基线提交; PR 传入 merge-base')
     parser.add_argument('--head', help='读取指定提交的精确文件树')
     parser.add_argument('--staged', action='store_true', help='读取精确暂存区')
-    parser.add_argument('--json', type=Path, help='将全部诊断写入 JSON 文件')
+    parser.add_argument('--json', type=Path, help='完整 JSON 路径, 默认写入 Git 目录 reports/agent-notes-<模式>.json')
     return parser.parse_args()
 
 
@@ -78,23 +79,47 @@ def check(args):
                 head=args.head, changed=sorted(changed), deleted=deleted, issues=issues, ok=not issues)
 
 
+# Separate review notices from actionable structural blockers
+# .agents/notes/implemented/process/2026-10-10-human-review-diagnostics-are-advisory.md
+def has_blocking_issues(issues):
+    advisory = {'baseline-review', 'resource-review', 'policy-review', 'migration-review'}
+    return any(issue['severity'] != 'review' or issue['rule'] not in advisory for issue in issues)
+
+
+# Save full diagnostics before selecting console detail
+# .agents/notes/implemented/process/2026-10-10-gates-save-full-reports.md
 def main():
     args = arguments()
     try:
         result = check(args)
-        code = 0 if result['ok'] else 1
+        code = 1 if has_blocking_issues(result['issues']) else 0
     except (OSError, ValueError, UnicodeError, ImportError) as exc:
         result = dict(version=2, ok=False, head=args.head, issues=[dict(rule='gate-error', path=CONFIG,
                       line=1, message=f'门禁无法完成: {exc}', severity='error', related=[])])
         code = 2
-    if args.json:
-        args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
-    for issue in result['issues']:
-        level = '错误' if issue['severity'] == 'error' else '待审核'
-        print(f"{level} {issue['path']}:{issue['line']} [{issue['rule']}] {issue['message']}")
+    try:
+        output = args.json
+        if output is None:
+            mode = 'staged' if args.staged else 'all' if args.all else 'diff'
+            location = git(args.repo, 'rev-parse', '--path-format=absolute', '--git-path',
+                           f'reports/agent-notes-{mode}.json').decode().strip()
+            output = Path(location)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
+    except (OSError, ValueError) as exc:
+        print(f'Agent Notes: 1 项错误, 类型 report-write-error, 无法保存完整报告: {exc}')
+        return 2
+    if len(result['issues']) <= 10:
+        for issue in result['issues']:
+            level = '错误' if issue['severity'] == 'error' else '待审核'
+            print(f"{level} {issue['path']}:{issue['line']} [{issue['rule']}] {issue['message']}")
     errors = sum(issue['severity'] == 'error' for issue in result['issues'])
-    print(f"Agent Notes: {'通过' if result['ok'] else '需处理'}, {errors} 项错误, {len(result['issues']) - errors} 项待审核")
+    status = '通过' if result['ok'] else '需处理' if code else '待人工审核'
+    print(f"Agent Notes: {status}, {errors} 项错误, {len(result['issues']) - errors} 项待审核")
+    counts = Counter(issue['rule'] for issue in result['issues'])
+    if counts:
+        print('类型: ' + ', '.join(f'{rule}={count}' for rule, count in sorted(counts.items())))
+    print(f'完整报告: {output.resolve()}')
     return code
 
 

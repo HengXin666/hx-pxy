@@ -68,7 +68,10 @@ var nativeProtocols = map[string]struct{}{
 // is up. masque is intentionally absent — it needs an IPv6 endpoint and a
 // different field set (private-key/public-key/ip), which no source we consume
 // provides.
-// See .agents/notes/implemented/feature/2026-10-05-openvpn-outbound-as-first-class-node.md.
+/*
+OpenVPN 出站按一等节点类型支持, 并在编译期注入远程 DNS
+.agents/notes/implemented/feature/2026-10-05-openvpn-outbound-as-first-class-node.md
+*/
 func SupportedProtocols() []string {
 	return []string{"anytls", "hysteria", "hysteria2", "http", "mieru", "openvpn", "shadow-tls", "snell", "socks5", "ss", "ssh", "ssr", "trojan", "tuic", "vless", "vmess", "wireguard"}
 }

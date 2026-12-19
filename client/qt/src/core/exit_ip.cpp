@@ -6,6 +6,10 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
+/**
+ * 概览的出口 IP 由客户端经混合端口按需查询, 不轮询
+ * .agents/notes/implemented/feature/2026-12-19-client-exit-ip.md
+ */
 ExitIpProbe::ExitIpProbe(QObject *parent) : QObject(parent) {
     const QString env = qEnvironmentVariable("HX_PXY_EXIT_IP_URL");
     m_direct = !env.isEmpty();

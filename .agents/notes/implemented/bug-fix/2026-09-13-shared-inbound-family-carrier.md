@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: shared-inbound-family-carrier
+
+## Code
+
+- `internal/listener/shared_inbound.go`
+
 ## Problem
 
 共享入口下, 一个家族的聚合 Listener 原先按**成员协议**建索引: 来一个 `kind=http` 的服务就建一个

@@ -2,6 +2,14 @@
 
 Status: implemented
 
+Decision-ID: yaml-routing-intent
+
+## Code
+
+- `internal/api/mcp_routing.go`
+- `internal/dataplane/mihomo/compiler.go`
+- `internal/routingrules/service.go`
+
 ## Problem
 
 指纹浏览器不能在运行中换代理。一个环境要按目标分流, 就得在 hx-pxy 热更新规则, 而且调用方拿的是一份通用 YAML, 不是 Mihomo 规则文本, 也不是现在这份 JSON 规则文档。
@@ -24,7 +32,7 @@ Status: implemented
 
 ## Alternatives considered
 
-### 让调用方继续 PUT JSON
+### 复用现有: 让调用方继续 PUT JSON
 
 管理页的 `PUT /api/v1/routing-rules` 只替换 `rule_sets`。`default` 和 `applies_to` 留在已存文档里, 热更新和回滚仍走原来的锁。否决把 PUT 当作浏览器的接口: 调用方拿的是 YAML, 不是这份 JSON 规则集。整份意图由 `POST /api/v1/routing-rules/apply` 替换。
 

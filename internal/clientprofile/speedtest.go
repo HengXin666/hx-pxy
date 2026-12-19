@@ -15,7 +15,6 @@ import (
 // listener (probe.go) and report the rate while it runs. Bounded three ways:
 // a byte cap, a time cap, and the caller's context (closing the stream
 // cancels it). One test at a time, shared with real latency.
-// See .agents/notes/implemented/feature/2026-12-19-client-tests-and-rule-groups.md.
 
 const (
 	DefaultSpeedTestURL      = "https://speed.cloudflare.com/__down?bytes=25000000"

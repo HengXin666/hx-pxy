@@ -73,8 +73,6 @@ type ListenerCreateRequest struct {
 	// means the same thing. A top-level group_id was rejected: UpdateRequest
 	// already uses that name for "the service being updated", and this
 	// repository has paid before for letting one name carry two roles.
-	//
-	// See .agents/notes/implemented/feature/2026-10-14-reuse-existing-group-for-an-entry.md.
 	ProxyGroupID string `json:"proxy_group_id,omitempty"`
 	// NodeID publishes this service on exactly one node and creates no group of
 	// its own: the listener pins the node and fills the row's NOT NULL group
@@ -89,8 +87,6 @@ type ListenerCreateRequest struct {
 	// dialer_proxy_group_id when using it: a pinned service has no group policy,
 	// and accepting those fields while ignoring them is the silent divergence
 	// this repository has already paid for.
-	//
-	// See .agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md.
 	NodeID string `json:"node_id,omitempty"`
 }
 
@@ -108,8 +104,6 @@ type ListenerUpdateRequest struct {
 	// stored pin: a composite update that does not mention the pin must not
 	// release it, because "rename this service" would otherwise silently move
 	// its egress onto whichever group the row happens to anchor to.
-	//
-	// See .agents/notes/implemented/simplification/2026-10-01-service-shape-follows-source-class.md.
 	NodeID string `json:"node_id,omitempty"`
 	// ClearNodePin releases the pin explicitly and hands the service back to
 	// its group. It exists because an omitted NodeID means "keep", so the two
@@ -164,8 +158,7 @@ func NewService(groups GroupService, listeners ListenerService, settings Setting
 // listener.proxy_group_id names one — reused as-is. Reuse exists so a residential
 // channel (provider + channel, which owns a proxy group but is not a
 // subscription) can gain extra entry points without a second group being built
-// for the same exits. See
-// .agents/notes/implemented/feature/2026-10-14-reuse-existing-group-for-an-entry.md.
+// for the same exits.
 func (s *Service) Create(ctx context.Context, request CreateRequest) (ServiceRecord, error) {
 	reuseGroupID := strings.TrimSpace(request.Listener.ProxyGroupID)
 	reusing := reuseGroupID != ""
@@ -466,6 +459,10 @@ func (s *Service) Update(ctx context.Context, request UpdateRequest) (ServiceRec
 // different proxy group. The composite update exists so a service's group and
 // its entry point stay consistent; re-pointing a foreign listener would silently
 // empty the service that owned it.
+/*
+代理服务 PUT 的地址被丢弃, 且可改到别人的 Listener
+.agents/notes/implemented/bug-fix/2026-09-29-proxy-service-update-target-and-listener-ownership.md
+*/
 func (s *Service) ensureListenerOwnedBy(ctx context.Context, listenerID, groupID string) error {
 	listenerID = strings.TrimSpace(listenerID)
 	if listenerID == "" {

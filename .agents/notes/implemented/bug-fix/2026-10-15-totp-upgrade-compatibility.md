@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: totp-upgrade-compatibility
+
+## Code
+
+- `internal/auth/totp.go`
+
 ## Problem
 
 An enabled authenticator stored by HX-ProxyGroup uses `hx-proxygroup/admin-totp/v1`

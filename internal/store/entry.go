@@ -10,7 +10,6 @@ import (
 )
 
 // EntryTenantRecord is one client account of the unified entry.
-// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
 type EntryTenantRecord struct {
 	ID             string
 	Name           string
@@ -46,6 +45,10 @@ const entryTenantColumns = `id, name, secret_sealed, pools, resi_quota_bytes, re
     total_bytes, enabled, note, version, created_at, updated_at`
 
 // CreateEntryTenant inserts a tenant, a duplicate name is ErrConflict.
+/*
+统一入口用用户名方言选出口, 槽位与节点分离
+.agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
+*/
 func (s *Store) CreateEntryTenant(ctx context.Context, record EntryTenantRecord) (EntryTenantRecord, error) {
 	now := time.Now().UTC()
 	record.CreatedAt, record.UpdatedAt, record.Version = now, now, 1

@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: proxy-service-list-collapses
+
+## Code
+
+- `web/src/pages/routing-page.tsx`
+
 ## Problem
 
 控制面 API 已经有 Listener 和组, 浏览器也打过 `GET /api/v1/listeners`, 但「代理服务」页看起来像没建过: 只剩「服务列表」标题, 没有行。空库时反而正常, 因为空状态写了 `min-h-48`。

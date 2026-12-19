@@ -9,6 +9,10 @@
 namespace {
 constexpr int kTickMs = 1000;
 
+/**
+ * 客户端拓扑页在 C++ 里按 1 Hz 聚合连接, 入口取 Mihomo 的入站元数据
+ * .agents/notes/implemented/feature/2026-12-19-client-topology.md
+ */
 QString protoName(const QString &type) {
     static const QHash<QString, QString> names{
         {"vless", "VLESS"},   {"vmess", "VMess"},         {"trojan", "Trojan"}, {"ss", "SS"},

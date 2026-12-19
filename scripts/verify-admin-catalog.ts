@@ -26,6 +26,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * 能力目录是接口面的运行时事实来源, 并配一条一次调用跑通的写入路径
+ * .agents/notes/implemented/feature/2026-09-16-admin-capability-catalog.md
+ */
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCES = {
   catalog: "internal/api/capabilities_catalog.go",

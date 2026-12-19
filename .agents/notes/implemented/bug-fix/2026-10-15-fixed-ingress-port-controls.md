@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: fixed-ingress-port-controls
+
+## Code
+
+- `web/src/components/create-proxy-service-form.tsx`
+
 ## Problem
 
 Service creation, editing and runtime settings expose editable ingress ports even

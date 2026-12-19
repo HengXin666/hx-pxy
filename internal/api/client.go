@@ -16,7 +16,7 @@ import (
 )
 
 // The desktop client API (docs/CLIENT_API.md), registered only in the client
-// profile. See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
+// profile.
 
 // ClientPrefix is the route prefix of the client API.
 const ClientPrefix = "/api/v1/client/"
@@ -61,6 +61,11 @@ type ClientService interface {
 }
 
 // WithClient registers /api/v1/client/* with the local bearer token.
+/*
+客户端形态后端: Clash profile 合并进 hx-pxy 自己的数据面文档
+.agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
+.agents/notes/implemented/feature/2026-12-19-client-group-hide-delete.md
+*/
 func WithClient(service ClientService, token string) Option {
 	return func(server *Server) error {
 		if service == nil {

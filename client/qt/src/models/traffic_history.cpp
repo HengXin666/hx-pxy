@@ -4,6 +4,10 @@
 
 #include "core/format.h"
 
+/**
+ * 流量按最终出口拆成 直连 / 代理 / 拒绝, 由守护进程从连接快照算
+ * .agents/notes/implemented/feature/2026-12-19-client-traffic-split.md
+ */
 TrafficHistory::TrafficHistory(QObject *parent) : QObject(parent) {
     m_up.reserve(kSeconds + 1);
     m_down.reserve(kSeconds + 1);

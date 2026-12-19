@@ -4,6 +4,10 @@ Status: implemented
 
 Decision-ID: egress-binding-bypasses-host-tun
 
+## Code
+
+- `internal/dataplane/mihomo/egress.go`
+
 ## Problem
 
 宿主机跑 Clash Verge (TUN, auto-route + auto-redirect) 时, 受管 Mihomo 的上游拨号被 TUN 捕获,
@@ -14,10 +18,6 @@ Decision-ID: egress-binding-bypasses-host-tun
 无线跳过来自 2026-08-21 的 cf-worker 排障 (`docs/CF_WORKER_AGGREGATION_20260821.md` 第 3 节)。
 同一提交还修了 transport 两处真正导致 reset 的问题 (`ws-opts` 缺 `network: ws`, early-data 路径),
 无线绑定的结论没有单独复现过。
-
-## Code
-
-- `internal/dataplane/mihomo/egress.go`
 
 ## Decision
 

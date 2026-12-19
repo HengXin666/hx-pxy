@@ -2,6 +2,14 @@
 
 Status: implemented
 
+Decision-ID: api-cannot-grow-the-group-graph
+
+## Code
+
+- `internal/api/guard.go`
+
+## Context
+
 本 note 中「不在 `proxygroup.Service.Create` 里按成员数拒绝」的那条判断已被推翻, 现在由
 .agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md
 在领域服务的 `normalize` 里拒绝单节点组。下面描述的 `guard.deny_api_group_create` 开关、

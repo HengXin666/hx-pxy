@@ -16,7 +16,10 @@ var clientTUNExcludedInterfaces = []string{"virbr0", "virbr1", "virbr2", "virbr3
 const clientTUNExcludedUID = 65534
 
 // Only the TUN inbound uses this default route; dedicated services keep theirs.
-// See .agents/notes/implemented/feature/2026-10-14-managed-tun.md.
+/*
+Mihomo owns an explicitly enabled TUN
+.agents/notes/implemented/feature/2026-10-14-managed-tun.md
+*/
 func compileTUN(settings systemsettings.Settings, groups []store.ProxyGroupRecord) (map[string]any, string, error) {
 	if settings.TUN == nil || !settings.TUN.Enabled {
 		return map[string]any{"enable": false}, "", nil

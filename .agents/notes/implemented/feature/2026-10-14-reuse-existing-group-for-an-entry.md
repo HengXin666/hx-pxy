@@ -2,6 +2,14 @@
 
 Status: implemented
 
+Decision-ID: reuse-existing-group-for-an-entry
+
+## Code
+
+- `internal/proxyservice/reuse.go`
+- `web/src/components/create-proxy-service-form.tsx`
+- `web/src/lib/types.ts`
+
 ## Problem
 
 用户原话:

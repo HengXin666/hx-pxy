@@ -952,8 +952,7 @@ ALTER TABLE residential_providers_v35 RENAME TO residential_providers;
 	{
 		version: 36,
 		name:    "consumer_board",
-		// 消费方看板（20260918 上线）已被用户明确否定并整套删除，见
-		// .agents/notes/implemented/simplification/2026-09-26-drop-consumer-board.md。
+		// 消费方看板（20260918 上线）已被用户明确否定并整套删除，见声明顶部的决策引用
 		//
 		// 建表 SQL 刻意原样保留，不做反向迁移：migrate() 在
 		// currentVersion > latestVersion 时直接报错退出（本文件下方），而
@@ -1162,7 +1161,6 @@ CREATE INDEX nodes_due_probe ON nodes(next_probe_at)
 		// keeps one meaning; both sides cascade so deleting either listener
 		// never leaves a dangling link. entry_listener_id is UNIQUE: one
 		// companion serves exactly one source service.
-		// See .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md.
 		sql: `
 CREATE TABLE docker_access_entries (
     listener_id TEXT PRIMARY KEY REFERENCES listeners(id) ON DELETE CASCADE,
@@ -1181,7 +1179,6 @@ CREATE TABLE docker_access_entries (
 		// keeps its members unless a newcomer is clearly better; joined_at
 		// drives min_dwell. Written only after a successful data plane apply,
 		// so it always describes what Mihomo actually serves.
-		// See .agents/notes/implemented/feature/2026-10-16-group-member-retain.md.
 		sql: `
 CREATE TABLE group_members (
     group_id TEXT NOT NULL REFERENCES proxy_groups(id) ON DELETE CASCADE,
@@ -1207,7 +1204,6 @@ CREATE TABLE group_members (
 		// active. Every reader filters on the active snapshot, so those rows are
 		// pure weight: 82,129 of 84,632 links (97%) on the reported database, and
 		// they kept the sweep slow even with an index available.
-		// See .agents/notes/implemented/bug-fix/2026-10-28-snapshot-retire-sweep-cost.md.
 		sql: `
 CREATE INDEX IF NOT EXISTS subscription_nodes_node ON subscription_nodes(node_id);
 
@@ -1219,7 +1215,6 @@ WHERE snapshot_id IN (SELECT id FROM subscription_snapshots WHERE status <> 'act
 		version: 43,
 		name:    "unified_entry",
 		// Tenants of the unified entry and the measured exit of each node.
-		// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md.
 		sql: `
 CREATE TABLE entry_tenants (
     id TEXT PRIMARY KEY,
@@ -1257,7 +1252,6 @@ CREATE TABLE node_exit_profiles (
 		name:    "client_profiles",
 		// Desktop (HX_PXY_PROFILE=client) Clash profiles, their enhancement
 		// layers and the selected member of each group per profile.
-		// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
 		sql: `
 CREATE TABLE client_profiles (
     id TEXT PRIMARY KEY,
@@ -1295,6 +1289,11 @@ CREATE TABLE client_selections (
 	},
 }
 
+/*
+Capped groups retain their members between applies
+.agents/notes/implemented/feature/2026-10-16-group-member-retain.md
+.agents/notes/implemented/simplification/2026-09-26-drop-consumer-board.md
+*/
 func (s *Store) migrate(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `
 CREATE TABLE IF NOT EXISTS schema_migrations (

@@ -68,12 +68,15 @@ type Config struct {
 	// Default and AppliesTo are set by a YAML apply. Empty Default is a legacy
 	// JSON document. AppliesTo is the proxy group ids whose unmatched traffic
 	// follows Default; empty means "do not retarget other inbounds".
-	// See .agents/notes/implemented/feature/2026-10-18-yaml-routing-intent.md.
 	Default   string    `json:"default,omitempty"`
 	AppliesTo []string  `json:"applies_to,omitempty"`
 	RuleSets  []RuleSet `json:"rule_sets"`
 }
 
+/*
+YAML 路由是意图层, 翻译进现有规则而不是第二套编译器
+.agents/notes/implemented/feature/2026-10-18-yaml-routing-intent.md
+*/
 func Default() Config {
 	return Config{RuleSets: []RuleSet{}}
 }

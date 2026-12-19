@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: shared-inbound-username-unique-at-write
+
+## Code
+
+- `internal/listener/service.go`
+- `web/src/components/create-proxy-service-form.tsx`
+
 ## Problem
 
 共享入口按用户名分流: `standard` 族的所有 HTTP / SOCKS / Mixed 成员共用 7890 上的

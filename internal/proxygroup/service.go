@@ -336,6 +336,10 @@ func (s *Service) Update(ctx context.Context, id string, request UpdateRequest) 
 	return s.classifyOne(ctx, fromRecord(updated))
 }
 
+/*
+删服务不许删共享组 —— 锚组是实现细节, 不是归属
+.agents/notes/implemented/bug-fix/2026-10-01-delete-service-must-not-delete-shared-group.md
+*/
 func (s *Service) Delete(ctx context.Context, id string, version int) error {
 	if version < 1 {
 		return fmt.Errorf("%w: version must be positive", ErrInvalid)

@@ -17,6 +17,22 @@ async function commitFiles(github: any, params: any, head: string) {
 
 async function publish({github, context, core}: any, run: any, data: any, pr?: any) {
   const params = {...context.repo}
+  if (data.issues.length > 10) {
+    const key = `${run.name || 'Agent Notes Diff'}:summary`
+    const text = body(context, run, data.issues, key, {summaryOnly: true})
+    const comments = pr
+      ? await github.paginate(github.rest.issues.listComments, {...params, issue_number: pr.number})
+      : await github.paginate(github.rest.repos.listCommentsForCommit, {...params, commit_sha: run.head_sha})
+    const prior = comments.find((comment: any) => owned(comment, marker(key)))
+    if (pr) {
+      if (prior) await github.rest.issues.updateComment({...params, comment_id: prior.id, body: text})
+      else await github.rest.issues.createComment({...params, issue_number: pr.number, body: text})
+    } else {
+      if (prior) await github.rest.repos.updateCommitComment({...params, comment_id: prior.id, body: text})
+      else await github.rest.repos.createCommitComment({...params, commit_sha: run.head_sha, body: text})
+    }
+    return
+  }
   const diff = pr
     ? {files: await github.paginate(github.rest.pulls.listFiles, {...params, pull_number: pr.number}), base: pr.base.sha}
     : await commitFiles(github, params, run.head_sha)
@@ -50,7 +66,7 @@ async function publish({github, context, core}: any, run: any, data: any, pr?: a
     inline++
     const identity = `${run.name || 'Agent Notes Diff'}:${key}`
     const tag = marker(identity)
-    const text = body(context, run, group.issues, identity, {...links, limit: 8})
+    const text = body(context, run, group.issues, identity, links)
     const prior = existing.find((comment: any) => owned(comment, tag))
     try {
       if (pr) {
@@ -72,7 +88,7 @@ async function publish({github, context, core}: any, run: any, data: any, pr?: a
   }
   if (fallback.length) {
     const key = `${run.name || 'Agent Notes Diff'}:summary`
-    const text = body(context, run, fallback, key, {...links, limit: 8})
+    const text = body(context, run, fallback, key, links)
     if (pr) {
       const comments = await github.paginate(github.rest.issues.listComments, {...params, issue_number: pr.number})
       const prior = comments.find((comment: any) => owned(comment, marker(key)))

@@ -2,6 +2,14 @@
 
 Status: implemented
 
+Decision-ID: log-retention-by-mtime
+
+## Code
+
+- `cmd/hx-pxyd/main.go`
+- `internal/logretention/policy.go`
+- `internal/systemsettings/settings.go`
+
 ## Problem
 
 2026-10-14 用户要求: "日志仅保留30天，过期自动清理"。范围是**产品自己写的日志文件**:

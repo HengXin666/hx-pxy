@@ -71,6 +71,10 @@ function groupedLines(issues: any[], reference: (path: string, line: number) => 
   }).join('\n\n')
 }
 
+/**
+ * Format counts and types for large reports
+ * .agents/notes/implemented/process/2026-10-10-gates-save-full-reports.md
+ */
 function body(context: any, run: any, issues: any[], key: string, links: any = {}) {
   const errors = issues.filter(issue => issue.severity === 'error').length
   const reviews = issues.length - errors
@@ -91,6 +95,11 @@ function body(context: any, run: any, issues: any[], key: string, links: any = {
   const lines = groupedLines(issues.slice(0, limit), reference)
   const counts = new Map<string, number>()
   for (const issue of issues) counts.set(issue.rule, (counts.get(issue.rule) || 0) + 1)
+  if (links.summaryOnly) {
+    return `${marker(key)}\nAgent Notes: ${errors} 项错误, ${reviews} 项待审核\n\n类型: ` +
+      [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([rule, count]) => `${escape(rule)}=${count}`).join(', ') +
+      `\n\n[完整 JSON 诊断附件](${run.html_url})`
+  }
   const statistics = links.limit ? `\n\n规则统计: ${[...counts].map(([rule, count]) => `${escape(rule)}: ${count}`).join(', ')}` : ''
   const omitted = issues.length > limit ? `\n\n其余 ${issues.length - limit} 项见完整 JSON 诊断附件, 待审核提示不等于结构错误` : ''
   return `${marker(key)}\nAgent Notes: ${errors} 项错误, ${reviews} 项待审核` +

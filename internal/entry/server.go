@@ -17,7 +17,6 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/store"
 )
 
-// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
 const (
 	handshakeTimeout = 15 * time.Second
 	idleTimeout      = 10 * time.Minute
@@ -42,6 +41,10 @@ type Server struct {
 }
 
 // NewServer builds an entry server.
+/*
+统一入口用用户名方言选出口, 槽位与节点分离
+.agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
+*/
 func NewServer(tenants *Tenants, router *Router, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()

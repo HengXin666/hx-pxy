@@ -11,12 +11,14 @@ import (
 
 // handleGroupMembers reports which nodes a group actually holds.
 //
-// See .agents/notes/implemented/architecture/2026-10-04-group-selection-endpoints.md
-//
 // `Get` cannot answer this: a group stores a source spec (subscriptions +
 // filters), so its membership is only known after the same resolution the
 // compiler runs. Without this endpoint a consumer sees "one node rejected" and
 // concludes the group is dead, discarding the other 150 members.
+/*
+组内成员查询与选点端点
+.agents/notes/implemented/architecture/2026-10-04-group-selection-endpoints.md
+*/
 func (s *Server) handleGroupMembers(writer http.ResponseWriter, request *http.Request, id string) {
 	if request.Method != http.MethodGet {
 		methodNotAllowed(writer, request, http.MethodGet)

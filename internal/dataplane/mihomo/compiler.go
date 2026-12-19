@@ -133,6 +133,10 @@ func (c *Compiler) compileWith(ctx context.Context, hub EntryHub, clientOverride
 
 // compileDocument compiles the control plane's document and merges
 // clientDocument into it; nil compiles the server document alone.
+/*
+YAML 路由是意图层, 翻译进现有规则而不是第二套编译器
+.agents/notes/implemented/feature/2026-10-18-yaml-routing-intent.md
+*/
 func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocument *clientprofile.Document) (Compiled, error) {
 	settings, err := systemsettings.Load(ctx, c.repository)
 	if err != nil {
@@ -422,7 +426,6 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 	}
 	// Not an inbound's proxy group. That group is a listener `proxy` field
 	// or an IN-NAME/IN-USER rule above.
-	// See .agents/notes/implemented/feature/2026-10-18-yaml-routing-intent.md
 	// The hub dispatch matches only the hub listener, so routing it first
 	// cannot change what any other listener matches.
 	compiledRules = hubRules.prepend(compiledRules)

@@ -12,8 +12,7 @@ import (
 // administrator credential: a caller on this machine that can read the file
 // is the machine's owner. It is honoured for every /api/v1/* route except the
 // terminal family, and only from a direct loopback connection.
-// See docs/CLIENT_UNIFY.md §6.2, docs/CLIENT_API.md §1 and
-// .agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md.
+// See docs/CLIENT_UNIFY.md §6.2, docs/CLIENT_API.md §1
 
 // forwardingHeaders mark a request relayed by a proxy. A reverse proxy on the
 // same host (nginx, Caddy, an SSH tunnel endpoint) connects from loopback, so

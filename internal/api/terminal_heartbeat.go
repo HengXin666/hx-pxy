@@ -8,7 +8,6 @@ import (
 )
 
 // Terminal WebSocket link budget.
-// See .agents/notes/implemented/bug-fix/2026-10-15-terminal-link-budget.md.
 //
 // These constants are tuned for a control plane that is reached over a lossy
 // path (mobile networks, an HTTP/2 or Cloudflare tunnel in front of it). The
@@ -48,6 +47,10 @@ const (
 // clock. The caller increments the streak for every failed probe and resets it
 // to zero for every success, which is what makes one loss survivable while two
 // in a row still reap a genuinely dead peer.
+/*
+Terminal input and heartbeats tolerate transient stalls
+.agents/notes/implemented/bug-fix/2026-10-15-terminal-link-budget.md
+*/
 func heartbeatDecision(consecutiveFailures, threshold int) bool {
 	if threshold < 1 {
 		threshold = 1

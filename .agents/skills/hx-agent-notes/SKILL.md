@@ -21,6 +21,9 @@ CI 工作流始终容错完成, 有问题就在对应代码片段评论, 并保�
 
 审核评论, 扫描诊断和日志摘要使用中文, 标点只用英文半角. 规则 ID, 精确路径, SHA 和 JSON 字段保持原值; 外部工具原始错误附在中文说明后
 
+
+所有门禁先保存本次完整诊断文件, 包括成功结果和工具故障. 对外按本次问题总数决定展示: 超过 10 条只列数量与类型统计, 不列逐项详情; 不超过 10 条才可展开全部详情. 错误, 警告和待审核合计计数, 不按类型拆开绕过阈值. 终端, hook, CI 摘要与机器人评论遵守同一规则, 附完整报告路径或 artifact 链接. 子进程 stdout/stderr 与复现命令写入文件, 不直接透传; 报告写入失败按工具错误失败, 保持原校验退出码语义
+
 ## 按任务执行
 
 | 任务 | 执行契约 |
@@ -75,7 +78,7 @@ uv run ../hx-make-skill/scripts/check_layout.py .
 
 - `scripts/tests/test_anchors.py`: 八种语言和错误引用位置的真实 parser 测试
 - `scripts/tests/test_gate.py`: 隔离 Git 仓库里的增删改名, 暂存区, 单边 diff 和绕过反例
-- `scripts/tests/test_links.py`: 双链删改, 错误代表文件, 入站链接与精确 Code 行号
+- `scripts/tests/test_links.py`: 双链删改, 错误代表文件, 入站链接, 精确 Code 行号与审核提示的阻断边界
 - `scripts/tests/test_collect.py`: 正常扫描, 违规, 缺失端点和依赖故障下的成功退出与完整诊断
 - `scripts/tests/test_setup.py`: 安装幂等, 退役, 骨架与首次 push 基线
 - `scripts/tests/github/test_grouping.ts`: 按决策文件聚合, 无归属资源, 删除链接和跨源码幂等更新
@@ -109,3 +112,5 @@ uv run ../hx-make-skill/scripts/check_layout.py .
 ## 显式迁移 v1
 
 迁移同一 diff 中的配置和全部 active note, 修复源码引用并替换检查入口. 旧基线仅在配置明确改成 v2 时按旧保护范围参与比较, 仍报告 migration-review 与 policy-review. 决策统一写入 `.agents/notes`, 无本仓有效代码约束的旧记录按退役规则直接删除, 有指导价值的理由先迁入存活决策. 每个仓库使用本仓 vendored skill, 完整迁移后跑 --all 并核对旧保护范围未丢失
+
+baseline-review, resource-review, policy-review 和 migration-review 为人工审核提示, 始终保留在完整 JSON 与数量/类型摘要中, 不单独阻断本地提交. AST 错误, 路径或锚点错误, 单边 diff, 无主源码/目录和未知审核规则继续阻断. JSON 的 ok 仍表示没有任何诊断, exit 0 仅表示没有本地阻断项, 待人工审核不称为双链已有效

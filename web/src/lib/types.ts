@@ -478,6 +478,7 @@ type CreateProxyServiceListener = Omit<CreateListenerRequest, "proxy_group_id">
  * the extra fields: a caller that also describes a group would otherwise
  * believe it created the group it described. See
  * .agents/notes/implemented/feature/2026-10-14-reuse-existing-group-for-an-entry.md.
+ * .agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md
  */
 export type CreateProxyServiceRequest =
   | {
@@ -504,7 +505,6 @@ export type CreateProxyServiceRequest =
        * one-member group for it is refused by the server. Omit every
        * group-creation field — sending them is a 422, not a silent no-op.
        *
-       * See .agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md.
        */
       listener: CreateProxyServiceListener & { node_id: string }
     }
@@ -919,9 +919,12 @@ export interface AddFleetAccountRequest {
   api_token: string
 }
 
-// Docker access assessment. See internal/dockeraccess and
-// .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md.
+// Docker access assessment. See internal/dockeraccess
 // The UI branches on `state` and `reason`, never on message text.
+/**
+ * Docker access offers a previewed companion entry instead of a dead end
+ * .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md
+ */
 export type DockerAccessState = "ready" | "needs_entry" | "client_landing" | "blocked"
 export type DockerAccessReason =
   | "direct" | "companion_entry" | "service_disabled" | "residential_channel" | "websocket_protocol"

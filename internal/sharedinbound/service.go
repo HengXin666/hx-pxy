@@ -71,6 +71,10 @@ type Service struct {
 	settings   SettingsReader
 }
 
+/*
+共享入口是默认值, 独占端口不再是「不传参数就自动获得」的能力
+.agents/notes/implemented/architecture/2026-09-26-shared-inbound-by-default.md
+*/
 func NewService(repository Repository, listeners ListenerService, settings SettingsReader) (*Service, error) {
 	if repository == nil || listeners == nil || settings == nil {
 		return nil, errors.New("shared inbound migration requires a repository, a listener service and settings")

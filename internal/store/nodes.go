@@ -97,8 +97,6 @@ ORDER BY s.name ASC, sn.subscription_id ASC
 // retireDisappearedNodesSQL retires every node that no longer belongs to any
 // ACTIVE subscription snapshot.
 //
-// Agent Note: ../../.agents/notes/implemented/bug-fix/2026-10-15-subscription-refresh-must-not-retire-residential.md
-//
 // ⚠️ The origin guard is load-bearing, not defensive. A node whose origin is
 // 'residential' is materialized by the residential channel's own allocation
 // path (UpsertResidentialSessionNode / ReplaceResidentialSessionPool) and is
@@ -126,6 +124,10 @@ WHERE lifecycle_state NOT IN ('disabled', 'retired')
   )
 `
 
+/*
+订阅刷新不得退场住宅节点 (退场清扫按 origin 分流)
+.agents/notes/implemented/bug-fix/2026-10-15-subscription-refresh-must-not-retire-residential.md
+*/
 func (s *Store) CommitParsedSubscriptionSnapshot(
 	ctx context.Context,
 	record SubscriptionSnapshotRecord,
@@ -187,8 +189,10 @@ WHERE subscription_id = ? AND status = 'active'
 // retired snapshot's links are unreachable weight. They were not free: on the
 // reported database 82,129 of 84,632 links (97%) belonged to retired snapshots,
 // and the retire sweep had to walk them for every candidate node.
-//
-// Agent Note: ../../.agents/notes/implemented/bug-fix/2026-10-28-snapshot-retire-sweep-cost.md
+/*
+订阅刷新不得按节点逐个扫全表 (退场清扫的索引与快照保留)
+.agents/notes/implemented/bug-fix/2026-10-28-snapshot-retire-sweep-cost.md
+*/
 func pruneInactiveSnapshotLinks(ctx context.Context, transaction *sql.Tx, subscriptionID, keepSnapshotID string) error {
 	if _, err := transaction.ExecContext(ctx, `
 DELETE FROM subscription_nodes

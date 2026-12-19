@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Collect strict scan diagnostics without failing the GitHub job."""
 import argparse
+from collections import Counter
 import json
 import os
 import subprocess
@@ -33,6 +34,9 @@ def collect(skill, output, head, flags):
         with open(summary, 'a') as stream:
             errors = sum(issue['severity'] == 'error' for issue in data['issues'])
             stream.write(f"Agent Notes: {errors} 项错误, {len(data['issues']) - errors} 项待审核, 完整结果见诊断附件与代码评论\n")
+            counts = Counter(issue['rule'] for issue in data['issues'])
+            if counts:
+                stream.write('类型: ' + ', '.join(f'{rule}={count}' for rule, count in sorted(counts.items())) + '\n')
     return data
 
 

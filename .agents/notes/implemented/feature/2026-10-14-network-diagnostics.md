@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: network-diagnostics
+
+## Code
+
+- `internal/hostnetwork/service.go`
+
 ## Problem
 
 Administrators cannot explain Docker DNS/routing failures from listener configuration alone. A blind repair can destroy existing host firewall policy.

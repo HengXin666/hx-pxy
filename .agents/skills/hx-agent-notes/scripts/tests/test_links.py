@@ -106,6 +106,29 @@ class Links(GitFixture):
         self.commit()
         self.write('.agents/notes.config.json', '{"version": 2, "guarded": ["src"]}\n')
         code, result = self.run_gate('--all')
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
+        self.assertFalse(result['ok'])
         self.assertIn('migration-review', {issue['rule'] for issue in result['issues']})
         self.assertNotIn('gate-error', {issue['rule'] for issue in result['issues']})
+
+
+class ReviewPolicy(GitFixture):
+    def test_resource_review_does_not_claim_ast_validity_or_block_commit(self):
+        """
+        Preserve human review while enforcing structural blockers
+        .agents/notes/implemented/process/2026-10-10-human-review-diagnostics-are-advisory.md
+        """
+        self.write('src/config.json', '{}')
+        code, result = self.run_gate()
+        self.assertEqual(code, 0)
+        self.assertFalse(result['ok'])
+        self.assertIn('resource-review', {item['rule'] for item in result['issues']})
+        self.write('src/a.py', 'def changed():\n    return 2\n')
+        self.assertEqual(self.run_gate()[0], 1)
+
+    def test_unknown_review_and_error_cannot_be_advisory(self):
+        from verify import has_blocking_issues
+        for rule in ['code-only-diff', 'note-only-diff', 'unowned-code', 'unowned-directory', 'unknown-review']:
+            self.assertTrue(has_blocking_issues([{'rule': rule, 'severity': 'review'}]))
+        self.assertTrue(has_blocking_issues([{'rule': 'resource-review', 'severity': 'error'}]))
+        self.assertFalse(has_blocking_issues([{'rule': 'resource-review', 'severity': 'review'}]))

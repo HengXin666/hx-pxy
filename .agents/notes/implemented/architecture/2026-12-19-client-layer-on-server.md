@@ -4,6 +4,15 @@ Status: implemented
 
 Decision-ID: client-layer-on-server
 
+## Code
+
+- `cmd/hx-pxyd/client.go`
+- `internal/adopt/adopt.go`
+- `internal/api/events.go`
+- `internal/config/config.go`
+- `internal/dataplane/mihomo/compiler_client.go`
+- `internal/instance/running.go`
+
 ## Problem
 
 `docs/CLIENT_UNIFY.md` (提案 `.agents/notes/proposed/architecture/2026-12-19-client-unify.md`) 要桌面上只有一个 hx-pxyd,

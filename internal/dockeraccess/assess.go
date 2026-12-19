@@ -12,8 +12,6 @@
 // egress as the source service, placed either on the existing shared Mixed
 // entry (no new port) or on one Docker bridge gateway address. The change is
 // shown as a preview and only applied on explicit confirmation.
-//
-// See .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md.
 package dockeraccess
 
 import (
@@ -56,8 +54,7 @@ const (
 	ReasonNoAddress       = "no_reachable_address"
 	ReasonNoBridge        = "no_docker_bridge"
 	// ReasonBridgeScanFailed: the host's interfaces could not be read at all,
-	// so "no bridge" is unknown, not observed. See
-	// .agents/notes/implemented/bug-fix/2026-10-17-control-plane-must-enumerate-interfaces.md.
+	// so "no bridge" is unknown, not observed.
 	ReasonBridgeScanFailed = "bridge_scan_failed"
 	ReasonNoFreePort       = "no_free_port"
 	ReasonSharedDisabled   = "shared_entry_disabled"
@@ -152,6 +149,11 @@ type Assessment struct {
 }
 
 // Assess decides how a container reaches Source.
+/*
+控制面必须能读到本机接口表 (网桥不是"没有", 是"读不到")
+.agents/notes/implemented/bug-fix/2026-10-17-control-plane-must-enumerate-interfaces.md
+.agents/notes/implemented/feature/2026-10-15-docker-access-entry.md
+*/
 func Assess(in Input) Assessment {
 	bridges := append([]Bridge(nil), in.Bridges...)
 	if bridges == nil {

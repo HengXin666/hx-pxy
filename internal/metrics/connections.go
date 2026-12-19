@@ -31,7 +31,10 @@ type ActiveConnections struct {
 
 // No extra Controller polling or connection-history database. The existing
 // collector owns this bounded, credential-free snapshot.
-// See .agents/notes/implemented/feature/2026-10-14-active-connection-origins.md.
+/*
+Active connections are a bounded transient snapshot
+.agents/notes/implemented/feature/2026-10-14-active-connection-origins.md
+*/
 func (s *Service) ActiveConnections() ActiveConnections {
 	s.mu.Lock()
 	defer s.mu.Unlock()

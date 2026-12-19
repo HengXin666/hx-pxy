@@ -4,13 +4,17 @@ Status: implemented
 
 Decision-ID: client-site-tests
 
+## Code
+
+- `client/qt/src/core/site_probe.cpp`
+
 ## Problem
 
 用户反馈: 客户端没有网站连通性测试, 也没有产品图标 (Clash Verge Rev 首页有「网站测试」卡, Mihomo Party 有测试页:
 一排品牌图标磁贴, 点一下测可达与延迟)。要回答的问题是「我现在经代理能不能打开 Google / ChatGPT / Netflix…, 多快」,
 答案必须与浏览器走代理时一致。
 
-## Code
+## Implementation
 
 - `client/qt/src/core/site_items.h`, `client/qt/src/core/site_items.cpp` (测试项, 默认 16 项, JSON 存取)
 - `client/qt/src/core/site_probe.h`, `client/qt/src/core/site_probe.cpp` (`SiteProbe`: 一次 HEAD, 405/501 退回 GET Range, 计到响应头)

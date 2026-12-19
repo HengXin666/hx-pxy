@@ -21,6 +21,10 @@
 #include "models/rule_model.h"
 #include "models/traffic_history.h"
 
+/**
+ * Qt6 桌面客户端只做 hx-pxyd 的前端, 状态全在守护进程, 列表在 C++ 增量更新
+ * .agents/notes/implemented/feature/2026-12-19-qt-desktop-client.md
+ */
 Backend::Backend(AppSettings *settings, QObject *parent)
     : QObject(parent),
       m_settings(settings),

@@ -24,11 +24,13 @@ type DockerEntryRepository interface {
 //     the endpoint pre-check fail and block every other change to the data
 //     plane, while only the Docker entry is actually unusable.
 //
-// See .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md.
-//
 // Every companion left out is reported as a WithheldEntry, so the manager can
 // re-apply once a missing bridge address appears and the control plane never
 // reports a withheld entry as dialable.
+/*
+Docker access offers a previewed companion entry instead of a dead end
+.agents/notes/implemented/feature/2026-10-15-docker-access-entry.md
+*/
 func (c *Compiler) gateDockerEntries(ctx context.Context, listeners []store.ListenerRecord) ([]store.ListenerRecord, []WithheldEntry, error) {
 	repository, ok := c.repository.(DockerEntryRepository)
 	if !ok {

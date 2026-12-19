@@ -37,6 +37,10 @@ func (c *Compiler) decryptNode(record store.NodeConfigRecord, proxyName string, 
 	return config, nil
 }
 
+/*
+OpenVPN 出站按一等节点类型支持, 并在编译期注入远程 DNS
+.agents/notes/implemented/feature/2026-10-05-openvpn-outbound-as-first-class-node.md
+*/
 func convertNodeConfig(canonical map[string]any) (map[string]any, error) {
 	config := cloneMap(canonical)
 	delete(config, "name")
@@ -60,7 +64,6 @@ func convertNodeConfig(canonical map[string]any) (map[string]any, error) {
 		// Injecting the resolver pair is what makes the node usable at all; the
 		// operator does not have to know this. Verified end to end against
 		// VPNGate (JP) both directly and through a dialer-proxy chain.
-		// See .agents/notes/implemented/feature/2026-10-05-openvpn-outbound-as-first-class-node.md.
 		if _, exists := config["remote-dns-resolve"]; !exists {
 			config["remote-dns-resolve"] = true
 		}

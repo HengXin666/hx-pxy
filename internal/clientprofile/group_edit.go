@@ -3,8 +3,7 @@ package clientprofile
 // Removing proxy groups from the 代理 page (CLIENT_API §3.3.1): hiding is a
 // per-profile view preference the daemon keeps so every front end and every
 // restart agrees; deleting writes the active profile's groups layer, so it is
-// an ordinary, visible, revertible enhancement. See
-// .agents/notes/implemented/feature/2026-12-19-client-group-hide-delete.md.
+// an ordinary, visible, revertible enhancement.
 
 import (
 	"context"
@@ -42,6 +41,10 @@ type GroupReferencedError struct {
 	Total      int
 }
 
+/*
+代理页去掉不要的代理组: 隐藏存守护进程, 删除写当前 profile 的 groups 增强层
+.agents/notes/implemented/feature/2026-12-19-client-group-hide-delete.md
+*/
 func (e *GroupReferencedError) Error() string {
 	return fmt.Sprintf("group %q is still referenced by %d rule(s) or group(s)", e.Group, e.Total)
 }
