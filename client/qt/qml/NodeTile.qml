@@ -27,6 +27,8 @@ B.AbstractButton {
     function flash() { flashAnim.restart(); }
 
     implicitHeight: 56
+    leftPadding: Theme.space2
+    rightPadding: Theme.space2
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     Accessible.name: name + (selected ? " (当前)" : "")
