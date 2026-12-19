@@ -8,6 +8,7 @@
 #include <QFutureWatcher>
 #include <QHash>
 #include <QTimer>
+#include <QUrl>
 #include <QObject>
 #include <QVariantMap>
 #include <functional>
@@ -28,6 +29,7 @@
 #include "models/traffic_history.h"
 
 class LatencyRun;
+class LatencyBudget;
 
 // Whole-group URL tests run this many requests at once (Mihomo itself tests a group with no limit; 8 keeps the
 // tiles visibly streaming and the daemon's controller calls bounded).
@@ -121,6 +123,8 @@ public:
     Q_INVOKABLE void closeAllConnections();
     Q_INVOKABLE void addRemoteProfile(const QString &name, const QString &url, int autoUpdateMinutes);
     Q_INVOKABLE void addLocalProfile(const QString &name, const QString &content);
+    // a Clash / Mihomo YAML dropped on the 配置 page: added as a local profile named after the file
+    Q_INVOKABLE void addProfileFromFile(const QUrl &file);
     Q_INVOKABLE void refreshProfile(const QString &id);
     Q_INVOKABLE void setActiveProfile(const QString &id);
     Q_INVOKABLE void deleteProfile(const QString &id);
@@ -186,6 +190,7 @@ private:
     RuleGroupModel *m_ruleGroups;
     RuleProviderModel *m_ruleProviders;
     QTimer *m_ruleDebounce;
+    LatencyBudget *m_latencyBudget = nullptr;  // shared by URL runs: kLatencyConcurrency probes in flight overall
     QHash<QString, LatencyRun *> m_runs;  // by group; at most one 真延迟 run (m_realGroup)
     QString m_realGroup;
     quint64 m_ruleSeq = 0;

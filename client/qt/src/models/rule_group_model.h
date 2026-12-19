@@ -46,6 +46,8 @@ public:
         TypeRole,
         PayloadRole,
         SetTextRole,  // "Domain · 5000 条" for RULE-SET rows
+        BrandRole,       // mark the payload names (rules) or the group's policy (headers), or ""
+        ProxyBrandRole,  // mark of the policy (proxy group) name, or ""
     };
 
     explicit RuleGroupModel(QObject *parent = nullptr);
@@ -97,7 +99,8 @@ class RuleProviderModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 public:
-    enum Role { NameRole = Qt::UserRole + 1, BehaviorRole, FormatRole, VehicleRole, RuleCountRole, UpdatedRole, RefreshingRole };
+    enum Role { NameRole = Qt::UserRole + 1, BehaviorRole, FormatRole, VehicleRole, RuleCountRole, UpdatedRole, RefreshingRole,
+                BrandRole };
 
     explicit RuleProviderModel(QObject *parent = nullptr);
     int rowCount(const QModelIndex &parent = {}) const override;

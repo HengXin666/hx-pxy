@@ -82,6 +82,17 @@ void AppSettings::setLatencyTimeoutMs(int ms) {
     emit latencyChanged();
 }
 
+QByteArray AppSettings::siteTests() const { return m_s.value("tests/items").toByteArray(); }
+
+void AppSettings::setSiteTests(const QByteArray &json) {
+    if (json.isEmpty()) m_s.remove("tests/items");
+    else m_s.setValue("tests/items", QString::fromUtf8(json));  // readable in the .conf
+}
+
+int AppSettings::siteTestTimeoutMs() const { return qBound(1000, m_s.value("tests/timeoutMs", 5000).toInt(), 30000); }
+
+void AppSettings::setSiteTestTimeoutMs(int ms) { m_s.setValue("tests/timeoutMs", qBound(1000, ms, 30000)); }
+
 bool AppSettings::autostart() const { return autostart::enabled(); }
 
 void AppSettings::setAutostart(bool on) {

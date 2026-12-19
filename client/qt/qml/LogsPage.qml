@@ -1,4 +1,4 @@
-// 日志: live log lines (ring buffer in C++), level filter, search, pause and clear
+// 日志: live log lines (ring buffer in C++), level chips, search, pause / resume, clear and follow-newest
 import QtQuick
 import QtQuick.Controls.Basic as B
 import QtQuick.Layouts
@@ -7,33 +7,53 @@ import HxUi
 Page {
     id: page
     property bool follow: true
-    function levelTone(l) { return l === "error" ? "danger" : l === "warning" ? "warning" : l === "debug" ? "neutral" : "info"; }
+    readonly property var levels: [
+        { text: "全部", icon: "list" },
+        { text: "信息", icon: "info" },
+        { text: "警告", icon: "triangle-alert" },
+        { text: "错误", icon: "circle-x" }
+    ]
+    function levelColor(l) { return l === "error" ? Theme.destructive : l === "warning" ? Theme.warning : l === "debug" ? Theme.textFaint : Theme.info; }
+    function levelTag(l) { return l === "error" ? "ERR" : l === "warning" ? "WRN" : l === "debug" ? "DBG" : "INF"; }
+    function toEnd() { page.follow = true; list.positionViewAtEnd(); }
 
     scrollable: false
     title: "日志"
-    subtitle: backend.logs.count + " 条" + (backend.logModel.paused ? " · 已暂停, 积压 " + backend.logModel.held + " 条" : " · 实时") + " · 最多保留 5000 条"
+    subtitle: backend.logs.count + " 条" + (backend.logModel.paused ? " · 已暂停" + (backend.logModel.held > 0 ? ", 积压 " + backend.logModel.held : "") : " · 实时")
     actions: [
-        SegmentedControl {
-            size: "sm"
-            model: ["全部", "信息", "警告", "错误"]
-            currentIndex: backend.logs.minLevel
-            onActivated: i => {
-                backend.logs.minLevel = i;
-                currentIndex = Qt.binding(() => backend.logs.minLevel);
-            }
-        },
-        SearchField { width: 200; size: "sm"; placeholderText: "搜索日志"; onTextChanged: backend.logs.text = text },
-        Button {
-            size: "sm"
-            kind: backend.logModel.paused ? "soft" : "secondary"
+        SearchField { width: 220; size: "sm"; placeholderText: "搜索"; onTextChanged: backend.logs.text = text },
+        IconButton {
             iconName: backend.logModel.paused ? "play" : "pause"
-            text: backend.logModel.paused ? "继续" : "暂停"
+            active: backend.logModel.paused
+            tip: backend.logModel.paused ? "继续" : "暂停"
             onClicked: backend.logModel.paused = !backend.logModel.paused
         },
-        Button { size: "sm"; kind: "ghost"; iconName: "trash-2"; text: "清空"; onClicked: backend.logModel.clear() }
+        IconButton {
+            iconName: "arrow-down"
+            active: page.follow
+            tip: page.follow ? "自动滚动: 开" : "自动滚动: 关"
+            onClicked: page.follow ? page.follow = false : page.toEnd()
+        },
+        IconButton { iconName: "trash-2"; tip: "清空 (最多保留 5000 条)"; onClicked: backend.logModel.clear() }
     ]
 
-Card {
+    // level chips: each shows that level and above
+    Row {
+        spacing: Theme.space2
+        Repeater {
+            model: page.levels
+            delegate: Tag {
+                required property var modelData
+                required property int index
+                text: modelData.text
+                selected: backend.logs.minLevel === index
+                onClicked: backend.logs.minLevel = index
+                iconName: modelData.icon
+            }
+        }
+    }
+
+    Card {
         Layout.fillHeight: true
         fillContent: true
         padding: Theme.space2
@@ -48,7 +68,7 @@ Card {
                 boundsBehavior: Flickable.StopAtBounds
                 model: backend.logs
                 B.ScrollBar.vertical: ScrollBar {}
-                // stick to the newest line unless the user scrolled up
+                // stick to the newest line unless the user scrolled up or turned following off
                 onCountChanged: if (page.follow && page.visible) Qt.callLater(positionViewAtEnd)
                 onMovementEnded: page.follow = atYEnd
                 onVisibleChanged: if (visible && page.follow) positionViewAtEnd()
@@ -60,9 +80,9 @@ Card {
                     required property string source
                     required property string message
                     width: list.width - 10
-                    implicitHeight: msg.implicitHeight + 10
+                    implicitHeight: msg.implicitHeight + 6
                     radius: Theme.radiusSm
-                    color: hover.hovered ? Theme.hover : "transparent"
+                    color: hover.hovered ? Theme.hover : line.level === "error" ? Qt.rgba(Theme.destructive.r, Theme.destructive.g, Theme.destructive.b, 0.06) : "transparent"
                     HoverHandler { id: hover }
                     RowLayout {
                         anchors.fill: parent
@@ -71,23 +91,25 @@ Card {
                         spacing: Theme.space3
                         Text {
                             Layout.alignment: Qt.AlignTop
-                            Layout.topMargin: 5
+                            Layout.topMargin: 3
                             text: line.timeText
                             color: Theme.textFaint
                             font.pixelSize: Theme.fontSmall
                             font.family: Theme.fontMono
                         }
-                        Item {
+                        Text {
                             Layout.alignment: Qt.AlignTop
-                            Layout.topMargin: 4
-                            implicitWidth: 64
-                            implicitHeight: lv.implicitHeight
-                            Badge { id: lv; text: line.level.toUpperCase(); tone: page.levelTone(line.level) }
+                            Layout.topMargin: 3
+                            text: page.levelTag(line.level)
+                            color: page.levelColor(line.level)
+                            font.pixelSize: Theme.fontSmall
+                            font.family: Theme.fontMono
+                            font.weight: Font.DemiBold
                         }
                         Text {
                             Layout.alignment: Qt.AlignTop
-                            Layout.topMargin: 5
-                            Layout.preferredWidth: 72
+                            Layout.topMargin: 3
+                            Layout.preferredWidth: 64
                             text: line.source
                             color: Theme.mutedForeground
                             font.pixelSize: Theme.fontSmall
@@ -98,9 +120,9 @@ Card {
                             id: msg
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignTop
-                            Layout.topMargin: 5
+                            Layout.topMargin: 3
                             text: line.message
-                            color: line.level === "error" ? Theme.destructive : Theme.foreground
+                            color: line.level === "error" ? Theme.destructive : line.level === "debug" ? Theme.mutedForeground : Theme.foreground
                             font.pixelSize: Theme.fontSmall
                             font.family: Theme.fontMono
                             wrapMode: Text.WrapAnywhere
@@ -115,19 +137,21 @@ Card {
                 anchors.centerIn: parent
                 visible: list.count === 0
                 iconName: backend.connected ? "terminal" : "unplug"
-                title: backend.connected ? "暂无日志" : "未连接"
-                text: backend.connected ? "hx-pxyd 与 Mihomo 的日志会实时出现在这里" : ""
+                title: !backend.connected ? "未连接" : backend.logModel.count > 0 ? "没有匹配的日志" : "暂无日志"
+                text: ""
             }
             Button {
-                visible: !page.follow && list.count > 0
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: Theme.space3
+                opacity: !page.follow && list.count > 0 ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Theme.durFast } }
                 size: "sm"
                 kind: "primary"
                 iconName: "arrow-down"
                 text: "回到最新"
-                onClicked: { page.follow = true; list.positionViewAtEnd(); }
+                onClicked: page.toEnd()
             }
         }
     }

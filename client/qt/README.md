@@ -10,7 +10,8 @@ HX-UI-Qt 再用, 不在这里拷贝 (`.agents/notes/implemented/feature/2026-12-
 
 - 托盘: 图标上每秒画上下行速率; 菜单切模式, 系统代理, TUN (不可用时写明原因), 每个手动组的节点,
   复制 `export http_proxy=...`, 「退出 (还原代理)」与「关闭界面」
-- 页面: 概览 / 代理 / 配置 (订阅, 增强层编辑, 从 Clash Verge 导入) / 连接 / 规则 / 日志 / 设置
+- 页面: 概览 (速率图, 当前节点, 出口 IP, 接管开关, 配置, 数据面, 端口) / 代理 / 测试 / 配置 (订阅卡片, 增强层编辑, 从 Clash Verge 导入, 拖入文件或订阅链接) / 连接 / 拓扑 / 规则 /
+  日志 / 设置; 页面第一次打开时才加载, 切换时淡入 (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8)
 - 关闭主窗口只是藏到托盘; 再次启动程序会唤起已有窗口 (单实例)
 
 ## 依赖
@@ -27,7 +28,7 @@ Qt ≥ 6.8 (Arch 当前 6.12; CI / 本仓库开发容器是 Debian 的 6.8.2)。
 
 ## 构建与运行
 
-CMake 用 FetchContent 拉 HX-UI-Qt 的固定标签 (`GIT_TAG v0.2.0`)。本地开发 (或离线) 指向一个 checkout:
+CMake 用 FetchContent 拉 HX-UI-Qt 的固定标签 (`GIT_TAG v0.3.0`)。本地开发 (或离线) 指向一个 checkout:
 
 ```sh
 cmake -S client/qt -B build/qt -G Ninja -DFETCHCONTENT_SOURCE_DIR_HXUIQT=$HOME/code/HX-UI-Qt   # 不加则从 GitHub 拉
@@ -57,7 +58,8 @@ go run client/qt/mock/mockserver.go -addr 127.0.0.1:19190 -token-file /tmp/hx-px
 HX_PXY_URL=http://127.0.0.1:19190 HX_PXY_CLIENT_TOKEN_FILE=/tmp/hx-pxy-mock/client-token ./build/qt/hx-pxy-client
 ```
 
-`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
+连接带 `inbound*` (TUN / 混合端口 / 共享入口) 与规则集; `/mock/geoip` (免令牌) 模仿 ip.sb, 用
+`HX_PXY_EXIT_IP_URL=http://127.0.0.1:19190/mock/geoip` 让概览的出口 IP 卡查它。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
 
 ## 测试
 
@@ -75,6 +77,9 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `tray_icon` | 各尺寸非空, 文字不出界, 深浅面板的明暗, HiDPI, 速率格式 |
 | `models_misc` | 代理组原地更新, 日志环形缓冲与批量, 配置角色, 流量窗口, autostart 条目 |
 | `daemon_launcher` | 选后端 (地址覆盖不启动, 服务端形态不误用), 启动环境与 systemd 单元, systemd / 脱离进程两条路径, 退出时停止, pkexec setcap |
+| `topology` | 连接折成 入口 → 规则 → 代理组 → 出口, 连线求和, 入口按 TUN / 端口 / 监听器 / 进程命名, 三种度量, 只在可见且有变化时重建, 2000 条的耗时 |
+| `exit_ip` | 出口 IP 经混合端口 (本地 QTcpServer 作 HTTP 代理) 查询, ip.sb 与 ip-api 两种返回, 错误与超时, 打码 |
+| `site_test` | 测试页: 本地 QTcpServer 扮演服务器 / HTTP 代理 —— 可达, 拒绝, 超时, HEAD 405 退回 GET, 经代理, 无代理端口, 并发上限, 取消保留旧结果, 测试项的增删改排序与持久化 |
 | `backend_live` | 模式往返, 过期 revision 被拒并刷新, 选节点, 422 内联且不保存, 连接只在需要时订阅, 整组测速, 导入, 删除使用中配置被拒 |
 
 ## 截图 (界面检查)
@@ -83,6 +88,10 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 HX_PXY_URL=... HX_PXY_CLIENT_TOKEN_FILE=... xvfb-run -a ./build/qt/hx-pxy-client \
     --screenshot-dir shots --screenshot-all   # 可选 --screenshot-pages overview,proxies --screenshot-themes dark --screenshot-prefix x-
 ```
+
+`overview-hover` 把速率图的悬停提示钉住。
+用 `xvfb-run` (xcb + OpenGL, 无 GPU 时 Mesa llvmpipe), 别用 `QT_QPA_PLATFORM=offscreen`: 后者是软件场景图, 它画
+`Shape` (HX-UI-Qt 的每个 Icon) 时不按 Flickable / ListView 裁剪且留下残影, 截图底边会多出几个图标 (运行时会警告)。
 
 等到有数据后依次切换每一页 (含节点右键菜单, 增强编辑器的编译错误与导入结果), 深浅两套各截一张, 另存 22/24/32 px
 的托盘图标样例, 然后退出。

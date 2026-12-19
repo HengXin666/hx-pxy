@@ -1,6 +1,8 @@
 // Backend write actions: every write carries If-Match (ApiClient), applies the daemon's answer, and toasts
 // failures by error code. The daemon pushes `state` / `groups` afterwards, so other frontends stay in sync.
 #include <QClipboard>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -48,10 +50,13 @@ void Backend::selectNode(const QString &group, const QString &node) {
 }
 
 void Backend::testNode(const QString &node) {
+    if (m_groups->nodeTesting(node)) return;  // a second click while it measures does nothing
+    m_groups->setNodeTesting(node, true);
     const QJsonObject body{{"url", m_settings->latencyUrl()}, {"timeoutMs", m_settings->latencyTimeoutMs()}};
     m_api->sendJson(
         "POST", "/proxies/" + ApiClient::seg(node) + "/delay", QJsonDocument(body), this,
         [this, node](const Reply &r) {
+            m_groups->setNodeTesting(node, false);
             if (!check(r)) return;
             m_groups->applyDelays({{node, r.json().object().value("delay").toInt()}});
             emit groupsReplaced();
@@ -102,9 +107,21 @@ void Backend::addLocalProfile(const QString &name, const QString &content) {
     });
 }
 
+void Backend::addProfileFromFile(const QUrl &file) {
+    constexpr qint64 kMaxBytes = 8 << 20;  // a profile is YAML text; anything larger is not one
+    QFile f(file.toLocalFile());
+    if (!file.isLocalFile() || f.size() > kMaxBytes || !f.open(QIODevice::ReadOnly)) {
+        emit toast(QStringLiteral("无法读取 %1").arg(file.fileName()), true);
+        return;
+    }
+    addLocalProfile(QFileInfo(f).completeBaseName(), QString::fromUtf8(f.readAll()));
+}
+
 void Backend::refreshProfile(const QString &id) {
+    m_profiles->setUpdating(id, true);
     m_api->sendJson("POST", "/profiles/" + ApiClient::seg(id) + "/refresh", QJsonDocument(QJsonObject{}), this,
-                    [this](const Reply &r) {
+                    [this, id](const Reply &r) {
+                        m_profiles->setUpdating(id, false);
                         if (!check(r)) return;
                         const auto p = api::Profile::fromJson(r.json().object());
                         if (p.lastError.isEmpty()) emit toast(QStringLiteral("「%1」已更新").arg(p.name), false);

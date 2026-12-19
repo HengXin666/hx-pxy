@@ -47,6 +47,9 @@ type conn struct {
 	Rule        string   `json:"rule"`
 	RulePayload string   `json:"rulePayload"`
 	Chains      []string `json:"chains"`
+	Inbound     string   `json:"inbound,omitempty"`
+	InboundType string   `json:"inboundType,omitempty"`
+	InboundPort int      `json:"inboundPort,omitempty"`
 	Upload      int64    `json:"upload"`
 	Download    int64    `json:"download"`
 	UpSpeed     int64    `json:"upSpeed"`
@@ -161,6 +164,9 @@ func (s *server) seed(nconn int) {
 		{Name: "WorkBuddy", Type: "select", Now: wb[0], All: append(wb, "DIRECT")},
 		{Name: "🌏 亚太‖多语言 → 测试", Type: "select", Now: intl[0], All: intl},
 		{Name: "CF-Tunnel", Type: "fallback", Now: cf[0], All: cf},
+		// streaming / AI groups named the way subscriptions do, for the brand marks on 代理 and 规则
+		{Name: "🎥 Netflix", Type: "select", Now: lxy[7], All: append([]string{"良心云", "自动选择"}, lxy[6:11]...)},
+		{Name: "📹 YouTube", Type: "url-test", Now: lxy[2], All: lxy[:8]},
 		{Name: "漏网之鱼", Type: "select", Now: "良心云", All: []string{"良心云", "DIRECT", "自动选择"}},
 	}
 	var all []string
@@ -192,14 +198,47 @@ func (s *server) seed(nconn int) {
 var hosts = []string{"www.google.com", "github.com", "api.anthropic.com", "claude.ai", "www.bilibili.com", "api.github.com",
 	"objects.githubusercontent.com", "www.youtube.com", "i.ytimg.com", "discord.com", "telegram.org", "steamcdn-a.akamaihd.net",
 	"registry.npmjs.org", "proxy.golang.org", "archlinux.org", "aur.archlinux.org", "copilot-proxy.githubusercontent.com",
-	"open.spotify.com", "twitter.com", "pbs.twimg.com", "chat.openai.com", "workbuddy.example.cn", "dns.google", "cdn.jsdelivr.net"}
+	"open.spotify.com", "twitter.com", "pbs.twimg.com", "chat.openai.com", "workbuddy.example.cn", "dns.google", "cdn.jsdelivr.net",
+	"www.netflix.com", "assets.nflxext.com", "api.telegram.org"}
 var procs = []string{"firefox", "chrome", "code", "claude", "steam", "telegram-desktop", "discord", "go", "yay", "node", "spotify", "hx-pxyd"}
+
+// where connections enter Mihomo (CLIENT_API §3.4 inbound*), weighted by repetition: TUN, the mixed port
+// (system proxy) as HTTP or SOCKS5, and the shared inbound
+var inbounds = []struct {
+	name, typ string
+	port      int
+}{
+	{"DEFAULT-TUN", "Tun", 0}, {"DEFAULT-TUN", "Tun", 0}, {"DEFAULT-TUN", "Tun", 0}, {"DEFAULT-TUN", "Tun", 0},
+	{"DEFAULT-MIXED", "HTTP", 7897}, {"DEFAULT-MIXED", "HTTP", 7897}, {"DEFAULT-MIXED", "Socks5", 7897},
+	{"hx-shared-inbound", "Socks5", 7890},
+}
+
+// rule sets for well-known hosts, so the 规则 column shows RULE-SET openai / youtube / github ...
+func ruleSetOf(host string) string {
+	for _, k := range []string{"openai", "anthropic", "claude", "youtube", "ytimg", "github", "telegram", "spotify", "twitter", "twimg", "steam"} {
+		if strings.Contains(host, k) {
+			switch k {
+			case "ytimg":
+				return "youtube"
+			case "twimg":
+				return "twitter"
+			case "claude":
+				return "anthropic"
+			}
+			return k
+		}
+	}
+	return ""
+}
 
 func (s *server) newConn() *conn {
 	s.connSeq++
 	h := hosts[mrand.Intn(len(hosts))]
 	g := s.groups[mrand.Intn(4)]
 	rule, payload := "DOMAIN-SUFFIX", h[strings.Index(h, ".")+1:]
+	if set := ruleSetOf(h); set != "" {
+		rule, payload = "RULE-SET", set
+	}
 	if mrand.Intn(5) == 0 {
 		rule, payload = "MATCH", ""
 	}
@@ -210,7 +249,9 @@ func (s *server) newConn() *conn {
 	case r == 7:
 		chains, rule, payload = []string{"REJECT"}, "RULE-SET", "reject"
 	}
+	in := inbounds[mrand.Intn(len(inbounds))]
 	return &conn{ID: fmt.Sprintf("c%06d-%04x", s.connSeq, mrand.Intn(65535)), Host: h,
+		Inbound: in.name, InboundType: in.typ, InboundPort: in.port,
 		Destination: fmt.Sprintf("%d.%d.%d.%d:443", 20+mrand.Intn(200), mrand.Intn(255), mrand.Intn(255), 1+mrand.Intn(254)),
 		Network:     []string{"tcp", "tcp", "tcp", "udp"}[mrand.Intn(4)], Process: procs[mrand.Intn(len(procs))], Rule: rule, RulePayload: payload,
 		Chains: chains, Upload: int64(mrand.Intn(200000)), Download: int64(mrand.Intn(5000000)),

@@ -8,9 +8,36 @@ import HxUi
 Page {
     id: page
 
-    function closeOverlays() { menu.close(); groupActions.close(); speedDialog.close(); confirmDelete.close(); refused.close(); }
+    function closeOverlays() { demoTimer.stop(); contentY = 0; menu.close(); groupActions.close(); speedDialog.close(); confirmDelete.close(); refused.close(); }
     // screenshot: a group test halfway (tiles streaming in), the ⋯ menu, the refused delete
     function demoStreaming() { backend.groups.expandAll(true); backend.testGroup("良心云"); }
+    // screenshot: two nodes measuring after a click on their pills, scrolled so the group header sticks
+    function demoTesting() {
+        backend.groups.expandAll(true);
+        demoTimer.ticks = 0;
+        demoTimer.start();
+        Qt.callLater(() => page.contentY = 150);
+    }
+    // screenshot: every group folded (brand marks, type tags) but 🎥 Netflix, its current node located
+    function demoGroups() {
+        backend.groups.expandAll(false);
+        backend.groups.setExpanded("🎥 Netflix", true);
+    }
+    // the mock answers within ~1 s; keep re-clicking so the spinners are up when the shot is taken
+    Timer {
+        id: demoTimer
+        property int ticks: 0
+        interval: 100
+        repeat: true
+        onTriggered: {
+            backend.testNode("🇭🇰香港03");
+            backend.testNode("🇯🇵日本东京02");
+            if (++ticks > 40) stop();
+        }
+    }
+    Keys.onPressed: e => {
+        if (e.key === Qt.Key_Slash && !filterField.activeFocus) { filterField.forceActiveFocus(); e.accepted = true; }
+    }
     function demoGroupMenu() { groupActions.openFor("CLAUDE", false, null); }
     function demoRefused() { backend.deleteGroup("良心云"); }
     // screenshot: the speed test dialog with a finished run from the mock
@@ -22,15 +49,21 @@ Page {
     }
 
     title: "代理"
-    subtitle: backend.groups.count + " 个代理组"
-              + (backend.status.mode === "global" ? " · 全局模式使用 GLOBAL 组" : "")
-              + (backend.status.mode === "direct" ? " · 直连模式下选择不影响流量" : " · 点节点切换, 右键更多")
+    subtitle: backend.groups.count + " 组"
+              + (backend.status.mode === "global" ? " · 全局: 走 GLOBAL" : "")
+              + (backend.status.mode === "direct" ? " · 直连: 选择不生效" : "")
     actions: [
         SearchField {
-            width: 200
+            id: filterField
+            width: 220
             size: "sm"
-            placeholderText: "筛选节点"
+            placeholderText: "筛选  delay<200 · type=vless"
             onTextChanged: backend.groups.filter = text
+            HoverHandler { id: filterHover }
+            Tooltip {
+                shown: filterHover.hovered && filterField.text.length === 0
+                text: "名称或协议: 香港 · 多选: 香港|日本 · 正则: /^HK\\d+/\n延迟: delay<200 · delay=timeout · 协议: type=vless · udp\n空格分隔为且, ! 取反"
+            }
         },
         Button { size: "sm"; kind: "secondary"; iconName: "chevrons-up-down"; text: "全部展开"; onClicked: backend.groups.expandAll(true) },
         Button { size: "sm"; kind: "ghost"; iconName: "chevrons-down-up"; text: "全部收起"; onClicked: backend.groups.expandAll(false) }
@@ -106,7 +139,7 @@ Page {
 
     Repeater {
         model: backend.groups
-        delegate: GroupCard { nodeMenu: menu; groupMenu: groupActions }
+        delegate: GroupCard { nodeMenu: menu; groupMenu: groupActions; flick: page }
     }
 
     EmptyState {
