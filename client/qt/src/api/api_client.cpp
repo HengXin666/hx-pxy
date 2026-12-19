@@ -7,7 +7,6 @@
 namespace api {
 
 namespace {
-constexpr auto kPrefix = "/api/v1/client";
 constexpr int kTimeoutMs = 15000;
 }  // namespace
 
@@ -36,7 +35,7 @@ void ApiClient::setRevision(quint64 r) {
 QString ApiClient::seg(const QString &s) { return QString::fromLatin1(QUrl::toPercentEncoding(s)); }
 
 QNetworkRequest ApiClient::request(const QString &path) const {
-    QNetworkRequest req(QUrl(m_base + kPrefix + path));
+    QNetworkRequest req(QUrl(m_base + m_prefix + path));
     if (!m_token.isEmpty()) req.setRawHeader("Authorization", "Bearer " + m_token);
     req.setRawHeader("Accept", "application/json");
     req.setTransferTimeout(kTimeoutMs);

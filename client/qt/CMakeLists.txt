@@ -59,6 +59,8 @@ add_library(hxpxy_core STATIC
     src/models/profile_model.cpp src/models/profile_model.h
     src/models/traffic_history.cpp src/models/traffic_history.h
     src/models/topology_model.cpp src/models/topology_model.h
+    src/models/server_node_model.cpp src/models/server_node_model.h
+    src/core/server_nodes.cpp src/core/server_nodes.h
     src/core/exit_ip.cpp src/core/exit_ip.h
     src/tray/tray_icon_renderer.cpp src/tray/tray_icon_renderer.h
     src/desktop/plasmoid_installer.cpp src/desktop/plasmoid_installer.h
@@ -112,7 +114,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021 topology exit_ip site_test c4_brands_filter)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021 topology exit_ip site_test c4_brands_filter server_nodes)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)
