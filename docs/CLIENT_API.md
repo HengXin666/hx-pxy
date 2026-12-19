@@ -1,16 +1,34 @@
 # 客户端形态 API 契约 (v1)
 
 `docs/CLIENT.md` 的 P0/P1 落地契约。Qt6 客户端与 Web 控制台都只用这里的接口, 两端同步靠 §4 的事件流。
-后端在 `HX_PXY_PROFILE=client` 时注册这些路由; `server` 形态不注册 (返回 404)。
+后端在有客户端层时注册这些路由: `HX_PXY_PROFILE=client`, 或 server 形态加 `HX_PXY_CLIENT_LAYER=1` (桌面守护进程,
+127.0.0.1:19090, 见 `docs/CLIENT_UNIFY.md`); 没有客户端层的 server 形态不注册 (返回 404)。
 
 ## 1. 连接与鉴权
 
 - 地址: 现有管理 API `HX_PXY_LISTEN` (默认 `127.0.0.1:19090`), 前缀 `/api/v1/client`
 - 鉴权二选一: 现有管理员 Session (Web 控制台), 或本机令牌 `Authorization: Bearer <token>`
-- 本机令牌: 首次以 client 形态启动时生成 32 字节随机值, hex 写入 `$HX_PXY_DATA_DIR/client-token` (权限 0600);
-  Qt 客户端按 `HX_PXY_CLIENT_TOKEN_FILE` > `~/.local/share/hx-pxy/client-token` > 数据目录 读取
-- 只接受环回来源; 令牌比较用常量时间
+- 本机令牌: 客户端层首次启动时生成 32 字节随机值, hex 写入 `$HX_PXY_DATA_DIR/client-token` (权限 0600);
+  Qt 客户端按 `HX_PXY_CLIENT_TOKEN_FILE` > `system/info` 公布的 `client_token_file` (§1.1) > `~/.local/share/hx-pxy/client-token` > 数据目录 读取
+- **本机令牌 = 本机管理员**: 对全部 `/api/v1/*` 有效 (服务端路由也是), 无需 CSRF, 与 API Key 一样受"API 不得新建组"护栏约束;
+  `/api/v1/terminal/*` 不认本机令牌 (仍要管理员会话 + 2FA)
+- 只接受**直连环回**: `RemoteAddr` 为环回, 且请求不带 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` / `X-Forwarded-Host`
+  (同机反代转进来的请求也是环回地址); 令牌比较用常量时间
 - 错误体统一 `{"error":{"code":"<slug>","message":"<人读>"}}`, 前端只看 `code`
+
+### 1.1 发现: `GET /api/v1/system/info`
+
+本机直连调用免鉴权 (其他来源照常要管理员凭据), 前端在拿到令牌之前用它判断这个守护进程能不能用:
+```json
+{
+  "application": "HX-Pxy", "version": "…", "profile": "server",
+  "features": ["auth","client","dataplane","events","listeners","nodes","proxy-groups","settings","subscriptions","…"],
+  "revision": 1797663994992,
+  "client_token_file": "/home/hx/…/rundata/client-token"
+}
+```
+- `features` 是已注册的服务族, `client` 表示有客户端层; 老版本没有 `features` 字段 (前端退回探测 `/api/v1/client/status`, 404 即无客户端层)
+- `client_token_file` 只在有客户端层且调用者是本机直连时出现; `revision` 同 §4.1
 
 ## 2. 状态版本
 
@@ -106,6 +124,19 @@
 
 前端收到 `state` 时用 `revision` 判断本地缓存是否过期; 收到 `groups` 直接替换。
 
+### 4.1 全局事件流 `GET /api/v1/events`
+
+两种形态都有, 鉴权同任一 `/api/v1/*` (会话, API Key, 或 §1 的本机令牌)。SSE, 15 秒心跳注释行, 只有一种事件:
+
+`event: state` / `data: {"revision": 1797663994993, "kind": "listeners", "id": "abc"}`
+
+- `/api/v1/*` 上每个被接纳且返回 2xx 的非 GET 请求让全局 `revision` +1 并推一条; 失败或被拒的写不计; `auth/*`, `terminal/*`, `mcp` 不计
+- `kind` 为路由首段 (`nodes`, `subscriptions`, `proxy-groups`, `listeners`, `settings` …); `client`, `residential`, `fleet`, `entry`,
+  `system`, `dataplane` 下取前两段 (`client/profiles`, `residential/channels`); `id` 为其后一段, 可能为空
+- `kind: "*"` = 全量重载: 连接建立时的第一条, 以及读得太慢丢了积压 (每流缓冲 64) 时的补发
+- 全局 `revision` 起点为启动时的毫秒时间戳, 重启不回退; 与 §2 的客户端层 `revision` 是两个计数器。GET 响应带 `X-HX-State-Revision`
+- 同时最多 32 个流, 超出 429 `too_many_streams`; 后台变更 (定时刷新, 检测) 暂不推送
+
 ## 5. 客户端覆盖 (编译最后一步)
 
 - `mixed-port` 等入站端口取客户端设置 (导入时取自 Verge), `allow-lan` 默认 false
@@ -115,6 +146,8 @@
 - 规则表最前插入 `PROCESS-NAME,hx-pxyd,DIRECT` (控制面自己的外连不进代理)
 - hx-pxy 自有的监听器, 共享入口, 统一入口 hub 与它们的 `sub-rules` 原样保留, 与 profile 合并;
   profile 里的节点或组与 hx-pxy 自有名字冲突时编译失败 (`name_conflict`), 不静默覆盖
+- server 形态 + `HX_PXY_CLIENT_LAYER=1` 时客户端层可选: 已落库的合并失败让数据面退回纯服务端文档 (下游监听器不断),
+  原因在 `/status.dataplane.lastApplyError` 与 `/api/v1/dataplane/status.client_layer_error`; 客户端写操作的预校验仍直接返回 `name_conflict`
 
 ## 6. 系统代理
 

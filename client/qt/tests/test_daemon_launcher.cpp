@@ -61,11 +61,12 @@ struct FakeProbes {
     Backend atDefault = Backend::None;
     Backend atBundled = Backend::None;
     FakeRunner *runner = nullptr;
+    QString defaultToken; // readable token file advertised on 19090
     int calls = 0;
     Prober prober() {
-        return [this](const QString &url, QObject *, std::function<void(Backend)> done) {
+        return [this](const QString &url, QObject *, std::function<void(Probe)> done) {
             ++calls;
-            if (url == QLatin1String(kDefaultUrl)) return done(atDefault);
+            if (url == QLatin1String(kDefaultUrl)) return done(Probe(atDefault, defaultToken, !defaultToken.isEmpty()));
             const bool started = runner && (runner->saw("restart") || runner->saw("detached"));
             done(started ? Backend::Client : atBundled);
         };
@@ -155,6 +156,61 @@ private slots:
         noBundle.bundleHasDaemon = false;
         QCOMPARE(decide(noBundle, {Backend::None, Backend::None}).action, Action::Unavailable);
         QVERIFY(decide(noBundle, {Backend::None, Backend::None}).baseUrl.isEmpty());
+    }
+
+    // The desktop daemon on 19090 is the server-profile hx-pxyd with the client layer (CLIENT_UNIFY §4).
+    void unifiedDaemonOn19090() {
+        const Inputs in = inputs();
+        Probes found{Backend::Client, Backend::None, QStringLiteral("/srv/rundata/client-token"), true};
+        const Plan use = decide(in, found);
+        QCOMPARE(use.action, Action::UseExisting);
+        QCOMPARE(use.baseUrl, QString("http://127.0.0.1:19090"));
+        QCOMPARE(use.tokenFile, QString("/srv/rundata/client-token"));
+        QVERIFY(!use.managed());
+        // advertised but unreadable (another user's daemon): start the bundled one instead
+        Probes unreadable{Backend::Client, Backend::None, QString(), true};
+        const Plan fallback = decide(in, unreadable);
+        QCOMPARE(fallback.action, Action::LaunchBundled);
+        QCOMPARE(fallback.baseUrl, QString("http://127.0.0.1:19390"));
+        QVERIFY(fallback.reason.contains("HX_PXY_CLIENT_TOKEN_FILE"));
+        // ... unless the user points at a token file
+        Inputs withEnv = in;
+        withEnv.tokenFileEnv = QStringLiteral("/tmp/token");
+        QCOMPARE(decide(withEnv, unreadable).action, Action::UseExisting);
+        // an old client-profile daemon that advertises nothing keeps AppSettings' own resolution
+        const Plan legacy = decide(in, {Backend::Client, Backend::None});
+        QCOMPARE(legacy.action, Action::UseExisting);
+        QVERIFY(legacy.baseUrl.isEmpty() && legacy.tokenFile.isEmpty());
+    }
+
+    void systemInfoParsing() {
+        const auto yes = [](const QString &) { return true; };
+        const auto no = [](const QString &) { return false; };
+        const QByteArray unified = R"({"profile":"server","features":["client","nodes"],"client_token_file":"/d/client-token"})";
+        auto p = probeFromSystemInfo(unified, yes);
+        QVERIFY(p.has_value());
+        QCOMPARE(p->backend, Backend::Client);
+        QCOMPARE(p->tokenFile, QString("/d/client-token"));
+        QVERIFY(p->tokenAdvertised);
+        p = probeFromSystemInfo(unified, no);
+        QVERIFY(p->tokenFile.isEmpty() && p->tokenAdvertised);
+        p = probeFromSystemInfo(R"({"profile":"server","features":["nodes"]})", yes);
+        QCOMPARE(p->backend, Backend::Server);
+        // older daemons list no features: the caller falls back to /api/v1/client/status
+        QVERIFY(!probeFromSystemInfo(R"({"application":"HX-Pxy","version":"1"})", yes).has_value());
+        QVERIFY(!probeFromSystemInfo("not json", yes).has_value());
+    }
+
+    void unifiedDaemonNeedsNoLaunch() {
+        FakeRunner runner;
+        FakeProbes probes{Backend::Client, Backend::None, &runner, QStringLiteral("/srv/rundata/client-token")};
+        DaemonLauncher l(inputs(), &runner, probes.prober());
+        QSignalSpy ready(&l, &DaemonLauncher::ready);
+        l.start();
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(l.plan().action, Action::UseExisting);
+        QCOMPARE(l.plan().tokenFile, QString("/srv/rundata/client-token"));
+        QVERIFY(runner.log.isEmpty());
     }
 
     void launchEnvironmentAndUnit() {

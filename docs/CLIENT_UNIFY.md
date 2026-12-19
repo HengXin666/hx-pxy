@@ -1,7 +1,12 @@
 # 客户端与服务端合一: 桌面上的完整 hx-pxy
 
-状态: 设计 (未实现) · 2026-12-19 · 前置: `docs/CLIENT.md`, `docs/CLIENT_API.md` · 决策记录:
-`.agents/notes/proposed/architecture/2026-12-19-client-unify.md` · 架构图: `docs/img/client-unify.svg`
+状态: U1 / U2 已实现 (`feat/client-unify-u1`), U3–U6 设计中 · 2026-12-19 · 前置: `docs/CLIENT.md`, `docs/CLIENT_API.md` · 决策记录:
+`.agents/notes/proposed/architecture/2026-12-19-client-unify.md`, 已实现部分
+`.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md` · 架构图: `docs/img/client-unify.svg`
+
+> **2026-12-19 决策更新**: 桌面守护进程就是现有的 **server 形态 hx-pxyd, 127.0.0.1:19090 不变**, 用
+> `HX_PXY_CLIENT_LAYER=1` 挂上客户端层。HX-BCP 等下游已经在用 19090; BotArk 抢占 19090 的问题已在 BotArk 侧修复。
+> 下文 §3.1, §4, §5, §8 已按此改写; 架构图中的 17390 以本文为准。
 
 ## 1. 问题
 
@@ -23,7 +28,8 @@ Qt 客户端 (`client/qt`) 目前只覆盖 Verge 式的订阅代理 (`/api/v1/cl
 3. **缺口在同步**: `revision` 与 `state` 事件只覆盖 client 资源; 改监听器, 节点, 组不会让 Qt 收到失效通知。
 4. **规则归属**: client 形态编译时丢弃 hx-pxy 不带入站作用域的规则 (站点规则, `IN-TYPE,TUN`, reject 兜底),
    只保留 `IN-NAME` 作用域的规则 (`compiler_client.go`)。所以中转 (监听器 → 组) 在桌面上正常工作, 而 TUN / 系统代理流量归 profile 管。
-5. **端口**: 服务端管理口 `19090`, Qt 内置守护进程 `19390`, 统一入口 hub `27890` 都落在 18800–30000, 与本机其他应用冲突。
+5. **端口**: 服务端管理口 `19090`, Qt 内置守护进程 `19390`, 统一入口 hub `27890` 都落在 18800–30000。曾与 BotArk 的 Mihomo
+   (从 18800 起顺序分配) 冲突, 已在 BotArk 侧修复; 19090 有下游在用, 保留。
 6. **远程**: Qt 只能连一个 base URL; 服务端形态没有 `/api/v1/client/*`, Qt 连上去会被判成"不是客户端"。
 
 ## 2. 服务端能力清单
@@ -67,7 +73,7 @@ Qt 客户端 (`client/qt`) 目前只覆盖 Verge 式的订阅代理 (`/api/v1/cl
 Qt 客户端 ─┐  REST + SSE + 本机令牌 (环回)
 Web 控制台 ─┤
             ▼
-   hx-pxyd (HX_PXY_PROFILE=client, 用户服务, 127.0.0.1:17390)
+   hx-pxyd (server 形态 + HX_PXY_CLIENT_LAYER=1, 127.0.0.1:19090)
    ├─ clientprofile: 订阅 profile + 增强层, TUN, 系统代理      (已有)
    ├─ 服务端能力: 节点池, 代理组, 监听器, 共享入口, 统一入口, 住宅 (已有, 只补鉴权与事件)
    └─ remotes: 远程服务器登记 + API 透传                       (新增)
@@ -75,8 +81,10 @@ Web 控制台 ─┤
    受管 Mihomo (唯一数据面, 唯一 TUN)          远程 hx-pxyd (server, 19090)
 ```
 
-- "client" 的含义从"只有 Verge 功能"改为"**桌面部署**": 用户服务, 只听环回, 有 TUN / 系统代理 / profile 覆盖层; 能力集 = server 全部 + client 覆盖层。
-  不新增 profile 名字, 不改 `HX_PXY_PROFILE` 取值。
+- 桌面守护进程 = **server 形态 + 客户端层** (`HX_PXY_CLIENT_LAYER=1`): 只听环回, 有 TUN / 系统代理 / profile 覆盖层;
+  能力集 = server 全部 + client 覆盖层。不新增 profile 名字, 不改 `HX_PXY_PROFILE` 取值; client 形态保留给 AppImage 内置守护进程 (后备)。
+- server 形态上客户端层是**可选**的: 合并失败 (`name_conflict`, 客户端端口被占) 时数据面退回纯服务端文档, 下游监听器不断,
+  原因见 `dataplane/status.client_layer_error` 与 `client/status.dataplane.lastApplyError`。
 - Qt 的新页面 (节点, 中转/入口, 出口) **直接用服务端路由**, 不复制一套 `/api/v1/client/nodes`。这样同一页面代码连本机和连远程都能用。
 - 远程管理由**本机守护进程**登记并透传: Qt 和 Web 控制台都只连本机, 换一个路径前缀就是在管远程。远程 API Key 用主密钥 AEAD 存在本机库里,
   不落 Qt 设置文件。透传的是管理请求, 不是用户流量, 不违反 AGENTS.md §1 / §8。
@@ -100,38 +108,42 @@ Web 控制台 ─┤
 
 ## 4. 端口规划
 
-约束: 桌面上 hx-pxy 不再占用 18800–30000; 避开 Linux 临时端口 (`ip_local_port_range` 默认 32768–60999)。
+决策 (2026-12-19): **桌面管理口保留 127.0.0.1:19090。** 下游 (HX-BCP 等) 已经用它; 与 BotArk 的冲突已在 BotArk 侧修复。
+其余端口只有真的撞了才搬。
 
-| 用途 | 现状 | 桌面 (client 形态) | 服务器 (server 形态) |
-|---|---|---|---|
-| 管理 API + Web 控制台 | 19090 / Qt 内置 19390 | **127.0.0.1:17390** | 127.0.0.1:19090 不变 |
-| 统一入口 hub (Mihomo 环回) | 27890 | **127.0.0.1:17891** | 27890 不变 |
-| 统一入口 | `HX_PXY_ENTRY_LISTEN` (常用 7880) | 7880 | 不变 |
-| 共享入口 standard / websocket | 7890 / 7891 | 7890 / 7891 | 不变 |
-| client mixed (系统代理) | 7897 | 7897 | — |
-| 住宅内部监听器 | 32000–41999 | 不变 (见 §9 风险) | 不变 |
-| Mihomo External Controller | Unix Socket | Unix Socket | 不变 |
+| 用途 | 桌面 (server 形态 + 客户端层) | 服务器 (server 形态) |
+|---|---|---|
+| 管理 API + Web 控制台 | **127.0.0.1:19090 不变** | 127.0.0.1:19090 不变 |
+| Qt 内置守护进程 (client 形态, 后备) | 127.0.0.1:19390, 仅当 19090 不可用时启动 | — |
+| 统一入口 hub (Mihomo 环回) | 27890 (`HX_PXY_ENTRY_HUB_PORT`, 撞了再改) | 27890 不变 |
+| 统一入口 | `HX_PXY_ENTRY_LISTEN` (常用 7880) | 不变 |
+| 共享入口 standard / websocket | 7890 / 7891 | 不变 |
+| client mixed (系统代理) | `client_settings.ports.mixed` (默认 7897; 用户机器 12333) | — |
+| 住宅内部监听器 | 32000–41999 (见 §9 风险) | 不变 |
+| Mihomo External Controller | Unix Socket | 不变 |
 
-- 实现: 只改 client 形态的默认值 (`internal/config`, 环境变量仍可覆盖); 服务器上的部署, install.sh, 迁移脚本不动。
-- Qt 发现顺序: `HX_PXY_URL` / 设置页 → `17390` → 旧 `19390` (只用于迁移提示) → 旧 `19090` 若为 server 形态则提示 §5 迁移; 都没有就启动内置守护进程于 17390。
-- 监听器创建时校验端口不在 18800–30000 (client 形态下为警告, 不硬拒, 用户可坚持)。
+- 端口默认值一个都不改; 环境变量照旧可覆盖。
+- Qt 发现顺序: `HX_PXY_URL` / 设置页 → **19090**: `GET /api/v1/system/info` (本机免鉴权) 的 `features` 含 `client` 且
+  `client_token_file` 可读 (或设了 `HX_PXY_CLIENT_TOKEN_FILE`) 就直接用 → 否则 19390 上已在跑的内置守护进程 → 否则启动内置守护进程于 19390。
+  老守护进程的 `system/info` 没有 `features` 时退回 `/api/v1/client/status` 探测 (404 = 无客户端层)。
 
 ## 5. 数据迁移
 
-现状可能同时存在: 系统服务 server 形态 (`/var/lib/hx-pxy`, 19090, 已有中转与消费者在用的分享令牌) 和 Qt 内置 client 守护进程
-(`~/.local/share/hx-pxy`, 19390, profile 与增强层)。两边 schema 同源 (同一套迁移, 44 号起含 client 表)。
+现状: server 形态守护进程 (19090, 中转, 节点, 分享令牌都在它的数据目录) 和 AppImage 内置 client 守护进程
+(`~/.local/share/hx-pxy-client`, 19390, profile 与增强层)。两边 schema 同源 (44 号迁移起含 client 表)。
+**以 server 数据目录为基底**, 只把客户端层搬进去, 所以中转, 分享令牌, 住宅渠道, 主密钥都原地不动, `/sub/` `/rot/` 令牌天然有效。
 
-新增离线命令 `hx-pxyd adopt --from <server 数据目录> --into <client 数据目录>`:
+离线命令 `hx-pxyd adopt --from <内置客户端数据目录> [--data-dir <server 数据目录>] [--dry-run] [--json]` (已实现, `internal/adopt`):
 
-1. 两个守护进程都停 (adopt 检查管理口无人监听, 否则拒绝)。读 `/var/lib/hx-pxy` 需要 root: Qt 通过 `pkexec` 调一次, 只复制不修改源。
-2. **以 server 库为基底**: SQLite Online Backup 复制 server 库 + `master.key` 到目标 (中转, 节点, 监听器凭据, 分享令牌, 住宅渠道都靠这把主密钥解密)。
-   消费者手里的 `/sub/` 与 `/rot/` 令牌因此保持有效。
-3. 从旧 client 库按表搬入 client 资源 (profile, 增强层, 已选节点, `client_settings`); 订阅 URL 等密文用旧库主密钥解开再用新主密钥封存, 不经明文落盘。
-4. 跑全部迁移, 编译候选配置并 `mihomo -t`; 失败则删除目标, 保留两个源目录原样 (回滚 = 什么都没发生)。
-5. 成功后: 原 client 目录改名 `*.pre-adopt-<日期>`; 打印 (不执行) 停用系统服务的命令, 由 Qt 让用户确认后 `pkexec systemctl disable --now hx-pxy`。
-6. 端口: 原服务器形态监听器端口照搬; 只有管理口与 hub 端口换成 §4 的值。
-
-只有 client 库 (没有 server 库) 时不需要 adopt, 升级后直接可用。只有 server 库时 adopt 跳过第 3 步。
+1. 源目录只读: 实例锁用只读共享锁探测 (源守护进程在跑则拒绝), 库与 WAL 复制到临时目录再打开, 主密钥只读不创建。
+2. 目标守护进程必须停: adopt 持有目标实例锁直到结束。目标默认取 `HX_PXY_DATA_DIR` / `HX_PXY_DATABASE` / `HX_PXY_MASTER_KEY`。
+3. 搬入: `client_profiles` (订阅 URL 用源主密钥解开, 目标主密钥重新封存, 不落明文), `client_enhancements` (全局与各 profile),
+   `client_selections`, metadata `client_settings` (active profile 没搬成时置空); 缺的 geo 数据库补进目标 `runtime/` (不覆盖)。
+   不搬 `client-token` (目标有自己的), 不碰任何服务端表。
+4. 一个事务写入, 全成或全不成。按主键比较, 内容相同的行不写; 第二次运行零写入 (幂等)。
+   Verge uid 已被目标里另一个 profile 占用时跳过该 profile 并在报告里标 `conflict`。
+5. `--dry-run` 在目标库的临时副本上真跑一遍事务并报告, 目标与源都不变 (目标守护进程运行中也可以 dry-run)。
+6. 之后以 `HX_PXY_CLIENT_LAYER=1` 启动 server 守护进程; 停用 AppImage 内置守护进程 (`systemctl --user disable --now hx-pxy-client-daemon`)。
 
 ## 6. Qt 客户端需要的 API
 
@@ -144,11 +156,11 @@ Web 控制台 ─┤
 
 | 项 | 内容 |
 |---|---|
-| 本机令牌 = 本机管理员 | client 形态下, 来自环回且带正确本机令牌的请求对 `/api/v1/*` 视为管理员会话 (无 CSRF, 同 API Key); `terminal` 2FA 路由仍要 2FA。非环回一律不认本机令牌 |
-| `GET /api/v1/system/info` 加字段 | `profile` (`server`/`client`), `features` (已注册服务列表, 如 `nodes`,`listeners`,`entry`,`residential`,`terminal`,`client`), `revision`; Qt 据此决定连本机或远程时显示哪些页 |
-| 通用事件流 `GET /api/v1/events` | 两种形态都有; `state` 事件 `{revision, kind, id}` (CLIENT.md §6.3 原定形状); `kind` 取资源名 (`nodes`,`subscriptions`,`proxy-groups`,`listeners`,`entry`,`residential`,`settings`,`client`)。`/api/v1/client/events` 保留为兼容超集 |
-| revision 覆盖全部写操作 | api 层中间件: `/api/v1/*` 非 GET 且 2xx 时 `revision++` 并按路由前缀发 `kind`; client 资源保持现有路径。`If-Match` 对新资源可选 |
-| 后台变更也发事件 | 订阅定时刷新, 节点检测批次, 住宅轮换完成时各发一次 `state` (合并信号, 不逐节点) |
+| 本机令牌 = 本机管理员 (已实现) | 有客户端层时, 直连环回 (无 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` / `X-Forwarded-Host`) 且带正确本机令牌的请求对 `/api/v1/*` 视为管理员 (无 CSRF, 同 API Key, 受建组护栏约束); `/api/v1/terminal/*` 不认本机令牌, 仍要会话 + 2FA |
+| `GET /api/v1/system/info` 加字段 (已实现) | `profile` (`server`/`client`), `features` (已注册服务族, 如 `nodes`,`listeners`,`entry`,`residential`,`terminal`,`events`,`client`), `revision`, 只给本机的 `client_token_file`; 本机调用免鉴权 (发现用) |
+| 通用事件流 `GET /api/v1/events` (已实现) | 两种形态都有; `state` 事件 `{revision, kind, id}`; `kind` 取路由首段 (`nodes`,`listeners`,`settings` …), 命名空间 `client`/`residential`/`fleet`/`entry`/`system`/`dataplane` 取前两段 (`client/profiles`); 首个事件与慢读者补发为 `kind:"*"`。`/api/v1/client/events` 保留 |
+| revision 覆盖全部写操作 (已实现) | 认证之内的中间件: `/api/v1/*` 非 GET 且 2xx 时 `revision++`; `auth/*`, `terminal/*`, `mcp` 不计。起点为启动时毫秒时间戳 |
+| 后台变更也发事件 (未做) | 订阅定时刷新, 节点检测批次, 住宅轮换完成时各发一次 `state` (合并信号, 不逐节点) |
 
 ### 6.3 新增: 远程服务器
 
@@ -179,9 +191,9 @@ Qt 的"连接目标"抽象: `Target { local | remote(id) }`, API 客户端 base 
 
 | 期 | 内容 | 验收标准 |
 |---|---|---|
-| U0 端口 | client 形态默认管理口 17390, hub 17891; Qt 发现顺序 (§4); 监听器端口落入 18800–30000 时警告 | 桌面上 `ss -ltnp` 中 hx-pxyd/mihomo 无 18800–30000 端口; 旧 19390 安装升级后自动换到 17390 且 Qt 无需手配; server 形态端口不变 (现有测试全过) |
-| U1 鉴权与事件 | 本机令牌覆盖 `/api/v1/*`; `system/info` 加 `profile/features/revision`; `/api/v1/events` + revision 中间件 + 后台变更事件 | 管理员已初始化时 Qt 用本机令牌 `GET /api/v1/nodes` 200; 非环回来源带令牌 401; Web 改监听器后 Qt 1 s 内收到 `state kind=listeners`; 单测 + API 集成测试 + 错误路径 (错令牌, 非环回, 2FA 路由) |
-| U2 迁移 | `hx-pxyd adopt` (§5) + Qt 引导 | fixture: server 库 (监听器, 分享令牌, 住宅渠道) + client 库 (profile, 增强层) → adopt 后 `/sub/<旧令牌>` 仍返回同一订阅, profile 与已选节点保留, `mihomo -t` 通过; 人为让编译失败时两个源目录逐字节不变 |
+| U0 端口 | 桌面守护进程 = 19090 上的 server 形态 (不搬); hub / 入口端口只在撞车时用环境变量改; BotArk 冲突已在 BotArk 侧修复 | 19090 与下游照旧可用; 现有测试全过 |
+| U1 鉴权与事件 (已实现) | `HX_PXY_CLIENT_LAYER=1` 让 server 形态挂客户端层 (可选合并, 冲突降级); 本机令牌覆盖 `/api/v1/*`; `system/info` 加 `profile/features/revision/client_token_file`; `/api/v1/events` + revision 中间件; Qt 先探 19090 (§4)。后台变更事件留待后续 | 管理员已初始化时本机令牌 `GET /api/v1/nodes` 200, 带转发头或非环回 401, 终端路由 401; 写后事件流收到 `state`; 冲突时服务端文档照常应用 |
+| U2 迁移 (已实现) | `hx-pxyd adopt --from <client 数据目录>` (§5); Qt 引导未做 | fixture: client 库 (profile, 增强层, 已选节点, 设置) → server 数据目录: URL 用目标主密钥重新封存, 服务端数据不动, 再跑零写入, dry-run 与真跑后源目录逐字节不变 |
 | U3 节点 + 出口页 | Qt 节点页 (含 SSH 表单), 出口页 | E2E: Qt 粘贴 vless 链接与添加 SSH 节点 → 节点池出现并检测 → 建组 → 建环回监听器 → `curl -x` 真实请求成功 → 流量统计有数; 与 profile 同名组提示 `name_conflict` 且数据面保持上一版 |
 | U4 中转/入口页 | 代理服务, 共享入口, 统一入口, Docker 访问 | 局域网另一台机器经桌面共享入口 (用户名选组) 出网; 统一入口槽位切换后出口 IP 变化; 关掉局域网开关后外部连接被拒 |
 | U5 远程服务器 | `remotes` 登记 + 透传 + SSH 隧道; Qt 服务器页与目标切换 | 对一台 server 形态 hx-pxyd (19090) 经 HTTPS+API Key 与经 SSH 隧道各完成: 加节点, 建监听器, 改统一入口槽位, 查日志; CLIENT.md §7 清单中除终端外全部不再需要 SSH shell; API Key 不出现在日志与 Qt 设置文件 |
@@ -194,7 +206,7 @@ Qt 的"连接目标"抽象: `Target { local | remote(id) }`, API 客户端 base 
 | 风险 | 缓解 |
 |---|---|
 | 中转随用户会话退出而断 (用户服务) | 设置页提供"注销后保持运行" (`loginctl enable-linger`, 需用户确认一次); 文档写明 |
-| hx-pxy 组名与 Clash profile 名字冲突, 切 profile 时整次编译失败 | 编译已报 `name_conflict` 并保持上一版; Qt 出口页即时校验; 切 profile 前预检并列出冲突名 |
+| hx-pxy 组名与 Clash profile 名字冲突 | 客户端改动预校验报 `name_conflict` 不落库; server 形态上已落库的冲突让数据面退回纯服务端文档 (下游不断) 并在状态里报出; Qt 出口页即时校验 |
 | 桌面监听器暴露在局域网 | 默认环回; 局域网需逐项开关, 必须带认证 (共享入口用户名+密码); 页面显示暴露地址 |
 | 本机令牌权限扩大到全部管理 API | 只认环回来源; 文件 0600; 终端类路由仍要 2FA; 令牌可在设置页轮换 |
 | 透传让本机守护进程进入远程管理路径 | 只透传 `/api/v1/` 管理请求, 体积/超时有界, 不透传用户代理流量; 禁止透传 `auth/*` 写; 日志脱敏 Authorization |

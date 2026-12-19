@@ -1,12 +1,24 @@
 #include "daemon/launch_plan.h"
 
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 namespace hxpxy::daemon {
 
 QString dataDirFor(const QString &xdgDataHome, const QString &home) {
     const QString base = xdgDataHome.isEmpty() ? QDir(home).filePath(QStringLiteral(".local/share")) : xdgDataHome;
     return QDir::cleanPath(QDir(base).filePath(QStringLiteral("hx-pxy-client")));
+}
+
+std::optional<Probe> probeFromSystemInfo(const QByteArray &body, const std::function<bool(const QString &)> &readable) {
+    const QJsonObject info = QJsonDocument::fromJson(body).object();
+    const QJsonValue features = info.value(QStringLiteral("features"));
+    if (!features.isArray()) return std::nullopt;
+    if (!features.toArray().contains(QStringLiteral("client"))) return Probe(Backend::Server);
+    const QString token = info.value(QStringLiteral("client_token_file")).toString();
+    return Probe(Backend::Client, !token.isEmpty() && readable(token) ? token : QString(), !token.isEmpty());
 }
 
 Plan decide(const Inputs &in, const Probes &probes) {
@@ -23,11 +35,22 @@ Plan decide(const Inputs &in, const Probes &probes) {
         p.reason = QStringLiteral("设置页指定了 %1, 不启动内置守护进程").arg(in.settingsUrl);
         return p;
     }
-    if (probes.atDefault == Backend::Client) {
+    // A daemon that advertises its token file but whose file this user cannot read (another user's service)
+    // is not usable without HX_PXY_CLIENT_TOKEN_FILE; fall through to the bundled one.
+    const bool defaultUsable = probes.atDefault == Backend::Client &&
+                               (!probes.defaultTokenAdvertised || !probes.defaultTokenFile.isEmpty() ||
+                                !in.tokenFileEnv.isEmpty());
+    if (defaultUsable) {
         p.action = Action::UseExisting;
-        p.reason = QStringLiteral("使用已在 %1 运行的 hx-pxyd (client)").arg(QLatin1String(kDefaultUrl));
+        if (!probes.defaultTokenFile.isEmpty()) {
+            p.baseUrl = QLatin1String(kDefaultUrl);
+            // HX_PXY_CLIENT_TOKEN_FILE still wins inside AppSettings
+            p.tokenFile = probes.defaultTokenFile;
+        }
+        p.reason = QStringLiteral("使用已在 %1 运行的 hx-pxyd (含客户端层)").arg(QLatin1String(kDefaultUrl));
         return p;
     }
+    const bool unreadable = probes.atDefault == Backend::Client;
     const QString bundledUrl = QStringLiteral("http://") + QLatin1String(kBundledListen);
     const QString token = QDir(p.dataDir).filePath(QStringLiteral("client-token"));
     if (probes.atBundled == Backend::Client) {
@@ -47,8 +70,10 @@ Plan decide(const Inputs &in, const Probes &probes) {
     p.action = Action::LaunchBundled;
     p.baseUrl = bundledUrl;
     p.tokenFile = token;
-    p.reason = probes.atDefault == Backend::Server
-                   ? QStringLiteral("%1 是服务端形态, 启动内置守护进程于 %2").arg(QLatin1String(kDefaultUrl), bundledUrl)
+    p.reason = unreadable ? QStringLiteral("%1 的本机令牌不可读 (可设 HX_PXY_CLIENT_TOKEN_FILE), 启动内置守护进程于 %2")
+                                .arg(QLatin1String(kDefaultUrl), bundledUrl)
+               : probes.atDefault == Backend::Server
+                   ? QStringLiteral("%1 没有客户端层, 启动内置守护进程于 %2").arg(QLatin1String(kDefaultUrl), bundledUrl)
                    : QStringLiteral("启动内置守护进程于 %1").arg(bundledUrl);
     return p;
 }

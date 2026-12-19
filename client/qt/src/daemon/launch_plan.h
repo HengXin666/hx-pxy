@@ -5,24 +5,41 @@
 
 #include <QList>
 #include <QPair>
+#include <QByteArray>
 #include <QString>
+#include <functional>
+#include <optional>
+#include <utility>
 
 namespace hxpxy::daemon {
 
+// The desktop daemon: the server-profile hx-pxyd with HX_PXY_CLIENT_LAYER=1 (docs/CLIENT_UNIFY.md §4). It
+// stays on 19090 because other local services (HX-BCP, ...) already use that management port.
 inline constexpr char kDefaultUrl[] = "http://127.0.0.1:19090";
-// Not 19090: the same machine may already run a server-profile hx-pxyd there.
+// Fallback only: started when nothing usable answers on 19090.
 inline constexpr char kBundledListen[] = "127.0.0.1:19390";
 inline constexpr char kUnitName[] = "hx-pxy-client-daemon.service";
 
-// What a probe of <url>/health/live (1.5 s) and <url>/api/v1/client/status (no token) found.
+// What a probe of <url>/health/live (1.5 s), then <url>/api/v1/system/info (no token) found. A daemon whose
+// system/info lists `features` decides by the "client" feature; an older one (no features, or 401) by
+// <url>/api/v1/client/status: 404 is a server.
 enum class Backend {
     None,   // no answer / not hx-pxyd
-    Server, // live, but the client routes 404: a server-profile hx-pxyd, useless to this client
-    Client, // live and the client routes exist (401 without the token)
+    Server, // live, but without the client layer: useless to this client
+    Client, // live and serving the client layer (/api/v1/client/*)
+};
+
+struct Probe {
+    Probe(Backend b = Backend::None, QString token = {}, bool advertised = false)
+        : backend(b), tokenFile(std::move(token)), tokenAdvertised(advertised) {}
+    Backend backend;
+    QString tokenFile;          // system/info client_token_file, only when this user can read it
+    bool tokenAdvertised;       // system/info named a token file (readable or not)
 };
 
 struct Inputs {
     QString urlEnv;        // HX_PXY_URL
+    QString tokenFileEnv;  // HX_PXY_CLIENT_TOKEN_FILE (AppSettings reads it itself; here it only counts as "have a token")
     QString settingsUrl;   // 设置 page override
     QString xdgDataHome;   // XDG_DATA_HOME (may be empty)
     QString home;          // $HOME
@@ -33,11 +50,13 @@ struct Inputs {
 struct Probes {
     Backend atDefault = Backend::None; // kDefaultUrl
     Backend atBundled = Backend::None; // http://kBundledListen
+    QString defaultTokenFile;          // readable token file advertised by kDefaultUrl
+    bool defaultTokenAdvertised = false;
 };
 
 enum class Action {
     UseOverride,    // HX_PXY_URL or the 设置 address: never start anything
-    UseExisting,    // a client-profile hx-pxyd already answers on 19090
+    UseExisting,    // an hx-pxyd with the client layer already answers on 19090
     UseBundled,     // our bundled daemon already answers on 19390 (unit from an earlier session)
     LaunchBundled,  // start it
     Unavailable,    // nothing answers and there is no bundle (source build): behave as before
@@ -52,6 +71,11 @@ struct Plan {
     QString reason;    // one line for the log and the 设置 page
     bool managed() const { return action == Action::UseBundled || action == Action::LaunchBundled; }
 };
+
+// Reads a GET /api/v1/system/info body. nullopt when it does not list `features` (a daemon older than the
+// client-unify change): the caller falls back to the client/status probe. "client" in features is a Client
+// whose client_token_file is kept only when readable(path) says this user can read it.
+std::optional<Probe> probeFromSystemInfo(const QByteArray &body, const std::function<bool(const QString &)> &readable);
 
 // $XDG_DATA_HOME/hx-pxy-client, default ~/.local/share/hx-pxy-client
 QString dataDirFor(const QString &xdgDataHome, const QString &home);

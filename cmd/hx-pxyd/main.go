@@ -501,6 +501,8 @@ func run(logger *slog.Logger) error {
 			UpdateCommand:      "sudo hx-pxy-install upgrade",
 			AutomaticUpdate:    cfg.MihomoExternal && strings.TrimSpace(cfg.TerminalPrivilegedSocket) != "",
 			SupportedProtocols: nodeparse.SupportedProtocols(),
+			Profile:            cfg.ProfileName(),
+			ClientTokenFile:    client.advertisedTokenFile(),
 		}),
 	}
 	apiServer, err := api.NewServer(transfers, logger, append(apiOptions, client.apiOptions(proxyLogService)...)...)
