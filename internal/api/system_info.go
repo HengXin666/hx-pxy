@@ -51,6 +51,7 @@ func (s *Server) features() []string {
 		"auth":           s.auth != nil,
 		"events":         true,
 		"client":         s.client != nil,
+		"remotes":        s.remotes != nil,
 	}
 	features := make([]string, 0, len(present))
 	for name, on := range present {

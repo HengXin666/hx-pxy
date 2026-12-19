@@ -176,7 +176,7 @@ func (s *Server) trackWrites(next http.Handler) http.Handler {
 			return
 		}
 		kind, id, ok := changeOf(request.URL.Path)
-		if !ok {
+		if !ok || remotePassthroughPath(request.URL.Path) {
 			next.ServeHTTP(writer, request)
 			return
 		}
