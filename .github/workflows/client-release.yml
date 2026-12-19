@@ -1,0 +1,101 @@
+# Desktop client AppImage: build and publish to a GitHub Release (docs: client/qt/README.md "打包与安装").
+# Push a client-v<version> tag (version = project(VERSION) in client/qt/CMakeLists.txt), or run it by hand with
+# that version. The release is never marked "latest": install.sh resolves the *server* release through
+# releases/latest, and the client's updater lists releases and picks the newest client-v* itself.
+name: client-release
+
+on:
+  push:
+    tags: ["client-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Client version without prefix, must equal client/qt/CMakeLists.txt (e.g. 0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: client-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version from the tag or the input
+        run: |
+          if [ -z "${VERSION}" ]; then VERSION="${GITHUB_REF_NAME#client-v}"; fi
+          case "${VERSION}" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::bad client version '${VERSION}'"; exit 1 ;;
+          esac
+          echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
+
+      - name: System packages (build tools, xcb/wayland libs the Qt plugins link against)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build file patchelf \
+            libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
+            libwayland-client0 libwayland-cursor0 libwayland-egl1
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Qt 6.8 LTS; the default archives include qtbase, qtdeclarative (Qt Quick) and qtwayland.
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Unit tests (Qt client)
+        run: |
+          cmake -S client/qt -B build/qt-test -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/qt-test
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build/qt-test --output-on-failure
+
+      - name: Build AppImage
+        env:
+          HXPXY_EXPECT_VERSION: ${{ env.VERSION }}
+          HXPXY_APPIMAGE_TOOLS: ${{ runner.temp }}/appimage-tools
+        run: client/qt/packaging/build-appimage.sh
+
+      - name: Smoke test (the AppImage starts and reports its version)
+        run: |
+          out="$(APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen "dist/HX-Pxy-${VERSION}-x86_64.AppImage" --version)"
+          echo "${out}"
+          case "${out}" in *"${VERSION}"*) ;; *) echo "::error::--version did not print ${VERSION}"; exit 1 ;; esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HX-Pxy-${{ env.VERSION }}-appimage
+          path: |
+            dist/HX-Pxy-*.AppImage
+            dist/SHA256SUMS
+
+      - name: Publish release client-v${{ env.VERSION }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: client-v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: HX-Pxy ${{ env.VERSION }} (desktop client)
+          make_latest: "false"
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/HX-Pxy-${{ env.VERSION }}-x86_64.AppImage
+            dist/SHA256SUMS

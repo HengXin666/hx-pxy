@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Builds dist/HX-Pxy-<version>-<arch>.AppImage and dist/SHA256SUMS:
+#   hx-pxyd (Go, CGO_ENABLED=0) + pinned mihomo (bundle.lock, sha256-checked) + the Qt client (Release),
+#   Qt deployed by linuxdeploy + linuxdeploy-plugin-qt, packed by appimagetool (pinned, sha256-checked).
+# Run from anywhere; CI runs it on ubuntu-24.04 x86_64 (.github/workflows/client-release.yml).
+#
+# Environment:
+#   HXPXY_APPIMAGE_ARCH   x86_64 (default, the released asset) or aarch64 (local experiments only)
+#   HXPXY_EXPECT_VERSION  fail unless project(VERSION) in client/qt/CMakeLists.txt equals this (CI: from the tag)
+#   BUILD_DIR, DIST_DIR   default build/appimage and dist under the repo root
+#   HXPXY_APPIMAGE_TOOLS  cache dir for the downloaded tools and mihomo (default $BUILD_DIR/tools)
+#   QMAKE                 qmake of the Qt to deploy (default: qmake6 or qmake on PATH; $QT_ROOT_DIR/bin/qmake)
+#   GO                    go binary (default: go on PATH)
+set -euo pipefail
+
+HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd -- "${HERE}/../../.." && pwd)"
+QT_SRC="${ROOT}/client/qt"
+# shellcheck source=SCRIPTDIR/bundle.lock
+. "${HERE}/bundle.lock"
+
+ARCH="${HXPXY_APPIMAGE_ARCH:-x86_64}"
+case "${ARCH}" in
+    x86_64) GOARCH=amd64 ;;
+    aarch64) GOARCH=arm64 ;;
+    *) echo "unsupported HXPXY_APPIMAGE_ARCH=${ARCH}" >&2; exit 2 ;;
+esac
+BUILD_DIR="${BUILD_DIR:-${ROOT}/build/appimage}"
+DIST_DIR="${DIST_DIR:-${ROOT}/dist}"
+TOOLS="${HXPXY_APPIMAGE_TOOLS:-${BUILD_DIR}/tools}"
+GO="${GO:-go}"
+APPDIR="${BUILD_DIR}/AppDir"
+
+log() { printf '\033[1m==> %s\033[0m\n' "$*"; }
+die() { echo "error: $*" >&2; exit 1; }
+
+# The single version source: project(hx-pxy-client VERSION x.y.z)
+VERSION="$(sed -nE 's/^project\(hx-pxy-client VERSION ([0-9]+\.[0-9]+\.[0-9]+[^ )]*).*/\1/p' "${QT_SRC}/CMakeLists.txt")"
+[[ -n "${VERSION}" ]] || die "could not read project(VERSION) from client/qt/CMakeLists.txt"
+if [[ -n "${HXPXY_EXPECT_VERSION:-}" && "${HXPXY_EXPECT_VERSION}" != "${VERSION}" ]]; then
+    die "version mismatch: expected ${HXPXY_EXPECT_VERSION}, client/qt/CMakeLists.txt says ${VERSION}"
+fi
+OUTPUT_NAME="HX-Pxy-${VERSION}-${ARCH}.AppImage"
+
+# fetch <url> <sha256> <dest>: download once into the tools cache, always verify
+fetch() {
+    local url="$1" sum="$2" dest="$3"
+    if [[ ! -f "${dest}" ]] || ! echo "${sum}  ${dest}" | sha256sum -c --status; then
+        log "download ${url}"
+        curl --fail --silent --show-error --location --retry 3 --output "${dest}.tmp" "${url}"
+        mv "${dest}.tmp" "${dest}"
+    fi
+    echo "${sum}  ${dest}" | sha256sum -c --quiet || die "sha256 mismatch for ${url}"
+}
+
+pick() { local name="$1_${ARCH}"; printf '%s' "${!name}"; }
+
+find_qmake() {
+    if [[ -n "${QMAKE:-}" ]]; then printf '%s' "${QMAKE}"; return; fi
+    if [[ -n "${QT_ROOT_DIR:-}" && -x "${QT_ROOT_DIR}/bin/qmake" ]]; then printf '%s' "${QT_ROOT_DIR}/bin/qmake"; return; fi
+    command -v qmake6 || command -v qmake || die "no qmake found; set QMAKE or QT_ROOT_DIR"
+}
+
+main() {
+    mkdir -p "${BUILD_DIR}" "${DIST_DIR}" "${TOOLS}"
+    rm -rf "${APPDIR}"
+
+    log "hx-pxyd (linux/${GOARCH}, CGO_ENABLED=0)"
+    (cd "${ROOT}" && CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" "${GO}" build -trimpath -ldflags "-s -w" \
+        -o "${BUILD_DIR}/hx-pxyd" ./cmd/hx-pxyd)
+
+    log "mihomo ${MIHOMO_VERSION}"
+    local mihomo_gz
+    mihomo_gz="${TOOLS}/$(pick MIHOMO_ASSET)"
+    fetch "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/$(pick MIHOMO_ASSET)" \
+        "$(pick MIHOMO_SHA256)" "${mihomo_gz}"
+    gzip -dc "${mihomo_gz}" > "${BUILD_DIR}/mihomo"
+    chmod 0755 "${BUILD_DIR}/mihomo"
+
+    log "linuxdeploy ${LINUXDEPLOY_VERSION}, plugin-qt ${LINUXDEPLOY_QT_VERSION}, appimagetool ${APPIMAGETOOL_VERSION}"
+    local ld="${TOOLS}/linuxdeploy-${ARCH}.AppImage" ldqt="${TOOLS}/linuxdeploy-plugin-qt-${ARCH}.AppImage"
+    fetch "https://github.com/linuxdeploy/linuxdeploy/releases/download/${LINUXDEPLOY_VERSION}/linuxdeploy-${ARCH}.AppImage" \
+        "$(pick LINUXDEPLOY_SHA256)" "${ld}"
+    fetch "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/${LINUXDEPLOY_QT_VERSION}/linuxdeploy-plugin-qt-${ARCH}.AppImage" \
+        "$(pick LINUXDEPLOY_QT_SHA256)" "${ldqt}"
+    local ait="${TOOLS}/appimagetool-${ARCH}.AppImage"
+    fetch "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-${ARCH}.AppImage" \
+        "$(pick APPIMAGETOOL_SHA256)" "${ait}"
+    chmod +x "${ld}" "${ldqt}" "${ait}"
+
+    log "Qt client ${VERSION} (Release)"
+    local qmake qt_prefix
+    qmake="$(find_qmake)"
+    qt_prefix="$("${qmake}" -query QT_INSTALL_PREFIX)"
+    cmake -S "${QT_SRC}" -B "${BUILD_DIR}/qt" -G Ninja -DCMAKE_BUILD_TYPE=Release -DHXPXY_TESTS=OFF \
+        -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH="${qt_prefix}"
+    cmake --build "${BUILD_DIR}/qt"
+    DESTDIR="${APPDIR}" cmake --install "${BUILD_DIR}/qt"
+
+    log "AppDir: daemon, mihomo, bundle manifest"
+    install -Dm0755 "${BUILD_DIR}/hx-pxyd" "${APPDIR}/usr/bin/hx-pxyd"
+    install -Dm0755 "${BUILD_DIR}/mihomo" "${APPDIR}/usr/bin/mihomo"
+    mkdir -p "${APPDIR}/usr/share/hx-pxy"
+    {
+        echo "hx-pxy-client ${VERSION}"
+        echo "hx-pxyd $(git -C "${ROOT}" describe --always --dirty 2>/dev/null || echo unknown)"
+        echo "mihomo ${MIHOMO_VERSION} $(pick MIHOMO_ASSET) sha256:$(pick MIHOMO_SHA256)"
+    } > "${APPDIR}/usr/share/hx-pxy/bundle.txt"
+    cp "${QT_SRC}/assets/icons/hx-pxy-256.png" "${BUILD_DIR}/hx-pxy.png"
+
+    log "linuxdeploy (Qt plugins, QML from client/qt/qml)"
+    local platforms="" plugdir
+    plugdir="$("${qmake}" -query QT_INSTALL_PLUGINS)"
+    # xcb is always deployed; add wayland (Wayland sessions) and offscreen (headless smoke test in CI)
+    # when this Qt has them.
+    for p in libqwayland-egl.so libqwayland-generic.so libqoffscreen.so; do
+        [[ -f "${plugdir}/platforms/${p}" ]] && platforms="${platforms:+${platforms};}${p}"
+    done
+    (
+        cd "${BUILD_DIR}"
+        export APPIMAGE_EXTRACT_AND_RUN=1 # CI runners have no FUSE
+        export ARCH VERSION QMAKE="${qmake}"
+        export QML_SOURCES_PATHS="${QT_SRC}/qml"
+        export EXTRA_PLATFORM_PLUGINS="${platforms}"
+        local qtlibs
+        qtlibs="$("${qmake}" -query QT_INSTALL_LIBS)"
+        export LD_LIBRARY_PATH="${qtlibs}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+        export PATH="${TOOLS}:${PATH}" # linuxdeploy finds plugins by name on PATH
+        ln -sf "${ldqt}" "${TOOLS}/linuxdeploy-plugin-qt"
+        "${ld}" --appdir "${APPDIR}" \
+            --executable "${APPDIR}/usr/bin/hx-pxy-client" \
+            --desktop-file "${HERE}/hx-pxy.desktop" \
+            --icon-file "${BUILD_DIR}/hx-pxy.png" \
+            --custom-apprun "${HERE}/AppRun" \
+            --plugin qt
+    )
+    # linuxdeploy links the root icon to its preferred 64 px hicolor size; the AppImage icon (.DirIcon, what
+    # file managers show) should be the 256 px one, so pack with appimagetool after fixing it.
+    rm -f "${APPDIR}/hx-pxy.png" "${APPDIR}/.DirIcon"
+    cp "${BUILD_DIR}/hx-pxy.png" "${APPDIR}/hx-pxy.png"
+    ln -s hx-pxy.png "${APPDIR}/.DirIcon"
+    file -L "${APPDIR}/.DirIcon" | grep -q '256 x 256' || die ".DirIcon is not the 256 px icon"
+    log "appimagetool -> ${OUTPUT_NAME}"
+    APPIMAGE_EXTRACT_AND_RUN=1 ARCH="${ARCH}" "${ait}" --no-appstream "${APPDIR}" "${BUILD_DIR}/${OUTPUT_NAME}"
+
+    mv -f "${BUILD_DIR}/${OUTPUT_NAME}" "${DIST_DIR}/${OUTPUT_NAME}"
+    (cd "${DIST_DIR}" && sha256sum "${OUTPUT_NAME}" > SHA256SUMS)
+    log "done: ${DIST_DIR}/${OUTPUT_NAME}"
+    cat "${DIST_DIR}/SHA256SUMS"
+}
+
+main "$@"
