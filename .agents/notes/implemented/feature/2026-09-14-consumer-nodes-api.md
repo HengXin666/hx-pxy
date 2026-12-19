@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: consumer-nodes-api
+
+## Code
+
+- `internal/listener/consumer.go`
+- `scripts/verify-consumer-contract.ts`
+
 ## Problem
 
 HX-ProxyGroup 对外的程序化接口只有两条路: `/sub/<token>` 给人用的订阅文本, 和 `/ctl/<token>` 给住宅自动化用的节点池。

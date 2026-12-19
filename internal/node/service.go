@@ -126,7 +126,7 @@ type Filter struct {
 	// rows), while the members list of a proxy service reads only the node's
 	// lifecycle state, latency and sources. Callers that do not render health
 	// targets must ask for the cheaper projection instead of paying for a field
-	// they discard — see .agents/notes/implemented/feature/2026-10-14-node-list-lean-projection.md.
+	// they discard —
 	SkipHealthChecks bool
 }
 
@@ -136,6 +136,10 @@ type Service struct {
 	now        func() time.Time
 }
 
+/*
+节点列表的 lean 投影 —— 不渲染健康目标就别付它的代价
+.agents/notes/implemented/feature/2026-10-14-node-list-lean-projection.md
+*/
 func NewService(repository Repository, options ...Option) (*Service, error) {
 	if repository == nil {
 		return nil, errors.New("node repository is required")

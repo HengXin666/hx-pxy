@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: proxy-group-type
+
+## Code
+
+- `internal/proxygroup/group_type.go`
+
 ## Problem
 
 Residential channel groups and subscription groups are both proxy groups, but they
@@ -24,7 +30,7 @@ filter. Subscription-only features (Retain) refuse non-subscription groups.
 
 ## Alternatives considered
 
-- **Leave it to callers** (status quo): no schema change, but every caller must
+- **Leave it to callers** (status quo / do nothing): no schema change, but every caller must
   re-derive ownership from the residential channel list, and nothing stops an SDK from
   mixing the two in one picker; the operator ruled that out.
 - **Store a type column on proxy_groups**: a second source of truth that can drift from

@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: subscription-refresh-must-not-retire-residential
+
+## Code
+
+- `internal/store/nodes.go`
+
 ## Problem
 
 2026-10-15 晚 gh-pool 的注册连续三次在**解析出口**这一步 0 秒失败 (run `4525f63ce069` /
@@ -98,7 +104,7 @@ WHERE lifecycle_state NOT IN ('disabled','retired')
 - 现场复验: `egress_binding.resolve_for(phase='pre_login')` 回 `ok:true`;
   mihomo `residential-linkup` 成员恢复为真实节点名。
 
-## Code
+## Implementation
 
 - toolbox/hx-pxy/internal/store/nodes.go
 - toolbox/hx-pxy/internal/store/subscriptions.go

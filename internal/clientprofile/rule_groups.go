@@ -12,7 +12,6 @@ import (
 // source (a bilibili DIRECT block, an ad REJECT block); a flat table buries
 // the few rules that matter. Grouping is pure so it is tested without a
 // data plane.
-// See .agents/notes/implemented/feature/2026-12-19-client-tests-and-rule-groups.md.
 
 // RuleGroupBy is how GroupRules folds the table.
 type RuleGroupBy string

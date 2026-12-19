@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: mihomo-must-not-inherit-local-proxy-env
+
+## Code
+
+- `internal/dataplane/mihomo/manager.go`
+
 ## Problem
 
 用户原话:

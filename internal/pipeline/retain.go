@@ -14,8 +14,6 @@ import (
 // the previous members that still pass every predicate and are not
 // quarantined, and only lets a newcomer take a seat when it is better by more
 // than Margin and the incumbent has held the seat for at least MinDwell.
-//
-// See .agents/notes/implemented/feature/2026-10-16-group-member-retain.md.
 const StageRetain = "retain"
 
 // RetainSpec configures the Retain stage. It only has an effect together with
@@ -42,6 +40,10 @@ type Incumbents struct {
 }
 
 // Validate rejects values that cannot be meant.
+/*
+Capped groups retain their members between applies
+.agents/notes/implemented/feature/2026-10-16-group-member-retain.md
+*/
 func (r RetainSpec) Validate() error {
 	if r.Margin < 0 || math.IsNaN(r.Margin) || math.IsInf(r.Margin, 0) {
 		return fmt.Errorf("retain margin must be a finite number >= 0")

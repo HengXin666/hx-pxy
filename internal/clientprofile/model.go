@@ -2,7 +2,6 @@
 // profiles, their Clash Verge Rev style enhancement layers, and the client
 // switches (mode, TUN, system proxy, ports) that the compiler applies last.
 //
-// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
 // and docs/CLIENT_API.md.
 package clientprofile
 
@@ -28,6 +27,10 @@ type CompileError struct {
 	Err  error
 }
 
+/*
+客户端形态后端: Clash profile 合并进 hx-pxy 自己的数据面文档
+.agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
+*/
 func (e *CompileError) Error() string { return e.Code + ": " + e.Err.Error() }
 func (e *CompileError) Unwrap() error { return e.Err }
 

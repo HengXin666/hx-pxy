@@ -14,8 +14,6 @@ import (
 // group selects among nodes imported from subscriptions. API and SDK callers
 // must be able to tell them apart and filter on it, so the type is an explicit
 // field rather than something a caller infers from source_spec.
-//
-// See .agents/notes/implemented/feature/2026-10-16-proxy-group-type.md.
 const (
 	TypeResidential  = "residential"
 	TypeSubscription = "subscription"
@@ -25,6 +23,10 @@ const (
 )
 
 // ValidType reports whether value is a known group type.
+/*
+Proxy groups carry an explicit type
+.agents/notes/implemented/feature/2026-10-16-proxy-group-type.md
+*/
 func ValidType(value string) bool {
 	switch value {
 	case TypeResidential, TypeSubscription, TypeCustom:

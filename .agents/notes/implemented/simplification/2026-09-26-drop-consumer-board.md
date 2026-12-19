@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: drop-consumer-board
+
+## Code
+
+- `internal/store/migrations.go`
+
 ## Problem
 
 「消费方看板」是 20260918 上线的一块 token 寻址的免登录固定看板：控制面发布

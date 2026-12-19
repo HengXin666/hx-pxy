@@ -45,6 +45,8 @@ function uniqueUsername() {
  * 要么自己占满一屏 —— 两者都要为"偶尔用一次"的表单长期付布局代价。
  * 它现在的形态与「新建订阅」「新建渠道」一致。见
  * .agents/notes/implemented/simplification/2026-09-29-proxy-service-create-dialog.md。
+ * .agents/notes/implemented/bug-fix/2026-10-15-fixed-ingress-port-controls.md
+ * .agents/notes/implemented/feature/2026-10-03-region-filter-defaults-to-none.md
  */
 export function CreateProxyServiceForm({ nodes, subscriptions, residentialChannels, sharedInbound, onCreated, onCancel, onNotice }: CreateProxyServiceFormProps) {
   // In shared mode the bind address and port belong to the aggregate listener,
@@ -64,7 +66,6 @@ export function CreateProxyServiceForm({ nodes, subscriptions, residentialChanne
   // 住宅渠道是单选: 一个服务复用一个渠道已建的代理组。
   const [selectedChannelID, setSelectedChannelID] = useState("")
   // 默认**不选地区** = 不限地区。
-  // See .agents/notes/implemented/feature/2026-10-03-region-filter-defaults-to-none.md
   // 旧默认 ["jp"] 等于替用户加了条件: 选一个不含日本节点的订阅 (实测 shadowmere
   // 全是 🇨🇦 Canada) 会静默命中 0 个节点, 建成空组。
   const [selectedRegions, setSelectedRegions] = useState<string[]>([])
@@ -104,7 +105,6 @@ export function CreateProxyServiceForm({ nodes, subscriptions, residentialChanne
     return true
   }).slice(0, knobs.limit ? limit : undefined).length, [knobs.limit, knobs.maxLatency, knobs.regions, limit, maxLatency, nodes, pinnedNode, selectedNodes.length, selectedRegions, selectedSubscriptions, sourceMode])
 
-  // See .agents/notes/implemented/bug-fix/2026-10-15-fixed-ingress-port-controls.md.
   const advanced = kind === "vless" || kind === "vmess" || kind === "trojan"
   const port = advanced ? (sharedInbound?.ws_port || 7891) : (sharedInbound?.mixed_port || 7890)
   const publicPort = advanced ? (sharedInbound?.ws_public_port || 443) : (sharedInbound?.mixed_public_port || port)

@@ -7,7 +7,6 @@ import (
 
 // EntryGateway is one residential provider the unified entry can dial directly,
 // with the account and username dialect needed to render a session.
-// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
 type EntryGateway struct {
 	ID              string
 	Name            string
@@ -24,6 +23,10 @@ type EntryGateway struct {
 }
 
 // Sticky reports whether the gateway can pin an exit to a session id.
+/*
+统一入口用用户名方言选出口, 槽位与节点分离
+.agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
+*/
 func (g EntryGateway) Sticky() bool {
 	return g.RotationMode == RotationSessionTemplate && TemplateUsesSession(g.Template)
 }

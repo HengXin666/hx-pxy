@@ -838,8 +838,10 @@ func (s *Service) assureMemberCredentials(normalized *normalizedListener, owner 
 // sides must agree on what counts as a claim, so this compares exactly what the
 // compiler compiles: enabled members whose group is enabled, keyed by the
 // carrier that publishes them.
-//
-// See .agents/notes/implemented/bug-fix/2026-10-17-shared-inbound-username-unique-at-write.md.
+/*
+共享入口的用户名冲突必须在写库前拒绝, 默认值必须每次唯一
+.agents/notes/implemented/bug-fix/2026-10-17-shared-inbound-username-unique-at-write.md
+*/
 func (s *Service) assureUniqueMemberUsername(ctx context.Context, normalized *normalizedListener, owner string) error {
 	if owner == "" || !normalized.Enabled || normalized.AuthMode != "userpass" || len(normalized.AuthConfigEncrypted) == 0 {
 		return nil
@@ -920,7 +922,6 @@ func normalizeSharedInboundOwner(owner string) (string, error) {
 // the protocol rather than as "reserve a dedicated port".
 //
 // The reason the default had to move is recorded in
-// .agents/notes/implemented/architecture/2026-09-26-shared-inbound-by-default.md:
 // leaving it as "empty means dedicated" made every caller that did not know
 // about shared inbounds produce another bound port, which is exactly the model
 // the control plane promises not to use.
@@ -932,6 +933,10 @@ func normalizeSharedInboundOwner(owner string) (string, error) {
 // and published nowhere, so a protocol-only default would turn "no port of its
 // own" into "not published at all". A caller that passes the marker explicitly
 // still gets it, because then the setting is the caller's decision to make.
+/*
+共享入口是默认值, 独占端口不再是「不传参数就自动获得」的能力
+.agents/notes/implemented/architecture/2026-09-26-shared-inbound-by-default.md
+*/
 func (s *Service) sharedInboundOwnerFor(requested, kind string) (string, error) {
 	normalized, err := normalizeSharedInboundOwner(requested)
 	if err != nil {

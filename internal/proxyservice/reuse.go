@@ -16,7 +16,6 @@ import (
 // internal/residential/channel.go), so a second entry point onto the same exits
 // must be able to name that group rather than build a duplicate. The decision,
 // its rejected alternatives and its known costs live in
-// .agents/notes/implemented/feature/2026-10-14-reuse-existing-group-for-an-entry.md;
 // this file exists so service.go stays under this repository's file-size target.
 
 // reuseGroup resolves the existing group a create request points its entry
@@ -24,6 +23,10 @@ import (
 // proxygroup.ErrInvalid, which the HTTP layer maps onto 422 validation_failed:
 // a request naming a group that does not exist or is disabled is a bad request,
 // not an internal error.
+/*
+新建代理服务可以复用一个已存在的代理组, 住宅渠道因此有了入口
+.agents/notes/implemented/feature/2026-10-14-reuse-existing-group-for-an-entry.md
+*/
 func (s *Service) reuseGroup(ctx context.Context, request CreateRequest, groupID string) (proxygroup.Group, error) {
 	if conflicts := groupCreationFields(request); len(conflicts) > 0 {
 		return proxygroup.Group{}, fmt.Errorf(
@@ -49,8 +52,11 @@ func (s *Service) reuseGroup(ctx context.Context, request CreateRequest, groupID
 // instead of ignoring them is deliberate: a caller that also described a group
 // would otherwise believe it created the group it described, and this
 // repository's rule is that a field which has no effect must not be accepted
-// quietly. See
-// .agents/notes/implemented/simplification/2026-10-01-service-shape-follows-source-class.md.
+// quietly.
+/*
+服务的形态由来源类别派生, 不靠名字; 用不上的选项必须连内容一起消失
+.agents/notes/implemented/simplification/2026-10-01-service-shape-follows-source-class.md
+*/
 func groupCreationFields(request CreateRequest) []string {
 	fields := make([]string, 0, 6)
 	if strings.TrimSpace(request.Name) != "" {

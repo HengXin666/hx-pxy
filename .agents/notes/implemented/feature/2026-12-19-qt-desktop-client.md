@@ -4,13 +4,17 @@ Status: implemented
 
 Decision-ID: qt-desktop-client
 
+## Code
+
+- `client/qt/src/core/backend.cpp`
+
 ## Problem
 
 客户端形态 (docs/CLIENT.md §6.2) 要一个取代 Clash Verge Rev 的 Linux 桌面程序: 托盘实时网速, 模式 / 系统代理 / TUN,
 代理组与延迟, 2000 条连接的实时表, 配置与增强层, 日志。它必须和 Web 控制台看到同一份状态, 并且上千条连接时不卡。
 后端与客户端并行开发, 只共享 docs/CLIENT_API.md 这份契约。
 
-## Code
+## Implementation
 
 - `client/qt/src/core/backend.h` (唯一给 QML 的对象, 事件分发, 刷新策略)
 - `client/qt/src/api/` (ApiClient, SseParser, EventStream, typed payloads)

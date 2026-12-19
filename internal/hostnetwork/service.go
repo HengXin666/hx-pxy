@@ -69,7 +69,10 @@ func NewService(executor Executor) *Service { return &Service{executor: executor
 var containerID = regexp.MustCompile(`^[a-f0-9]{12,64}$`)
 
 // Commands are fixed; even container selectors accept only Docker hex IDs.
-// See .agents/notes/implemented/feature/2026-10-14-network-diagnostics.md.
+/*
+Bounded and explicit host network operations
+.agents/notes/implemented/feature/2026-10-14-network-diagnostics.md
+*/
 func commandFor(action, container string) (string, error) {
 	switch action {
 	case "diagnose":

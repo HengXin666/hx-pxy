@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: control-plane-must-enumerate-interfaces
+
+## Code
+
+- `install_test.go`
+- `internal/dockeraccess/assess.go`
+
 ## Problem
 
 2026-10-17 用户在 Docker 网桥齐全的宿主机上打开「Docker 使用方式」, 弹窗断言:

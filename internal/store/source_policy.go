@@ -8,8 +8,6 @@ import (
 
 // SourceClass is the explicit operator-declared taxonomy of a node source.
 //
-// See .agents/notes/implemented/feature/2026-09-26-source-class-drives-probe-policy.md
-//
 // 20260926 user decision: the probe state machine used to apply one failure
 // rule to every source (`consecutive_probe_failures + 1 >= 3`), which is only
 // correct for a source whose members are interchangeable. The three classes

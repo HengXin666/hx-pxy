@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: mihomo-data-plane-supervisor
+
+## Code
+
+- `internal/dataplane/mihomo/supervisor.go`
+
 ## Problem
 
 Manager 只在被调用 (Apply/Status) 时顺带检查 mihomo 进程是否还活着

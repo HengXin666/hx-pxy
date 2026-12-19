@@ -11,7 +11,6 @@ import (
 )
 
 // ClientSource supplies the desktop profile document in the client profile.
-// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
 type ClientSource interface {
 	ClientDocument(ctx context.Context) (clientprofile.Document, error)
 }
@@ -27,7 +26,10 @@ func (c *Compiler) SetClientSource(source ClientSource) { c.client = source }
 // profile with HX_PXY_CLIENT_LAYER=1; the client profile keeps failing the
 // compile, because there the profile is the point. Validation of a client
 // change (compileWith with an override) always fails on a conflict.
-// See .agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md.
+/*
+桌面守护进程 = 19090 上的 server 形态 hx-pxyd 加客户端层
+.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md
+*/
 func (c *Compiler) SetClientOptional(optional bool) { c.clientOptional = optional }
 
 // clientMergeError is a failure of the client merge step, as opposed to a

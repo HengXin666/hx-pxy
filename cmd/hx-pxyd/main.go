@@ -82,6 +82,12 @@ func main() {
 	logger.Info("process exited", "component", "hx-pxyd", "status", "ok")
 }
 
+/*
+项目名统一为 HX-Pxy, 数据库文件改用新名并自动接管旧文件
+.agents/notes/implemented/architecture/2026-10-03-rename-to-hx-pxy.md
+.agents/notes/implemented/bug-fix/2026-12-18-egress-follows-host-after-startup.md
+.agents/notes/implemented/feature/2026-10-14-log-retention-by-mtime.md
+*/
 func run(logger *slog.Logger) error {
 	cfg := config.Default()
 	flags := flag.NewFlagSet("hx-pxyd", flag.ContinueOnError)
@@ -131,8 +137,7 @@ func run(logger *slog.Logger) error {
 	// The database file was renamed from hx-proxygroup.db when the project took
 	// the hx-pxy name. Adopt the old file instead of creating a fresh one:
 	// opening a new path would silently produce an empty administrator account
-	// and make the existing login look broken. See
-	// .agents/notes/implemented/architecture/2026-10-03-rename-to-hx-pxy.md.
+	// and make the existing login look broken.
 	if err := migrateLegacyDatabasePath(cfg.DatabasePath, logger); err != nil {
 		return err
 	}
@@ -166,7 +171,6 @@ func run(logger *slog.Logger) error {
 		logger.Info("Mihomo outbound traffic isolated from host TUN routing", "interface", egressInterface)
 	}
 	// The unified entry dials the data plane through one loopback hub listener.
-	// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md.
 	entryCatalogs := &entryCatalogBox{}
 	// HX_PXY_PROFILE=client merges the desktop Clash profile into the same
 	// data plane document; see client.go.
@@ -530,7 +534,6 @@ func run(logger *slog.Logger) error {
 	// 日志保留 (2026-10-14 用户要求): 只保留产品自己写的日志 30 天, 过期自动清理。
 	// 范围 = data 目录下的 mihomo.log* 轮转日志 + HOME 下陈旧的短运行时实例目录;
 	// 判定与白名单见 internal/logretention。
-	// 决策见 .agents/notes/implemented/feature/2026-10-14-log-retention-by-mtime.md。
 	logRetentionPolicies := logretention.DefaultPolicy(cfg.DataDirectory, os.Getenv("HOME"))
 	logRetentionWhitelist := logretention.Whitelist(
 		// 当前活跃实例目录: 同一台机器上由另一个运行目录派生, 但算法与数据面一致。

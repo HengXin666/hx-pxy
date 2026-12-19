@@ -90,8 +90,6 @@ const maxUnixSocketPath = 107
 
 // controllerSocketPath 返回 mihomo 控制 socket 的路径。
 //
-// 见 .agents/notes/implemented/architecture/2026-10-14-controller-socket-path-must-match-the-data-plane.md
-//
 // 这条路径有一个不可让步的要求: **写进 active.yaml 的那条, 必须就是控制面拨号的那条**。
 // mihomo 只按配置里的 `external-controller-unix` 建 socket, 控制面只按这个返回值拨,
 // 两边算法只要差一个输入 (比如 HOME 有没有被设置), 数据面就"开着但控制面认定它没运行"。
@@ -109,6 +107,10 @@ const maxUnixSocketPath = 107
 // systemd 托管的数据面 (externalProcess) **永远**用直接路径, 即使超长也不挪: 它的 unit
 // 是 ProtectSystem=strict + ReadWritePaths=<runtimeDirectory>, 在 runtimeDirectory 之外
 // mihomo 根本建不了 socket。挪过去只会让失败从"路径太长"变成"起不来", 更难查。
+/*
+控制面 socket 路径必须与数据面一致
+.agents/notes/implemented/architecture/2026-10-14-controller-socket-path-must-match-the-data-plane.md
+*/
 func (m *Manager) controllerSocketPath() string {
 	direct := filepath.Join(m.runtimeDir, "mihomo.sock")
 	if m.externalProcess || len(direct) <= maxUnixSocketPath {
@@ -534,6 +536,10 @@ var proxyEnvironmentNames = map[string]struct{}{
 	"no_proxy":    {},
 }
 
+/*
+受管 Mihomo 不继承本机的代理环境变量
+.agents/notes/implemented/bug-fix/2026-10-14-mihomo-must-not-inherit-local-proxy-env.md
+*/
 func (m *Manager) commandEnvironment() []string {
 	prefix := "GOMAXPROCS="
 	environment := make([]string, 0, len(os.Environ())+1)

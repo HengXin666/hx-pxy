@@ -18,8 +18,6 @@ import (
 // socket 路径有一个不可让步的要求: 写进 active.yaml 的那条, 必须就是控制面拨号的那条。
 // mihomo 只按配置里的 external-controller-unix 建 socket, 控制面只按 Manager.controllerSocket
 // 拨 —— 两边算法差一个输入 (HOME 有没有被设置), 就变成"数据面在跑、控制面说它没运行"。
-//
-// 见 .agents/notes/implemented/architecture/2026-10-14-controller-socket-path-must-match-the-data-plane.md
 func newSocketPathManager(t *testing.T, external bool, runtimeDirectory string) *Manager {
 	t.Helper()
 	directory := t.TempDir()

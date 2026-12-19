@@ -78,6 +78,10 @@ function preloadPage(id: Page) {
   })
 }
 
+/**
+ * 接入说明只有一个正规形态 —— skill, 前端不再复制提示词
+ * .agents/notes/implemented/simplification/2026-09-26-drop-ai-entry-prompt-ui.md
+ */
 const pages: Array<{
   id: Page
   label: string
@@ -97,7 +101,6 @@ const pages: Array<{
   // 「接入 AI」页已整体删除: 它复制一段提示词给外部 AI, 而那份提示词是
   // .agents/skills/hx-consumer-api/SKILL.md 的劣化副本。接入说明只有 skill
   // 这一个正规形态, 不再有前端入口, 也不再注册路由。
-  // 见 .agents/notes/implemented/simplification/2026-09-26-drop-ai-entry-prompt-ui.md。
   { id: "about", label: "关于", description: "版本与更新", icon: Info },
 ]
 

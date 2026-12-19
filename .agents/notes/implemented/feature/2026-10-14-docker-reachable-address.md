@@ -2,6 +2,14 @@
 
 Status: implemented
 
+Decision-ID: docker-reachable-address
+
+## Code
+
+- `web/src/lib/docker-endpoint.ts`
+
+## Context
+
 Partially superseded: which service is dialable, and what happens when it is not,
 is now decided server-side by .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md.
 Address discovery and credential-on-demand export below still hold.

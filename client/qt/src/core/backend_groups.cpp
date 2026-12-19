@@ -1,6 +1,5 @@
 // Hide a proxy group on the 代理 page (stored per profile in the daemon) or delete it from the config (the
 // active profile's groups layer). CLIENT_API §3.3.1;
-// .agents/notes/implemented/feature/2026-12-19-client-group-hide-delete.md
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -11,6 +10,10 @@
 using api::ApiClient;
 using api::Reply;
 
+/**
+ * 代理页去掉不要的代理组: 隐藏存守护进程, 删除写当前 profile 的 groups 增强层
+ * .agents/notes/implemented/feature/2026-12-19-client-group-hide-delete.md
+ */
 void Backend::setGroupHidden(const QString &group, bool hidden) {
     m_api->sendJson("PUT", "/groups/" + ApiClient::seg(group) + "/hidden", QJsonDocument(QJsonObject{{"hidden", hidden}}),
                     this, [this, group, hidden](const Reply &r) {

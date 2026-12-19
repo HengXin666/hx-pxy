@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: proxy-list-pool-subscription-source
+
+## Code
+
+- `internal/nodeparse/proxylist.go`
+- `internal/subscription/proxylist_test.go`
+
 ## Problem
 
 用户提出的第四个类型是「代理池」: 「可能有很多那种 HTTP 或者 socket 的代理, 但是目前的问题就是怎么样才能让 AI 快速的接入他们? 我希望是能提供一个统一的入口, 然后暴露出所有的代理。」

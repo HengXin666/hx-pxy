@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: terminal-link-budget
+
+## Code
+
+- `internal/api/terminal_heartbeat.go`
+
 ## Problem
 
 A transient tunnel stall or a large paste can close an otherwise usable terminal WebSocket. Unlimited tolerance would instead leak abandoned sessions.

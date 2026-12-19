@@ -71,6 +71,10 @@ func (s *Server) handleProxyService(writer http.ResponseWriter, request *http.Re
 //
 // The body may omit group_id, in which case the address supplies it; a body
 // that contradicts the address is a client error, not a silent redirect.
+/*
+代理服务 PUT 的地址被丢弃, 且可改到别人的 Listener
+.agents/notes/implemented/bug-fix/2026-09-29-proxy-service-update-target-and-listener-ownership.md
+*/
 func bindProxyServiceTarget(pathID string, request *proxyservice.UpdateRequest) error {
 	request.GroupID = strings.TrimSpace(request.GroupID)
 	request.ListenerID = strings.TrimSpace(request.ListenerID)

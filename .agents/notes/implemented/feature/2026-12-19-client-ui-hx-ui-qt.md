@@ -4,13 +4,17 @@ Status: implemented
 
 Decision-ID: client-ui-hx-ui-qt
 
+## Code
+
+- `client/qt/src/main.cpp`
+
 ## Problem
 
 第一版客户端 (`2026-12-19-qt-desktop-client.md`) 自带一套 QML 组件 (Card, PillButton, Segmented, Toast, Theme.qml
 与 gen_theme.py 的拷贝) 和一份 HXLoLi-Studio 更新器的近似拷贝。用户嫌界面难看, 而且每个 HX 桌面程序各抄一份组件,
 改一处要改多处, 观感也各走各的。HX-UI-Qt 已经把 HX-UI 的令牌, Studio 式外壳与更新器做成了共用的 QML 模块。
 
-## Code
+## Implementation
 
 - `client/qt/CMakeLists.txt` (FetchContent `HxUiQt` v0.1.0 + `hxui_link`)
 - `client/qt/qml/Main.qml` (AppWindow, Sidebar, 标题栏的模式与网速)

@@ -2,6 +2,15 @@
 
 Status: implemented
 
+Decision-ID: group-member-retain
+
+## Code
+
+- `internal/dataplane/mihomo/compiler_members.go`
+- `internal/pipeline/retain.go`
+- `internal/proxygroup/retain.go`
+- `internal/store/migrations.go`
+
 ## Problem
 
 A group with `limit` re-ranked its whole pool on every compile. With thousands of
@@ -32,7 +41,7 @@ same Retain decision.
 
 ## Alternatives considered
 
-- **Plain re-ranking** (status quo): stateless and trivially reproducible, but every
+- **Plain re-ranking** (status quo / do nothing): stateless and trivially reproducible, but every
   probe round can swap members by a millisecond, which is the churn this note removes.
 
 - **Hysteresis on the latency samples** (EWMA): smooths noise but still swaps

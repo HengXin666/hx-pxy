@@ -4,13 +4,17 @@ Status: implemented
 
 Decision-ID: client-shell-motion
 
+## Code
+
+- `client/qt/src/models/profile_model.cpp`
+
 ## Problem
 
 用户嫌客户端「啰里吧嗦, 不美观, 没有动画和交互, 很多东西莫名其妙」: 页面切换是 StackLayout 的硬切, 所有页面在启动时
 一起创建; 设置页每行两三句说明 (环境变量名, 文件路径, 查找顺序); 配置卡片没有到期提醒和更新中的状态; 截图底边
 (连接 / 规则 / 设置页) 漏出配置卡片的四个图标。新增的拓扑与测试页也要有入口。
 
-## Code
+## Implementation
 
 - `client/qt/qml/Main.qml` (`PageHost` 懒加载 + 切页动画, `NavItem` + `navPill` 滑动选中条, 页序表)
 - `client/qt/qml/InfoTip.qml` (把说明移进 (i) 悬停提示)
@@ -43,6 +47,8 @@ Decision-ID: client-shell-motion
 
 ## Alternatives considered
 
+- **什么都不做, 保留 StackLayout 硬切和现有说明文字。** 最强理由: 零改动, 不引入动画带来的状态问题.
+  否决: 用户明确嫌界面啰嗦, 没有动画, 而且所有页面启动时一起创建会拖慢首屏
 - **给新页面重新编号 (按侧栏顺序 0..8)。** 最强理由: 索引与侧栏顺序一致, 读代码直观。否决: 概览的 `navigate(n)`,
   `--page`, 快捷键和截图表都按旧索引写, 并行开发的页面也在用; 重新编号会让它们悄悄跳到错误的页。
 - **StackLayout + 每页 `visible` 绑定做动画。** 最强理由: 改动最小。否决: StackLayout 强制非当前页不可见, 无法淡出;

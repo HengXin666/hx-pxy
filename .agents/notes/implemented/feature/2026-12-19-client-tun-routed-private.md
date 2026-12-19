@@ -4,13 +4,17 @@ Status: implemented
 
 Decision-ID: client-tun-routed-private
 
+## Code
+
+- `internal/dataplane/mihomo/compiler_client_tun_routes.go`
+
 ## Problem
 
 用户原话: 「你这个规则根本就没路由生效啊 …… 我们不是有 WOA 的规则去给我路由到 VM 里面去吗? 咋没生效?」
 配置里有 `IP-CIDR,10.0.0.0/8,IOA-VM,no-resolve`, 但客户端 TUN 写死 `route-exclude-address` 含 `10.0.0.0/8`,
 发往 10.x 的包走系统路由直接从物理网卡出去, 根本进不了 TUN, 规则永远匹配不到。
 
-## Code
+## Implementation
 
 - `internal/dataplane/mihomo/compiler_client_tun_routes.go` (`tunRouteExcludes`, `subtractPrefix`)
 - `docs/CLIENT.md` §3

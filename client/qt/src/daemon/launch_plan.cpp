@@ -7,6 +7,10 @@
 
 namespace hxpxy::daemon {
 
+/**
+ * 桌面客户端发成一个 AppImage, 自带 hx-pxyd 与 Mihomo, 从 GitHub Release 自更新
+ * .agents/notes/implemented/feature/2026-12-19-client-appimage.md
+ */
 QString dataDirFor(const QString &xdgDataHome, const QString &home) {
     const QString base = xdgDataHome.isEmpty() ? QDir(home).filePath(QStringLiteral(".local/share")) : xdgDataHome;
     return QDir::cleanPath(QDir(base).filePath(QStringLiteral("hx-pxy-client")));

@@ -21,6 +21,11 @@ interface RoutingPageProps {
   onNotice: (message: string, tone?: "success" | "error") => void
 }
 
+/**
+ * 代理服务列表在矮断点锁高时会被压成 0 高
+ * .agents/notes/implemented/bug-fix/2026-09-18-proxy-service-list-collapses.md
+ * .agents/notes/implemented/simplification/2026-09-29-routing-rows-start-collapsed.md
+ */
 export function RoutingPage({ onNotice }: RoutingPageProps) {
   const [nodes, setNodes] = useState<NodeRecord[]>([])
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
@@ -69,7 +74,6 @@ export function RoutingPage({ onNotice }: RoutingPageProps) {
       setListeners(visibleListeners)
       // Rows keep whatever expansion the user left them with: they start
       // collapsed and a reload must not re-open them.
-      // 见 .agents/notes/implemented/simplification/2026-09-29-routing-rows-start-collapsed.md
       setResidentialChannels(residentialResult.items)
       setRoutingRules(ruleResult)
       setSharedInbound(settingsResult.shared_inbound ?? null)
@@ -184,8 +188,7 @@ export function RoutingPage({ onNotice }: RoutingPageProps) {
         列表独占整行。它在宽度上本来就有硬需求: 每行要塞下服务名 + 4-5 个徽章
         + 地址 + 策略 + 操作下拉, 542px 以下的列宽就会让徽章溢出到策略列上 (实测)。
         新建表单改为弹窗后, 这里不再需要为它留一列, 于是这个约束也一并消失。
-        高度锁与 2xl 断点的来历见
-        .agents/notes/implemented/bug-fix/2026-09-18-proxy-service-list-collapses.md。
+        高度锁与 2xl 断点的来历见声明顶部的决策引用
       */}
       <div className="2xl:min-h-0 2xl:flex-1">
         <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-card">
@@ -246,6 +249,10 @@ function deleteDescription(target: { listener: ListenerRecord; group?: ProxyGrou
   return "将关闭 " + endpoint + "。"
 }
 
+/**
+ * 删服务不许删共享组 —— 锚组是实现细节, 不是归属
+ * .agents/notes/implemented/bug-fix/2026-10-01-delete-service-must-not-delete-shared-group.md
+ */
 function isSoleOwnerOfGroup(listeners: ListenerRecord[], listenerID: string, groupID: string): boolean {
   if (!groupID) return false
   return listeners.filter((item) => item.proxy_group_id === groupID).length === 1

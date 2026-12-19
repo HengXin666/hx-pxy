@@ -13,8 +13,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/store"
 )
 
-// Tests for reusing an existing proxy group as a service's egress anchor. See
-// .agents/notes/implemented/feature/2026-10-14-reuse-existing-group-for-an-entry.md.
+// Tests for reusing an existing proxy group as a service's egress anchor.
 
 // reuseRequest is the smallest reuse payload: a listener pointed at an existing
 // group and nothing else. The credentials are required because the default

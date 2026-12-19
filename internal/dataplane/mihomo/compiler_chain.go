@@ -26,13 +26,16 @@ const derivedProxySeparator = "|via|"
 // One hop is enough at this level. The dialer value is a GROUP name, and a
 // chained group resolves to its own derived members, so arbitrary depth composes
 // through group references rather than through name concatenation. Verified end
-// to end through three hops; see .agents/notes/implemented/architecture/
-// 2026-09-16-mihomo-dialer-proxy-is-node-level.md.
+// to end through three hops
 type derivedProxySet struct {
 	proxies []map[string]any
 	names   map[string]struct{}
 }
 
+/*
+组级链路代理用派生 proxy 变体实现, 而不是组上的 dialer-proxy
+.agents/notes/implemented/architecture/2026-09-16-mihomo-dialer-proxy-is-node-level.md
+*/
 func newDerivedProxySet() *derivedProxySet {
 	return &derivedProxySet{names: make(map[string]struct{})}
 }

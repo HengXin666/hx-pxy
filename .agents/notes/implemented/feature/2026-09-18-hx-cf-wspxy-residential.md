@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: hx-cf-wspxy-residential
+
+## Code
+
+- `internal/residential/provider.go`
+
 ## Problem
 
 HX-CF-WsPxy 把 Cloudflare anycast/colo IP 当成住宅出口: 本机 SessionPlane

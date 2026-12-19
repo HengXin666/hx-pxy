@@ -730,6 +730,10 @@ func normalizeWorkerURL(raw string) (string, error) {
 // The control plane fetches this URL, so it must be HTTPS and resolve to a
 // public host; private and loopback targets would otherwise turn the provider
 // save into an SSRF primitive.
+/*
+住宅供应商用 HX-CF-WsPxy 拿 Cloudflare colo 出口, 不把 WSP1 教给 Mihomo
+.agents/notes/implemented/feature/2026-09-18-hx-cf-wspxy-residential.md
+*/
 func validateAPIURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {

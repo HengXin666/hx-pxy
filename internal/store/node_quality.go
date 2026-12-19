@@ -270,14 +270,17 @@ WHERE id = ? AND lifecycle_state <> 'retired'
 }
 
 // nodeSourceClasses returns the source classes of every source that currently
-// owns this node. The per-class failure policy it feeds is specified in
-// .agents/notes/implemented/feature/2026-09-26-source-class-drives-probe-policy.md. In production that is exactly one source; the plural form
+// owns this node. In production that is exactly one source; the plural form
 // exists because a node's policy must remain well defined when an operator
 // deliberately shares one endpoint between two sources.
 //
 // It runs inside the caller's transaction so the policy is derived from the
 // same database snapshot as the failure counter it is applied to. A source
 // deleted concurrently cannot make the policy read a half-updated world.
+/*
+节点失败策略按订阅源的显式分类 (source_class) 取值, 不再一条判据套所有源
+.agents/notes/implemented/feature/2026-09-26-source-class-drives-probe-policy.md
+*/
 func nodeSourceClasses(ctx context.Context, transaction *sql.Tx, nodeID string) ([]SourceClass, error) {
 	rows, err := transaction.QueryContext(ctx, `
 SELECT DISTINCT s.source_class

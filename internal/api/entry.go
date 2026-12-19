@@ -14,7 +14,6 @@ import (
 )
 
 // EntrySubscriptionPrefix is the public route of tenant Clash profiles.
-// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
 const EntrySubscriptionPrefix = "/entry/sub/"
 
 // EntryService is the unified entry as the API sees it.
@@ -29,6 +28,10 @@ type EntryService interface {
 }
 
 // WithEntry wires the unified entry routes.
+/*
+统一入口用用户名方言选出口, 槽位与节点分离
+.agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
+*/
 func WithEntry(service EntryService) Option {
 	return func(server *Server) error {
 		if service == nil {

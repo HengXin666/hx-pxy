@@ -167,6 +167,10 @@ func (s *Service) RenewTwoFactorVerification(ctx context.Context, token string) 
 	return s.repository.SetAdminSessionTwoFactorVerifiedAt(ctx, hashToken(token), &now)
 }
 
+/*
+TOTP encryption context survives the product rename
+.agents/notes/implemented/bug-fix/2026-10-15-totp-upgrade-compatibility.md
+*/
 func (s *Service) loadTwoFactorSecret(ctx context.Context, requireSecretBox bool) (store.AdminTwoFactorRecord, string, error) {
 	if requireSecretBox && s.twoFactorBox == nil {
 		return store.AdminTwoFactorRecord{}, "", ErrTwoFactorUnavailable
@@ -181,7 +185,6 @@ func (s *Service) loadTwoFactorSecret(ctx context.Context, requireSecretBox bool
 	plaintext, err := s.twoFactorBox.Open(record.SecretEncrypted, []byte(twoFactorAssociatedData))
 	if err != nil {
 		// AAD is a storage contract, not branding. Keep both deployed formats.
-		// See .agents/notes/implemented/bug-fix/2026-10-15-totp-upgrade-compatibility.md.
 		plaintext, err = s.twoFactorBox.Open(record.SecretEncrypted, []byte("hx-proxygroup/admin-totp/v1"))
 	}
 	if err != nil {

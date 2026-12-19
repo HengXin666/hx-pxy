@@ -21,8 +21,10 @@ import (
 // The withheld listener is never repointed at its proxy group. A listener that
 // names one exit and cannot reach it must not silently publish another exit,
 // which is the whole point of pinning the node.
-//
-// See .agents/notes/implemented/feature/2026-09-26-listener-pins-a-node.md.
+/*
+listener 可以直接钉一个节点
+.agents/notes/implemented/feature/2026-09-26-listener-pins-a-node.md
+*/
 func withholdPinnedListeners(listeners []store.ListenerRecord, nodes []store.NodeConfigRecord) ([]store.ListenerRecord, []WithheldEntry) {
 	if len(listeners) == 0 {
 		return listeners, nil

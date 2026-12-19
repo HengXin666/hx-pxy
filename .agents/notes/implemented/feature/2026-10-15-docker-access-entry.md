@@ -2,6 +2,19 @@
 
 Status: implemented
 
+Decision-ID: docker-access-entry
+
+## Code
+
+- `internal/api/docker_access.go`
+- `internal/dataplane/mihomo/compiler_docker_entries.go`
+- `internal/dockeraccess/assess.go`
+- `internal/store/docker_access.go`
+- `web/src/components/docker-access-dialog.tsx`
+- `web/src/lib/types.ts`
+
+## Context
+
 Supersedes the "reject and explain" part of
 .agents/notes/implemented/feature/2026-10-14-docker-reachable-address.md (address
 discovery and the credential-on-demand export described there still hold).
@@ -64,7 +77,7 @@ Mixed companions yield both `http://` (HTTP_PROXY / HTTPS_PROXY) and `socks5h://
 
 ## Alternatives considered
 
-- **Keep the explanatory refusal** (status quo): it never creates a listener, so it
+- **Keep the explanatory refusal** (status quo / do nothing): it never creates a listener, so it
   can never widen exposure; but it leaves the operator at a dead end although every
   fact needed for a safe entry is known, which is the defect this note fixes.
 - **Rebind the source listener in place** to the bridge: breaks every host-side client

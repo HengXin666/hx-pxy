@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: managed-tun
+
+## Code
+
+- `internal/dataplane/mihomo/compiler_tun.go`
+- `internal/systemsettings/tun.go`
+
 ## Problem
 
 Operators need host-wide proxy routing without manually maintaining a second proxy client, but enabling it changes host routing and requires privileges.

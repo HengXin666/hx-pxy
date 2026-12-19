@@ -13,7 +13,6 @@ const EgressWatchInterval = 10 * time.Second
 // ("auto", an interface name, or off) and the test seams; it is owned by the
 // RunEgressWatch goroutine; only egressInterface and the compiler field it
 // mirrors are shared, under Manager.mu
-// See .agents/notes/implemented/bug-fix/2026-12-14-egress-binding-bypasses-host-tun.md
 type egressWatchState struct {
 	spec    string
 	resolve func(string) (string, error)
@@ -23,6 +22,10 @@ type egressWatchState struct {
 
 // WithEgressSpec records the spec the startup egress interface was resolved
 // from, so RunEgressWatch can follow the host after startup
+/*
+受管 Mihomo 出口网卡在启动后持续跟随宿主机
+.agents/notes/implemented/bug-fix/2026-12-18-egress-follows-host-after-startup.md
+*/
 func WithEgressSpec(spec string) ManagerOption {
 	return func(manager *Manager) error {
 		manager.egress.spec = strings.TrimSpace(spec)

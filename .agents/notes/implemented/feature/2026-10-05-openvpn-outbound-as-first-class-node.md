@@ -2,8 +2,16 @@
 
 Status: implemented
 
+Decision-ID: openvpn-outbound-as-first-class-node
+
+## Code
+
+- `internal/dataplane/mihomo/nodes.go`
+- `internal/nodeparse/parser.go`
+
+## Context
+
 Date: 2026-10-05
-Scope: `internal/nodeparse`, `internal/dataplane/mihomo`
 
 ## Problem
 

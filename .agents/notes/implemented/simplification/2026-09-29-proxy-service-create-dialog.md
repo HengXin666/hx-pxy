@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: proxy-service-create-dialog
+
+## Code
+
+- `web/src/components/create-proxy-service-form.tsx`
+
 ## Problem
 
 「新建代理服务」原本是页面右栏一张常驻表单, 与「服务列表」并排。它有三个代价。

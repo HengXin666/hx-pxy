@@ -2,6 +2,16 @@
 
 Status: implemented
 
+Decision-ID: a-group-is-not-a-node-handle
+
+## Code
+
+- `internal/proxygroup/single_node_rule.go`
+- `internal/proxyservice/pinned.go`
+- `web/src/lib/types.ts`
+
+## Context
+
 **2026-10-18 收紧**: 本文的「判据只看静态 `node_ids`」已由
 `.agents/notes/implemented/architecture/2026-10-18-a-group-size-is-its-members.md`
 改为「按解析后的成员数判」。下面关于单订阅、`allow_empty`、`limit=1` 仍可放行的段落

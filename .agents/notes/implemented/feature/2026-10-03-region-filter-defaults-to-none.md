@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: region-filter-defaults-to-none
+
+## Code
+
+- `web/src/components/create-proxy-service-form.tsx`
+
 ## Problem
 
 新建代理服务的表单里 `selectedRegions` 初值是 `["jp"]`。提交时只要非空就把
@@ -29,6 +35,8 @@ Status: implemented
 
 ## Alternatives considered
 
+- **什么都不做, 保留默认 `["jp"]`**: 最强理由是不改任何行为, 已有的表单习惯不变. 否决: 默认值替用户加了地区条件,
+  选一个不含日本节点的订阅时组直接为空.
 - **保留 `["jp"]` 但加提示**: 否决。默认值就是"系统替你做的决定", 提示改变不了
   用户没选却生效这个事实。
 - **加一个"全部地区" chip**: 否决。与空集同义, 是同一事实的第二种表示。

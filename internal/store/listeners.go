@@ -21,7 +21,6 @@ type ListenerRecord struct {
 	// name a single node was to build a one-member group for it, which is why
 	// this installation held 57 groups that pinned only 28 distinct nodes.
 	//
-	// See .agents/notes/implemented/feature/2026-09-26-listener-pins-a-node.md
 	// for why this is single-valued and why the column must stay nullable.
 	// It is a nullable reference, not NOT NULL DEFAULT '': SQLite treats NULL in
 	// a foreign-key column as "no parent", while an empty string is compared as
@@ -43,6 +42,10 @@ type ListenerRecord struct {
 	UpdatedAt     time.Time
 }
 
+/*
+listener 可以直接钉一个节点
+.agents/notes/implemented/feature/2026-09-26-listener-pins-a-node.md
+*/
 func (s *Store) CreateListener(ctx context.Context, record ListenerRecord) (ListenerRecord, error) {
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO listeners(

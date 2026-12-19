@@ -24,6 +24,10 @@ type controllerRuleProvider struct {
 
 // providerUpdatedAt normalizes Mihomo's timestamp to RFC 3339; a zero time
 // (never downloaded) is empty and an unknown layout is passed through.
+/*
+客户端的真延迟, 优选, 网速测试走一个隐藏的测试入口; 规则表由后端折叠
+.agents/notes/implemented/feature/2026-12-19-client-tests-and-rule-groups.md
+*/
 func providerUpdatedAt(raw string) string {
 	parsed, err := time.Parse(time.RFC3339Nano, raw)
 	if err != nil {

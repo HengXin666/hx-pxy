@@ -30,6 +30,10 @@ const RECONNECT_MAX_MS = 30_000
 // close so the reconnect loop takes over instead of waiting for TCP to give up.
 const PONG_TIMEOUT_MS = 60_000
 
+/**
+ * xterm 挂载点不能带 padding, 否则最后一行被卡片裁掉
+ * .agents/notes/implemented/bug-fix/2026-09-14-terminal-row-clipping.md
+ */
 export function TerminalPage({
   onNotice,
 }: {

@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: active-connection-origins
+
+## Code
+
+- `internal/metrics/connections.go`
+
 ## Problem
 
 Aggregate byte counters do not identify currently active clients or distinguish local clients from containers. Persisting individual destinations creates unnecessary sensitive history.

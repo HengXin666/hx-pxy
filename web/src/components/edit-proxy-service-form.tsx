@@ -40,7 +40,6 @@ export function EditProxyServiceForm({ listener, sharedInbound, group, nodes, su
   const [password, setPassword] = useState("")
   const [saving, setSaving] = useState(false)
   const advanced = ["vless", "vmess", "trojan"].includes(kind)
-  // See .agents/notes/implemented/bug-fix/2026-10-15-fixed-ingress-port-controls.md.
   const shared = sharedInbound?.mode === "shared"
   const port = shared ? (advanced ? sharedInbound.ws_port || 7891 : sharedInbound.mixed_port || 7890) : listener.port
   const publicPort = shared ? (advanced ? sharedInbound.ws_public_port || 443 : sharedInbound.mixed_public_port || port) : listener.public_endpoint?.port || port

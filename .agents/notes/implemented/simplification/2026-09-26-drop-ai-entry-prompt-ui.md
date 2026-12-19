@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: drop-ai-entry-prompt-ui
+
+## Code
+
+- `web/src/App.tsx`
+
 ## Problem
 
 「接入 AI」页让管理员选一个接入源, 由 `web/src/lib/ai-entry.ts` **拼出一段中文提示词**

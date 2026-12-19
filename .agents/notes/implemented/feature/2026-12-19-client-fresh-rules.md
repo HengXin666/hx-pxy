@@ -4,13 +4,19 @@ Status: implemented
 
 Decision-ID: client-fresh-rules
 
+## Code
+
+- `internal/api/client_probe_routes.go`
+- `internal/clientprofile/fetch_proxy.go`
+- `internal/dataplane/mihomo/compiler_client_fresh.go`
+
 ## Problem
 
 用户原话: 「本地国内分流和直连的规则应该可以实时更新」, 以及自更新「让他自己去选择当前的那个。只要是在当前订阅里面的任意一个节点, 就可以用它最快地去下载」。
 订阅自带的直连规则是机场写死的列表, 订阅不刷新就不变; GEOSITE / GEOIP 读的 geosite.dat / geoip.dat 是导入时拷进来的, 之后从不更新。
 自更新经混合端口走用户手选的节点, 选的是美国节点时从 GitHub 下载很慢。
 
-## Code
+## Implementation
 
 - `internal/dataplane/mihomo/compiler_client_fresh.go` (`addFreshRules`, `freshRulesAt`)
 - `internal/clientprofile/fetch_proxy.go` (`FetchGroup`, `Service.FetchProxy`)

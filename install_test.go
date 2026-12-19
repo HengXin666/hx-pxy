@@ -54,7 +54,10 @@ func TestSystemdUnitKeepsManagementAPIPrivate(t *testing.T) {
 // link table over NETLINK_ROUTE, so a unit that restricts address families to
 // AF_UNIX/AF_INET/AF_INET6 makes net.Interfaces() fail and every bridge / LAN
 // discovery silently return empty.
-// See .agents/notes/implemented/bug-fix/2026-10-17-control-plane-must-enumerate-interfaces.md.
+/*
+控制面必须能读到本机接口表 (网桥不是"没有", 是"读不到")
+.agents/notes/implemented/bug-fix/2026-10-17-control-plane-must-enumerate-interfaces.md
+*/
 func TestControlPlaneUnitCanEnumerateHostInterfaces(t *testing.T) {
 	t.Parallel()
 	content, err := os.ReadFile("deploy/systemd/hx-pxy.service")
@@ -191,7 +194,10 @@ func TestPackageReleaseBundleContract(t *testing.T) {
 
 // 发布链路与升级路径都是"只在真实事件里执行"的代码: 前者只在打 tag 时跑, 后者只在
 // 已安装的机器上跑。它们不会在 go build / go test 里响, 所以由测试读文件来钉住契约。
-// 见 .agents/notes/implemented/architecture/2026-10-13-upgrade-adopts-pre-rename-installation.md
+/*
+升级接管改名前的部署, 发布链路随改名一起改完
+.agents/notes/implemented/architecture/2026-10-13-upgrade-adopts-pre-rename-installation.md
+*/
 func TestReleaseWorkflowPublishesRenamedBundle(t *testing.T) {
 	t.Parallel()
 	content, err := os.ReadFile(".github/workflows/release.yml")
@@ -245,7 +251,6 @@ func TestInstallScriptAdoptsPreRenameInstallation(t *testing.T) {
 
 // 迁移脚本是"只在别人的机器上跑一次"的代码: 它不参与编译, 也不在 CI 的日常路径上。
 // 因此它的行为由测试直接驱动脚本里的函数来钉住, 而不是靠人工演练。
-// 见 .agents/notes/implemented/architecture/2026-10-13-upgrade-adopts-pre-rename-installation.md
 func TestMigrationScriptMovesPreRenameLayout(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

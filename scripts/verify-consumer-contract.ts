@@ -22,6 +22,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * 对外程序内接入用一份冻结的节点清单契约, 由 skill + 门禁跟代码同步
+ * .agents/notes/implemented/feature/2026-09-14-consumer-nodes-api.md
+ */
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCES = {
   contract: "docs/CONSUMER_INTEGRATION_CONTRACT.md",

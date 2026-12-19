@@ -90,6 +90,10 @@ func DefaultSharedInboundOwnerForKind(kind string) string {
 // The WebSocket family differs: each protocol is a genuinely distinct Mihomo
 // listener type, so it keeps one carrier per protocol even though they share a
 // port and a ws-path.
+/*
+共享入口按"家族载体"而不是"成员协议"建立聚合 Listener
+.agents/notes/implemented/bug-fix/2026-09-13-shared-inbound-family-carrier.md
+*/
 func SharedInboundCarrierKind(owner, kind string) string {
 	switch strings.ToLower(strings.TrimSpace(owner)) {
 	case SharedInboundStandardOwner:

@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: service-shape-follows-source-class
+
+## Code
+
+- `internal/proxyservice/reuse.go`
+- `web/src/lib/service-shape.ts`
+
 ## Problem
 
 用户原话:

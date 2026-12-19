@@ -1,5 +1,4 @@
 // Session-local, bounded reads only; never persist credentials to browser storage.
-// See .agents/notes/implemented/feature/2026-10-14-session-query-cache.md.
 export class QueryCache {
   private entries = new Map<string, { expires: number; value: Promise<unknown> }>()
 
@@ -27,6 +26,10 @@ export class QueryCache {
   }
 }
 
+/**
+ * Bounded session query reuse and independent routing inventory
+ * .agents/notes/implemented/feature/2026-10-14-session-query-cache.md
+ */
 export function cacheableQuery(path: string): boolean {
   return /^\/api\/v1\/(nodes|subscriptions|proxy-groups|listeners|residential\/channels|routing-rules)(\?|$)/.test(path)
 }

@@ -12,8 +12,6 @@ import (
 
 // Supervisor 负责维护 Mihomo 数据面的可用性。
 //
-// Agent Note: .agents/notes/implemented/feature/2026-10-11-mihomo-data-plane-supervisor.md
-//
 // ## 为什么需要它
 // Manager 只在被调用 (Apply/Status) 时才顺带检查进程是否还活着
 // (refreshProcessLocked), 进程退出后 status.State 变成 "failed" 就**没人再拉起**。
@@ -49,6 +47,10 @@ type supervisorDone struct {
 // StartSupervisor 启动数据面看护。重复调用是幂等的: 已在跑则直接返回。
 //
 // ctx 取消 (或 Manager.Close) 后循环退出, 不会泄漏 goroutine。
+/*
+Mihomo 数据面由控制面自己看护 (进程退出自动拉起)
+.agents/notes/implemented/feature/2026-10-11-mihomo-data-plane-supervisor.md
+*/
 func (m *Manager) StartSupervisor(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
 		interval = supervisorDefaultInterval

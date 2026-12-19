@@ -25,8 +25,6 @@ import (
 // server profile with HX_PXY_CLIENT_LAYER=1 (docs/CLIENT_UNIFY.md), where the
 // layer is optional: a merge failure leaves it out instead of stopping the
 // server's listeners. Nil when the daemon has no client layer.
-// See .agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md.
-// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
 type clientProfile struct {
 	service   *clientprofile.Service
 	token     string
@@ -34,6 +32,12 @@ type clientProfile struct {
 	optional  bool
 }
 
+/*
+桌面守护进程 = 19090 上的 server 形态 hx-pxyd 加客户端层
+.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md
+.agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
+.agents/notes/proposed/architecture/2026-12-19-client-unify.md
+*/
 func newClientProfile(cfg config.Config, database *store.Store, secretBox *secret.Box, logger *slog.Logger) (*clientProfile, error) {
 	if !cfg.HasClientLayer() {
 		return nil, nil

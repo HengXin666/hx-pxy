@@ -26,8 +26,7 @@ type Bridge struct {
 // means "this host has no Docker bridge", and claiming that after failing to
 // read the link table is how a host with ten bridges was told it had none. The
 // read goes through NETLINK_ROUTE, so a sandbox that drops AF_NETLINK (see
-// deploy/systemd/hx-pxy.service) fails here. See
-// .agents/notes/implemented/bug-fix/2026-10-17-control-plane-must-enumerate-interfaces.md.
+// deploy/systemd/hx-pxy.service) fails here.
 func DiscoverBridges() ([]Bridge, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {

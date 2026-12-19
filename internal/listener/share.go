@@ -216,6 +216,10 @@ func isLoopbackBind(value string) bool {
 // isLoopbackHost reports whether a request host (with or without a port) names
 // the loopback interface. An empty host is not loopback: callers that cannot
 // establish the client's host must keep the conservative refusal.
+/*
+环回 Listener 只能回给环回调用者, 且 Apply 失败的 Listener 必须自己撤销
+.agents/notes/implemented/bug-fix/2026-09-16-loopback-export-and-listener-rollback.md
+*/
 func isLoopbackHost(value string) bool {
 	value = strings.TrimSpace(value)
 	if value == "" {

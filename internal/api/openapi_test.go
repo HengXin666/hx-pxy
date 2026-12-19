@@ -27,6 +27,10 @@ type openAPIDocument struct {
 	} `yaml:"components"`
 }
 
+/*
+Subscription and residential contracts are two OpenAPI documents
+.agents/notes/implemented/architecture/2026-10-16-split-openapi-contracts.md
+*/
 func loadOpenAPI(t *testing.T, name string) openAPIDocument {
 	t.Helper()
 	raw, err := os.ReadFile("../../docs/openapi/" + name)
