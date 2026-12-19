@@ -62,7 +62,7 @@ func (s *server) tick() {
 			}
 			s.upTotal, s.downTotal = s.upTotal+up, s.downTotal+down
 			s.lastUp, s.lastDown = up, down
-			s.publish("traffic", obj{"up": up, "down": down})
+			s.publish("traffic", s.trafficView())
 			s.publish("connections", s.connections())
 			s.mu.Unlock()
 		}
@@ -111,7 +111,7 @@ func (s *server) groupView(g *group) obj {
 			all = append(all, &node{Name: n, Type: "group", UDP: true, Delay: d.Delay, Alive: d.Alive})
 		}
 	}
-	return obj{"name": g.Name, "type": g.Type, "now": g.Now, "hidden": g.Hidden, "icon": g.Icon, "all": all}
+	return obj{"name": g.Name, "type": g.Type, "now": g.Now, "hidden": g.Hidden, "userHidden": s.isHidden(g.Name), "icon": g.Icon, "all": all}
 }
 
 func (s *server) groupsView() []obj {

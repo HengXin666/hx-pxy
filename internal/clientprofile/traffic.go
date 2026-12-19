@@ -2,18 +2,122 @@ package clientprofile
 
 import (
 	"context"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 )
+
+// Traffic split: .agents/notes/implemented/feature/2026-12-19-client-traffic-split.md
 
 // trafficReuse is how long one connections snapshot serves every caller;
 // with it, any number of open streams cost one controller call per second.
 const trafficReuse = 900 * time.Millisecond
 
-// Traffic is one `traffic` event: bytes per second.
-type Traffic struct {
+// Rate is up/down in bytes per second.
+type Rate struct {
 	Up   int64 `json:"up"`
 	Down int64 `json:"down"`
+}
+
+// Traffic is one `traffic` event: the total rate from the controller's
+// totals, and the split by where the live connections' bytes went
+// (CLIENT_API §3.4.1): direct (the final hop is DIRECT), reject (REJECT*)
+// and proxy (any node). The split is per connection, so bytes of a
+// connection that opened and closed between two samples are in the total
+// but in no class.
+type Traffic struct {
+	Up     int64          `json:"up"`
+	Down   int64          `json:"down"`
+	Direct Rate           `json:"direct"`
+	Proxy  Rate           `json:"proxy"`
+	Reject Rate           `json:"reject"`
+	Top    []TrafficEntry `json:"top"`
+}
+
+// TrafficEntry is one outbound in the top list: the node (or DIRECT /
+// REJECT) the bytes left through and the group the rule picked.
+type TrafficEntry struct {
+	Node  string `json:"node"`
+	Group string `json:"group"`
+	Class string `json:"class"`
+	Up    int64  `json:"up"`
+	Down  int64  `json:"down"`
+}
+
+// Traffic classes of a connection (ConnectionClass).
+const (
+	ClassDirect = "direct"
+	ClassProxy  = "proxy"
+	ClassReject = "reject"
+)
+
+// trafficTop bounds the top list.
+const trafficTop = 5
+
+// ConnectionClass classifies a connection by its final hop. Mihomo lists
+// chains outermost-last: chains[0] is the outbound that carried the bytes,
+// the last element the group the rule matched.
+func ConnectionClass(chains []string) string {
+	if len(chains) == 0 {
+		return ClassDirect
+	}
+	hop := strings.ToUpper(strings.TrimSpace(chains[0]))
+	switch {
+	case hop == "DIRECT":
+		return ClassDirect
+	case strings.HasPrefix(hop, "REJECT"):
+		return ClassReject
+	}
+	return ClassProxy
+}
+
+// splitTraffic sums the per-connection speeds by class and by outbound.
+func splitTraffic(rate Traffic, items []Connection) Traffic {
+	rate.Top = []TrafficEntry{}
+	byNode := map[string]*TrafficEntry{}
+	for index := range items {
+		item := &items[index]
+		if item.UpSpeed == 0 && item.DownSpeed == 0 {
+			continue
+		}
+		class := ConnectionClass(item.Chains)
+		target := &rate.Proxy
+		switch class {
+		case ClassDirect:
+			target = &rate.Direct
+		case ClassReject:
+			target = &rate.Reject
+		}
+		target.Up += item.UpSpeed
+		target.Down += item.DownSpeed
+		node, group := "DIRECT", ""
+		if len(item.Chains) > 0 {
+			node, group = item.Chains[0], item.Chains[len(item.Chains)-1]
+		}
+		key := node + "\x00" + group
+		entry := byNode[key]
+		if entry == nil {
+			entry = &TrafficEntry{Node: node, Group: group, Class: class}
+			byNode[key] = entry
+		}
+		entry.Up += item.UpSpeed
+		entry.Down += item.DownSpeed
+	}
+	for _, entry := range byNode {
+		rate.Top = append(rate.Top, *entry)
+	}
+	sort.Slice(rate.Top, func(a, b int) bool {
+		left, right := rate.Top[a], rate.Top[b]
+		if left.Up+left.Down != right.Up+right.Down {
+			return left.Up+left.Down > right.Up+right.Down
+		}
+		return left.Node+left.Group < right.Node+right.Group
+	})
+	if len(rate.Top) > trafficTop {
+		rate.Top = rate.Top[:trafficTop]
+	}
+	return rate
 }
 
 type connectionTotals struct{ upload, download int64 }
@@ -48,7 +152,7 @@ func (s *Service) sample(ctx context.Context) (ConnectionsSnapshot, Traffic, err
 	defer cache.mu.Unlock()
 	now := s.now()
 	if !cache.at.IsZero() && now.Sub(cache.at) < trafficReuse {
-		return copySnapshot(cache.snapshot), cache.rate, nil
+		return copySnapshot(cache.snapshot), copyTraffic(cache.rate), nil
 	}
 	fresh, err := s.dataplane.Connections(ctx)
 	if err != nil {
@@ -69,8 +173,14 @@ func (s *Service) sample(ctx context.Context) (ConnectionsSnapshot, Traffic, err
 		}
 		totals[item.ID] = connectionTotals{upload: item.Upload, download: item.Download}
 	}
+	rate = splitTraffic(rate, fresh.Items)
 	cache.at, cache.snapshot, cache.rate, cache.previous = now, fresh, rate, totals
-	return copySnapshot(fresh), rate, nil
+	return copySnapshot(fresh), copyTraffic(rate), nil
+}
+
+func copyTraffic(rate Traffic) Traffic {
+	rate.Top = append([]TrafficEntry{}, rate.Top...)
+	return rate
 }
 
 func perSecond(delta int64, seconds float64) int64 {
