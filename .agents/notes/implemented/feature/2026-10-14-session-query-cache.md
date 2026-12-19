@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: session-query-cache
+
+## Code
+
+- `web/src/lib/query-cache.ts`
+
 ## Problem
 
 Routing cannot show configured entries while waiting for every node health sample. Repeated navigation duplicates identical inventory reads.

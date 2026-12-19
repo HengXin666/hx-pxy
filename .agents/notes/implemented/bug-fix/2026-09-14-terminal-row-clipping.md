@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: terminal-row-clipping
+
+## Code
+
+- `web/src/pages/terminal-page.tsx`
+
 ## Problem
 
 终端页在内容变长后, **底部会有一部分被遮挡**: 最后一行文字和提示符看不见, 而终端本身"看起来"是满的,

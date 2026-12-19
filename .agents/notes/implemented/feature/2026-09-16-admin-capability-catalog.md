@@ -2,6 +2,14 @@
 
 Status: implemented
 
+Decision-ID: admin-capability-catalog
+
+## Code
+
+- `internal/api/capabilities_network.go`
+- `internal/quickstart/service.go`
+- `scripts/verify-admin-catalog.ts`
+
 ## Problem
 
 让 AI 或外部程序配置 HX-ProxyGroup, 唯一的办法是**读 Go 源码**: 每个端点的字段名、

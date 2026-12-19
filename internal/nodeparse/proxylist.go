@@ -31,8 +31,6 @@ import (
 // The decoration stripping is deliberately conservative: a share URI that parses
 // on its own is never touched, so "#香港节点" survives as a node name. Only a
 // line the URI parser already rejected is retried in a weakened form.
-//
-// See .agents/notes/implemented/feature/2026-09-26-proxy-list-pool-subscription-source.md
 
 // ProxyListFormat is the DetectedFormat reported for a bare endpoint list.
 const ProxyListFormat = "proxy-list"
@@ -41,6 +39,10 @@ const ProxyListFormat = "proxy-list"
 // rejected. It reports the original parse error when nothing works, so the
 // caller keeps reporting one failure per unusable line instead of a generic
 // "bad line".
+/*
+第 4 类「HTTP/SOCKS 代理列表池」不新增实体, 它就是一条 Inline 订阅 + 一个列表读取器 + 一个一步入口
+.agents/notes/implemented/feature/2026-09-26-proxy-list-pool-subscription-source.md
+*/
 func parseProxyListShareURI(line string) (Node, error) {
 	node, originalErr := parseURI(line)
 	if originalErr == nil {

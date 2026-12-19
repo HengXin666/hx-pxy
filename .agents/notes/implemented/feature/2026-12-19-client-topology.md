@@ -4,13 +4,18 @@ Status: implemented
 
 Decision-ID: client-topology
 
+## Code
+
+- `client/qt/src/models/topology_model.cpp`
+- `internal/dataplane/mihomo/client_controller.go`
+
 ## Problem
 
 用户要一个 Clash Party / zashboard 那样的实时拓扑: 流量从哪进 (TUN / 系统代理 / 端口), 命中哪条规则, 经哪个组,
 从哪个节点出去。连接快照 (`GET /connections`, `connections` 事件) 每秒一份、可达 2000 条; 而 `chains` 只有出口与组,
 没有入口。HX-UI-Qt 0.3 的 `TopologyGraph` 已能画 (布局、折叠、悬停都在库里), 缺的是把连接折成四列的数据。
 
-## Code
+## Implementation
 
 - `client/qt/src/models/topology_model.{h,cpp}` (`TopologyModel`: 聚合, 节流, 筛选词)
 - `client/qt/qml/TopologyPage.qml` (度量切换, 暂停, 点节点跳到连接页)
@@ -35,6 +40,8 @@ Decision-ID: client-topology
 
 ## Alternatives considered
 
+- **什么都不做, 让用户看连接表。** 最强理由: 连接页已有全部连接与 chains, 不加代码.
+  否决: 连接表没有入口信息, 也看不出流量在入口, 规则, 组, 节点之间怎么分布, 这正是用户要的拓扑
 - **在 QML 里用 JS 每秒遍历连接模型聚合。** 最强理由: 不加 C++ 类, 改起来快。
   否决: 2000 行每秒逐行 `data()` 取 QVariant 并建 JS 对象, 正是连接表改用 C++ diff 要避免的开销
 - **守护进程直接给出「入口」分类 (tun / system-proxy / mixed ...)。** 最强理由: 客户端少一段逻辑, Web 控制台也能用。

@@ -13,7 +13,10 @@ import (
 // handleRoutingMCP is the MCP endpoint for the three routing operations the
 // YAML issue requires: apply_rules, list_groups and get_rules. They call the
 // same services as the HTTP API, including apply-and-rollback.
-// See .agents/notes/implemented/feature/2026-10-18-yaml-routing-intent.md.
+/*
+YAML 路由是意图层, 翻译进现有规则而不是第二套编译器
+.agents/notes/implemented/feature/2026-10-18-yaml-routing-intent.md
+*/
 func (s *Server) handleRoutingMCP(writer http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodPost {
 		methodNotAllowed(writer, request, http.MethodPost)

@@ -10,7 +10,6 @@ import (
 // Mihomo refreshes daily (MetaCubeX/meta-rules-dat, rebuilt upstream every
 // day), and the geo databases behind the profile's own GEOSITE / GEOIP rules
 // update themselves; downloads take the fastest node (clientprofile/fetch_proxy.go).
-// See .agents/notes/implemented/feature/2026-12-19-client-fresh-rules.md.
 
 const freshRulesBase = "https://github.com/MetaCubeX/meta-rules-dat/raw/meta/geo/"
 
@@ -35,6 +34,10 @@ var freshGeoURLs = map[string]any{
 // the merged rules; the new rules go last, before the final MATCH, so every
 // rule of the profile and its enhancements (an office domain sent to a VM,
 // ad blocking) still wins and they only catch what nothing else matched.
+/*
+国内与私有地址直连规则每天自动更新, 下载走订阅里最快的节点
+.agents/notes/implemented/feature/2026-12-19-client-fresh-rules.md
+*/
 func addFreshRules(document map[string]any, profile map[string]any, client clientprofile.Document,
 	rules, sources []string, used []Endpoint, endpoints []Endpoint) ([]string, []string, []Endpoint, error) {
 	via := "DIRECT"

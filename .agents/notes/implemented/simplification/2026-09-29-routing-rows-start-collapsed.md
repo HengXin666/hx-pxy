@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: routing-rows-start-collapsed
+
+## Code
+
+- `web/src/pages/routing-page.tsx`
+
 ## Problem
 
 代理服务列表的每一行首次进入时全部自动展开, 于是七个服务各带一份完整的「节点成员」表, 页面只能看到第一个服务的前十几个节点。要看清单里有哪些服务、它们各自通不通, 得先把每一行逐个收起来。

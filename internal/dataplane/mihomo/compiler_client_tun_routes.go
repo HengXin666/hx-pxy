@@ -9,7 +9,6 @@ import (
 // local VMs stay reachable, except where a rule sends such a range to a proxy
 // (an office network behind a VM, say): those addresses have to enter the
 // TUN or the rule never sees them.
-// See .agents/notes/implemented/feature/2026-12-19-client-tun-routed-private.md.
 
 // clientTUNRouteExcludes are the ranges the client TUN leaves to the system routes.
 var clientTUNRouteExcludes = []string{
@@ -19,6 +18,10 @@ var clientTUNRouteExcludes = []string{
 
 // tunRouteExcludes returns clientTUNRouteExcludes minus every IP-CIDR /
 // IP-CIDR6 rule prefix whose target is not DIRECT.
+/*
+客户端 TUN 只把没被规则送去代理的私有网段留给系统路由
+.agents/notes/implemented/feature/2026-12-19-client-tun-routed-private.md
+*/
 func tunRouteExcludes(rules []string) []string {
 	var routed []netip.Prefix
 	for _, rule := range rules {

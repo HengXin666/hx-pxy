@@ -22,14 +22,17 @@ type ProxyGroupRecord struct {
 	// through. It is a group-level chain: every member this group selects is
 	// dialled through that group. Mihomo rejects dialer-proxy on a proxy-group,
 	// so the compiler turns this into derived per-member proxies instead of a
-	// group key; see .agents/notes/implemented/architecture/
-	// 2026-09-16-mihomo-dialer-proxy-is-node-level.md.
+	// group key;
 	DialerProxyGroupID string
 	Version            int
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }
 
+/*
+组级链路代理用派生 proxy 变体实现, 而不是组上的 dialer-proxy
+.agents/notes/implemented/architecture/2026-09-16-mihomo-dialer-proxy-is-node-level.md
+*/
 func (s *Store) CreateProxyGroup(ctx context.Context, record ProxyGroupRecord) (ProxyGroupRecord, error) {
 	_, err := s.db.ExecContext(ctx, `
 INSERT INTO proxy_groups(

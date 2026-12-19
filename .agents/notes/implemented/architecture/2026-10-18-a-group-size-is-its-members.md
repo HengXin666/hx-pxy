@@ -2,6 +2,14 @@
 
 Status: implemented
 
+Decision-ID: a-group-size-is-its-members
+
+## Code
+
+- `internal/proxygroup/single_node_rule.go`
+
+## Context
+
 收紧
 `.agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md`
 的判据。那篇 note 的其余部分 (为什么在 `proxygroup.Service.normalize` 里判、为什么拒绝而不是

@@ -4,10 +4,18 @@ Status: implemented
 
 Decision-ID: client-profile-backend
 
+## Code
+
+- `cmd/hx-pxyd/client.go`
+- `internal/api/client.go`
+- `internal/clientprofile/model.go`
+- `internal/dataplane/mihomo/client_controller.go`
+- `internal/store/client_profiles.go`
+- `internal/sysproxy/sysproxy.go`
+
 ## Problem
 
-`HX_PXY_PROFILE=client` 要让 hx-pxyd 取代本机 Clash Verge Rev (提案见
-`.agents/notes/proposed/architecture/2026-12-19-client-profile.md`, 契约见 `docs/CLIENT_API.md`):
+`HX_PXY_PROFILE=client` 要让 hx-pxyd 取代本机 Clash Verge Rev (规划与分期见 `docs/CLIENT.md`, 契约见 `docs/CLIENT_API.md`):
 用户的 Clash 订阅与 Verge 增强层要原样生效, 同时 hx-pxy 自己的监听器, 共享入口, 统一入口 hub 不能被订阅覆盖或打断,
 而且一台机器只能有一个数据面, 一个 TUN.
 
@@ -40,6 +48,8 @@ Decision-ID: client-profile-backend
 
 ## Alternatives considered
 
+- **另起一个独立客户端仓库.** 最强理由: 服务端与客户端发布节奏可以分开. 否决: 订阅, 规则, 入口与数据面编译会分叉成两份,
+  正是刚收口的问题.
 - **什么都不做 / 继续用 Verge.** 最强理由: 现成, 订阅与增强层都在 Verge 里. 否决: 两个 Mihomo 两个 TUN 正是回环根因 (docs/CLIENT.md §1).
 - **客户端形态起第二个 Mihomo 只跑 profile.** 最强理由: 订阅与 hx-pxy 文档互不影响, 名字不会冲突. 否决: 又回到一台机器两个数据面,
   TUN 与出口互相捕获; AGENTS.md §8 也要求生产只有一个数据面.

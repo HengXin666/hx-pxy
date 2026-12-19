@@ -13,6 +13,11 @@ import (
 // Client tests and rule views (CLIENT_API §3.3, §3.4, §3.5): 优选, real
 // latency, the speed test stream, grouped rules and rule providers.
 
+/*
+国内与私有地址直连规则每天自动更新, 下载走订阅里最快的节点
+.agents/notes/implemented/feature/2026-12-19-client-fresh-rules.md
+.agents/notes/implemented/feature/2026-12-19-client-tests-and-rule-groups.md
+*/
 func (s *Server) handleClientGroupBest(writer http.ResponseWriter, request *http.Request) {
 	var body clientprofile.DelayRequest
 	expected, ok := s.clientRevision(writer, request)

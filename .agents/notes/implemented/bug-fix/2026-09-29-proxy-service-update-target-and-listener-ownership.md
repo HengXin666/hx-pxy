@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: proxy-service-update-target-and-listener-ownership
+
+## Code
+
+- `internal/api/proxy_services.go`
+- `internal/proxyservice/service.go`
+
 ## Problem
 
 三条互相独立的缺陷叠在同一个 handler 上, 合起来让「编辑代理服务」既会改错对象, 也不会报对错。

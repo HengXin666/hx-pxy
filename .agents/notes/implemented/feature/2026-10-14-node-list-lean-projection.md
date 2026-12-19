@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: node-list-lean-projection
+
+## Code
+
+- `internal/node/service.go`
+
 ## Problem
 
 代理服务页需要节点身份、来源与摘要状态，却等待每页完整健康目标样本及串行分页。节点数量增加时，这条不参与服务行渲染的查询也被重复执行，阻塞入口列表。

@@ -19,8 +19,6 @@ import (
 // problem, and its remedy (add another node) makes the request worse. The
 // caller's actual mistake is a category error, so the error has to name the
 // category — which the id prefix already encodes (`node-`, `group-`, `sub-`).
-//
-// See .agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md.
 
 // referenceKind is the object kind encoded in a control-plane id's prefix.
 type referenceKind struct {

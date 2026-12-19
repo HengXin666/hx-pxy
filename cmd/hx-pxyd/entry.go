@@ -15,7 +15,6 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/store"
 )
 
-// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
 const entryHubSecretKey = "entry_hub_secret"
 
 // entryCatalogBox holds the last applied catalog until the entry service exists,
@@ -27,6 +26,10 @@ type entryCatalogBox struct {
 	target func(mihomo.EntryCatalog)
 }
 
+/*
+统一入口用用户名方言选出口, 槽位与节点分离
+.agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
+*/
 func (b *entryCatalogBox) sink(catalog mihomo.EntryCatalog) {
 	b.mutex.Lock()
 	target := b.target

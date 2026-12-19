@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: controller-socket-path-must-match-the-data-plane
+
+## Code
+
+- `internal/dataplane/mihomo/manager.go`
+- `internal/logretention/instance.go`
+
 ## Problem
 
 2026-10-13 生产机升级到 v0.13.0 之后: 数据面在跑、`7890`/`7891` 都在 LISTEN、HTML 秒开,

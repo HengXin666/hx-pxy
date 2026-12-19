@@ -103,7 +103,6 @@ type Settings struct {
 	// the stale short runtime instance directories under ~/.hx-pxy-runtime.
 	// 0 disables the cleanup; the default (30) applies to any stored document
 	// that does not mention the field, because Load decodes over Default().
-	// See .agents/notes/implemented/feature/2026-10-14-log-retention-by-mtime.md.
 	LogRetentionDays int `json:"log_retention_days"`
 }
 
@@ -177,6 +176,10 @@ type GuardSettings struct {
 
 // boolPointer is the smallest helper that lets a tri-state bool be expressed in
 // a struct that is also the API DTO. Only the guard fields need it.
+/*
+产品自己的日志按 mtime 保留 30 天 (mtime-based log retention)
+.agents/notes/implemented/feature/2026-10-14-log-retention-by-mtime.md
+*/
 func boolPointer(value bool) *bool { return &value }
 
 func Default() Settings {

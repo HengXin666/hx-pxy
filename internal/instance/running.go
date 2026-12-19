@@ -13,6 +13,10 @@ import (
 // of dataDirectory, without creating or writing anything there: it opens an
 // existing lock file read-only and probes it with a shared lock. Offline
 // tools (hx-pxyd adopt) use it on directories they must not modify.
+/*
+桌面守护进程 = 19090 上的 server 形态 hx-pxyd 加客户端层
+.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md
+*/
 func CheckStopped(dataDirectory string) error {
 	path := filepath.Join(dataDirectory, "control-plane.lock")
 	file, err := os.Open(path)

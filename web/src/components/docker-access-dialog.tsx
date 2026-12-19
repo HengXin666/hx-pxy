@@ -12,8 +12,11 @@ import type { DockerAccessAssessment, DockerAccessReason, ListenerRecord } from 
 // (internal/dockeraccess) and returns either a dialable entry, a previewed fix
 // the operator can confirm in one click, or the one prerequisite only the
 // operator can provide. Copy buttons exist only for a verified-dialable entry.
-// See .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md.
 
+/**
+ * Docker access offers a previewed companion entry instead of a dead end
+ * .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md
+ */
 const reasonText: Record<DockerAccessReason, string> = {
   direct: "",
   companion_entry: "",

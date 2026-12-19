@@ -11,7 +11,6 @@ import (
 // serves the client layer (docs/CLIENT_UNIFY.md §4), so a local caller
 // (local_auth.go localCaller) may read it without authentication; everyone
 // else needs an administrator session or key as for any /api/v1/* route.
-// See .agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md.
 
 // systemInfoResponse is SystemInfo plus the live fields.
 type systemInfoResponse struct {

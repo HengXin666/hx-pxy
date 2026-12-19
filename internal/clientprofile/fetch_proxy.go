@@ -11,7 +11,6 @@ import (
 // loopback mixed listener that sends its traffic straight to it, bypassing the
 // rules. Downloads that only need to arrive fast, whatever the user selected
 // (the client's self-update, the rule providers hx-pxy adds), go through it.
-// See .agents/notes/implemented/feature/2026-12-19-client-fresh-rules.md.
 
 // FetchGroup is the hidden group the fetch listener and hx-pxy's rule
 // providers route to; the data plane compiler adds it when the profile has
@@ -25,6 +24,10 @@ type FetchProxy struct {
 
 // FetchProxy returns the fetch listener address, allocating a free loopback
 // port and applying it the first time.
+/*
+国内与私有地址直连规则每天自动更新, 下载走订阅里最快的节点
+.agents/notes/implemented/feature/2026-12-19-client-fresh-rules.md
+*/
 func (s *Service) FetchProxy(ctx context.Context) (FetchProxy, error) {
 	settings, err := s.Settings(ctx)
 	if err != nil {

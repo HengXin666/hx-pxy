@@ -35,7 +35,7 @@ diff 模式读取 note 元数据以发现反向关系, AST 只扫描变更关联
 
 全量扫描与 guarded 配置变更同时检查存量目录覆盖. 每个有受保护源码的直接父目录必须有 active note 的 Code 代表路径, 缺少时报告 unowned-directory 并要求 review. 上级目录的决策不覆盖子目录, 已提交且没有 diff 的无主源码也会报告. 已退休最后一条决策的目录若仍有受保护源码, 必须建立仍有效的决策或在独立 review 中调整受保护范围
 
-本地退出码 0 表示通过, 1 表示结构违规或需要 review, 2 表示工具或配置错误. JSON 为 version, ok, issues 等字段, 每个 issue 包含 rule, path, line, message, severity, related. base 保存比较树, base_commit 保存实际基线提交, deleted 列比较中删除的相关路径, 用于评论定位删除前的文件. Code 路径与缺失反向锚点问题定位到 note 中的精确 Code 行, related 带对应源码路径. 单边变化用 severity=review, 门禁只识别需要 review 的事实, 不伪造 review 已完成
+本地退出码 0 表示无阻断项, 1 表示结构违规或需处理的配对/覆盖审核, 2 表示工具或配置错误. JSON 为 version, ok, issues 等字段, 每个 issue 包含 rule, path, line, message, severity, related. base 保存比较树, base_commit 保存实际基线提交, deleted 列比较中删除的相关路径, 用于评论定位删除前的文件. Code 路径与缺失反向锚点问题定位到 note 中的精确 Code 行, related 带对应源码路径. 单边变化用 severity=review, 门禁只识别需要 review 的事实, 不伪造 review 已完成
 
 CI 由 `scripts/github/collect.py` 调用同一个严格扫描器并保存 JSON, 有诊断和工具错误都退出 0. 工作流步骤与 job 都容错, 上传报告不依赖扫描结果. CI 成功表示流程完成, 数据中的 ok 才表示关系有效, 评论机制见 github.md
 
@@ -54,3 +54,11 @@ v1 的宽松配置不会被自动解释为 v2. 显式重写 `.agents/notes.confi
 旧 `scripts/cli/verify-all.ts`, `verify-backlinks.ts`, `verify-coverage.ts` 都委托新门禁, 不能经旧命令绕过 AST. `verify-tree.ts`, `verify-format.ts`, `seal-archive.ts` 仅供 v1 数据调研, 不是 v2 的通过标准. 新流程不写 archive; 存量 archive 只作为历史数据, 源码不能引用它来满足 active 关系
 
 同一 diff 显式改写 v1 配置为 v2 时, 比较基线的旧 guarded 模式展开为旧提交中的精确源码路径并保留到新旧扫描并集. 这一转换只用于迁移比较, 报告 migration-review, 目标配置仍只接受 v2. 根目录源码可以作为单文件 guarded 路径, 纯声明源码的锚点见 ast-contract.md
+
+## 报告展示
+
+所有门禁先保存本次完整诊断文件, 包括成功结果和工具故障. 对外按本次问题总数决定展示: 超过 10 条只列数量与类型统计, 不列逐项详情; 不超过 10 条才可展开全部详情. 错误, 警告和待审核合计计数, 不按类型拆开绕过阈值. 终端, hook, CI 摘要与机器人评论遵守同一规则, 附完整报告路径或 artifact 链接. 子进程 stdout/stderr 与复现命令写入文件, 不直接透传; 报告写入失败按工具错误失败, 保持原校验退出码语义
+
+未传 --json 时默认写入 Git 目录 reports/agent-notes-diff.json, agent-notes-all.json 或 agent-notes-staged.json, 不进入待提交文件集合. --json 可覆盖位置, 显式路径相对调用工作目录解析
+
+baseline-review, resource-review, policy-review 和 migration-review 为人工审核提示, 始终保留在完整 JSON 与数量/类型摘要中, 不单独阻断本地提交. AST 错误, 路径或锚点错误, 单边 diff, 无主源码/目录和未知审核规则继续阻断. JSON 的 ok 仍表示没有任何诊断, exit 0 仅表示没有本地阻断项, 待人工审核不称为双链已有效

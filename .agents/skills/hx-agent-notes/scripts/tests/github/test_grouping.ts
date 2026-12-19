@@ -67,3 +67,13 @@ test('one decision creates one commit comment and updates it when the representa
   assert.equal(calls[1].comment_id, 7)
   assert.deepEqual(warnings, [])
 })
+
+test('Markdown respects the ten-item detail boundary', () => {
+  for (const count of [10, 11]) {
+    const entries = Array.from({length: count}, (_, i) => ({...issues()[0], message: `detail-${i}`}))
+    const text = body(context, context.payload.workflow_run, entries, 'threshold', {summaryOnly: count > 10})
+    assert.equal(text.includes('detail-0'), count <= 10)
+    if (count <= 10) assert.ok(text.includes('detail-9'))
+    else assert.ok(text.includes('code-only-diff=11'))
+  }
+})

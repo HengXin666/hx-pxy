@@ -13,7 +13,6 @@ import (
 // GroupMemberRepository persists the membership each group was last applied
 // with, so the Retain pipeline stage can keep members across applies. It is
 // optional: a repository without it compiles exactly as before.
-// See .agents/notes/implemented/feature/2026-10-16-group-member-retain.md.
 type GroupMemberRepository interface {
 	ListGroupMembers(context.Context) (map[string]map[string]time.Time, error)
 	ReplaceGroupMembers(context.Context, map[string][]string, time.Time) error
@@ -31,6 +30,10 @@ type memberResolver struct {
 	fingerprintOf map[string]string
 }
 
+/*
+Capped groups retain their members between applies
+.agents/notes/implemented/feature/2026-10-16-group-member-retain.md
+*/
 func newMemberResolver(candidates []store.GroupNodeCandidate, incumbents map[string]map[string]time.Time, now time.Time) *memberResolver {
 	fingerprints := make(map[string]string, len(candidates))
 	for _, candidate := range candidates {

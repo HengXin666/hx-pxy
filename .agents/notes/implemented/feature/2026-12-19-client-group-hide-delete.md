@@ -4,13 +4,19 @@ Status: implemented
 
 Decision-ID: client-group-hide-delete
 
+## Code
+
+- `client/qt/src/core/backend_groups.cpp`
+- `internal/api/client.go`
+- `internal/clientprofile/group_edit.go`
+
 ## Problem
 
 用户原话 (0.2.1 反馈): 「代理」页要能直接去掉自己用不到的代理组。机场订阅动辄十几个组 (流媒体, 各地区, 广告…),
 用户只用其中两三个, 其余每次都要滚过去。同一份订阅每次刷新都会把组带回来, 所以只在客户端里删掉列表项没有用;
 而真的从配置里拿掉一个仍被规则或别的组引用的组, 会让那些规则静默改走别处 (Mihomo 编译时找不到目标还会整份失败)。
 
-## Code
+## Implementation
 
 - `internal/clientprofile/group_edit.go` (隐藏列表, `DeleteGroup`)
 - `internal/clientprofile/group_refs.go` (`GroupReferences`, `addSeqDelete`)

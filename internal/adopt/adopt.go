@@ -10,7 +10,7 @@
 // sealed again with the target's, and the import lands in one transaction.
 // Running it twice imports nothing the second time. --dry-run performs the
 // same import against a scratch copy of the target and reports it.
-// See docs/CLIENT_UNIFY.md §5 and .agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md.
+// See docs/CLIENT_UNIFY.md §5
 package adopt
 
 import (
@@ -44,6 +44,10 @@ type Target struct {
 }
 
 // TargetIn is the default layout of a data directory.
+/*
+桌面守护进程 = 19090 上的 server 形态 hx-pxyd 加客户端层
+.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md
+*/
 func TargetIn(dataDirectory string) Target {
 	return Target{
 		DataDirectory:    dataDirectory,

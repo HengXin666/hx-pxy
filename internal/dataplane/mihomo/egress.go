@@ -23,7 +23,10 @@ const (
 // intentionally uses the main routing table, which is not replaced by Clash
 // style policy routing through a TUN device. auto binds nothing when the host
 // has no TUN device, since then nothing can capture the dials.
-// See .agents/notes/implemented/bug-fix/2026-12-14-egress-binding-bypasses-host-tun.md
+/*
+受管 Mihomo 绑定物理出口以绕开宿主机 TUN, 无线网卡也绑定
+.agents/notes/implemented/bug-fix/2026-12-14-egress-binding-bypasses-host-tun.md
+*/
 func ResolveEgressInterface(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	switch strings.ToLower(value) {

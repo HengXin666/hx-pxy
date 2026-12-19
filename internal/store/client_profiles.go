@@ -10,7 +10,6 @@ import (
 
 // ClientProfileRecord is one desktop Clash profile row. URLEncrypted is
 // sealed by the caller; the store never sees the plain subscription URL.
-// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
 type ClientProfileRecord struct {
 	ID                string
 	Name              string
@@ -44,6 +43,10 @@ type ClientSelectionRecord struct {
 const clientProfileColumns = `id, name, type, url_encrypted, content, auto_update_minutes, usage_json,
 last_error, COALESCE(verge_uid, ''), position, created_at, updated_at`
 
+/*
+客户端形态后端: Clash profile 合并进 hx-pxy 自己的数据面文档
+.agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md
+*/
 func scanClientProfile(scanner interface{ Scan(...any) error }) (ClientProfileRecord, error) {
 	var record ClientProfileRecord
 	var created, updated string

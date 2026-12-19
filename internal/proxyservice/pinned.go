@@ -15,7 +15,6 @@ import (
 // service, one node" needing a first-class path on this endpoint, or the error
 // would point at something the caller cannot do here.
 //
-// See .agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md;
 // this file exists so service.go stays under this repository's file-size target.
 
 // createPinned publishes a service whose egress is one node. It builds no proxy
@@ -23,6 +22,10 @@ import (
 // handle, not a selection. The listener still lands on the family anchor group,
 // because listeners.proxy_group_id is NOT NULL and the compiler requires that
 // name to exist; that anchor carries none of this service's traffic.
+/*
+单节点组在领域服务里直接拒绝, 并把正确用法写进错误里
+.agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md
+*/
 func (s *Service) createPinned(ctx context.Context, request CreateRequest) (ServiceRecord, error) {
 	if conflicts := groupCreationFields(request); len(conflicts) > 0 {
 		return ServiceRecord{}, fmt.Errorf(

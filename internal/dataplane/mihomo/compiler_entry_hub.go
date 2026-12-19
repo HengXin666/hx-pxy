@@ -10,7 +10,6 @@ import (
 )
 
 // EntryHubListenerName is the Mihomo listener the unified entry dials into.
-// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
 const EntryHubListenerName = "hxe-hub"
 
 // EntryHub is where the unified entry reaches the data plane. Port 0 turns the
@@ -50,6 +49,10 @@ type EntryCatalog struct {
 }
 
 // SetEntryHub turns the hub listener on or off for later compiles.
+/*
+统一入口用用户名方言选出口, 槽位与节点分离
+.agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
+*/
 func (c *Compiler) SetEntryHub(hub EntryHub) {
 	c.entryHub = hub
 }

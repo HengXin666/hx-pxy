@@ -9,7 +9,6 @@ import (
 // The client probe (clientprofile/probe.go): a hidden select group with every
 // proxy and a loopback mixed listener that sends its traffic straight to that
 // group, bypassing the rules. Added only once a test allocated the port.
-// See .agents/notes/implemented/feature/2026-12-19-client-tests-and-rule-groups.md.
 
 // addClientProbe appends the probe group and listener to the merged document
 // and returns the endpoints with the probe port, so the manager checks it

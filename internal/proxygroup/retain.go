@@ -32,7 +32,11 @@ func (s *Service) incumbents(ctx context.Context, groupID string) (pipeline.Incu
 // changes anything when the group caps its members (limit > 0), so a retain
 // spec without a limit is refused rather than silently ignored: this
 // repository's rule is that a field with no effect must not be accepted
-// quietly. See .agents/notes/implemented/feature/2026-10-16-group-member-retain.md.
+// quietly.
+/*
+Capped groups retain their members between applies
+.agents/notes/implemented/feature/2026-10-16-group-member-retain.md
+*/
 func validateRetain(spec SourceSpec) error {
 	if spec.Retain == nil {
 		return nil

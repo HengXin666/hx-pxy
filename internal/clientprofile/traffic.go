@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// Traffic split: .agents/notes/implemented/feature/2026-12-19-client-traffic-split.md
-
 // trafficReuse is how long one connections snapshot serves every caller;
 // with it, any number of open streams cost one controller call per second.
 const trafficReuse = 900 * time.Millisecond
@@ -58,6 +56,10 @@ const trafficTop = 5
 // ConnectionClass classifies a connection by its final hop. Mihomo lists
 // chains outermost-last: chains[0] is the outbound that carried the bytes,
 // the last element the group the rule matched.
+/*
+流量按最终出口拆成 直连 / 代理 / 拒绝, 由守护进程从连接快照算
+.agents/notes/implemented/feature/2026-12-19-client-traffic-split.md
+*/
 func ConnectionClass(chains []string) string {
 	if len(chains) == 0 {
 		return ClassDirect

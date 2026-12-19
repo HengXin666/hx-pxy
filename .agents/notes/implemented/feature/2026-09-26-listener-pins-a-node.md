@@ -2,6 +2,14 @@
 
 Status: implemented
 
+Decision-ID: listener-pins-a-node
+
+## Code
+
+- `internal/dataplane/mihomo/compiler_pinned.go`
+- `internal/proxygroup/single_node_rule.go`
+- `internal/store/listeners.go`
+
 ## Problem
 
 用户原话:

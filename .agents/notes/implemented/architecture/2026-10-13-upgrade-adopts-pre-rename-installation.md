@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: upgrade-adopts-pre-rename-installation
+
+## Code
+
+- `install_test.go`
+
 ## Problem
 
 2026-10-03 的改名把仓库内的标识符统一成 `hx-pxy`, 但范围停在源码与仓库内文档上, 两条**只在发布或升级时才执行**的链路被漏掉, 而它们的失败都是静默的:

@@ -14,7 +14,7 @@ import (
 // {revision, kind, id} after every successful write to /api/v1/*, so every
 // front end (Web, Qt, a remote passthrough) learns that a resource changed
 // and reloads it. It carries no resource bodies. See docs/CLIENT_API.md §4.1
-// and docs/CLIENT_UNIFY.md §6.2; why: .agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md.
+// and docs/CLIENT_UNIFY.md §6.2
 
 // EventsPath is the global event stream.
 const EventsPath = "/api/v1/events"
@@ -52,6 +52,10 @@ type eventStream struct {
 
 // newEventHub starts the revision at the wall clock in milliseconds, so a
 // restarted daemon never hands out a revision a reader already saw.
+/*
+桌面守护进程 = 19090 上的 server 形态 hx-pxyd 加客户端层
+.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md
+*/
 func newEventHub(now time.Time) *eventHub {
 	hub := &eventHub{streams: make(map[*eventStream]struct{})}
 	hub.revision.Store(uint64(now.UnixMilli()))

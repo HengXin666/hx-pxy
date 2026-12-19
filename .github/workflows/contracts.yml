@@ -1,0 +1,35 @@
+name: contracts
+
+# Contract gates unrelated to Agent Notes: consumer contract and admin capability catalog.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # The consumer contract is a promise only while its three sides agree: the
+      # renderer, the contract doc and the consumer skill must move together.
+      # See docs/CONSUMER_INTEGRATION_CONTRACT.md.
+      - name: Consumer contract gate
+        run: npx --yes tsx@4 scripts/verify-consumer-contract.ts
+
+      # The admin capability catalog is what lets an agent drive the management
+      # API without reading Go source. It stays a promise only while the
+      # published catalog, the skill and its script agree; the Go test locks the
+      # catalog against the validators it republishes, this locks the
+      # agent-facing seam.
+      - name: Admin capability catalog gate
+        run: npx --yes tsx@4 scripts/verify-admin-catalog.ts

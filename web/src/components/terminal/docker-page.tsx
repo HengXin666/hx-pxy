@@ -1,10 +1,13 @@
-// See .agents/notes/implemented/bug-fix/2026-09-19-terminal-subpage-scroll-container.md.
 import { useEffect, useRef, useState } from "react"
 import { Container, LoaderCircle, RefreshCw } from "lucide-react"
 
 import { api, type DockerContainer } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
+/**
+ * 终端子页自带滚动容器
+ * .agents/notes/implemented/bug-fix/2026-09-19-terminal-subpage-scroll-container.md
+ */
 const POLL_INTERVAL_MS = 5000
 
 // DockerPage is the "Docker" sub-tab of the terminal page: a read-only list of

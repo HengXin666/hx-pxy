@@ -17,8 +17,7 @@ import (
 // building the wrong shape was one field cheaper than building the right one.
 //
 // The right shape already exists: `listeners.node_id` pins a service to one node
-// without a group (see
-// .agents/notes/implemented/feature/2026-09-26-listener-pins-a-node.md). So the
+// without a group (the listener-pins-a-node decision cited below). So the
 // wrong shape is refused at the one choke point every caller passes through, and
 // the refusal spells out what to do instead.
 //
@@ -42,9 +41,12 @@ import (
 //     composition (a fallback chain of one group), not a wrapper around a node;
 //     the members belong to the referenced group. A group with one node plus a
 //     group reference has two members and is allowed.
-//
-// See .agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md
-// and .agents/notes/implemented/architecture/2026-10-18-a-group-size-is-its-members.md.
+/*
+单节点组在领域服务里直接拒绝, 并把正确用法写进错误里
+.agents/notes/implemented/architecture/2026-10-18-a-group-is-not-a-node-handle.md
+.agents/notes/implemented/architecture/2026-10-18-a-group-size-is-its-members.md
+.agents/notes/implemented/feature/2026-09-26-listener-pins-a-node.md
+*/
 func (s *Service) rejectSingleMemberGroup(ctx context.Context, spec SourceSpec, allowSingleNode bool) error {
 	if allowSingleNode || isAllowedSingleShape(spec) {
 		return nil

@@ -18,7 +18,6 @@ const capNetAdmin = 12
 // must hold CAP_NET_ADMIN (file capability, or the daemon runs as root and
 // so does its child), and no other TUN device may be up, since two TUNs
 // fighting over routes is the loop docs/CLIENT.md exists to remove.
-// See .agents/notes/implemented/architecture/2026-12-19-client-profile-backend.md.
 func (m *Manager) TUNAvailability(_ context.Context) clientprofile.TUNAvailability {
 	devices, err := net.Interfaces()
 	if err == nil {

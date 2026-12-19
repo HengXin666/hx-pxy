@@ -71,6 +71,10 @@ type Config struct {
 	EntryExitProbe bool
 }
 
+/*
+桌面守护进程 = 19090 上的 server 形态 hx-pxyd 加客户端层
+.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md
+*/
 func Default() Config {
 	dataDirectory := envOrDefault("HX_PXY_DATA_DIR", "./data")
 	return Config{

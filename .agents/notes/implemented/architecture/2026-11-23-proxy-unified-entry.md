@@ -4,22 +4,22 @@ Status: implemented
 
 Decision-ID: proxy-unified-entry
 
+## Code
+
+- `cmd/hx-pxyd/entry.go`
+- `internal/api/entry.go`
+- `internal/dataplane/mihomo/compiler_entry_hub.go`
+- `internal/entry/server.go`
+- `internal/residential/entry_gateways.go`
+- `internal/slot/slot.go`
+- `internal/store/entry.go`
+
 ## Problem
 
 接入方 (浏览器, 自动化脚本, 其他服务) 要用订阅节点, 订阅里的住宅节点, 真住宅平台和本机出口时,
 每种出口一套 Listener 或渠道, N 个上游乘 M 个接入方; 钉节点的 Listener 在上游刷新删节点后失效。
 这套能力最早在 HX-BCP 的 `packages/proxy` 副本里实现, 2026-12-19 并回 hx-pxy, hx-pxy 是唯一源码仓库,
 HX-BCP 与 HX-Jungle 以 git 子模块引用。
-
-## Code
-
-- `internal/entry/server.go`
-- `internal/slot/slot.go`
-- `internal/dataplane/mihomo/compiler_entry_hub.go`
-- `internal/residential/entry_gateways.go`
-- `internal/api/entry.go`
-- `internal/store/entry.go`
-- `cmd/hx-pxyd/entry.go`
 
 ## Decision
 

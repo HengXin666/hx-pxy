@@ -4,12 +4,17 @@ Status: implemented
 
 Decision-ID: client-traffic-split
 
+## Code
+
+- `client/qt/src/models/traffic_history.cpp`
+- `internal/clientprofile/traffic.go`
+
 ## Problem
 
 用户原话 (0.2.1 反馈): 流量要能明显看出哪些是**直连** (DIRECT, 不走订阅) 哪些是经**代理**节点, 最好还有 REJECT。
 之前 `/traffic` 只有 Mihomo 总量的差分 `{up, down}`, 前端无从区分。
 
-## Code
+## Implementation
 
 - `internal/clientprofile/traffic.go` (`ConnectionClass`, `splitTraffic`)
 - `docs/CLIENT_API.md` §3.4.1

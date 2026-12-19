@@ -17,9 +17,11 @@ import (
 // real SQLite store, the real loader and the real parser — not against stubs:
 // a flat proxy list pasted as an Inline source must become deduplicated nodes
 // that the rest of the control plane can select, probe and export.
-//
-// See .agents/notes/implemented/feature/2026-09-26-proxy-list-pool-subscription-source.md
 
+/*
+第 4 类「HTTP/SOCKS 代理列表池」不新增实体, 它就是一条 Inline 订阅 + 一个列表读取器 + 一个一步入口
+.agents/notes/implemented/feature/2026-09-26-proxy-list-pool-subscription-source.md
+*/
 func newProxyListService(t *testing.T) (*Service, *store.Store, string) {
 	t.Helper()
 	ctx := context.Background()

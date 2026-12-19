@@ -1,7 +1,6 @@
 // Package logretention 按时间清理产品自己写下的日志文件与陈旧运行时实例目录。
 //
-// 决策与取舍见
-// .agents/notes/implemented/feature/2026-10-14-log-retention-by-mtime.md。
+// 决策与取舍见声明顶部的决策引用
 //
 // 职责边界 (刻意收窄): 只做文件系统删除, 不解析日志、不落库、不认识数据库或配置格式。
 // 它靠"显式给的根目录 + 文件模式 + 活跃路径白名单"工作, 因此既能清 mihomo 的
@@ -88,6 +87,10 @@ type Report struct {
 }
 
 // DeletedPaths 返回本次真正删除的路径, 顺序与遍历一致。
+/*
+产品自己的日志按 mtime 保留 30 天 (mtime-based log retention)
+.agents/notes/implemented/feature/2026-10-14-log-retention-by-mtime.md
+*/
 func (report Report) DeletedPaths() []string {
 	paths := make([]string, 0, len(report.Results))
 	for _, result := range report.Results {

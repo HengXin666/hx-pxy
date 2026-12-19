@@ -4,6 +4,10 @@ Status: implemented
 
 Decision-ID: snapshot-retire-sweep-cost
 
+## Code
+
+- `internal/store/nodes.go`
+
 ## Problem
 
 2026-10-28 用户报 "hx-pxyd 为什么 CPU 占用有时候会这么高"。实测 (生产库副本, 单进程
@@ -111,7 +115,3 @@ active。也就是说 97% 的扫描量是**永远不可能命中**的行。
 - `::TestActivatingASnapshotDropsRetiredSnapshotLinks` 覆盖 `ActivateParsedSubscriptionSnapshot`
   这条写入点, 含一条候选状态快照的关联行也必须被清掉。
 - `go test ./internal/store/` 全绿。
-
-## Code
-
-- `internal/store/nodes.go`

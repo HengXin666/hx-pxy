@@ -2,7 +2,10 @@ package api
 
 import "net/http"
 
-// See .agents/notes/implemented/feature/2026-09-16-admin-capability-catalog.md.
+/*
+能力目录是接口面的运行时事实来源, 并配一条一次调用跑通的写入路径
+.agents/notes/implemented/feature/2026-09-16-admin-capability-catalog.md
+*/
 func networkCapabilityEndpoints() []CapabilityEndpoint {
 	return []CapabilityEndpoint{
 		{ID: "network.addresses", Method: http.MethodGet, Path: "/api/v1/system/network", Auth: "api-key", Summary: "Host IPv4 candidates for Docker copies, not a reachability guarantee."},

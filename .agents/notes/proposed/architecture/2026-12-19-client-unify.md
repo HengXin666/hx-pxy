@@ -4,6 +4,10 @@ Status: proposed
 
 Decision-ID: client-unify
 
+## Code
+
+- `cmd/hx-pxyd/client.go`
+
 ## Problem
 
 Qt 客户端只覆盖 Verge 式订阅代理 (`/api/v1/client/*`)。用户要桌面端也能自己加节点 (协议节点, 住宅, SSH 服务器),
@@ -11,7 +15,7 @@ Qt 客户端只覆盖 Verge 式订阅代理 (`/api/v1/client/*`)。用户要桌�
 读代码发现 client 形态的 hx-pxyd 已经装配并注册了全部服务端路由, 缺口是: 本机令牌只放行 `/api/v1/client/*`,
 revision / `state` 事件不覆盖服务端资源, Qt 没有对应页面, 没有远程管理, 端口 19090 / 19390 / 27890 落在本机其他应用占用的 18800–30000。
 
-## Proposal
+## Decision
 
 - 桌面只跑一个 hx-pxyd: 现有 server 形态守护进程 (127.0.0.1:19090) 加 `HX_PXY_CLIENT_LAYER=1` 客户端层, 不新增 profile
   (2026-12-19 更新; U1 / U2 已实现, 见 `.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md`)

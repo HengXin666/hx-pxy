@@ -10,8 +10,7 @@ import (
 )
 
 // DockerAccessService assesses, previews, applies and revokes the companion
-// entries that let a container dial a proxy service. See
-// .agents/notes/implemented/feature/2026-10-15-docker-access-entry.md.
+// entries that let a container dial a proxy service.
 type DockerAccessService interface {
 	Assess(context.Context, string, string) (dockeraccess.Assessment, error)
 	Apply(context.Context, string, dockeraccess.ApplyRequest) (dockeraccess.Assessment, error)
@@ -24,6 +23,10 @@ type DockerAccessService interface {
 // label companion rows and remove them together with their source.
 const DockerAccessPath = "/api/v1/docker-access"
 
+/*
+Docker access offers a previewed companion entry instead of a dead end
+.agents/notes/implemented/feature/2026-10-15-docker-access-entry.md
+*/
 func WithDockerAccess(service DockerAccessService) Option {
 	return func(server *Server) error {
 		if service == nil {

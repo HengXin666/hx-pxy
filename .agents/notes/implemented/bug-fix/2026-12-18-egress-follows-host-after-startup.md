@@ -4,6 +4,11 @@ Status: implemented
 
 Decision-ID: egress-follows-host-after-startup
 
+## Code
+
+- `cmd/hx-pxyd/main.go`
+- `internal/dataplane/mihomo/egress_watch.go`
+
 ## Problem
 
 出口网卡原来只在控制面启动时解析一次 (`cmd/hx-pxyd/main.go` 调 `ResolveEgressInterface`)。
@@ -24,7 +29,7 @@ verge-mihomo 降到 9%; 重启 hx-pxy 让它绑上 `wlo1` 后 verge-mihomo 34%, 
 6. 重新 Apply 失败: 恢复记录的旧值, 下一轮重试
 7. 无变化: 不 Apply
 
-## Code
+## Implementation
 
 - `internal/dataplane/mihomo/egress_watch.go`
 - `cmd/hx-pxyd/main.go` (`WithEgressSpec`, 后台任务 `egress_watch`)

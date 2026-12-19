@@ -4,6 +4,10 @@ Status: implemented
 
 Decision-ID: client-appimage
 
+## Code
+
+- `client/qt/src/daemon/launch_plan.cpp`
+
 ## Problem
 
 用户的桌面应用都在 `/home/hx/Apps/` 下, 每个是一个 `<Name>-<version>-x86_64.AppImage`, 自己从 GitHub Release
@@ -11,7 +15,7 @@ Decision-ID: client-appimage
 hx-pxyd 与 Mihomo。同一台机器上往往已经跑着服务端形态的 hx-pxyd (`127.0.0.1:19090`), 它的 `/health/live`
 照样回 200, 但没有 `/api/v1/client/*`。同一个仓库的 Release 还发服务端, `install.sh` 用 `releases/latest` 找服务端版本。
 
-## Code
+## Implementation
 
 - `client/qt/src/daemon/launch_plan.h` (用哪个后端, 内置守护进程的环境与 systemd 单元; 纯函数)
 - `client/qt/src/daemon/daemon_launcher.h` (探测, 复制, systemd --user / 脱离进程, 退出时停止, 启用 TUN 权限)

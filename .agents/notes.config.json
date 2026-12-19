@@ -1,63 +1,19 @@
 {
-  "root": ".agents/notes",
-  "archive": "archived",
-  "lifecycles": [
-    "proposed",
-    "implemented",
-    "rejected"
-  ],
-  "classes": [
-    "feature",
-    "bug-fix",
-    "simplification",
-    "architecture",
-    "process",
-    "testing"
-  ],
-  "formatAdopted": "2026-07-05",
-  "coverage": {
-    "enabled": true,
-    "guarded": [
-      "internal/**",
-      "web/**",
-      "cmd/**",
-      "scripts/**"
-    ],
-    "label": "note-exempt"
-  },
-  "backlinks": {
-    "enabled": true,
-    "required": false,
-    "roots": [
-      "internal",
-      "web",
-      "cmd",
-      "scripts"
-    ],
-    "exclude": [
-      ".agents/**",
-      "**/.agents/**",
-      "**/*.spec.*",
-      "**/*.test.*"
-    ],
-    "extensions": [
-      ".ts",
-      ".tsx",
-      ".js",
-      ".mjs",
-      ".py",
-      ".go",
-      ".rs",
-      ".java",
-      ".kt",
-      ".rb",
-      ".php",
-      ".cs",
-      ".c",
-      ".cc",
-      ".cpp",
-      ".h",
-      ".hpp"
-    ]
-  }
+  "version": 2,
+  "guarded": [
+    "client/qt/src/core/backend.cpp",
+    "client/qt/src/core/backend_groups.cpp",
+    "client/qt/src/core/backend_latency.cpp",
+    "client/qt/src/core/exit_ip.cpp",
+    "client/qt/src/core/site_probe.cpp",
+    "client/qt/src/daemon/launch_plan.cpp",
+    "client/qt/src/models/brand_match.cpp",
+    "client/qt/src/models/topology_model.cpp",
+    "client/qt/src/models/traffic_history.cpp",
+    "cmd",
+    "install_test.go",
+    "internal",
+    "scripts",
+    "web/src"
+  ]
 }

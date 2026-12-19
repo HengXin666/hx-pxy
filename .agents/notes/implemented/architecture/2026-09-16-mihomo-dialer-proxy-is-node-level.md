@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: mihomo-dialer-proxy-is-node-level
+
+## Code
+
+- `internal/dataplane/mihomo/compiler_chain.go`
+- `internal/store/groups.go`
+
 ## Problem
 
 需求是"任意东西的任意链路代理": 让**任意代理组**把出口经由**另一个代理组**, 任意深度。

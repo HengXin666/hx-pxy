@@ -412,7 +412,7 @@ func TestCreateRejectsUnknownSharedInboundOwner(t *testing.T) {
 //
 // The reported failure was exactly the opposite: 59 unmarked Mixed listeners, one
 // bound port each, produced by every caller that did not know about shared
-// inbounds. See .agents/notes/implemented/architecture/2026-09-26-shared-inbound-by-default.md.
+// inbounds.
 func TestCreateJoinsTheStandardFamilyByDefault(t *testing.T) {
 	service, database, _ := newSharedInboundService(t)
 	service.SetSharedEndpointProvider(func() (SharedInboundSpec, bool) { return sharedSpec(), true })

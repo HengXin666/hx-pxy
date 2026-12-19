@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: group-selection-endpoints
+
+## Code
+
+- `internal/api/proxy_groups.go`
+
 ## Problem
 
 控制面此前无法回答"这个组里到底有哪些节点"。`GET /api/v1/proxy-groups/<id>`

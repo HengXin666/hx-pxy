@@ -11,7 +11,6 @@ import (
 )
 
 // ErrNoCandidate reports that no node satisfies a slot's constraints.
-// See .agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
 var ErrNoCandidate = errors.New("no node matches the slot")
 
 // ErrNodeLost reports a fail-policy slot whose node is gone.
@@ -72,6 +71,10 @@ type Catalog interface {
 }
 
 // Constraint is the part of a request a binding must keep meeting.
+/*
+统一入口用用户名方言选出口, 槽位与节点分离
+.agents/notes/implemented/architecture/2026-11-23-proxy-unified-entry.md
+*/
 func (r Request) Constraint() string {
 	return r.Pool + "|" + r.Country + "|" + r.City + "|" + strconv.Itoa(r.ASN)
 }

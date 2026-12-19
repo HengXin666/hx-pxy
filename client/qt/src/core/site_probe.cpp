@@ -4,6 +4,10 @@
 
 namespace sitetest {
 
+/**
+ * Qt 客户端的「测试」页由客户端自己经本机代理端口发请求, 不走 hx-pxyd
+ * .agents/notes/implemented/feature/2026-12-19-client-site-tests.md
+ */
 QString reasonFor(QNetworkReply::NetworkError e) {
     switch (e) {
     case QNetworkReply::ConnectionRefusedError: return QStringLiteral("refused");

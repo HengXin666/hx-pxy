@@ -2,6 +2,13 @@
 
 Status: implemented
 
+Decision-ID: shared-inbound-by-default
+
+## Code
+
+- `internal/listener/service.go`
+- `internal/sharedinbound/service.go`
+
 ## Problem
 
 控制面对外承诺只有**一个**入口, 但实机是**一个进程占 61 个端口**。

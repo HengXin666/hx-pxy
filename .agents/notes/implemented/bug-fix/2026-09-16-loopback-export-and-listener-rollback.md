@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: loopback-export-and-listener-rollback
+
+## Code
+
+- `internal/listener/share.go`
+
 ## Problem
 
 这一篇记录两个独立但同源的缺陷: 都是"创建路径在失败/边界情况下留下一个不该存在的东西"。

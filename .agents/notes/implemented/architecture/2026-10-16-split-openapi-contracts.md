@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Decision-ID: split-openapi-contracts
+
+## Code
+
+- `internal/api/openapi_test.go`
+
 ## Problem
 
 SDKs and agents need a machine-readable contract, but the token-addressed surface
@@ -23,7 +29,7 @@ source of truth for semantics; the OpenAPI documents are their machine-readable 
 
 ## Alternatives considered
 
-- **Prose contracts only** (status quo): one source of truth and nothing to keep in
+- **Prose contracts only** (status quo / do nothing): one source of truth and nothing to keep in
   sync, but SDK generators and agents cannot consume them, and nothing mechanical
   stops the two resources from being described together.
 

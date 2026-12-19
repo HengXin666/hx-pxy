@@ -31,7 +31,7 @@ type sharedMember struct {
 	username string
 	// action is the routing rule's target: a Mihomo proxy-group name for a
 	// group-backed member, or a Mihomo proxy name for a listener pinned to one
-	// node. See .agents/notes/implemented/feature/2026-09-26-listener-pins-a-node.md.
+	// node.
 	// Mihomo resolves a rule target against proxies and proxy-groups
 	// alike, so a node name is a legal target; measured on 1.19.30, naming a
 	// proxy that does not exist fails the whole configuration with

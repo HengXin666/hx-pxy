@@ -4,6 +4,12 @@ Status: implemented
 
 Decision-ID: client-latency-streaming
 
+## Code
+
+- `client/qt/src/core/backend_latency.cpp`
+
+## Context
+
 Partially supersedes the 优选 part of
 [客户端的真延迟, 优选, 网速测试走一个隐藏的测试入口](2026-12-19-client-tests-and-rule-groups.md):
 `POST /groups/{name}/best` 仍保留 (Web 与脚本可用), 但 Qt 客户端不再调用它。
@@ -14,7 +20,7 @@ Partially supersedes the 优选 part of
 一分多钟) 才一次性出结果, 中途看不到进度也停不下来。Mihomo 的组测试 (`/group/{name}/delay`) 与后端的
 `POST /groups/{name}/best` 都是「全部测完才返回」的一个请求, 客户端没办法边测边显示。
 
-## Code
+## Implementation
 
 - `client/qt/src/core/latency_run.h`, `client/qt/src/core/latency_run.cpp` (`LatencyRun`: 并发上限, 逐个结果, 取消)
 - `client/qt/src/core/backend_latency.cpp` (`Backend::startRun`: 整组测速, 优选, 真延迟)

@@ -14,6 +14,10 @@
 
 废弃记录直接删除, 同时修复源码和 note 的入站链接. 历史由 Git 保留, 不生成新的 archive 或 seal. 现有归档仅作为迁移输入, 不作为当前代码的决策依据. 不写 INDEX.md, 不接受 NOTE-EXEMPT.md 放行
 
-项目入口委托 `.agents/skills/hx-agent-notes/scripts/redline/verify.py`, 使用 `--diff`, `--all`, `--staged`, `--base <commit> --head <commit>` 和 `--json <path>`. 本地退出码 0 通过, 1 违规或待 review, 2 工具或配置错误
+项目入口委托 `.agents/skills/hx-agent-notes/scripts/redline/verify.py`, 使用 `--diff`, `--all`, `--staged`, `--base <commit> --head <commit>` 和 `--json <path>`. 本地退出码 0 无阻断项, 1 结构违规或需处理的配对/覆盖审核, 2 工具或配置错误
 
 CI 用收集器保存原始诊断, 工作流始终容错完成. PR 问题评论到对应代码行, push 问题评论到对应提交片段, 无法行内定位时用精确路径与行号汇总. 双链仍必须匹配精确现存路径, 合法 AST 声明锚点和每目录唯一引用. 将实现与工作流交给独立 CODEOWNERS 审核, CI 成功不代表双链有效
+
+所有门禁先保存本次完整诊断文件, 包括成功结果和工具故障. 对外按本次问题总数决定展示: 超过 10 条只列数量与类型统计, 不列逐项详情; 不超过 10 条才可展开全部详情. 错误, 警告和待审核合计计数, 不按类型拆开绕过阈值. 终端, hook, CI 摘要与机器人评论遵守同一规则, 附完整报告路径或 artifact 链接. 子进程 stdout/stderr 与复现命令写入文件, 不直接透传; 报告写入失败按工具错误失败, 保持原校验退出码语义
+
+baseline-review, resource-review, policy-review 和 migration-review 为人工审核提示, 始终保留在完整 JSON 与数量/类型摘要中, 不单独阻断本地提交. AST 错误, 路径或锚点错误, 单边 diff, 无主源码/目录和未知审核规则继续阻断. JSON 的 ok 仍表示没有任何诊断, exit 0 仅表示没有本地阻断项, 待人工审核不称为双链已有效

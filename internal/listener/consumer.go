@@ -13,7 +13,6 @@ import "strings"
 //
 // The decision — and what it beat, notably reusing the high-privilege /ctl/
 // token — is recorded in
-// .agents/notes/implemented/feature/2026-09-14-consumer-nodes-api.md.
 //
 // It sits in the token-addressed root namespace beside /sub/ and /ctl/, not
 // under /api/v1/. That namespace separation is load-bearing: /api/v1/ is
@@ -112,6 +111,10 @@ type ConsumerPayload struct {
 }
 
 // NodeURIs renders the share URIs of a single node.
+/*
+对外程序内接入用一份冻结的节点清单契约, 由 skill + 门禁跟代码同步
+.agents/notes/implemented/feature/2026-09-14-consumer-nodes-api.md
+*/
 func (export ShareExport) NodeURIs(node ShareNode) []string {
 	return shareURIs(export.Kind, node.Name, export.Host, export.Port, node.Auth, export.Transport, export.Endpoint)
 }

@@ -1,4 +1,7 @@
-// See .agents/notes/implemented/feature/2026-10-14-docker-reachable-address.md.
+/**
+ * Docker copies use host address candidates, not public domains
+ * .agents/notes/implemented/feature/2026-10-14-docker-reachable-address.md
+ */
 export function dockerEndpoint(listener: { kind: string; bind_address: string; port: number }, gateway: string): string | null {
   if (!["http", "socks5", "socks", "mixed"].includes(listener.kind)) return null
   const bind = listener.bind_address.trim()

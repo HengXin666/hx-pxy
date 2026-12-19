@@ -18,7 +18,6 @@ import (
 // can send a test request through any one node without touching the user's
 // groups or rules. Real latency and the speed test select the node on that
 // group and dial the listener. Only one probe runs at a time.
-// See .agents/notes/implemented/feature/2026-12-19-client-tests-and-rule-groups.md.
 
 // ProbeGroup is the hidden group the probe listener routes to; the data
 // plane compiler adds it, and the listener of the same name, while
@@ -32,6 +31,10 @@ var ErrProbeBusy = errors.New("probe_busy")
 const probeReadyTimeout = 4 * time.Second
 
 // acquireProbe takes the probe for one test; release it when done.
+/*
+客户端的真延迟, 优选, 网速测试走一个隐藏的测试入口; 规则表由后端折叠
+.agents/notes/implemented/feature/2026-12-19-client-tests-and-rule-groups.md
+*/
 func (s *Service) acquireProbe() (func(), error) {
 	if !s.probeMu.TryLock() {
 		return nil, ErrProbeBusy

@@ -206,7 +206,6 @@ func (s *Store) DeleteSubscription(ctx context.Context, id string, expectedVersi
 		return ErrConflict
 	}
 
-	// Agent Note: ../../.agents/notes/implemented/bug-fix/2026-10-15-subscription-refresh-must-not-retire-residential.md
 	// 共用清扫判据 (origin 分流), 判据只有一处 —— 见 retireDisappearedNodesSQL 的说明。
 	retiredAt := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := transaction.ExecContext(ctx, retireDisappearedNodesSQL, retiredAt); err != nil {
