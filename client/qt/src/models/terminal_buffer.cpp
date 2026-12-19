@@ -75,7 +75,7 @@ void TerminalBuffer::feed(const QByteArray &bytes) {
             else if (u == '\n') { m_work.append(QString()); m_col = 0; }
             else if (u == '\r') m_col = 0;
             else if (u == '\b') m_col = qMax(0, m_col - 1);
-            else if (u == '\t') { do put(QLatin1Char(' ')); while (m_col % 8 != 0); }
+            else if (u == '\t') m_col = (m_col / 8 + 1) * 8;  // moves the cursor; put() pads past the end
             else if (u >= 0x20 && u != 0x7f) put(c);
             break;
         case Parse::Escape:
