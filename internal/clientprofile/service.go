@@ -66,6 +66,7 @@ type Service struct {
 	now              func() time.Time
 
 	mu       sync.Mutex
+	probeMu  sync.Mutex // one latency or speed test through the probe at a time (probe.go)
 	revision atomic.Uint64
 	events   *broadcaster
 	traffic  trafficCache
@@ -175,6 +176,7 @@ type StatusPorts struct {
 	Mixed         int `json:"mixed"`
 	Socks         int `json:"socks"`
 	HTTP          int `json:"http"`
+	Probe         int `json:"probe"`
 	SharedInbound int `json:"sharedInbound"`
 	Entry         int `json:"entry"`
 }
@@ -189,7 +191,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		Mode:          settings.Mode,
 		TUN:           TUNStatus{Enabled: settings.TUN, Available: true},
 		SystemProxy:   SystemProxyStatus{Enabled: settings.SystemProxy, Desktop: "env", Bypass: []string{}},
-		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP},
+		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP, Probe: settings.Ports.Probe},
 		ActiveProfile: settings.ActiveProfile,
 		ForeignTUN:    []string{},
 	}
