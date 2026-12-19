@@ -8,7 +8,11 @@ import HxUi
 Page {
     id: page
 
-    function closeOverlays() { menu.close(); speedDialog.close(); }
+    function closeOverlays() { menu.close(); groupActions.close(); speedDialog.close(); confirmDelete.close(); refused.close(); }
+    // screenshot: a group test halfway (tiles streaming in), the ⋯ menu, the refused delete
+    function demoStreaming() { backend.groups.expandAll(true); backend.testGroup("良心云"); }
+    function demoGroupMenu() { groupActions.openFor("CLAUDE", false, null); }
+    function demoRefused() { backend.deleteGroup("良心云"); }
     // screenshot: the speed test dialog with a finished run from the mock
     function demoSpeedTest() { speedDialog.openFor(""); backend.speedTest.start(backend.defaultSpeedTarget()); }
     // screenshot: the node menu over the first expanded group
@@ -74,6 +78,22 @@ Page {
             enabled: backend.connected
             onClicked: speedDialog.openFor("")
         }
+        Row {
+            visible: backend.groups.hiddenCount > 0 || backend.groups.showHidden
+            spacing: Theme.space2
+            height: 28
+            ToggleSwitch {
+                anchors.verticalCenter: parent.verticalCenter
+                checked: backend.groups.showHidden
+                onToggled: backend.groups.showHidden = checked
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "显示已隐藏 (" + backend.groups.hiddenCount + ")"
+                color: Theme.foreground
+                font.pixelSize: Theme.fontSmall
+            }
+        }
         Text {
             visible: backend.realTestGroup.length > 0
             height: 28
@@ -86,7 +106,7 @@ Page {
 
     Repeater {
         model: backend.groups
-        delegate: GroupCard { nodeMenu: menu }
+        delegate: GroupCard { nodeMenu: menu; groupMenu: groupActions }
     }
 
     EmptyState {
@@ -115,6 +135,94 @@ Page {
         MenuItem { text: "网速测试"; iconName: "gauge"; onTriggered: speedDialog.openFor(menu.node) }
         MenuSeparator {}
         MenuItem { text: "复制节点名"; iconName: "copy"; onTriggered: backend.copyText(menu.node, "节点名") }
+    }
+
+    Menu {
+        id: groupActions
+        property string group
+        property bool hidden_
+        function openFor(g, h, anchor) {
+            group = g;
+            hidden_ = h;
+            if (anchor) {
+                const p = anchor.mapToItem(page, 0, anchor.height + 4);
+                popup(page, p.x - 180, p.y);
+            } else {
+                popup(page, page.width - 260, 200);
+            }
+        }
+        MenuItem {
+            text: groupActions.hidden_ ? "取消隐藏" : "隐藏分组"
+            iconName: groupActions.hidden_ ? "eye" : "eye-off"
+            onTriggered: backend.setGroupHidden(groupActions.group, !groupActions.hidden_)
+        }
+        MenuItem { text: "复制组名"; iconName: "copy"; onTriggered: backend.copyText(groupActions.group, "组名") }
+        MenuSeparator {}
+        MenuItem {
+            text: "从配置中删除…"
+            iconName: "trash-2"
+            onTriggered: { confirmDelete.group = groupActions.group; confirmDelete.open(); }
+        }
+    }
+    ConfirmDialog {
+        id: confirmDelete
+        property string group
+        title: "从配置中删除「" + group + "」?"
+        text: "写进当前配置的 groups 增强层 (delete), 订阅刷新后仍然生效; 可在 配置 → 增强 里撤销。"
+              + "\n仍被规则或其他组引用时不会删除。只是不想看到它, 用「隐藏分组」即可。"
+        confirmText: "删除"
+        danger: true
+        onAccepted: backend.deleteGroup(group)
+    }
+    Dialog {
+        id: refused
+        property string group
+        property var refs: []
+        property int total: 0
+        title: "「" + group + "」仍被引用, 未删除"
+        text: "先改掉这些规则或组里对它的引用 (配置 → 增强), 或者只隐藏它。"
+        iconName: "circle-alert"
+        iconColor: Theme.warning
+        dialogWidth: 480
+        Repeater {
+            model: refused.refs
+            delegate: RowLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: Theme.space2
+                Badge {
+                    text: ({ rule: "规则", "sub-rule": "子规则", group: "代理组", proxy: "节点", listener: "监听器" })[modelData.kind] || modelData.kind
+                    tone: modelData.kind === "group" ? "brand" : "neutral"
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: modelData.name
+                    color: Theme.foreground
+                    font.pixelSize: Theme.fontSmall
+                    font.family: modelData.kind === "group" ? Theme.fontSans : Theme.fontMono
+                    elide: Text.ElideMiddle
+                }
+            }
+        }
+        Text {
+            visible: refused.total > refused.refs.length
+            text: "… 共 " + refused.total + " 处"
+            color: Theme.textFaint
+            font.pixelSize: Theme.fontCaption
+        }
+        buttons: [
+            Button { text: "隐藏它"; kind: "secondary"; onClicked: { backend.setGroupHidden(refused.group, true); refused.close(); } },
+            Button { text: "知道了"; kind: "primary"; onClicked: refused.close() }
+        ]
+    }
+    Connections {
+        target: backend
+        function onGroupDeleteRefused(group, references, total) {
+            refused.group = group;
+            refused.refs = references;
+            refused.total = total;
+            refused.open();
+        }
     }
 
     SpeedTestDialog { id: speedDialog }

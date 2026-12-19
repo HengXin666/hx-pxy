@@ -49,6 +49,10 @@ AppWindow {
         downValues: backend.traffic.downSeries
         showGraph: backend.prefs.speedBarGraph
         offline: !backend.connected
+        // the Plasma widget's colours (upload amber, download teal), darker on the light pill
+        upColor: Theme.dark ? "#f5a524" : "#b45309"
+        downColor: Theme.dark ? "#2dd4bf" : "#0f766e"
+        tintedText: true
         clickThrough: backend.prefs.speedBarClickThrough
         barOpacity: backend.prefs.speedBarOpacity
         settingsCategory: "speedBar"
@@ -65,13 +69,19 @@ AppWindow {
         profilesPage.closeOverlays();
         proxiesPage.closeOverlays();
         win.clearToasts();
-        const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, profiles: 2, "profiles-editor": 2,
+        const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
                       "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6 };
         page = map[name] !== undefined ? map[name] : 0;
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
         if (name === "proxies-speedtest") proxiesPage.demoSpeedTest();
+        if (name === "proxies-streaming") proxiesPage.demoStreaming();
+        if (name === "proxies-groupmenu") proxiesPage.demoGroupMenu();
+        if (name === "proxies-refused") proxiesPage.demoRefused();
+        backend.groups.showHidden = name === "proxies-hidden";
+        if (name === "proxies") backend.groups.expandAll(true);
+        if (name === "proxies-hidden") backend.groups.expandAll(false); // every header, the hidden one dimmed with its tag
         rulesPage.demo(name === "rules-expanded");
         settingsPage.contentY = name === "settings-about" ? Math.max(0, settingsPage.contentHeight - settingsPage.height) : 0;
         if (name === "settings-mid") settingsPage.contentY = Math.max(0, (settingsPage.contentHeight - settingsPage.height) / 2);

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QSet>
 
 #include "api/types.h"
 
@@ -24,8 +25,8 @@ public:
     // Order (config order, name, latency with timeouts and untested last) and whether timed-out nodes are hidden
     // (the selected one always stays). Resets only when the visible order actually changes.
     void setView(Sort sort, bool hideDead);
-    // The node a sequential test is measuring now (spinner on its tile); empty for none.
-    void setTestingNode(const QString &name);
+    // The nodes a streaming test is still waiting for (spinner on their tiles); empty for none.
+    void setPending(const QSet<QString> &names);
     // Updates delays for any member named in `delays`; returns true when something changed.
     bool applyDelays(const QHash<QString, int> &delays);
 
@@ -47,7 +48,7 @@ private:
     QList<int> m_visible;  // indexes into m_all
     QString m_now;
     QString m_filter;
-    QString m_testingNode;
+    QSet<QString> m_pending;
     Sort m_sort = Sort::Config;
     bool m_hideDead = false;
 };

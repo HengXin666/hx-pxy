@@ -54,12 +54,14 @@ type TUNAvailability struct {
 }
 
 type Group struct {
-	Name   string        `json:"name"`
-	Type   string        `json:"type"`
-	Now    string        `json:"now"`
-	Hidden bool          `json:"hidden"`
-	Icon   string        `json:"icon"`
-	All    []GroupMember `json:"all"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Now    string `json:"now"`
+	Hidden bool   `json:"hidden"` // the config's own `hidden: true`
+	// UserHidden: hidden on the 代理 page by the user for the active profile (group_edit.go)
+	UserHidden bool          `json:"userHidden"`
+	Icon       string        `json:"icon"`
+	All        []GroupMember `json:"all"`
 }
 
 type GroupMember struct {

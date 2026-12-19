@@ -54,16 +54,20 @@ func (s *server) groupRoutes(m *http.ServeMux) {
 			return out, false
 		})(w, r)
 	})
-	m.HandleFunc("POST "+prefix+"/proxies/{name}/delay", s.write(func(w http.ResponseWriter, r *http.Request, _ obj) (any, bool) {
-		n, ok := s.nodes[r.PathValue("name")]
-		if !ok {
-			writeErr(w, 404, "not_found", "没有这个节点")
-			return nil, false
-		}
-		delay(n)
-		s.publish("groups", s.groupsView())
-		return obj{"delay": n.Delay}, false
-	}))
+	// one node at a time, as the client's streaming group test calls it: answers arrive spread out like real tests
+	m.HandleFunc("POST "+prefix+"/proxies/{name}/delay", func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(time.Duration(120+mrand.Intn(900)) * time.Millisecond)
+		s.write(func(w http.ResponseWriter, r *http.Request, _ obj) (any, bool) {
+			n, ok := s.nodes[r.PathValue("name")]
+			if !ok {
+				writeErr(w, 404, "not_found", "没有这个节点")
+				return nil, false
+			}
+			delay(n)
+			s.publish("groups", s.groupsView())
+			return obj{"delay": n.Delay}, false
+		})(w, r)
+	})
 }
 
 func (s *server) events(w http.ResponseWriter, r *http.Request) {

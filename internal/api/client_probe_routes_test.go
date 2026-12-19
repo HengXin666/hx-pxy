@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
@@ -65,5 +66,10 @@ func TestClientAPITrafficPoll(t *testing.T) {
 	var traffic clientprofile.Traffic
 	if err := json.Unmarshal(got.Body.Bytes(), &traffic); err != nil {
 		t.Fatal(err)
+	}
+	for _, field := range []string{`"direct":{`, `"proxy":{`, `"reject":{`, `"top":[]`} {
+		if !strings.Contains(got.Body.String(), field) {
+			t.Fatalf("traffic lacks %s: %s", field, got.Body)
+		}
 	}
 }

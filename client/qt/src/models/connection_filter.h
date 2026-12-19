@@ -11,11 +11,15 @@ class ConnectionFilter : public QSortFilterProxyModel {
     Q_PROPERTY(QString sortKey READ sortKey WRITE setSortKey NOTIFY sortChanged)
     Q_PROPERTY(bool descending READ descending WRITE setDescending NOTIFY sortChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    // "" (all) | direct | proxy | reject: only connections whose final hop is of that class
+    Q_PROPERTY(QString classFilter READ classFilter WRITE setClassFilter NOTIFY filterTextChanged)
 public:
     explicit ConnectionFilter(ConnectionModel *source, QObject *parent = nullptr);
 
     QString filterText() const { return m_text; }
     void setFilterText(const QString &t);
+    QString classFilter() const { return m_class; }
+    void setClassFilter(const QString &c);
     // host | process | rule | chain | upSpeed | downSpeed | upload | download | start
     QString sortKey() const { return m_key; }
     void setSortKey(const QString &k);
@@ -38,9 +42,11 @@ protected:
 
 private:
     void resort();
+    void refilter();
 
     ConnectionModel *m_src;
     QString m_text;
+    QString m_class;
     QString m_key = QStringLiteral("start");
     bool m_desc = true;
 };

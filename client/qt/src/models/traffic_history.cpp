@@ -9,17 +9,43 @@ TrafficHistory::TrafficHistory(QObject *parent) : QObject(parent) {
     m_down.reserve(kSeconds + 1);
 }
 
+void TrafficHistory::append(QVector<qint64> &v, qint64 x) {
+    v.append(qMax<qint64>(x, 0));
+    if (v.size() > kSeconds) v.removeFirst();
+}
+
 void TrafficHistory::push(qint64 up, qint64 down) {
-    m_up.append(qMax<qint64>(up, 0));
-    m_down.append(qMax<qint64>(down, 0));
-    if (m_up.size() > kSeconds) m_up.removeFirst();
-    if (m_down.size() > kSeconds) m_down.removeFirst();
+    api::Traffic t;
+    t.up = up;
+    t.down = down;
+    push(t);
+}
+
+void TrafficHistory::push(const api::Traffic &t) {
+    append(m_up, t.up);
+    append(m_down, t.down);
+    m_hasSplit = t.hasSplit;
+    if (t.hasSplit) {
+        const qint64 rates[3] = {t.direct.sum(), t.proxy.sum(), t.reject.sum()};
+        append(m_direct, rates[0]);
+        append(m_proxy, rates[1]);
+        append(m_reject, rates[2]);
+        for (int i = 0; i < 3; ++i) m_totals[i] += qMax<qint64>(rates[i], 0);  // one event per second
+        m_top.clear();
+        for (const auto &e : t.top)
+            m_top << QVariantMap{{"node", e.node}, {"group", e.group}, {"cls", e.cls}, {"up", e.up}, {"down", e.down}};
+    }
     emit updated();
 }
 
 void TrafficHistory::clear() {
     m_up.clear();
     m_down.clear();
+    m_direct.clear();
+    m_proxy.clear();
+    m_reject.clear();
+    m_totals[0] = m_totals[1] = m_totals[2] = 0;
+    m_top.clear();
     emit updated();
 }
 

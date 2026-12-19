@@ -1,6 +1,8 @@
 // One proxy group (Verge-like): a Collapsible header (avatar, name, kind, current node and its latency,
-// test button with spinner) over a SelectableTile grid of its nodes. Expansion lives in GroupModel, so it
-// survives refreshes; the grid is only built while expanded. Right click on a node opens `nodeMenu`.
+// test button with spinner, 优选, a ⋯ menu to hide or delete the group) over a SelectableTile grid of its
+// nodes. Expansion lives in GroupModel, so it survives refreshes; the grid is only built while expanded.
+// Group tests stream: each tile keeps its spinner until its own result lands, the header counts "n/m".
+// Right click on a node opens `nodeMenu`; the ⋯ button opens `groupMenu`.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -17,9 +19,11 @@ Card {
     required property bool selectable
     required property bool testing
     required property bool expanded
-    required property string progress   // "3/18" during a 真延迟 run
+    required property string progress   // "3/18" while a group test runs
     required property int aliveCount
+    required property bool userHidden
     property var nodeMenu: null
+    property var groupMenu: null
 
     readonly property string kindText: type === "select" ? "手动选择" : type === "url-test" ? "自动测速"
         : type === "fallback" ? "故障转移" : type === "load-balance" ? "负载均衡" : type
@@ -27,6 +31,7 @@ Card {
 
     padding: Theme.space2
     spacing: 0
+    opacity: userHidden ? 0.6 : 1
 
     Collapsible {
         Layout.fillWidth: true
@@ -39,6 +44,12 @@ Card {
         onToggled: want => backend.groups.setExpanded(card.name, want)
         leading: [ Avatar { name: card.name; size: 32; round: false } ]
         trailing: [
+            Badge {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: card.userHidden
+                text: "已隐藏"
+                iconName: "eye-off"
+            },
             Badge {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: card.nowDelayText.length > 0 && card.nowDelayText !== "-"
@@ -59,11 +70,10 @@ Card {
                 size: 28
                 iconSize: 15
                 busy: card.testing
-                tip: card.progress.length > 0 ? "真延迟 " + card.progress + " (点击停止)"
-                     : card.testing ? "测速中…" : backend.prefs.latencyMode === "real" ? "逐个测试真延迟" : "测试整组延迟"
+                tip: card.testing ? "测速中 " + card.progress + " (点击停止)"
+                     : backend.prefs.latencyMode === "real" ? "逐个测试真延迟" : "测试整组延迟"
                 enabled: backend.connected
-                onClicked: card.progress.length > 0 ? backend.cancelRealTest()
-                                                    : !card.testing && backend.testGroupLatency(card.name)
+                onClicked: card.testing ? backend.cancelGroupTest(card.name) : backend.testGroupLatency(card.name)
             },
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
@@ -74,6 +84,16 @@ Card {
                 tip: "优选: 测试整组并选中最快的节点"
                 enabled: backend.connected && !card.testing
                 onClicked: backend.bestGroup(card.name)
+            },
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: card.name !== "GLOBAL"
+                iconName: "ellipsis-vertical"
+                size: 28
+                iconSize: 15
+                tip: "隐藏或删除这个组"
+                enabled: backend.connected
+                onClicked: if (card.groupMenu) card.groupMenu.openFor(card.name, card.userHidden, this)
             }
         ]
 
@@ -107,7 +127,7 @@ Card {
                             value: delay
                             unit: "ms"
                             emptyText: delayText
-                            busy: model.testing || (card.testing && card.progress.length === 0 && type !== "direct" && type !== "reject")
+                            busy: model.testing
                             selected: model.selected
                             onClicked: if (card.selectable && !model.selected) backend.selectNode(card.name, name)
                             TapHandler {

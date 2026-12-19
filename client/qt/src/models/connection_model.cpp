@@ -27,6 +27,14 @@ QString ConnectionModel::chainText(const api::Connection &c) {
     return r.join(QStringLiteral(" › "));
 }
 
+QString ConnectionModel::chainClass(const QStringList &chains) {
+    if (chains.isEmpty()) return QStringLiteral("direct");
+    const QString hop = chains.first().trimmed().toUpper();
+    if (hop == QLatin1String("DIRECT")) return QStringLiteral("direct");
+    if (hop.startsWith(QLatin1String("REJECT"))) return QStringLiteral("reject");
+    return QStringLiteral("proxy");
+}
+
 QVariant ConnectionModel::data(const QModelIndex &index, int role) const {
     if (!index.isValid() || index.row() >= m_rows.size()) return {};
     const auto &c = m_rows.at(index.row());
@@ -50,6 +58,7 @@ QVariant ConnectionModel::data(const QModelIndex &index, int role) const {
     case UpSpeedTextRole: return c.upSpeed > 0 ? fmt::speed(c.upSpeed) : QStringLiteral("-");
     case DownSpeedTextRole: return c.downSpeed > 0 ? fmt::speed(c.downSpeed) : QStringLiteral("-");
     case StartTextRole: return c.start.toLocalTime().toString(QStringLiteral("HH:mm:ss"));
+    case ClassRole: return chainClass(c.chains);
     default: return {};
     }
 }
@@ -64,7 +73,7 @@ QHash<int, QByteArray> ConnectionModel::roleNames() const {
             {DownSpeedRole, "downSpeed"}, {StartRole, "start"},
             {UploadTextRole, "uploadText"}, {DownloadTextRole, "downloadText"},
             {UpSpeedTextRole, "upSpeedText"}, {DownSpeedTextRole, "downSpeedText"},
-            {StartTextRole, "startText"}};
+            {StartTextRole, "startText"}, {ClassRole, "cls"}};
 }
 
 void ConnectionModel::reindex(int from) {

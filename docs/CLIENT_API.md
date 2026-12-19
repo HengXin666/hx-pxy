@@ -111,6 +111,26 @@
 - `POST /groups/{name}/best` 同 delay 的 body, 带 If-Match → `{"group":"节点选择","now":"🇯🇵日本03","delay":89,"delays":{…}}`:
   优选, 测整组后选中最快的可用成员 (并列取靠前的); 全部超时则 `now` 为空且不改选择; 只对 `select` 组, 其余 400
 
+前端的「整组测速 / 优选 / 真延迟整组」逐个节点调用 `POST /proxies/{name}/delay` (URL 测试, 客户端并发上限 8) 或
+`/real-delay` (一次一个), 每个结果一到就更新对应节点; 优选在全部结果回来后由前端 `PUT /groups/{name}` 选中最快者。
+`/groups/{name}/delay` 与 `/best` 保留给一次拿全量结果的调用方。
+
+#### 3.3.1 隐藏与删除代理组
+
+- `GET /groups` 每组带 `userHidden`: 用户在 代理 页隐藏了它 (与配置自身的 `hidden: true` 无关)。隐藏只影响显示, 不改配置与路由
+- `GET /groups/hidden` → `{"profile":"p_1","names":["多余"]}` (当前 profile 的隐藏列表, 按名字排序)
+- `PUT /groups/{name}/hidden` `{"hidden":true}` (带 If-Match) → 同上。按 profile 存在守护进程里 (元数据 `client_hidden_groups`),
+  重启后仍在, 所有前端一致; 切换 profile 各有各的列表。隐藏不存在的组 404, 取消隐藏总是成功; 没有 active profile 时 400
+- `DELETE /groups/{name}` (带 If-Match) → `{"group":"多余","scope":"p_1","kind":"groups"}`: 把组名加进当前 profile 的 `groups`
+  增强层的 `delete` 列表 (保留该层原有内容与注释), 编译校验后应用; 可在 配置 → 增强 里看到并撤销。
+  仍被引用时不删, 409:
+  ```json
+  {"error":{"code":"group_referenced","message":"…","group":"节点选择","total":2,
+    "references":[{"kind":"rule","name":"MATCH,节点选择"},{"kind":"group","name":"自动"}]}}
+  ```
+  `kind`: `rule` (规则的任一目标字段, 含 MATCH, RULE-SET, AND/OR) | `sub-rule` (`<子规则名>: <规则>`) | `group` (别的组的成员) |
+  `proxy` (`dialer-proxy`) | `listener` (`proxy`); 最多列 50 条, `total` 为总数。配置里没有的组 (含 GLOBAL) 404
+
 ### 3.5 测试入口与网速测试
 
 第一次真延迟或网速测试时, 守护进程挑一个空闲的环回端口存进 `ports.probe`, 并在编译结果里加一个隐藏的 select 组
@@ -132,7 +152,7 @@
 
 ### 3.4 连接与规则
 
-- `GET /connections` → `{"uploadTotal":0,"downloadTotal":0,"items":[{"id":"…","host":"…","destination":"1.2.3.4:443","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com","chains":["节点","组"],"upload":0,"download":0,"upSpeed":0,"downSpeed":0,"start":"…"}]}`
+- `GET /connections` (`chains` 为 Mihomo 顺序: `chains[0]` 是最终出口) → `{"uploadTotal":0,"downloadTotal":0,"items":[{"id":"…","host":"…","destination":"1.2.3.4:443","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com","chains":["节点","组"],"upload":0,"download":0,"upSpeed":0,"downSpeed":0,"start":"…"}]}`
 - `DELETE /connections/{id}`, `DELETE /connections`
 - `GET /rules` → `[{"type":"DOMAIN-SUFFIX","payload":"bilibili.com","proxy":"DIRECT","source":"enhancement:rules"}]` (`source`: `profile` | `enhancement:<kind>` | `global:<kind>` | `client`)
 - `GET /rules/groups?by=segment|source|proxy|type&q=<搜索>` → 折叠后的规则表:
@@ -149,7 +169,20 @@
 - `GET /rule-providers` → `[{"name":"cn","behavior":"Domain","format":"YamlRule","vehicleType":"HTTP","ruleCount":5000,"updatedAt":"2026-12-19T06:00:00Z"}]` (按名字排序; `updatedAt` 无法解析时原样给出, 从未下载为空)
 - `POST /rule-providers/{name}/refresh` → 该 provider 的新状态; 不改 revision
 
-`GET /traffic` → `{"up":1234,"down":5678}` (字节/秒, 同 `traffic` 事件): 给读不了事件流的轮询方 (KDE 面板小部件), 每秒一次即可
+#### 3.4.1 流量 `GET /traffic`
+
+同 `traffic` 事件, 给读不了事件流的轮询方 (KDE 面板小部件), 每秒一次即可:
+```json
+{"up":1234,"down":5678,
+ "direct":{"up":200,"down":1100},"proxy":{"up":1000,"down":4500},"reject":{"up":0,"down":0},
+ "top":[{"node":"🇯🇵日本03","group":"节点选择","class":"proxy","up":900,"down":4000}]}
+```
+- `up` `down`: 字节/秒, 由 Mihomo 的累计总量相邻两次采样求差 (与以前相同)
+- `direct` `proxy` `reject`: 按连接分类求和的速率。分类看最终出口 = Mihomo `chains[0]` (Mihomo 的 chains 由内向外,
+  最后一个元素是规则选中的组): `DIRECT` → direct, `REJECT*` → reject, 其他 (任一节点) → proxy。
+  两次采样之间开了又关的短连接只计入总量不计入分类, 所以三类之和可能小于 `up` `down`
+- `top`: 按 (出口节点, 规则选中的组) 合并, 按 up+down 降序最多 5 条; `class` 同上; 没有流量时为 `[]`
+- `GET /connections` 每条连接的 `chains` 同样可以用这条规则在前端分类 (直连 / 代理 / 拒绝)
 
 ## 4. 事件流
 
@@ -158,7 +191,7 @@
 | event | data | 频率 |
 |---|---|---|
 | `state` | 完整 `/status` | 每次 revision 变化; 连接建立时先发一次 |
-| `traffic` | `{"up":1234,"down":5678}` 字节/秒 | 每秒 |
+| `traffic` | 同 `GET /traffic` (§3.4.1, 含 `direct` `proxy` `reject` `top`) | 每秒 |
 | `connections` | 同 `GET /connections` | 每秒, 只在订阅了该 topic 时 |
 | `groups` | `GET /groups` | 选择或延迟变化时 |
 | `log` | `{"time":"…","level":"info","source":"dataplane","message":"…"}` | 实时, 只在订阅时 |
