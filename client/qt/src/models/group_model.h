@@ -100,7 +100,12 @@ private:
     QList<api::Group> m_all;
     QList<Row> m_rows;
     QSet<QString> m_testing;
-    QSet<QString> m_collapsed;  // remembered by name across resets; groups start expanded
+    // Remembered by name across resets. Groups start folded except the one in use (the first manual group, the
+    // one 概览 · 当前节点 shows), so the page opens on the node that carries the traffic.
+    QSet<QString> m_collapsed;
+    QSet<QString> m_opened;
+    bool expandedOf(int row) const;
+    int primaryRow() const;
     QString m_filter;
     bool m_showGlobal = false;
     QString m_sortMode = QStringLiteral("config");

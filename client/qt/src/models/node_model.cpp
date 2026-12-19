@@ -71,7 +71,19 @@ QList<int> NodeModel::computeVisible() const {
 void NodeModel::rebuildVisible() { m_visible = computeVisible(); }
 
 void NodeModel::refreshVisible(const QList<int> &changedAll, const QList<int> &roles) {
-    const QList<int> next = computeVisible();
+    QList<int> next = computeVisible();
+    // Sorted by latency, every result would reorder the grid; while a group test streams the order holds and
+    // only the tiles change, then the rows glide to their places once.
+    const bool freeze = m_sort == Sort::Latency && !m_pending.isEmpty();
+    if (next != m_visible && freeze && sameRows(next, m_visible)) next = m_visible;
+    if (next != m_visible && sameRows(next, m_visible)) {
+        moveTo(next);
+        for (int i : changedAll) {
+            const int row = int(m_visible.indexOf(i));
+            if (row >= 0) emit dataChanged(index(row), index(row), roles);
+        }
+        return;
+    }
     if (next != m_visible) {
         beginResetModel();
         m_visible = next;
@@ -82,6 +94,23 @@ void NodeModel::refreshVisible(const QList<int> &changedAll, const QList<int> &r
     for (int i : changedAll) {
         const int row = int(m_visible.indexOf(i));
         if (row >= 0) emit dataChanged(index(row), index(row), roles);
+    }
+}
+
+bool NodeModel::sameRows(QList<int> a, QList<int> b) {
+    if (a.size() != b.size()) return false;
+    std::sort(a.begin(), a.end());
+    std::sort(b.begin(), b.end());
+    return a == b;
+}
+
+void NodeModel::moveTo(const QList<int> &next) {
+    for (int t = 0; t < next.size(); ++t) {
+        const int c = int(m_visible.indexOf(next.at(t), t));
+        if (c == t) continue;
+        beginMoveRows({}, c, c, {}, t);
+        m_visible.move(c, t);
+        endMoveRows();
     }
 }
 
@@ -104,8 +133,10 @@ void NodeModel::emitTesting(const QSet<QString> &before) {
 void NodeModel::setPending(const QSet<QString> &names) {
     if (names == m_pending) return;
     const QSet<QString> before = m_pending + m_single;
+    const bool ended = !m_pending.isEmpty() && names.isEmpty();
     m_pending = names;
     emitTesting(before);
+    if (ended) refreshVisible({}, {});  // the order held during the test; settle it now
 }
 
 void NodeModel::setSingleTesting(const QSet<QString> &names) {

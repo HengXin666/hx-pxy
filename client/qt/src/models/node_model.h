@@ -50,6 +50,8 @@ private:
     void refreshVisible(const QList<int> &changedAll, const QList<int> &roles);
     bool accepts(const api::ProxyNode &n) const;
     void emitTesting(const QSet<QString> &before);
+    static bool sameRows(QList<int> a, QList<int> b);
+    void moveTo(const QList<int> &next);  // reorders m_visible with row moves (tiles glide, no rebuild)
 
     QList<api::ProxyNode> m_all;
     QList<int> m_visible;  // indexes into m_all

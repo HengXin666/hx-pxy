@@ -48,6 +48,21 @@ Page {
         Qt.callLater(() => menu.openFor("", "香港 01", true, page.width / 2 - 120, 260));
     }
 
+    // on open, bring the node in use into view (its group is the one that starts expanded)
+    property bool located: false
+    onVisibleChanged: if (visible && !located) locateTimer.restart()
+    Component.onCompleted: locateTimer.restart()
+    Timer {
+        id: locateTimer
+        interval: Theme.durBase + 80
+        onTriggered: {
+            for (let i = 0; i < groupRep.count; ++i) {
+                const c = groupRep.itemAt(i);
+                if (c && c.expanded && c.now.length > 0) { c.locate(); page.located = true; return; }
+            }
+        }
+    }
+
     title: "代理"
     subtitle: backend.groups.count + " 组"
               + (backend.status.mode === "global" ? " · 全局: 走 GLOBAL" : "")
@@ -138,6 +153,7 @@ Page {
     }
 
     Repeater {
+        id: groupRep
         model: backend.groups
         delegate: GroupCard { nodeMenu: menu; groupMenu: groupActions; flick: page }
     }

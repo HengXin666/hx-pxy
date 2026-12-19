@@ -250,20 +250,27 @@ Card {
                     }
                     return null;
                 }
-                GridLayout {
+                // A positioner with fixed tile sizes: a delay changing on one tile never relayouts the grid, and
+                // reordered rows (sort by latency) glide to their new cells.
+                Grid {
+                    id: grid
+                    readonly property real avail: card.width - 2 * card.padding - 2 * Theme.space1
+                    readonly property real tileW: (avail - (columns - 1) * columnSpacing) / columns
                     Layout.fillWidth: true
                     Layout.leftMargin: Theme.space1
                     Layout.rightMargin: Theme.space1
-                    columns: Math.max(1, Math.floor((width + columnSpacing) / (220 + columnSpacing)))
+                    columns: Math.max(1, Math.floor((avail + columnSpacing) / (220 + columnSpacing)))
                     columnSpacing: Theme.space2
                     rowSpacing: Theme.space2
+                    move: Transition {
+                        NumberAnimation { properties: "x,y"; duration: Theme.durBase; easing.type: Easing.OutCubic }
+                    }
                     Repeater {
                         id: rep
                         model: card.nodes
                         delegate: NodeTile {
                             required property var model // `selected` / `testing` would shadow the tile's own
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 220
+                            width: grid.tileW
                             name: model.name
                             label: model.label
                             flag: model.flag

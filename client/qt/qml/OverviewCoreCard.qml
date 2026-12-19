@@ -18,7 +18,16 @@ Card {
         tone: card.st.dataplaneRunning ? "success" : card.live ? "danger" : "neutral"
         text: !card.live ? "未知" : card.st.dataplaneRunning ? "Mihomo 运行中" : "Mihomo 未运行"
     }
-    KeyValueRow { key: "版本"; value: card.st.dataplaneVersion || "—"; mono: true }
+    KeyValueRow {
+        key: "版本"
+        mono: true
+        // Mihomo reports "Mihomo Meta v1.19.29 linux amd64 with go… \nUse tags: …"; the card shows v1.19.29
+        value: {
+            const v = card.st.dataplaneVersion || "";
+            const m = v.match(/v\d+(\.\d+)+/);
+            return m ? m[0] : (v.split("\n")[0] || "—");
+        }
+    }
     KeyValueRow {
         key: "上次应用"
         value: !card.live ? "—" : card.failed ? "失败" : "成功"
