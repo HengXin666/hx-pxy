@@ -75,12 +75,14 @@ AppWindow {
     function prepareShot(name) {
         profilesHost.item?.closeOverlays();
         proxiesHost.item?.closeOverlays();
+        testsHost.item?.closeOverlays();
         win.clearToasts();
         const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
                       "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6,
-                      topology: 7, tests: 8 };
+                      topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
+        if (name.startsWith("tests")) testsHost.item.demo(name);
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
@@ -299,8 +301,8 @@ AppWindow {
             PageHost { id: rulesHost; current: win.page === 4; sourceComponent: Component { RulesPage {} } }
             PageHost { current: win.page === 5; sourceComponent: Component { LogsPage {} } }
             PageHost { id: settingsHost; current: win.page === 6; sourceComponent: Component { SettingsPage {} } }
-            PageHost { current: win.page === 7; sourceComponent: Component { TopologyPage {} } }
-            PageHost { current: win.page === 8; sourceComponent: Component { TestsPage {} } }
+            PageHost { current: win.page === 7; sourceComponent: Component { TopologyPage { onNavigate: p => win.page = p } } }
+            PageHost { id: testsHost; current: win.page === 8; sourceComponent: Component { TestsPage {} } }
         }
     }
 }

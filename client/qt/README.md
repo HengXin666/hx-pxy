@@ -77,6 +77,9 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `tray_icon` | 各尺寸非空, 文字不出界, 深浅面板的明暗, HiDPI, 速率格式 |
 | `models_misc` | 代理组原地更新, 日志环形缓冲与批量, 配置角色, 流量窗口, autostart 条目 |
 | `daemon_launcher` | 选后端 (地址覆盖不启动, 服务端形态不误用), 启动环境与 systemd 单元, systemd / 脱离进程两条路径, 退出时停止, pkexec setcap |
+| `round2` | 节点排序与隐藏超时节点, 折叠的规则表 (保留展开组, 丢弃过期应答, 搜索展开命中), 网速测试事件, KDE 小部件安装器的升级 → 安装 |
+| `client021` | 流式真延迟 (并发上限, 边测边出, 取消, 致命应答), 流量拆分 (直连 / 代理 / 拒绝的序列与合计), 连接分类与筛选, 隐藏的代理组 |
+| `c4_brands_filter` | 节点筛选语法 (文本, 或, 正则, 延迟上下限与状态, 类型, udp, 取反), 主机 / 规则 / 名称的品牌匹配与缓存, 节点标记, 单节点转圈, 跨组共享的测速预算 |
 | `topology` | 连接折成 入口 → 规则 → 代理组 → 出口, 连线求和, 入口按 TUN / 端口 / 监听器 / 进程命名, 三种度量, 只在可见且有变化时重建, 2000 条的耗时 |
 | `exit_ip` | 出口 IP 经混合端口 (本地 QTcpServer 作 HTTP 代理) 查询, ip.sb 与 ip-api 两种返回, 错误与超时, 打码 |
 | `site_test` | 测试页: 本地 QTcpServer 扮演服务器 / HTTP 代理 —— 可达, 拒绝, 超时, HEAD 405 退回 GET, 经代理, 无代理端口, 并发上限, 取消保留旧结果, 测试项的增删改排序与持久化 |
@@ -122,7 +125,7 @@ linuxdeploy, linuxdeploy-plugin-qt, appimagetool 与 Mihomo 都按 `bundle.lock`
 安装:
 
 ```sh
-client/qt/packaging/install-local.sh dist/HX-Pxy-0.2.0-x86_64.AppImage   # --apps-dir 或 HX_APPS_DIR, 默认 ~/Apps
+client/qt/packaging/install-local.sh dist/HX-Pxy-0.3.0-x86_64.AppImage   # --apps-dir 或 HX_APPS_DIR, 默认 ~/Apps
 ```
 
 它把文件放进 `~/Apps`, 建稳定入口 `~/Apps/HX-Pxy.AppImage` (软链), 写 `~/.local/share/applications/hx-pxy.desktop`
