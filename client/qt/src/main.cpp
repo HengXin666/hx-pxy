@@ -140,13 +140,13 @@ int main(int argc, char *argv[]) {
     });
 
     registerTypes();
+    PlasmoidInstaller plasmoid;  // before the engine: QML bindings read it until the engine is gone
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
     engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
     engine.rootContext()->setContextProperty("appUpdater", &updater);
     engine.rootContext()->setContextProperty("daemon", &launcher);
-    PlasmoidInstaller plasmoid;
     engine.rootContext()->setContextProperty("plasmoid", &plasmoid);
     engine.rootContext()->setContextProperty("screenshotMode", screenshot);
     engine.loadFromModule("HxPxy", "Main");

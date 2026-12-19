@@ -98,7 +98,7 @@ type server struct {
 const prefix = "/api/v1/client"
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:19390", "listen address (the bundled daemon's; 19090 belongs to the server profile)")
+	addr := flag.String("addr", "127.0.0.1:19390", "listen address (default 19390, clear of a real hx-pxyd on 19090; point the client at it with HX_PXY_URL)")
 	tokenFile := flag.String("token-file", "/tmp/hx-pxy-mock/client-token", "where to write the bearer token")
 	foreign := flag.Bool("foreign-tun", false, "pretend a foreign TUN (Clash Verge) is present")
 	tunReason := flag.String("tun-reason", "", "pretend the TUN is unavailable for this reason (no_capability)")
