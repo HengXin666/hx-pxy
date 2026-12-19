@@ -64,12 +64,15 @@ Page {
     Card {
         Layout.fillWidth: true
         Layout.fillHeight: true
+        fillContent: true
         padding: 0
 
         ListView {
             id: list
-            anchors.fill: parent
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             clip: true
+            visible: count > 0
             boundsBehavior: Flickable.StopAtBounds
             model: serverNodes.nodes
             B.ScrollBar.vertical: ScrollBar {}
@@ -122,10 +125,13 @@ Page {
                     Item { Layout.preferredWidth: Theme.space2 }
                 }
             }
+        }
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: list.count === 0 && !serverNodes.loading
             EmptyState {
                 anchors.centerIn: parent
-                width: parent.width
-                visible: list.count === 0 && !serverNodes.loading
                 iconName: "server"
                 title: "节点池是空的"
                 text: "粘贴分享链接, 或把能 SSH 登录的服务器加成节点"
