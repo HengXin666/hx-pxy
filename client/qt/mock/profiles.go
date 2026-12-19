@@ -109,8 +109,11 @@ func (s *server) profileRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST "+prefix+"/import/verge", s.write(func(http.ResponseWriter, *http.Request, obj) (any, bool) {
 		if !s.imported {
 			s.imported = true
+			// nearly used up and expiring within a week: the card's amber states
+			usage := obj{"upload": int64(2 << 30), "download": int64(90 << 30), "total": int64(100 << 30),
+				"expire": time.Now().UTC().Add(5*24*time.Hour + time.Hour).Format(time.RFC3339)}
 			s.profiles = append(s.profiles, &profile{ID: fmt.Sprintf("p_%d", s.nextID), Name: "Verge · 机场A", Type: "remote",
-				URLMasked: "https://airport-a.example/…", UpdatedAt: time.Now().UTC().Format(time.RFC3339), AutoUpdateMinutes: 1440})
+				URLMasked: "https://airport-a.example/…", UpdatedAt: time.Now().UTC().Format(time.RFC3339), AutoUpdateMinutes: 1440, Usage: &usage})
 			s.nextID++
 		}
 		return obj{"profiles": 2, "enhancements": 11, "active": s.active, "skipped": []string{"script 增强 R7xYz: 引用了 Verge 专有 API, 已跳过"}}, true

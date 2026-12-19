@@ -12,6 +12,10 @@ import (
 
 func (s *server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/mock/geoip" { // stands in for api.ip.sb/geoip (HX_PXY_EXIT_IP_URL), no token
+			s.geoip(w)
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer "+s.token {
 			writeErr(w, 401, "unauthorized", "缺少或错误的本机令牌")
 			return
@@ -142,4 +146,21 @@ func (s *server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET "+prefix+"/traffic", s.read(func(*http.Request) any { return s.trafficView() }))
 	s.testRoutes(m)
 	m.HandleFunc("GET "+prefix+"/events", s.events)
+}
+
+// geoip answers like https://api.ip.sb/geoip for the exit of the first group's current node.
+func (s *server) geoip(w http.ResponseWriter) {
+	s.mu.Lock()
+	now := s.groups[0].Now
+	s.mu.Unlock()
+	out := obj{"ip": "203.0.113.47", "country": "United States", "country_code": "US", "city": "Los Angeles",
+		"isp": "Example Transit", "organization": "Example Transit LLC", "asn": 64500, "timezone": "America/Los_Angeles"}
+	switch {
+	case strings.Contains(now, "香港"):
+		out["ip"], out["country"], out["country_code"], out["city"], out["timezone"] = "198.51.100.23", "Hong Kong", "HK", "Hong Kong", "Asia/Hong_Kong"
+	case strings.Contains(now, "日本"):
+		out["ip"], out["country"], out["country_code"], out["city"], out["timezone"] = "192.0.2.88", "Japan", "JP", "Tokyo", "Asia/Tokyo"
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
 }

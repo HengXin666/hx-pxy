@@ -15,21 +15,26 @@
 #include "core/app_settings.h"
 #include "core/backend.h"
 #include "core/client_status.h"
+#include "core/exit_ip.h"
+#include "core/site_test.h"
 #include "daemon/daemon_launcher.h"
 #include "desktop/plasmoid_installer.h"
 #include "models/connection_filter.h"
+#include "models/brand_match.h"
 #include "models/connection_model.h"
 #include "models/group_model.h"
 #include "models/log_model.h"
 #include "models/node_model.h"
 #include "models/profile_model.h"
 #include "models/rule_model.h"
+#include "models/topology_model.h"
 #include "models/traffic_history.h"
 #include "tray/tray_controller.h"
 #include "tray/tray_icon_renderer.h"
 
 #include <HxUi/HxUi.h>
 #include <update/updater.h>  // hxui::HxUpdater (HX-UI-Qt)
+#include <brands.h>          // hxui::HxBrands (HX-UI-Qt), the matcher behind brand::forName / forHost
 
 namespace {
 
@@ -51,6 +56,10 @@ void registerTypes() {
     qmlRegisterAnonymousType<SpeedTest>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<RuleGroupModel>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<RuleProviderModel>("HxPxy.Backend", 1);
+    // created by pages (import HxPxy.Backend): the 拓扑 aggregation and the 概览 出口 IP lookup
+    qmlRegisterType<TopologyModel>("HxPxy.Backend", 1, 0, "TopologyModel");
+    qmlRegisterType<ExitIpProbe>("HxPxy.Backend", 1, 0, "ExitIpProbe");
+    qmlRegisterAnonymousType<SiteTester>("HxPxy.Backend", 1);
 }
 
 void raise(QQuickWindow *w) {
@@ -77,7 +86,7 @@ int main(int argc, char *argv[]) {
     cli.addHelpOption();
     cli.addVersionOption();
     const QCommandLineOption hidden("hidden", "Start in the tray without showing the window.");
-    const QCommandLineOption page("page", "Open on page <n>: 0 概览 1 代理 2 配置 3 连接 4 规则 5 日志 6 设置.", "n");
+    const QCommandLineOption page("page", "Open on page <n>: 0 概览 1 代理 2 配置 3 连接 4 规则 5 日志 6 设置 7 拓扑 8 测试.", "n");
     const QCommandLineOption theme("theme", "Theme for this session: system, dark or light.", "theme");
     const QCommandLineOption shotDir("screenshot-dir", "Write page screenshots to <dir>.", "dir");
     const QCommandLineOption shotAll("screenshot-all", "Capture every page in dark and light, then exit.");
@@ -104,6 +113,13 @@ int main(int argc, char *argv[]) {
     AppSettings settings;
     if (cli.isSet(theme)) settings.overrideTheme(cli.value(theme));
     Backend backend(&settings);
+    // 测试 page: site tiles go through the client's own inbound (mixed, else HTTP, else SOCKS5 port)
+    SiteTester siteTester(&settings);
+    QObject::connect(backend.status(), &ClientStatus::changed, &siteTester, [&siteTester, st = backend.status()] {
+        if (st->mixedPort() > 0) siteTester.setProxy(QStringLiteral("127.0.0.1"), st->mixedPort());
+        else if (st->httpPort() > 0) siteTester.setProxy(QStringLiteral("127.0.0.1"), st->httpPort());
+        else siteTester.setProxy(QStringLiteral("127.0.0.1"), st->socksPort(), QNetworkProxy::Socks5Proxy);
+    });
 
     // Which hx-pxyd to use, starting the bundled one when nothing usable answers (daemon/launch_plan.h).
     hxpxy::daemon::DaemonLauncher launcher(hxpxy::daemon::DaemonLauncher::inputsFromEnvironment(settings.baseUrl()));
@@ -140,6 +156,7 @@ int main(int argc, char *argv[]) {
     });
 
     registerTypes();
+    brand::setResolver(&hxui::HxBrands::brandFor);
     PlasmoidInstaller plasmoid;  // before the engine: QML bindings read it until the engine is gone
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
@@ -148,6 +165,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("appUpdater", &updater);
     engine.rootContext()->setContextProperty("daemon", &launcher);
     engine.rootContext()->setContextProperty("plasmoid", &plasmoid);
+    engine.rootContext()->setContextProperty("siteTester", &siteTester);
     engine.rootContext()->setContextProperty("screenshotMode", screenshot);
     engine.loadFromModule("HxPxy", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
@@ -180,7 +198,7 @@ int main(int argc, char *argv[]) {
     // Without a tray there is no way back to a hidden window, so show it regardless of --hidden.
     if (screenshot || !cli.isSet(hidden) || !tray || !tray->available()) raise(window);
     window->setProperty("trayAvailable", tray && tray->available());
-    if (cli.isSet(page)) window->setProperty("page", qBound(0, cli.value(page).toInt(), 6));
+    if (cli.isSet(page)) window->setProperty("page", qBound(0, cli.value(page).toInt(), 8));
 
     ScreenshotRunner *runner = nullptr;
     if (screenshot) {
@@ -193,6 +211,7 @@ int main(int argc, char *argv[]) {
             if (wh.size() == 2) window->resize(wh.at(0).toInt(), wh.at(1).toInt());
         }
         runner = new ScreenshotRunner(window, &backend, cli.value(shotDir), shots, themes, cli.value(shotPrefix), &app);
+        runner->setSiteTester(&siteTester);
         runner->start();
     }
     const int rc = app.exec();

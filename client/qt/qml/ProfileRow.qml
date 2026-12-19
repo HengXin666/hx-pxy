@@ -1,4 +1,6 @@
-// One profile: name, active marker, source, usage bar with expiry, refresh time, last error and actions
+// One profile as a subscription card (Clash Verge Rev style): name and source, usage bar coloured by how much is
+// used, expiry (amber under 7 days, red when expired), last update, and the row actions. Clicking the card
+// makes it the active profile; the active card is tinted and pulses once when it becomes active.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -15,18 +17,42 @@ Card {
     required property real usageFraction
     required property string usageText
     required property string expireText
+    required property int expireDays
     required property string lastError
     required property bool active
+    required property bool updating
     property bool editing: false
     signal editRequested()
     signal deleteRequested()
 
+    readonly property bool hasExpiry: expireDays < 1048576 // ProfileModel::kNoExpiry
+    readonly property string expiryTone: !hasExpiry ? "" : expireDays < 0 ? "danger" : expireDays < 7 ? "warning" : ""
+    readonly property color brandTint: Qt.rgba(Theme.brand.r, Theme.brand.g, Theme.brand.b, 0.07)
+
     padding: Theme.space4
     spacing: Theme.space2
     hoverable: true
-    color: active ? Qt.tint(Theme.card, Qt.rgba(Theme.brand.r, Theme.brand.g, Theme.brand.b, 0.06)) : Theme.card
-    border.color: active ? Qt.rgba(Theme.brand.r, Theme.brand.g, Theme.brand.b, 0.55)
+    color: active ? Qt.tint(Theme.card, brandTint) : Theme.card
+    border.color: active ? Qt.rgba(Theme.brand.r, Theme.brand.g, Theme.brand.b, 0.6)
                 : editing || hovered ? Theme.borderStrong : Theme.border
+    Behavior on color { ColorAnimation { duration: Theme.durBase } }
+
+    onActiveChanged: if (active && Theme.durBase > 0) pulse.restart()
+    SequentialAnimation {
+        id: pulse
+        NumberAnimation { target: row; property: "scale"; to: 1.015; duration: Theme.durFast; easing.type: Easing.OutCubic }
+        NumberAnimation { target: row; property: "scale"; to: 1; duration: Theme.durBase; easing.type: Easing.OutBack }
+    }
+
+    // the whole card is the "use this profile" target; the buttons above it take their own clicks
+    MouseArea {
+        parent: row
+        anchors.fill: parent
+        z: -1
+        enabled: !row.active
+        cursorShape: row.active ? Qt.ArrowCursor : Qt.PointingHandCursor
+        onClicked: backend.setActiveProfile(row.profileId)
+    }
 
     RowLayout {
         Layout.fillWidth: true
@@ -38,41 +64,58 @@ Card {
             Text {
                 Layout.fillWidth: true
                 text: row.name
-                color: Theme.foreground
+                color: row.active ? Theme.brand : Theme.foreground
                 font.pixelSize: Theme.fontBody + 1
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
+                Behavior on color { ColorAnimation { duration: Theme.durBase } }
             }
             Text {
                 Layout.fillWidth: true
-                text: row.type === "remote" ? row.url : "本地配置"
+                text: row.type === "remote" ? row.url : "本地文件"
                 color: Theme.textFaint
                 font.pixelSize: Theme.fontCaption
                 font.family: row.type === "remote" ? Theme.fontMono : Theme.fontSans
                 elide: Text.ElideMiddle
             }
         }
-        Badge { visible: row.active; text: "使用中"; tone: "success"; dot: true }
+        Badge { visible: row.active; text: "使用中"; tone: "brand"; iconName: "check" }
     }
+
     ProgressBar {
         visible: row.hasUsage
         Layout.fillWidth: true
+        Layout.topMargin: Theme.space1
         value: row.usageFraction
-        tone: row.usageFraction > 0.9 ? "danger" : row.usageFraction > 0.75 ? "warning" : "brand"
+        tone: row.usageFraction >= 0.9 ? "danger" : row.usageFraction >= 0.7 ? "warning" : row.active ? "brand" : "success"
     }
     RowLayout {
-        visible: row.hasUsage || row.expireText.length > 0
+        visible: row.hasUsage || row.hasExpiry
         Layout.fillWidth: true
-        Text { visible: row.hasUsage; text: row.usageText; color: Theme.mutedForeground; font.pixelSize: Theme.fontCaption; font.family: Theme.fontMono }
+        spacing: Theme.space2
+        Text {
+            visible: row.hasUsage
+            text: row.usageText
+            color: Theme.mutedForeground
+            font.pixelSize: Theme.fontCaption
+            font.family: Theme.fontMono
+        }
+        Text {
+            visible: row.hasUsage
+            text: Math.round(row.usageFraction * 100) + "%"
+            color: Theme.textFaint
+            font.pixelSize: Theme.fontCaption
+            font.family: Theme.fontMono
+        }
         Item { Layout.fillWidth: true }
-        Text { text: row.expireText; color: Theme.mutedForeground; font.pixelSize: Theme.fontCaption }
-    }
-    Text {
-        Layout.fillWidth: true
-        text: "更新于 " + row.updatedText + (row.intervalText.length > 0 ? " · " + row.intervalText : "")
-        color: Theme.textFaint
-        font.pixelSize: Theme.fontCaption
-        elide: Text.ElideRight
+        Badge {
+            visible: row.hasExpiry
+            iconName: row.expiryTone.length > 0 ? "triangle-alert" : "calendar"
+            tone: row.expiryTone.length > 0 ? row.expiryTone : "neutral"
+            text: row.expireDays < 0 ? "已过期" : row.expireDays < 7 ? row.expireDays + " 天后到期" : "剩 " + row.expireDays + " 天"
+            HoverHandler { id: expHover }
+            Tooltip { text: row.expireText; shown: expHover.hovered }
+        }
     }
     Text {
         visible: row.lastError.length > 0
@@ -80,16 +123,40 @@ Card {
         text: row.lastError
         color: Theme.destructive
         font.pixelSize: Theme.fontCaption
+        maximumLineCount: 2
+        elide: Text.ElideRight
         wrapMode: Text.Wrap
     }
     RowLayout {
         Layout.fillWidth: true
-        Layout.topMargin: Theme.space1
         spacing: Theme.space1
-        Button { visible: !row.active; size: "sm"; kind: "soft"; iconName: "check"; text: "设为当前"; onClicked: backend.setActiveProfile(row.profileId) }
-        Button { size: "sm"; kind: row.editing ? "soft" : "ghost"; iconName: "code"; text: "增强"; onClicked: row.editRequested() }
-        Item { Layout.fillWidth: true }
-        IconButton { visible: row.type === "remote"; iconName: "refresh-cw"; size: 28; iconSize: 14; tip: "立即更新订阅"; onClicked: backend.refreshProfile(row.profileId) }
+        Icon { name: "clock"; size: 12; color: Theme.textFaint }
+        Text {
+            Layout.fillWidth: true
+            text: row.updating ? "正在更新…" : row.updatedText + "更新"
+            color: Theme.textFaint
+            font.pixelSize: Theme.fontCaption
+            elide: Text.ElideRight
+            HoverHandler { id: updHover }
+            Tooltip { text: row.intervalText.length > 0 ? row.intervalText : "不自动更新"; shown: updHover.hovered && row.type === "remote" }
+        }
+        IconButton {
+            iconName: "code"
+            size: 28
+            iconSize: 14
+            active: row.editing
+            tip: "编辑增强层"
+            onClicked: row.editRequested()
+        }
+        IconButton {
+            visible: row.type === "remote"
+            iconName: "refresh-cw"
+            size: 28
+            iconSize: 14
+            busy: row.updating
+            tip: "立即更新订阅"
+            onClicked: if (!row.updating) backend.refreshProfile(row.profileId)
+        }
         IconButton {
             iconName: "trash-2"
             size: 28

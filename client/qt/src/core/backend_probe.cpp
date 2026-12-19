@@ -20,9 +20,12 @@ QJsonDocument latencyBody(AppSettings *s) {
 }  // namespace
 
 void Backend::testNodeReal(const QString &node) {
+    if (m_groups->nodeTesting(node)) return;
+    m_groups->setNodeTesting(node, true);
     m_api->sendJson(
         "POST", "/proxies/" + ApiClient::seg(node) + "/real-delay", latencyBody(m_settings), this,
         [this, node](const Reply &r) {
+            m_groups->setNodeTesting(node, false);
             if (!check(r)) return;
             const auto o = r.json().object();
             const int delay = o.value("delay").toInt();

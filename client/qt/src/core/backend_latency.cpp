@@ -1,6 +1,7 @@
 // Whole-group latency tests that stream: each member is its own request (POST /proxies/{name}/delay, or
-// /real-delay for 真延迟), at most kLatencyConcurrency in flight (1 for 真延迟), and its tile updates the moment
-// its answer lands. 优选 is the URL run followed by PUT /groups/{name}, unless the selection moved meanwhile.
+// /real-delay for 真延迟), at most kLatencyConcurrency in flight across every group's run (a shared
+// LatencyBudget; 1 for 真延迟), and its tile updates the moment its answer lands.
+// 优选 is the URL run followed by PUT /groups/{name}, unless the selection moved meanwhile.
 // .agents/notes/implemented/feature/2026-12-19-client-latency-streaming.md
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -61,6 +62,10 @@ void Backend::startRun(const QString &group, RunKind kind) {
             false);
     };
     auto *run = new LatencyRun(group, members, real ? 1 : kLatencyConcurrency, request, this);
+    if (!real) {
+        if (!m_latencyBudget) m_latencyBudget = new LatencyBudget(kLatencyConcurrency, this);
+        run->setBudget(m_latencyBudget);
+    }
     m_runs.insert(group, run);
     if (real) {
         m_realGroup = group;

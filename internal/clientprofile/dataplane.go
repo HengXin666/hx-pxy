@@ -73,14 +73,20 @@ type GroupMember struct {
 }
 
 type Connection struct {
-	ID          string    `json:"id"`
-	Host        string    `json:"host"`
-	Destination string    `json:"destination"`
-	Network     string    `json:"network"`
-	Process     string    `json:"process"`
-	Rule        string    `json:"rule"`
-	RulePayload string    `json:"rulePayload"`
-	Chains      []string  `json:"chains"`
+	ID          string   `json:"id"`
+	Host        string   `json:"host"`
+	Destination string   `json:"destination"`
+	Network     string   `json:"network"`
+	Process     string   `json:"process"`
+	Rule        string   `json:"rule"`
+	RulePayload string   `json:"rulePayload"`
+	Chains      []string `json:"chains"`
+	// Inbound / InboundType / InboundPort: the Mihomo listener the connection
+	// entered by (inboundName, metadata type such as Tun or HTTP, inboundPort);
+	// the client's 拓扑 page groups its 入口 column by them (CLIENT_API §3.4).
+	Inbound     string    `json:"inbound,omitempty"`
+	InboundType string    `json:"inboundType,omitempty"`
+	InboundPort int       `json:"inboundPort,omitempty"`
 	Upload      int64     `json:"upload"`
 	Download    int64     `json:"download"`
 	UpSpeed     int64     `json:"upSpeed"`

@@ -80,13 +80,8 @@ Card {
         Icon { name: "code"; size: 16; color: Theme.mutedForeground }
         Text { text: "增强"; color: Theme.foreground; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold }
         Badge { text: ed.scopeName; tone: ed.scope === "global" ? "info" : "brand" }
-        Text {
-            Layout.fillWidth: true
-            text: ed.kinds[ed.kindIndex].hint
-            color: Theme.textFaint
-            font.pixelSize: Theme.fontCaption
-            elide: Text.ElideRight
-        }
+        InfoTip { text: ed.kinds[ed.kindIndex].hint + "\n叠加顺序: 订阅 → 全局增强 → 配置增强" }
+        Item { Layout.fillWidth: true }
         Button { visible: ed.scope !== "global"; size: "sm"; kind: "ghost"; iconName: "layers"; text: "全局增强"; onClicked: ed.open("global", "全局") }
     }
     TabBar {
@@ -122,7 +117,7 @@ Card {
         Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: ed.error.length > 0 ? Theme.destructive : ed.dirty ? Theme.warning : ed.loading ? Theme.textFaint : Theme.success }
         Text {
             Layout.fillWidth: true
-            text: ed.loading ? "读取中…" : ed.error.length > 0 ? "编译失败, 没有保存" : ed.dirty ? "未保存的修改" : "已与守护进程同步"
+            text: ed.loading ? "读取中…" : ed.error.length > 0 ? "编译失败, 没有保存" : ed.dirty ? "未保存" : "已同步"
             color: ed.error.length > 0 ? Theme.destructive : ed.dirty ? Theme.warning : Theme.textFaint
             font.pixelSize: Theme.fontSmall
         }
@@ -131,7 +126,8 @@ Card {
             size: "sm"
             kind: "primary"
             iconName: "save"
-            text: "保存并校验"
+            text: "保存"
+            tip: "保存前由守护进程编译校验, 失败不会保存"
             loading: ed.saving
             enabled: backend.connected && !ed.loading && !ed.saving
             onClicked: ed.save()

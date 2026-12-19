@@ -1,8 +1,9 @@
-// One proxy group (Verge-like): a Collapsible header (avatar, name, kind, current node and its latency,
-// test button with spinner, 优选, a ⋯ menu to hide or delete the group) over a SelectableTile grid of its
-// nodes. Expansion lives in GroupModel, so it survives refreshes; the grid is only built while expanded.
-// Group tests stream: each tile keeps its spinner until its own result lands, the header counts "n/m".
-// Right click on a node opens `nodeMenu`; the ⋯ button opens `groupMenu`.
+// One proxy group (Clash Verge Rev / Mihomo Party style): a header with the group's product mark (letter tile
+// when no brand matches), name, Mihomo type tag, node count and current node, the current node's latency pill,
+// 定位 (scroll the current node into view and flash it), test (spinner, "n/m", click again to stop), 优选 and a
+// ⋯ menu; below, a NodeTile grid that opens and closes with a height animation. The header sticks to the top
+// of the page while its grid scrolls under it. Expansion lives in GroupModel, so it survives refreshes; the grid
+// is only built while open (and while it animates closed).
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -24,122 +25,266 @@ Card {
     required property bool userHidden
     property var nodeMenu: null
     property var groupMenu: null
+    property var flick: null            // the page, for the sticky header and 定位
 
-    readonly property string kindText: type === "select" ? "手动选择" : type === "url-test" ? "自动测速"
-        : type === "fallback" ? "故障转移" : type === "load-balance" ? "负载均衡" : type
-    function tone(d) { return d <= 0 ? "neutral" : d <= 200 ? "success" : d <= 500 ? "warning" : "danger"; }
+    readonly property var kinds: ({ "select": ["Selector", "手动选择"], "url-test": ["URLTest", "自动选最快"],
+                                    "fallback": ["Fallback", "故障转移: 用第一个可用的"],
+                                    "load-balance": ["LoadBalance", "负载均衡"], "relay": ["Relay", "链式代理"] })
+    readonly property var kind: kinds[type] || [type, type]
+    // the grid stays built while it animates closed
+    property bool gridAlive: expanded
+    onExpandedChanged: if (expanded) gridAlive = true; else closeTimer.restart()
+    Timer { id: closeTimer; interval: Theme.durBase + 20; onTriggered: card.gridAlive = card.expanded }
+
+    function testNode(n) {
+        if (backend.prefs.latencyMode === "real") backend.testNodeReal(n); else backend.testNode(n);
+    }
+    // 定位当前节点: open the group, bring the current tile to the middle of the page, flash it
+    function locate() {
+        if (!card.expanded) {
+            backend.groups.setExpanded(card.name, true);
+            locateTimer.restart();
+            return;
+        }
+        const g = gridLoader.item ? gridLoader.item.tileFor(card.now) : null;
+        if (!g || !card.flick) return;
+        const p = g.mapToItem(card.flick.contentItem, 0, 0);
+        const target = Math.max(0, Math.min(p.y - card.flick.height / 2 + g.height / 2,
+                                            card.flick.contentHeight - card.flick.height));
+        scrollAnim.to = target;
+        scrollAnim.restart();
+        g.flash();
+    }
+    Timer { id: locateTimer; interval: Theme.durBase + 60; onTriggered: card.locate() }
+    NumberAnimation {
+        id: scrollAnim
+        target: card.flick
+        property: "contentY"
+        duration: Theme.durSlow
+        easing.type: Easing.OutCubic
+    }
+
+    // sticky header: how far the header slides down to stay at the top of the viewport
+    property real stick: 0
+    function updateStick() {
+        if (!card.flick || !card.expanded) { stick = 0; return; }
+        const top = card.mapToItem(card.flick.contentItem, 0, 0).y + card.padding;
+        const max = Math.max(0, card.height - 2 * card.padding - header.height);
+        stick = Math.max(0, Math.min(card.flick.contentY - top, max));
+    }
+    Connections {
+        target: card.expanded ? card.flick : null
+        function onContentYChanged() { card.updateStick(); }
+    }
+    onHeightChanged: updateStick()
 
     padding: Theme.space2
     spacing: 0
     opacity: userHidden ? 0.6 : 1
+    z: stick > 0 ? 2 : 0
 
-    Collapsible {
+    Rectangle {
+        id: header
         Layout.fillWidth: true
-        title: card.name
-        subtitle: card.kindText + "  ·  " + card.nodeCount + " 个节点"
-                  + (card.aliveCount > 0 ? " (" + card.aliveCount + " 可用)" : "")
-                  + (card.now.length > 0 ? "  ·  当前 " + card.now : "")
-        expanded: card.expanded
-        autoToggle: false
-        onToggled: want => backend.groups.setExpanded(card.name, want)
-        leading: [ Avatar { name: card.name; size: 32; round: false } ]
-        trailing: [
-            Badge {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: card.userHidden
-                text: "已隐藏"
-                iconName: "eye-off"
-            },
-            Badge {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: card.nowDelayText.length > 0 && card.nowDelayText !== "-"
-                text: card.nowDelayText
-                tone: card.tone(card.nowDelay)
-            },
+        implicitHeight: 52
+        z: 2
+        radius: Theme.radiusMd
+        color: card.stick > 0 ? Theme.card : headHover.hovered ? Theme.hover : "transparent"
+        transform: Translate { y: card.stick }
+        Behavior on color { ColorAnimation { duration: Theme.durFast } }
+        Rectangle {
+            visible: card.stick > 0
+            anchors.top: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.border
+        }
+        HoverHandler { id: headHover }
+        TapHandler { onTapped: backend.groups.setExpanded(card.name, !card.expanded) }
+        Keys.onPressed: e => {
+            if (e.key === Qt.Key_Space || e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                backend.groups.setExpanded(card.name, !card.expanded);
+                e.accepted = true;
+            }
+        }
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: card.name
+        FocusRing { shown: header.activeFocus; radius: Theme.radiusMd + 3 }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Theme.space2
+            anchors.rightMargin: Theme.space2
+            spacing: Theme.space3
+            Rectangle {
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                radius: Theme.radiusMd
+                color: Theme.muted
+                BrandIcon { id: icon; anchors.centerIn: parent; name: card.name; colored: true; size: icon.matched ? 20 : 34 }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                RowLayout {
+                    spacing: Theme.space2
+                    Text {
+                        Layout.maximumWidth: header.width * 0.4
+                        text: card.name
+                        color: Theme.foreground
+                        font.pixelSize: Theme.fontBody + 1
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    Rectangle {
+                        implicitWidth: kindText.implicitWidth + 10
+                        implicitHeight: 17
+                        radius: 5
+                        color: Theme.muted
+                        border.color: Theme.border
+                        Text {
+                            id: kindText
+                            anchors.centerIn: parent
+                            text: card.kind[0]
+                            color: Theme.mutedForeground
+                            font.pixelSize: 10
+                            font.family: Theme.fontMono
+                        }
+                        HoverHandler { id: kindHover }
+                        Tooltip { shown: kindHover.hovered; text: card.kind[1] }
+                    }
+                    Badge { visible: card.userHidden; text: "已隐藏"; iconName: "eye-off" }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: card.nodeCount + " 节点" + (card.aliveCount > 0 && card.aliveCount < card.nodeCount ? " · " + card.aliveCount + " 可用" : "")
+                          + (card.now.length > 0 ? "  ›  " + card.now : "")
+                    color: Theme.mutedForeground
+                    font.pixelSize: Theme.fontCaption
+                    elide: Text.ElideRight
+                }
+            }
             Text {
-                anchors.verticalCenter: parent.verticalCenter
                 visible: card.progress.length > 0
                 text: card.progress
                 color: Theme.mutedForeground
                 font.pixelSize: Theme.fontCaption
                 font.family: Theme.fontMono
-            },
+            }
+            LatencyPill {
+                visible: card.now.length > 0 && card.nowDelayText.length > 0
+                size: "sm"
+                delay: card.nowDelayText === "超时" ? -1 : card.nowDelayText === "-" ? 0 : card.nowDelay
+                tip: "当前节点 " + card.now + " · 点击测速"
+                enabled: backend.connected
+                onClicked: card.testNode(card.now)
+            }
             IconButton {
-                anchors.verticalCenter: parent.verticalCenter
+                visible: card.now.length > 0
+                iconName: "circle-dot"
+                size: 28
+                iconSize: 15
+                tip: "定位当前节点"
+                onClicked: card.locate()
+            }
+            IconButton {
                 iconName: backend.prefs.latencyMode === "real" ? "timer" : "zap"
                 size: 28
                 iconSize: 15
                 busy: card.testing
-                tip: card.testing ? "测速中 " + card.progress + " (点击停止)"
-                     : backend.prefs.latencyMode === "real" ? "逐个测试真延迟" : "测试整组延迟"
+                tip: card.testing ? "测速中 " + card.progress + " · 点击停止"
+                     : backend.prefs.latencyMode === "real" ? "逐个测真延迟" : "测整组延迟"
                 enabled: backend.connected
                 onClicked: card.testing ? backend.cancelGroupTest(card.name) : backend.testGroupLatency(card.name)
-            },
+            }
             IconButton {
-                anchors.verticalCenter: parent.verticalCenter
                 visible: card.selectable
                 iconName: "trophy"
                 size: 28
                 iconSize: 15
-                tip: "优选: 测试整组并选中最快的节点"
+                tip: "优选: 测整组并选最快"
                 enabled: backend.connected && !card.testing
                 onClicked: backend.bestGroup(card.name)
-            },
+            }
             IconButton {
-                anchors.verticalCenter: parent.verticalCenter
                 visible: card.name !== "GLOBAL"
                 iconName: "ellipsis-vertical"
                 size: 28
                 iconSize: 15
-                tip: "隐藏或删除这个组"
+                tip: "更多"
                 enabled: backend.connected
                 onClicked: if (card.groupMenu) card.groupMenu.openFor(card.name, card.userHidden, this)
             }
-        ]
+            Icon {
+                name: "chevron-down"
+                size: 16
+                color: Theme.mutedForeground
+                rotation: card.expanded ? 180 : 0
+                Behavior on rotation { NumberAnimation { duration: Theme.durBase; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
+            }
+        }
+    }
 
+    // the grid, revealed by height
+    Item {
+        id: clipper
+        Layout.fillWidth: true
+        implicitHeight: card.expanded && gridLoader.item ? gridLoader.item.implicitHeight + Theme.space2 : 0
+        visible: implicitHeight > 0.5
+        clip: true
+        opacity: card.expanded ? 1 : 0
+        Behavior on implicitHeight { NumberAnimation { duration: Theme.durBase; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
+        Behavior on opacity { NumberAnimation { duration: Theme.durFast } }
         Loader {
-            Layout.fillWidth: true
-            active: card.expanded
-            visible: active
+            id: gridLoader
+            y: Theme.space2
+            width: parent.width
+            active: card.gridAlive
             sourceComponent: ColumnLayout {
                 spacing: 0
+                function tileFor(n) {
+                    for (let i = 0; i < rep.count; ++i) {
+                        const t = rep.itemAt(i);
+                        if (t && t.name === n) return t;
+                    }
+                    return null;
+                }
                 GridLayout {
-                    id: grid
                     Layout.fillWidth: true
-                    Layout.bottomMargin: Theme.space2
-                    columns: Math.max(1, Math.floor((width + columnSpacing) / (200 + columnSpacing)))
+                    Layout.leftMargin: Theme.space1
+                    Layout.rightMargin: Theme.space1
+                    columns: Math.max(1, Math.floor((width + columnSpacing) / (220 + columnSpacing)))
                     columnSpacing: Theme.space2
                     rowSpacing: Theme.space2
                     Repeater {
+                        id: rep
                         model: card.nodes
-                        delegate: SelectableTile {
-                            required property string name
-                            required property string type
-                            required property bool udp
-                            required property int delay
-                            required property string delayText
-                            required property var model // `selected` would shadow the tile's own
+                        delegate: NodeTile {
+                            required property var model // `selected` / `testing` would shadow the tile's own
                             Layout.fillWidth: true
-                            Layout.preferredWidth: 200
-                            implicitHeight: 54
-                            title: name
-                            subtitle: type + (udp && type !== "direct" && type !== "reject" ? "  ·  UDP" : "")
-                            value: delay
-                            unit: "ms"
-                            emptyText: delayText
-                            busy: model.testing
+                            Layout.preferredWidth: 220
+                            name: model.name
+                            label: model.label
+                            flag: model.flag
+                            brand: model.brand
+                            type: model.type
+                            udp: model.udp
+                            delay: model.delay
+                            alive: model.alive
+                            testing: model.testing
                             selected: model.selected
-                            onClicked: if (card.selectable && !model.selected) backend.selectNode(card.name, name)
-                            TapHandler {
-                                acceptedButtons: Qt.RightButton
-                                onTapped: if (card.nodeMenu) card.nodeMenu.openFor(card.name, name, card.selectable && !model.selected)
-                            }
+                            selectable: card.selectable
+                            onClicked: if (card.selectable && !model.selected) backend.selectNode(card.name, model.name)
+                            onTestRequested: card.testNode(model.name)
+                            onMenuRequested: if (card.nodeMenu) card.nodeMenu.openFor(card.name, model.name, card.selectable && !model.selected)
                         }
                     }
                 }
                 Text {
                     visible: card.nodes && card.nodes.count === 0
                     Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: Theme.space2
                     Layout.bottomMargin: Theme.space3
                     text: "没有匹配的节点"
                     color: Theme.textFaint

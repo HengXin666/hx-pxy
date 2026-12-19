@@ -3,11 +3,14 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QStringList>
 #include <QTimer>
 
+class QQuickItem;
 class QQuickWindow;
 class Backend;
+class SiteTester;
 
 class ScreenshotRunner : public QObject {
     Q_OBJECT
@@ -16,6 +19,8 @@ public:
                      QString prefix, QObject *parent = nullptr);
 
     void start();
+    // the "tests" shot seeds its finished results (the mock has no internet)
+    void setSiteTester(SiteTester *t) { m_siteTester = t; }
 
     static QStringList allShots();
 
@@ -24,6 +29,11 @@ private:
     void next();
     void grab();
     void writeTrayIcons();
+    // shots Main.qml does not know: overview-hover pins the speed chart's tooltip; topology shows TopologyPage
+    // over the page area when the window has no visible one yet (see prepareExtra)
+    void prepareExtra(const QString &name);
+    void cleanupExtra();
+    QQuickItem *findItem(const char *typePrefix, bool visibleOnly) const;
     void finish(int code);
 
     QQuickWindow *m_window;
@@ -33,4 +43,6 @@ private:
     QString m_prefix;
     int m_theme = 0, m_shot = -1, m_waited = 0;
     QTimer m_timer;
+    QPointer<QQuickItem> m_overlay, m_covered;
+    SiteTester *m_siteTester = nullptr;
 };

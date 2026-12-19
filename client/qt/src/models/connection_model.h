@@ -6,6 +6,7 @@
 #include <QAbstractListModel>
 #include <QHash>
 #include <QList>
+#include <QVariantMap>
 
 #include "api/types.h"
 
@@ -36,6 +37,7 @@ public:
         DownSpeedTextRole,
         StartTextRole,
         ClassRole,      // direct | proxy | reject, by the final hop (chainClass)
+        BrandRole,      // product mark of the host (brand::forHost, cached per host), or ""
     };
     Q_ENUM(Role)
 
@@ -50,6 +52,9 @@ public:
     // Optimistic local removal after a successful DELETE; the next snapshot confirms it.
     void removeId(const QString &id);
     void clear();
+    // One connection as the detail drawer shows it ({} when it is gone): every field, the chain outermost first
+    // as `hops`, `start` in ms since the epoch, `brand`.
+    Q_INVOKABLE QVariantMap get(const QString &id) const;
 
     const api::Connection &at(int row) const { return m_rows.at(row); }
     int count() const { return int(m_rows.size()); }
@@ -65,6 +70,7 @@ public:
 signals:
     void countChanged();
     void totalsChanged();
+    void applied();  // after every snapshot (the drawer re-reads its one row)
 
 private:
     void reindex(int from = 0);

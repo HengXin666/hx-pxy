@@ -18,6 +18,12 @@ Dialog {
         content.text = "";
         open();
     }
+    // a subscription link dropped on the 配置 page
+    function openWithUrl(u) {
+        openAs("remote");
+        urlField.text = u;
+        try { nameField.text = new URL(u).hostname.replace(/^www\./, ""); } catch (e) {}
+    }
     function submit() {
         busy = true;
         error = "";
@@ -36,7 +42,7 @@ Dialog {
     }
 
     title: "添加配置"
-    text: dlg.kind === "remote" ? "订阅按间隔自动更新; 节点与规则来自订阅, 自己的改动放进增强层" : "粘贴一份 Clash / Mihomo YAML"
+    text: dlg.kind === "remote" ? "自己的改动放进增强层, 更新订阅不会覆盖" : "Clash / Mihomo YAML"
     iconName: dlg.kind === "remote" ? "cloud" : "file-text"
     dialogWidth: 540
 
@@ -58,7 +64,8 @@ Dialog {
         spacing: Theme.space2
         Text { text: "自动更新间隔"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
         TextField { id: intervalField; implicitWidth: 90; font.family: Theme.fontMono; text: "1440"; validator: IntValidator { bottom: 0; top: 100000 } }
-        Text { text: "分钟 (0 = 不自动更新)"; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
+        Text { text: "分钟"; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
+        InfoTip { text: "0 = 不自动更新; 1440 = 每天" }
     }
     CodeEditor { id: content; visible: dlg.kind === "local"; Layout.fillWidth: true; Layout.preferredHeight: 220; placeholderText: "mixed-port: 7890\nproxies: …" }
     Banner { Layout.fillWidth: true; shown: dlg.error.length > 0; tone: "error"; text: dlg.error }

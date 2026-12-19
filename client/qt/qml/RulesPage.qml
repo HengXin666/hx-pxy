@@ -1,7 +1,9 @@
 // 规则: the compiled rule table folded into groups by hx-pxyd (GET /rules/groups): by segment (adjacent rules of
 // one source and policy, in match order), source, policy or rule type. Groups start collapsed with their counts;
-// search runs server-side and opens the groups it hits. Rule providers (RULE-SET sources) list above, each
-// with a refresh button.
+// search runs server-side, opens the groups it hits and highlights the hits. Each rule shows the product mark its
+// payload names (RULE-SET openai, DOMAIN-SUFFIX netflix.com; brand roles are matched once in C++) or a type
+// glyph, and its policy as a PolicyChip. Rule providers (RULE-SET sources) list above with type, count, update
+// time and an update button.
 import QtQuick
 import QtQuick.Layouts
 import Qt.labs.qmlmodels
@@ -11,6 +13,7 @@ Page {
     id: page
     readonly property var rg: backend.ruleGroups
     readonly property var modes: ["segment", "source", "proxy", "type"]
+    property bool providersOpen: false
 
     function sourceTint(s) {
         if (s === "client") return Theme.warning;
@@ -19,19 +22,44 @@ Page {
         return Theme.mutedForeground;
     }
     // screenshot: everything open, or everything folded
-    function demo(open) { rg.expandAll(open); }
-    function proxyTint(v) { return v === "DIRECT" ? Theme.success : v === "REJECT" ? Theme.destructive : Theme.brand; }
+    function demo(open) { rg.expandAll(open); providersOpen = open; }
+    // Lucide glyph for a rule type without a product mark (hx-pxyd spells types DomainSuffix, Mihomo DOMAIN-SUFFIX)
+    function typeIcon(t) {
+        const k = (t || "").toUpperCase().replace(/[-_]/g, "");
+        if (k.indexOf("DOMAIN") === 0 || k === "GEOSITE") return "globe";
+        if (k.indexOf("IPCIDR") === 0 || k.indexOf("SRCIP") === 0 || k === "IPASN") return "network";
+        if (k === "GEOIP") return "radar";
+        if (k.indexOf("PROCESS") === 0) return "cpu";
+        if (k === "RULESET") return "layers";
+        if (k === "MATCH") return "route";
+        if (k.indexOf("PORT") >= 0 || k.indexOf("NETWORK") >= 0) return "plug";
+        return "hash";
+    }
+    // search hits wrapped in the brand colour (StyledText); plain text when there is no query
+    function esc(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function highlight(t) {
+        const q = rg.query.trim();
+        if (q.length === 0 || !t) return esc(t || "");
+        const lower = t.toLowerCase(), ql = q.toLowerCase();
+        let out = "", i = 0;
+        for (let j = lower.indexOf(ql); j >= 0; j = lower.indexOf(ql, i)) {
+            out += esc(t.slice(i, j)) + "<font color='" + Theme.brand + "'><b>" + esc(t.slice(j, j + q.length)) + "</b></font>";
+            i = j + q.length;
+        }
+        return out + esc(t.slice(i));
+    }
 
     scrollable: false
     title: "规则"
-    subtitle: (rg.query.length > 0 ? rg.matched + " / " + rg.total + " 条匹配" : rg.total + " 条")
-              + " · " + rg.groupCount + " 组 · 从上到下匹配, 第一条命中即生效"
+    subtitle: (rg.query.length > 0 ? rg.matched + " / " + rg.total + " 条命中" : rg.total + " 条") + " · " + rg.groupCount + " 组"
     actions: [
         SearchField {
             width: 260
             size: "sm"
-            placeholderText: "搜索 类型 / 内容 / 策略 / 来源"
+            placeholderText: "搜索规则 / 策略 / 来源"
             onTextChanged: page.rg.query = text
+            HoverHandler { id: searchHover }
+            Tooltip { shown: searchHover.hovered; text: "从上到下匹配, 第一条命中即生效" }
         }
     ]
 
@@ -61,12 +89,15 @@ Page {
         Collapsible {
             Layout.fillWidth: true
             title: "规则集"
-            subtitle: backend.ruleProviders.count + " 个 rule-provider · RULE-SET 从这里取规则"
+            subtitle: backend.ruleProviders.count + " 个"
             iconName: "layers"
-            expanded: false
+            expanded: page.providersOpen
+            onToggled: want => page.providersOpen = want
+            autoToggle: false
             Repeater {
                 model: backend.ruleProviders
-                delegate: RowLayout {
+                delegate: Rectangle {
+                    id: prow
                     required property string name
                     required property string behavior
                     required property string format
@@ -74,31 +105,69 @@ Page {
                     required property int ruleCount
                     required property string updated
                     required property bool refreshing
+                    required property string brand
                     Layout.fillWidth: true
-                    Layout.leftMargin: Theme.space3
-                    Layout.rightMargin: Theme.space2
-                    implicitHeight: 34
-                    spacing: Theme.space3
-                    Text {
-                        Layout.fillWidth: true
-                        text: name
-                        color: Theme.foreground
-                        font.pixelSize: Theme.fontBody
-                        font.family: Theme.fontMono
-                        elide: Text.ElideRight
-                    }
-                    Tag { text: behavior }
-                    Text { text: ruleCount + " 条"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
-                    Text { text: vehicle + " · " + format; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
-                    Text { text: "更新 " + updated; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
-                    IconButton {
-                        iconName: "refresh-cw"
-                        size: 26
-                        iconSize: 14
-                        busy: refreshing
-                        tip: "立即更新"
-                        enabled: backend.connected && !refreshing && vehicle !== "Inline"
-                        onClicked: backend.refreshRuleProvider(name)
+                    implicitHeight: 38
+                    radius: Theme.radiusSm
+                    color: phover.hovered ? Theme.hover : "transparent"
+                    HoverHandler { id: phover }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.space2
+                        anchors.rightMargin: Theme.space1
+                        spacing: Theme.space3
+                        Item {
+                            Layout.preferredWidth: 22
+                            Layout.preferredHeight: 22
+                            BrandIcon { anchors.centerIn: parent; visible: prow.brand !== ""; brand: prow.brand; colored: true; size: 18 }
+                            Icon { anchors.centerIn: parent; visible: prow.brand === ""; name: "layers"; size: 16; color: Theme.textFaint }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: page.highlight(prow.name)
+                            textFormat: page.rg.query.length > 0 ? Text.StyledText : Text.PlainText
+                            color: Theme.foreground
+                            font.pixelSize: Theme.fontBody
+                            font.family: Theme.fontMono
+                            elide: Text.ElideRight
+                        }
+                        Tag { text: prow.behavior }
+                        Text {
+                            Layout.preferredWidth: 72
+                            horizontalAlignment: Text.AlignRight
+                            text: prow.ruleCount.toLocaleString(Qt.locale("en_US"), "f", 0) + " 条"
+                            color: Theme.mutedForeground
+                            font.pixelSize: Theme.fontSmall
+                            font.features: { "tnum": 1 }
+                        }
+                        Text {
+                            Layout.preferredWidth: 96
+                            text: prow.vehicle + " · " + prow.format.replace("Rule", "")
+                            color: Theme.textFaint
+                            font.pixelSize: Theme.fontCaption
+                            elide: Text.ElideRight
+                        }
+                        Row {
+                            Layout.preferredWidth: 92
+                            spacing: 4
+                            Icon { anchors.verticalCenter: parent.verticalCenter; name: "clock"; size: 12; color: Theme.textFaint }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: prow.updated
+                                color: Theme.textFaint
+                                font.pixelSize: Theme.fontCaption
+                                font.features: { "tnum": 1 }
+                            }
+                        }
+                        IconButton {
+                            iconName: "refresh-cw"
+                            size: 26
+                            iconSize: 14
+                            busy: prow.refreshing
+                            tip: prow.vehicle === "Inline" ? "内联规则集, 无需更新" : prow.refreshing ? "更新中…" : "更新"
+                            enabled: backend.connected && !prow.refreshing && prow.vehicle !== "Inline"
+                            onClicked: backend.refreshRuleProvider(prow.name)
+                        }
                     }
                 }
             }
@@ -143,18 +212,26 @@ Page {
             width: ListView.view ? ListView.view.width : 0
             implicitHeight: 44
             color: hover.hovered ? Theme.hover : "transparent"
+            Behavior on color { ColorAnimation { duration: Theme.durFast } }
             Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.border; visible: gr.index > 0 }
             HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: page.rg.toggle(m.groupKey) }
+            TapHandler { onTapped: page.rg.toggle(gr.m.groupKey) }
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: Theme.space3
                 anchors.rightMargin: Theme.space4
                 spacing: Theme.space3
-                Icon { name: m.expanded ? "chevron-down" : "chevron-right"; size: 14; color: Theme.mutedForeground }
+                Icon {
+                    name: "chevron-right"
+                    size: 14
+                    color: Theme.mutedForeground
+                    rotation: gr.m.expanded ? 90 : 0
+                    Behavior on rotation { NumberAnimation { duration: Theme.durFast } }
+                }
+                BrandIcon { visible: (gr.m.brand || "") !== ""; brand: gr.m.brand || ""; colored: true; size: 16 }
                 Text {
                     Layout.fillWidth: true
-                    text: m.label || ""
+                    text: gr.m.label || ""
                     color: Theme.foreground
                     font.pixelSize: Theme.fontBody
                     font.weight: Font.DemiBold
@@ -162,14 +239,20 @@ Page {
                 }
                 Text {
                     visible: page.rg.by === "segment"
-                    text: m.range || ""
+                    text: gr.m.range || ""
                     color: Theme.textFaint
                     font.pixelSize: Theme.fontSmall
                     font.family: Theme.fontMono
                 }
-                Tag { visible: (m.ruleSets || 0) > 0; text: m.ruleSets + " 个规则集 · 覆盖 " + m.coverage }
+                Tag { visible: (gr.m.ruleSets || 0) > 0; text: gr.m.ruleSets + " 个规则集 · " + gr.m.coverage + " 条" }
+                PolicyChip {
+                    visible: page.rg.by === "segment" && (gr.m.proxy || "") !== ""
+                    text: gr.m.proxy || ""
+                    brand: gr.m.proxyBrand || ""
+                    maxWidth: 140
+                }
                 Badge {
-                    text: page.rg.query.length > 0 && m.count !== m.total ? m.count + " / " + m.total : String(m.count)
+                    text: page.rg.query.length > 0 && gr.m.count !== gr.m.total ? gr.m.count + " / " + gr.m.total : String(gr.m.count)
                     tone: page.rg.query.length > 0 ? "info" : "neutral"
                 }
             }
@@ -178,27 +261,37 @@ Page {
 
     Component {
         id: ruleRow
-        Item {
+        Rectangle {
+            id: rr
             required property var model
             readonly property var m: model
             width: ListView.view ? ListView.view.width : 0
-            implicitHeight: 30
+            implicitHeight: 32
+            color: rhover.hovered ? Theme.hover : "transparent"
+            HoverHandler { id: rhover }
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: Theme.space8
+                anchors.leftMargin: Theme.space6
                 anchors.rightMargin: Theme.space4
                 spacing: Theme.space3
                 Text {
-                    Layout.preferredWidth: 48
+                    Layout.preferredWidth: 44
                     horizontalAlignment: Text.AlignRight
-                    text: "#" + m.ruleIndex
+                    text: "#" + rr.m.ruleIndex
                     color: Theme.textFaint
-                    font.pixelSize: Theme.fontSmall
+                    font.pixelSize: Theme.fontCaption
                     font.family: Theme.fontMono
                 }
+                Item {
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
+                    BrandIcon { anchors.centerIn: parent; visible: (rr.m.brand || "") !== ""; brand: rr.m.brand || ""; colored: true; size: 16 }
+                    Icon { anchors.centerIn: parent; visible: (rr.m.brand || "") === ""; name: page.typeIcon(rr.m.ruleType); size: 14; color: Theme.textFaint }
+                }
                 Text {
-                    Layout.preferredWidth: 130
-                    text: m.ruleType || ""
+                    Layout.preferredWidth: 120
+                    text: page.highlight(rr.m.ruleType || "")
+                    textFormat: page.rg.query.length > 0 ? Text.StyledText : Text.PlainText
                     color: Theme.mutedForeground
                     font.pixelSize: Theme.fontSmall
                     font.family: Theme.fontMono
@@ -206,25 +299,29 @@ Page {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: (m.payload || "—") + (m.setText ? "  (" + m.setText + ")" : "")
+                    text: page.highlight(rr.m.payload || "—") + (rr.m.setText ? "<font color='" + Theme.textFaint + "'>  " + page.esc(rr.m.setText) + "</font>" : "")
+                    textFormat: Text.StyledText
                     color: Theme.foreground
                     font.pixelSize: Theme.fontSmall
                     font.family: Theme.fontMono
-                    elide: Text.ElideMiddle
-                }
-                Text {
-                    Layout.preferredWidth: 140
-                    horizontalAlignment: Text.AlignRight
-                    text: m.proxy || ""
-                    color: page.proxyTint(m.proxy)
-                    font.pixelSize: Theme.fontSmall
                     elide: Text.ElideRight
+                }
+                Item {
+                    Layout.preferredWidth: 150
+                    Layout.preferredHeight: 20
+                    PolicyChip {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: rr.m.proxy || ""
+                        brand: rr.m.proxyBrand || ""
+                        maxWidth: 150
+                    }
                 }
                 Text {
                     visible: page.rg.by !== "segment" && page.rg.by !== "source"
-                    Layout.preferredWidth: 110
-                    text: m.sourceLabel || ""
-                    color: page.sourceTint(m.source || "")
+                    Layout.preferredWidth: 100
+                    text: rr.m.sourceLabel || ""
+                    color: page.sourceTint(rr.m.source || "")
                     font.pixelSize: Theme.fontSmall
                     elide: Text.ElideRight
                 }
