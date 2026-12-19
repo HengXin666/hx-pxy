@@ -149,6 +149,8 @@
 - `GET /rule-providers` → `[{"name":"cn","behavior":"Domain","format":"YamlRule","vehicleType":"HTTP","ruleCount":5000,"updatedAt":"2026-12-19T06:00:00Z"}]` (按名字排序; `updatedAt` 无法解析时原样给出, 从未下载为空)
 - `POST /rule-providers/{name}/refresh` → 该 provider 的新状态; 不改 revision
 
+`GET /traffic` → `{"up":1234,"down":5678}` (字节/秒, 同 `traffic` 事件): 给读不了事件流的轮询方 (KDE 面板小部件), 每秒一次即可
+
 ## 4. 事件流
 
 `GET /events?topics=state,traffic,connections,logs` (SSE, 默认 `state,traffic`), 15 秒心跳注释行

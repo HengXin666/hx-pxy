@@ -10,7 +10,8 @@ class NodeModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 public:
-    enum Role { NameRole = Qt::UserRole + 1, TypeRole, UdpRole, DelayRole, AliveRole, DelayTextRole, SelectedRole };
+    enum Role { NameRole = Qt::UserRole + 1, TypeRole, UdpRole, DelayRole, AliveRole, DelayTextRole, SelectedRole, TestingRole };
+    enum class Sort { Config, Name, Latency };
 
     explicit NodeModel(QObject *parent = nullptr);
 
@@ -20,6 +21,11 @@ public:
 
     void setNodes(const QList<api::ProxyNode> &nodes, const QString &now);
     void setFilter(const QString &text);
+    // Order (config order, name, latency with timeouts and untested last) and whether timed-out nodes are hidden
+    // (the selected one always stays). Resets only when the visible order actually changes.
+    void setView(Sort sort, bool hideDead);
+    // The node a sequential test is measuring now (spinner on its tile); empty for none.
+    void setTestingNode(const QString &name);
     // Updates delays for any member named in `delays`; returns true when something changed.
     bool applyDelays(const QHash<QString, int> &delays);
 
@@ -31,11 +37,17 @@ signals:
     void countChanged();
 
 private:
+    QList<int> computeVisible() const;
     void rebuildVisible();
+    // Recomputes the visible rows; resets when the order changed, else reports `changed` rows.
+    void refreshVisible(const QList<int> &changedAll, const QList<int> &roles);
     bool accepts(const api::ProxyNode &n) const;
 
     QList<api::ProxyNode> m_all;
     QList<int> m_visible;  // indexes into m_all
     QString m_now;
     QString m_filter;
+    QString m_testingNode;
+    Sort m_sort = Sort::Config;
+    bool m_hideDead = false;
 };
