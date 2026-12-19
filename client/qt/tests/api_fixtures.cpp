@@ -21,7 +21,7 @@ extern const char *const k3;
 const char *const k3 = R"({"节点名":182,"另一个":0})";
 extern const char *const k4;
 const char *const k4 = R"({"uploadTotal":10,"downloadTotal":20,"items":[{"id":"a","host":"google.com",
-            "destination":"1.2.3.4:443","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com",
+            "destination":"1.2.3.4:443","source":"192.168.250.93:51000","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com",
             "chains":["节点","组"],"upload":1,"download":2,"upSpeed":3,"downSpeed":4,"start":"2026-12-18T10:00:00Z"}]})";
 extern const char *const k5;
 const char *const k5 = R"([{"type":"DOMAIN-SUFFIX","payload":"bilibili.com",

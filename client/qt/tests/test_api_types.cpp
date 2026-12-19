@@ -82,6 +82,7 @@ private slots:
         QCOMPARE(s.items.size(), 1);
         QCOMPARE(s.items[0].chains, (QStringList{"节点", "组"}));
         QCOMPARE(s.items[0].downSpeed, qint64(4));
+        QCOMPARE(s.items[0].source, QString("192.168.250.93:51000"));
         QVERIFY(parseConnections("not json").items.isEmpty());
         const auto r = rulesFromJson(QJsonDocument::fromJson(fx::k5).array());
         QCOMPARE(r[0].source, QString("enhancement:rules"));

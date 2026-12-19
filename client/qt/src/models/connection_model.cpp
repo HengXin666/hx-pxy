@@ -174,6 +174,7 @@ QVariantMap ConnectionModel::get(const QString &id) const {
     return {{"connId", c.id},
             {"host", host},
             {"destination", c.destination},
+            {"source", c.source},
             {"network", c.network},
             {"process", c.process},
             {"rule", c.rule},

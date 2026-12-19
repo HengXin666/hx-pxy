@@ -85,6 +85,7 @@ struct Connection {
     // "HTTP", "Socks5") and port; empty / 0 from an older daemon
     QString inbound, inboundType;
     int inboundPort = 0;
+    QString source;  // host:port the connection came from, empty when unknown
     qint64 upload = 0, download = 0, upSpeed = 0, downSpeed = 0;
     QDateTime start;
 

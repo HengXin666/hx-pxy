@@ -1,6 +1,6 @@
 // Detail panel for one connection, sliding in from the right of the 连接 table (Mihomo Party style): host with
 // its product mark, the full chain as chips (rule → group → … → node), rule and payload, process, network,
-// destination, upload / download totals and rates, start time and age, and 关闭连接. It re-reads its one row
+// source, destination, upload / download totals and rates, start time and age, and 关闭连接. It re-reads its one row
 // (ConnectionModel.get) after each snapshot only while open; a connection that ends stays shown as 已结束.
 import QtQuick
 import QtQuick.Layouts
@@ -157,6 +157,7 @@ Rectangle {
 
         KeyValueRow { Layout.fillWidth: true; key: "规则"; value: (drawer.d.rule || "—") + (drawer.d.rulePayload ? "  " + drawer.d.rulePayload : ""); mono: true }
         KeyValueRow { Layout.fillWidth: true; key: "进程"; value: drawer.d.process || "—" }
+        KeyValueRow { Layout.fillWidth: true; key: "来源"; value: drawer.d.source || "—"; mono: true; copyable: true }
         KeyValueRow { Layout.fillWidth: true; key: "目标"; value: drawer.d.destination || "—"; mono: true; copyable: true }
         KeyValueRow { Layout.fillWidth: true; key: "开始"; value: (drawer.d.startText || "—") + " · " + drawer.age(drawer.d.start) + "前"; mono: true }
 
