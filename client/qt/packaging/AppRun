@@ -1,0 +1,11 @@
+#!/bin/sh
+# AppImage entry. Qt finds plugins and QML through these paths (linuxdeploy-plugin-qt deploys them under usr/);
+# the libraries carry an $ORIGIN rpath, LD_LIBRARY_PATH is a fallback. The client strips all of these from the
+# environment of the hx-pxyd it starts, because this mount point changes on every run.
+HERE="$(dirname "$(readlink -f "$0")")"
+export APPDIR="${APPDIR:-$HERE}"
+export QT_PLUGIN_PATH="$HERE/usr/plugins"
+export QML_IMPORT_PATH="$HERE/usr/qml"
+export QML2_IMPORT_PATH="$HERE/usr/qml"
+export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$HERE/usr/bin/hx-pxy-client" "$@"
