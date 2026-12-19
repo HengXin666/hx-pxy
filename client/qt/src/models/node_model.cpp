@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "models/brand_match.h"
+
 NodeModel::NodeModel(QObject *parent) : QAbstractListModel(parent) {}
 
 int NodeModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_visible.size()); }
@@ -26,21 +28,24 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const {
         if (n.type == QLatin1String("direct") || n.type == QLatin1String("reject")) return QString();
         return delayText(n.delay, tested);
     case SelectedRole: return n.name == m_now;
-    case TestingRole: return m_pending.contains(n.name);
+    case TestingRole: return m_pending.contains(n.name) || m_single.contains(n.name);
+    case FlagRole: return brand::flagOf(n.name);
+    case LabelRole: return brand::withoutFlag(n.name);
+    case BrandRole: return brand::forName(n.name);
     default: return {};
     }
 }
 
 QHash<int, QByteArray> NodeModel::roleNames() const {
     return {{NameRole, "name"},   {TypeRole, "type"},          {UdpRole, "udp"},          {DelayRole, "delay"},
-            {AliveRole, "alive"}, {DelayTextRole, "delayText"}, {SelectedRole, "selected"}, {TestingRole, "testing"}};
+            {AliveRole, "alive"}, {DelayTextRole, "delayText"}, {SelectedRole, "selected"}, {TestingRole, "testing"},
+            {FlagRole, "flag"},   {LabelRole, "label"},         {BrandRole, "brand"}};
 }
 
 bool NodeModel::accepts(const api::ProxyNode &n) const {
     if (m_hideDead && n.name != m_now && !n.alive && n.type != QLatin1String("direct") && n.type != QLatin1String("reject"))
         return false;
-    return m_filter.isEmpty() || n.name.contains(m_filter, Qt::CaseInsensitive) ||
-           n.type.contains(m_filter, Qt::CaseInsensitive);
+    return m_parsed.accepts(n);
 }
 
 QList<int> NodeModel::computeVisible() const {
@@ -87,16 +92,27 @@ void NodeModel::setView(Sort sort, bool hideDead) {
     refreshVisible({}, {});
 }
 
-void NodeModel::setPending(const QSet<QString> &names) {
-    if (names == m_pending) return;
-    QList<int> changed;
-    for (int i = 0; i < m_all.size(); ++i)
-        if (names.contains(m_all.at(i).name) != m_pending.contains(m_all.at(i).name)) changed << i;
-    m_pending = names;
-    for (int i : changed) {
+void NodeModel::emitTesting(const QSet<QString> &before) {
+    for (int i = 0; i < m_all.size(); ++i) {
+        const QString &name = m_all.at(i).name;
+        if (before.contains(name) == (m_pending.contains(name) || m_single.contains(name))) continue;
         const int row = int(m_visible.indexOf(i));
         if (row >= 0) emit dataChanged(index(row), index(row), {TestingRole});
     }
+}
+
+void NodeModel::setPending(const QSet<QString> &names) {
+    if (names == m_pending) return;
+    const QSet<QString> before = m_pending + m_single;
+    m_pending = names;
+    emitTesting(before);
+}
+
+void NodeModel::setSingleTesting(const QSet<QString> &names) {
+    if (names == m_single) return;
+    const QSet<QString> before = m_pending + m_single;
+    m_single = names;
+    emitTesting(before);
 }
 
 void NodeModel::setNodes(const QList<api::ProxyNode> &nodes, const QString &now) {
@@ -126,11 +142,9 @@ void NodeModel::setNodes(const QList<api::ProxyNode> &nodes, const QString &now)
 
 void NodeModel::setFilter(const QString &text) {
     if (text == m_filter) return;
-    beginResetModel();
     m_filter = text;
-    rebuildVisible();
-    endResetModel();
-    emit countChanged();
+    m_parsed = NodeFilter::parse(text);
+    refreshVisible({}, {});
 }
 
 bool NodeModel::applyDelays(const QHash<QString, int> &delays) {

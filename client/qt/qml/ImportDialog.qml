@@ -30,17 +30,24 @@ Dialog {
     }
 
     title: "从 Clash Verge 导入"
-    text: "导入 profiles.yaml 里的远程 / 本地订阅及其增强链, 全局 Merge.yaml / Script.js, 每组已选节点, 以及 verge.yaml 的端口与系统代理开关。重复导入按 Verge uid 覆盖, 不会产生重复。"
+    text: "订阅, 增强层, 每组所选节点与端口设置; 可重复导入, 不会重复"
     iconName: "download"
     dialogWidth: 560
 
-    Text { text: "Verge 数据目录"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+    RowLayout {
+        spacing: Theme.space1
+        Text { text: "Verge 数据目录"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+        InfoTip {
+            text: "读取 profiles.yaml (订阅与增强链), 全局 Merge.yaml / Script.js 与 verge.yaml (端口, 系统代理)。\n"
+                  + "默认 ~/.local/share/io.github.clash-verge-rev.clash-verge-rev; 重复导入按 Verge uid 覆盖。"
+        }
+    }
     TextField {
         id: dirField
         Layout.fillWidth: true
         iconName: "folder"
         font.family: Theme.fontMono
-        placeholderText: "~/.local/share/io.github.clash-verge-rev.clash-verge-rev (留空用默认)"
+        placeholderText: "留空 = 默认位置"
     }
     Card {
         visible: dlg.summary !== null

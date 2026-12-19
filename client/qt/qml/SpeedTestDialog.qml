@@ -17,7 +17,7 @@ Dialog {
     function mbps(v) { return (v * 8 / 1e6).toFixed(1) + " Mbps"; }
 
     title: "网速测试"
-    text: "经所选节点下载测试文件, 最多 " + backend.prefs.speedTestMaxMB + " MB 或 " + backend.prefs.speedTestSeconds + " 秒"
+    text: "最多 " + backend.prefs.speedTestMaxMB + " MB / " + backend.prefs.speedTestSeconds + " 秒"
     iconName: "gauge"
     dialogWidth: 560
     onClosed: if (st.running) st.cancel()
@@ -71,6 +71,9 @@ Dialog {
         legend: false
         series: [{ name: "下载", values: dlg.st.series, color: Theme.chart2 }]
         label: v => dlg.rate(v)
+        yTickBase: 1024
+        // a progress sample about every 250 ms: name the slot by seconds since the start
+        xLabel: (index, count) => (index * 0.25).toFixed(1) + "s"
     }
 
     ProgressBar {

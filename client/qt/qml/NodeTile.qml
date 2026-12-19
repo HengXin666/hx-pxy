@@ -1,0 +1,160 @@
+// One node in a group's grid: flag or product mark, name, protocol tag (+ UDP), latency pill (click = test only
+// this node, spinner while it measures). The current node carries a brand border, tint and check that ease in.
+// Keyboard: Tab focus, Enter / Space select, T tests, the menu key opens the node menu. flash() pulses a ring
+// (定位当前节点).
+import QtQuick
+import QtQuick.Controls.Basic as B
+import QtQuick.Layouts
+import HxUi
+
+B.AbstractButton {
+    id: tile
+    property string name
+    property string label: name
+    property string flag: ""
+    property string brand: ""
+    property string type: ""
+    property bool udp: false
+    property int delay: 0
+    property bool alive: true
+    property bool testing: false
+    property bool selected: false
+    property bool selectable: true
+    signal testRequested()
+    signal menuRequested()
+
+    readonly property bool plain: type === "direct" || type === "reject"
+    function flash() { flashAnim.restart(); }
+
+    implicitHeight: 56
+    hoverEnabled: true
+    focusPolicy: Qt.StrongFocus
+    Accessible.name: name + (selected ? " (当前)" : "")
+    Keys.onPressed: e => {
+        if (e.key === Qt.Key_T && !tile.plain) { tile.testRequested(); e.accepted = true; }
+        else if (e.key === Qt.Key_Menu) { tile.menuRequested(); e.accepted = true; }
+    }
+    scale: pressed ? 0.98 : 1
+    Behavior on scale { NumberAnimation { duration: Theme.durFast; easing.type: Easing.OutCubic } }
+
+    background: Rectangle {
+        radius: Theme.radiusMd
+        color: tile.selected ? Theme.brandSoft : tile.hovered ? Theme.hover : Theme.card
+        border.width: tile.selected ? 1.5 : 1
+        border.color: tile.selected ? Theme.brand : tile.hovered ? Theme.borderStrong : Theme.border
+        Behavior on color { ColorAnimation { duration: Theme.durBase } }
+        Behavior on border.color { ColorAnimation { duration: Theme.durBase } }
+        // accent bar on the current node, grows in from the middle
+        Rectangle {
+            x: 0
+            width: 3
+            radius: 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            height: tile.selected ? parent.height - 18 : 0
+            color: Theme.brand
+            visible: height > 0.5
+            Behavior on height { NumberAnimation { duration: Theme.durBase; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
+        }
+        Rectangle {
+            id: flashRing
+            anchors.fill: parent
+            anchors.margins: -3
+            radius: Theme.radiusMd + 3
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.brand
+            opacity: 0
+            SequentialAnimation {
+                id: flashAnim
+                loops: Theme.reducedMotion ? 1 : 2
+                NumberAnimation { target: flashRing; property: "opacity"; to: 1; duration: Theme.reducedMotion ? 0 : 180 }
+                NumberAnimation { target: flashRing; property: "opacity"; to: 0; duration: Theme.reducedMotion ? 900 : 380 }
+            }
+        }
+        FocusRing { shown: tile.visualFocus; radius: Theme.radiusMd + 3 }
+    }
+
+    contentItem: RowLayout {
+        spacing: Theme.space2
+        // flag emoji, else the product mark, else a letter tile
+        Item {
+            Layout.preferredWidth: 24
+            Layout.preferredHeight: 24
+            Text {
+                anchors.centerIn: parent
+                visible: tile.flag !== ""
+                text: tile.flag
+                font.pixelSize: 19
+            }
+            BrandIcon {
+                anchors.centerIn: parent
+                visible: tile.flag === ""
+                name: tile.label
+                brand: tile.brand
+                colored: true
+                size: tile.brand !== "" ? 20 : 22
+            }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 3
+            Text {
+                Layout.fillWidth: true
+                text: tile.label
+                color: Theme.foreground
+                font.pixelSize: Theme.fontBody
+                font.weight: tile.selected ? Font.DemiBold : Font.Normal
+                elide: Text.ElideRight
+            }
+            Row {
+                spacing: 4
+                Rectangle {
+                    width: typeText.implicitWidth + 8
+                    height: 15
+                    radius: 4
+                    color: Theme.muted
+                    border.color: Theme.border
+                    Text {
+                        id: typeText
+                        anchors.centerIn: parent
+                        text: tile.type
+                        color: Theme.mutedForeground
+                        font.pixelSize: 10
+                        font.family: Theme.fontMono
+                    }
+                }
+                Text {
+                    visible: tile.udp && !tile.plain
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "UDP"
+                    color: Theme.textFaint
+                    font.pixelSize: 10
+                    font.family: Theme.fontMono
+                }
+            }
+        }
+        Icon {
+            name: "circle-check"
+            size: 14
+            color: Theme.brand
+            opacity: tile.selected ? 1 : 0
+            scale: tile.selected ? 1 : 0.4
+            Layout.preferredWidth: tile.selected ? 14 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.durBase } }
+            Behavior on scale { NumberAnimation { duration: Theme.durBase; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeSpring } }
+        }
+        LatencyPill {
+            visible: !tile.plain
+            size: "sm"
+            delay: tile.alive ? tile.delay : -1
+            testing: tile.testing
+            enabled: backend.connected
+            onClicked: tile.testRequested()
+        }
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: tile.menuRequested()
+    }
+}

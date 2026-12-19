@@ -26,8 +26,14 @@ AppWindow {
         { t: "连接", i: "arrow-up-down" },
         { t: "规则", i: "list" },
         { t: "日志", i: "terminal" },
-        { t: "设置", i: "settings" }
+        { t: "设置", i: "settings" },
+        { t: "拓扑", i: "network" },
+        { t: "测试", i: "gauge" }
     ]
+    // sidebar order (page indices stay stable for navigate(int), Ctrl+N and the tray)
+    readonly property var proxyNav: [1, 8, 2]
+    readonly property var trafficNav: [3, 7, 4, 5]
+    property Item navTarget: null // the selected sidebar row (null: 设置 in the footer)
 
     closeHides: trayAvailable
     titleText: live ? "配置 「" + backend.profiles.activeName + "」" : ""
@@ -37,7 +43,7 @@ AppWindow {
     Binding {
         target: backend
         property: "wantConnections"
-        value: win.visible && win.visibility !== Window.Minimized && (win.page === 0 || win.page === 3)
+        value: win.visible && win.visibility !== Window.Minimized && (win.page === 0 || win.page === 3 || win.page === 7)
     }
 
     // 悬浮网速窗 (设置 → 桌面): HX-UI-Qt SpeedBar, a small always-on-top window; double click shows this window.
@@ -64,14 +70,19 @@ AppWindow {
         function onToast(text, error) { win.toast(text, error ? "error" : "success"); }
     }
 
-    // Screenshot mode drives the UI through this (ScreenshotRunner).
+    // Screenshot mode drives the UI through this (ScreenshotRunner). Pages load lazily; screenshot mode loads them
+    // synchronously, so the page's item exists right after `page` is set.
     function prepareShot(name) {
-        profilesPage.closeOverlays();
-        proxiesPage.closeOverlays();
+        profilesHost.item?.closeOverlays();
+        proxiesHost.item?.closeOverlays();
+        testsHost.item?.closeOverlays();
         win.clearToasts();
         const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
-                      "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6 };
+                      "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6,
+                      topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8 };
         page = map[name] !== undefined ? map[name] : 0;
+        const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
+        if (name.startsWith("tests")) testsHost.item.demo(name);
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
@@ -82,9 +93,11 @@ AppWindow {
         backend.groups.showHidden = name === "proxies-hidden";
         if (name === "proxies") backend.groups.expandAll(true);
         if (name === "proxies-hidden") backend.groups.expandAll(false); // every header, the hidden one dimmed with its tag
-        rulesPage.demo(name === "rules-expanded");
-        settingsPage.contentY = name === "settings-about" ? Math.max(0, settingsPage.contentHeight - settingsPage.height) : 0;
-        if (name === "settings-mid") settingsPage.contentY = Math.max(0, (settingsPage.contentHeight - settingsPage.height) / 2);
+        rulesHost.item?.demo(name === "rules-expanded");
+        if (settingsPage) {
+            settingsPage.contentY = name === "settings-about" ? Math.max(0, settingsPage.contentHeight - settingsPage.height) : 0;
+            if (name === "settings-mid") settingsPage.contentY = Math.max(0, (settingsPage.contentHeight - settingsPage.height) / 2);
+        }
     }
 
     Shortcut { sequences: ["Ctrl+1"]; onActivated: win.page = 0 }
@@ -136,49 +149,128 @@ AppWindow {
         }
     ]
 
+    // a sidebar row bound to one page; the row on screen for the current page becomes navTarget
+    // (inline components do not see this file's ids, so the window state comes in through properties)
+    component NavItem: SidebarItem {
+        id: nav
+        required property int p
+        property int page: 0
+        property var pages: []
+        property bool sliding: false
+        readonly property bool current: page === p
+        signal pick(int p)
+        signal becameCurrent(Item item)
+        text: pages[p].t
+        iconName: pages[p].i
+        // while the indicator slides the row stays plain; it takes the selected look when the pill lands
+        selected: current && !sliding
+        onClicked: pick(p)
+        onCurrentChanged: if (current) becameCurrent(nav)
+        Component.onCompleted: if (current) becameCurrent(nav)
+    }
+
     sidebar: Sidebar {
         appName: "HX-Pxy"
         appIcon: "qrc:/icons/hx-pxy-256.png"
         onHeaderClicked: win.page = 0
         SidebarSection { text: "代理" }
+        NavItem {
+            id: firstNav
+            p: 0
+            page: win.page; pages: win.pages; sliding: navPill.sliding
+            onPick: p => win.page = p
+            onBecameCurrent: item => win.navTarget = item
+            // the sliding selection pill; a child of the first row (z under it), so every later row draws over it
+            Rectangle {
+                id: navPill
+                readonly property bool sliding: slide.running
+                z: -1
+                x: 0
+                width: firstNav.width
+                height: win.navTarget ? win.navTarget.height : firstNav.height
+                // follows the selected row; with 设置 selected (null) it stays where it was
+                Binding on y {
+                    when: win.navTarget !== null
+                    value: win.navTarget ? win.navTarget.y - firstNav.y : 0
+                    restoreMode: Binding.RestoreNone
+                }
+                radius: Theme.radiusSm
+                color: Theme.brandSoft
+                opacity: win.navTarget && sliding ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.durFast } }
+                Behavior on y { NumberAnimation { id: slide; duration: Theme.durBase; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
+                Rectangle {
+                    width: 3
+                    height: parent.height * 0.5
+                    radius: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Theme.brand
+                }
+            }
+        }
         Repeater {
-            model: 3
-            delegate: SidebarItem {
-                required property int index
-                text: win.pages[index].t
-                iconName: win.pages[index].i
-                selected: win.page === index
-                count: index === 1 && backend.groups.count > 0 ? backend.groups.count : -1
-                onClicked: win.page = index
+            model: win.proxyNav
+            delegate: NavItem {
+                required property int modelData
+                p: modelData
+                page: win.page; pages: win.pages; sliding: navPill.sliding
+                onPick: p => win.page = p
+                onBecameCurrent: item => win.navTarget = item
+                count: p === 1 && backend.groups.count > 0 ? backend.groups.count : -1
             }
         }
         SidebarSection { text: "流量" }
         Repeater {
-            model: 3
-            delegate: SidebarItem {
-                required property int index
-                readonly property int p: index + 3
-                text: win.pages[p].t
-                iconName: win.pages[p].i
-                selected: win.page === p
+            model: win.trafficNav
+            delegate: NavItem {
+                required property int modelData
+                p: modelData
+                page: win.page; pages: win.pages; sliding: navPill.sliding
+                onPick: p => win.page = p
+                onBecameCurrent: item => win.navTarget = item
                 count: p === 3 && backend.wantConnections && backend.connectionModel.count > 0 ? backend.connectionModel.count
                      : p === 4 && backend.ruleGroups.total > 0 ? backend.ruleGroups.total : -1
-                onClicked: win.page = p
             }
         }
         footer: [
             SidebarItem {
-                text: backend.connected ? "已连接 hx-pxyd" : "未连接"
+                text: backend.connected ? "已连接" : "未连接"
                 iconName: backend.connected ? "plug" : "unplug"
+                badge: backend.connected ? "" : "!"
+                badgeTone: "danger"
                 onClicked: win.page = 6
             },
             SidebarItem {
+                readonly property bool current: win.page === 6
                 text: win.pages[6].t
                 iconName: win.pages[6].i
-                selected: win.page === 6
+                selected: current
                 onClicked: win.page = 6
+                onCurrentChanged: if (current) win.navTarget = null
             }
         ]
+    }
+
+    // One page slot: loads on first visit (asynchronously outside screenshot mode) and stays loaded; switching
+    // fades the new page in with a short rise and fades the old one out. A page off screen is invisible, so
+    // anything a page polls on `visible` stops. Theme.dur* are 0 with reduced motion.
+    component PageHost: Loader {
+        id: host
+        property bool current: false
+        property bool wanted: false
+        anchors.fill: parent
+        active: current || wanted
+        asynchronous: !screenshotMode
+        onCurrentChanged: if (current) wanted = true
+        opacity: current && status === Loader.Ready ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity {
+            NumberAnimation { duration: host.current ? Theme.durBase : Theme.durFast; easing.type: Easing.OutCubic }
+        }
+        transform: Translate {
+            y: host.current ? 0 : 10
+            Behavior on y { NumberAnimation { duration: Theme.durBase; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
+        }
     }
 
     ColumnLayout {
@@ -198,17 +290,19 @@ AppWindow {
             onAction: backend.reconnect()
         }
 
-        StackLayout {
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: win.page
-            OverviewPage { onNavigate: p => win.page = p }
-            ProxiesPage { id: proxiesPage }
-            ProfilesPage { id: profilesPage }
-            ConnectionsPage {}
-            RulesPage { id: rulesPage }
-            LogsPage {}
-            SettingsPage { id: settingsPage }
+            clip: true
+            PageHost { current: win.page === 0; sourceComponent: Component { OverviewPage { onNavigate: p => win.page = p } } }
+            PageHost { id: proxiesHost; current: win.page === 1; sourceComponent: Component { ProxiesPage {} } }
+            PageHost { id: profilesHost; current: win.page === 2; sourceComponent: Component { ProfilesPage {} } }
+            PageHost { current: win.page === 3; sourceComponent: Component { ConnectionsPage {} } }
+            PageHost { id: rulesHost; current: win.page === 4; sourceComponent: Component { RulesPage {} } }
+            PageHost { current: win.page === 5; sourceComponent: Component { LogsPage {} } }
+            PageHost { id: settingsHost; current: win.page === 6; sourceComponent: Component { SettingsPage {} } }
+            PageHost { current: win.page === 7; sourceComponent: Component { TopologyPage { onNavigate: p => win.page = p } } }
+            PageHost { id: testsHost; current: win.page === 8; sourceComponent: Component { TestsPage {} } }
         }
     }
 }

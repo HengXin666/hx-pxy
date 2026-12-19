@@ -10,6 +10,32 @@
 #include <QStringList>
 #include <functional>
 
+// In-flight requests shared by every URL run, so testing several groups at once (they share most nodes) still
+// keeps at most `cap` delay probes open. A run takes a slot per request and gives it back on its answer or cancel.
+class LatencyBudget : public QObject {
+    Q_OBJECT
+public:
+    explicit LatencyBudget(int cap, QObject *parent = nullptr) : QObject(parent), m_cap(qMax(1, cap)) {}
+    bool take() {
+        if (m_used >= m_cap) return false;
+        ++m_used;
+        return true;
+    }
+    void give(int n = 1) {
+        m_used = qMax(0, m_used - n);
+        if (n > 0) emit freed();
+    }
+    int used() const { return m_used; }
+    int cap() const { return m_cap; }
+
+signals:
+    void freed();
+
+private:
+    int m_cap;
+    int m_used = 0;
+};
+
 class LatencyRun : public QObject {
     Q_OBJECT
 public:
@@ -24,6 +50,8 @@ public:
 
     LatencyRun(QString group, QStringList nodes, int cap, Request request, QObject *parent = nullptr);
 
+    // Shares `budget` with other runs (nullptr: only this run's own cap applies). Call before start().
+    void setBudget(LatencyBudget *budget);
     void start();
     // Stops now: no new requests, pending spinners clear, finished(true); late answers are ignored.
     void cancel();
@@ -46,6 +74,7 @@ private:
     void finish(bool canceled);
 
     QString m_group;
+    LatencyBudget *m_budget = nullptr;
     QStringList m_queue;
     int m_cap;
     Request m_request;

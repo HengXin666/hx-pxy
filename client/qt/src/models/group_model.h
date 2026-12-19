@@ -51,6 +51,9 @@ public:
     void setTesting(const QString &group, bool on);
     // progress text in the header and the members still being measured (spinners)
     void setProgress(const QString &group, const QString &progress, const QSet<QString> &pending);
+    // a single-node test (latency pill click) started / ended: its tile spins in every group that holds it
+    void setNodeTesting(const QString &node, bool on);
+    bool nodeTesting(const QString &node) const { return m_single.contains(node); }
     // member names in config order, and the group's current selection ("" when unknown)
     QStringList memberNames(const QString &group) const;
     QString nowOf(const QString &group) const;
@@ -105,4 +108,5 @@ private:
     bool m_showHidden = false;
     QHash<QString, int> m_overlay;          // sticky real-latency results by node name
     QHash<QString, QString> m_progress;     // group -> "3/18"
+    QSet<QString> m_single;                 // nodes a single-node test is measuring
 };

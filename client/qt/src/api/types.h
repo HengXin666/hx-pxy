@@ -81,6 +81,10 @@ QList<Group> groupsFromJson(const QJsonArray &a);
 struct Connection {
     QString id, host, destination, network, process, rule, rulePayload;
     QStringList chains;
+    // where it entered Mihomo (CLIENT_API §3.4): listener name ("DEFAULT-MIXED"), Mihomo's inbound type ("Tun",
+    // "HTTP", "Socks5") and port; empty / 0 from an older daemon
+    QString inbound, inboundType;
+    int inboundPort = 0;
     qint64 upload = 0, download = 0, upSpeed = 0, downSpeed = 0;
     QDateTime start;
 

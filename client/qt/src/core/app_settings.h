@@ -36,6 +36,12 @@ public:
     int latencyTimeoutMs() const;
     void setLatencyTimeoutMs(int ms);
 
+    // 测试 page items as JSON (core/site_items.h), empty = the defaults; per-request timeout
+    QByteArray siteTests() const;
+    void setSiteTests(const QByteArray &json);
+    int siteTestTimeoutMs() const;
+    void setSiteTestTimeoutMs(int ms);
+
     bool autostart() const;
     void setAutostart(bool on);
 

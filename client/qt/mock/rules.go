@@ -24,6 +24,11 @@ func (s *server) seedRules() {
 	add("DomainSuffix", "claude.ai", "CLAUDE", "global:merge")
 	add("DomainSuffix", "bilibili.com", "DIRECT", "enhancement:rules")
 	add("RuleSet", "openai", "CLAUDE", "profile")
+	add("DomainSuffix", "netflix.com", "🎥 Netflix", "profile")
+	add("DomainSuffix", "nflxvideo.net", "🎥 Netflix", "profile")
+	add("DomainSuffix", "youtube.com", "📹 YouTube", "profile")
+	add("DomainKeyword", "telegram", "良心云", "profile")
+	add("GeoSite", "github", "良心云", "profile")
 	for i := 0; i < 312; i++ {
 		d := biliDomains[i%len(biliDomains)]
 		if i >= len(biliDomains) {

@@ -312,6 +312,9 @@ type controllerConnections struct {
 			DestinationPort string `json:"destinationPort"`
 			Host            string `json:"host"`
 			Process         string `json:"process"`
+			Type            string `json:"type"`
+			InboundName     string `json:"inboundName"`
+			InboundPort     string `json:"inboundPort"`
 		} `json:"metadata"`
 	} `json:"connections"`
 }
@@ -326,6 +329,7 @@ func (m *Manager) Connections(ctx context.Context) (clientprofile.ConnectionsSna
 		Items: make([]clientprofile.Connection, 0, len(payload.Connections)),
 	}
 	for _, item := range payload.Connections {
+		inboundPort, _ := strconv.Atoi(item.Metadata.InboundPort) // Mihomo sends ports as strings
 		destination := item.Metadata.DestinationIP
 		if item.Metadata.DestinationPort != "" {
 			destination = destination + ":" + item.Metadata.DestinationPort
@@ -337,6 +341,7 @@ func (m *Manager) Connections(ctx context.Context) (clientprofile.ConnectionsSna
 			ID: item.ID, Host: item.Metadata.Host, Destination: destination, Network: item.Metadata.Network,
 			Process: item.Metadata.Process, Rule: item.Rule, RulePayload: item.RulePayload,
 			Chains: append([]string{}, item.Chains...), Upload: item.Upload, Download: item.Download, Start: item.Start,
+			Inbound: item.Metadata.InboundName, InboundType: item.Metadata.Type, InboundPort: inboundPort,
 		})
 	}
 	return snapshot, nil
