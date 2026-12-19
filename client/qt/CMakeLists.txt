@@ -14,6 +14,16 @@ endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Qml Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.8)
 
+# HX-UI-Qt: the shared HX component library (AppWindow, Sidebar, Card, DataTable, HxUpdater, ...). Every
+# generic component comes from it; this app keeps only its pages and a few composite views.
+# Local development against a checkout: -DFETCHCONTENT_SOURCE_DIR_HXUIQT=/path/to/HX-UI-Qt
+include(FetchContent)
+FetchContent_Declare(HxUiQt
+    GIT_REPOSITORY https://github.com/HengXin666/HX-UI-Qt.git
+    GIT_TAG        v0.1.0
+    GIT_SHALLOW    TRUE)
+FetchContent_MakeAvailable(HxUiQt)
+
 # Single version source: project(VERSION) -> hxpxy_version.h (About/设置, updater, --version).
 configure_file(src/app_version.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/hxpxy_version.h @ONLY)
 
@@ -42,11 +52,6 @@ add_library(hxpxy_core STATIC
     src/tray/tray_icon_renderer.cpp src/tray/tray_icon_renderer.h
     src/daemon/launch_plan.cpp src/daemon/launch_plan.h
     src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h
-    # AppImage self-update; TO BE MOVED to HX-UI-Qt (shared with HXLoLi-Studio)
-    src/update/version.cpp src/update/version.h
-    src/update/github.cpp src/update/github.h
-    src/update/installer.cpp src/update/installer.h
-    src/update/updater.cpp src/update/updater.h
 )
 target_include_directories(hxpxy_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hxpxy_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent)
@@ -58,8 +63,6 @@ qt_add_executable(hx-pxy-client
     src/app/screenshot_runner.cpp src/app/screenshot_runner.h
     src/tray/tray_controller.cpp src/tray/tray_controller.h
 )
-# the generated QML type registration includes <speed_chart.h> by bare name
-target_include_directories(hx-pxy-client PRIVATE src/ui)
 target_compile_options(hx-pxy-client PRIVATE -Wall -Wextra)
 
 file(GLOB HXPXY_QML CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml)
@@ -69,15 +72,13 @@ foreach(f ${HXPXY_QML})
     # place every file at the module root, next to qmldir and the C++ types
     set_source_files_properties(${f} PROPERTIES QT_RESOURCE_ALIAS ${n})
 endforeach()
-set_source_files_properties(qml/Theme.qml qml/Icons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(hx-pxy-client
     URI HxPxy
     VERSION 1.0
-    SOURCES
-        src/ui/speed_chart.cpp src/ui/speed_chart.h
     QML_FILES ${HXPXY_QML}
 )
 target_link_libraries(hx-pxy-client PRIVATE hxpxy_core Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+hxui_link(hx-pxy-client)
 
 # App icon: window icon and tray fallback come from :/icons; the hicolor copies serve the .desktop entry.
 set(HXPXY_ICON_SIZES 16 32 48 64 128 256 512)
@@ -96,7 +97,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live updater daemon_launcher)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

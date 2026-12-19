@@ -11,6 +11,7 @@
 #   HXPXY_APPIMAGE_TOOLS  cache dir for the downloaded tools and mihomo (default $BUILD_DIR/tools)
 #   QMAKE                 qmake of the Qt to deploy (default: qmake6 or qmake on PATH; $QT_ROOT_DIR/bin/qmake)
 #   GO                    go binary (default: go on PATH)
+#   FETCHCONTENT_SOURCE_DIR_HXUIQT  build against a local HX-UI-Qt checkout instead of fetching the pinned tag
 set -euo pipefail
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -93,7 +94,8 @@ main() {
     qmake="$(find_qmake)"
     qt_prefix="$("${qmake}" -query QT_INSTALL_PREFIX)"
     cmake -S "${QT_SRC}" -B "${BUILD_DIR}/qt" -G Ninja -DCMAKE_BUILD_TYPE=Release -DHXPXY_TESTS=OFF \
-        -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH="${qt_prefix}"
+        -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH="${qt_prefix}" \
+        ${FETCHCONTENT_SOURCE_DIR_HXUIQT:+-DFETCHCONTENT_SOURCE_DIR_HXUIQT="${FETCHCONTENT_SOURCE_DIR_HXUIQT}"}
     cmake --build "${BUILD_DIR}/qt"
     DESTDIR="${APPDIR}" cmake --install "${BUILD_DIR}/qt"
 
@@ -120,7 +122,10 @@ main() {
         cd "${BUILD_DIR}"
         export APPIMAGE_EXTRACT_AND_RUN=1 # CI runners have no FUSE
         export ARCH VERSION QMAKE="${qmake}"
-        export QML_SOURCES_PATHS="${QT_SRC}/qml"
+        # HX-UI-Qt is linked statically, but its QML imports Qt modules (Shapes, Effects, ...) the app's own
+        # QML never names: scan its sources too so those Qt modules get deployed
+        export QML_SOURCES_PATHS="${QT_SRC}/qml:${BUILD_DIR}/qt/_deps/hxuiqt-src/src/qml"
+        [ -n "${FETCHCONTENT_SOURCE_DIR_HXUIQT:-}" ] && QML_SOURCES_PATHS="${QT_SRC}/qml:${FETCHCONTENT_SOURCE_DIR_HXUIQT}/src/qml"
         export EXTRA_PLATFORM_PLUGINS="${platforms}"
         local qtlibs
         qtlibs="$("${qmake}" -query QT_INSTALL_LIBS)"

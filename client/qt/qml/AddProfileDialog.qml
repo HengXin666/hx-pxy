@@ -1,11 +1,10 @@
 // Add a profile: a remote subscription (URL + refresh interval) or a local Clash YAML
 import QtQuick
 import QtQuick.Layouts
+import HxUi
 
-HxDialog {
+Dialog {
     id: dlg
-    title: "添加配置"
-    width: 520
     property string kind: "remote"
     property string error: ""
     property bool busy: false
@@ -19,6 +18,14 @@ HxDialog {
         content.text = "";
         open();
     }
+    function submit() {
+        busy = true;
+        error = "";
+        if (kind === "remote")
+            backend.addRemoteProfile(nameField.text.trim(), urlField.text.trim(), parseInt(intervalField.text) || 0);
+        else
+            backend.addLocalProfile(nameField.text.trim(), content.text);
+    }
     Connections {
         target: backend
         function onProfileAdded(ok, error) {
@@ -28,49 +35,42 @@ HxDialog {
         }
     }
 
-    Segmented {
-        itemWidth: 96
-        value: dlg.kind
-        options: [{ label: "远程订阅", value: "remote" }, { label: "本地配置", value: "local" }]
-        onPicked: v => dlg.kind = v
+    title: "添加配置"
+    text: dlg.kind === "remote" ? "订阅按间隔自动更新; 节点与规则来自订阅, 自己的改动放进增强层" : "粘贴一份 Clash / Mihomo YAML"
+    iconName: dlg.kind === "remote" ? "cloud" : "file-text"
+    dialogWidth: 540
+
+    SegmentedControl {
+        size: "sm"
+        model: [{ text: "远程订阅", icon: "cloud" }, { text: "本地配置", icon: "file-text" }]
+        currentIndex: dlg.kind === "remote" ? 0 : 1
+        onActivated: i => {
+            dlg.kind = i === 0 ? "remote" : "local";
+            currentIndex = Qt.binding(() => dlg.kind === "remote" ? 0 : 1);
+        }
     }
-    Text { text: "名称"; color: Theme.mutedForeground; font.pixelSize: 12 }
-    FieldBox { id: nameField; Layout.fillWidth: true; placeholder: dlg.kind === "remote" ? "例如 良心云" : "例如 本地测试" }
-    Text { visible: dlg.kind === "remote"; text: "订阅地址"; color: Theme.mutedForeground; font.pixelSize: 12 }
-    FieldBox { id: urlField; visible: dlg.kind === "remote"; Layout.fillWidth: true; mono: true; placeholder: "https://…" }
+    Text { text: "名称"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+    TextField { id: nameField; Layout.fillWidth: true; placeholderText: dlg.kind === "remote" ? "例如 良心云" : "例如 本地测试" }
+    Text { visible: dlg.kind === "remote"; text: "订阅地址"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+    TextField { id: urlField; visible: dlg.kind === "remote"; Layout.fillWidth: true; iconName: "link"; font.family: Theme.fontMono; placeholderText: "https://…" }
     RowLayout {
         visible: dlg.kind === "remote"
-        spacing: 8
-        Text { text: "自动更新间隔"; color: Theme.mutedForeground; font.pixelSize: 12 }
-        FieldBox { id: intervalField; implicitWidth: 90; mono: true; text: "1440"; field.validator: IntValidator { bottom: 0; top: 100000 } }
-        Text { text: "分钟 (0 = 不自动更新)"; color: Theme.textFaint; font.pixelSize: 12 }
+        spacing: Theme.space2
+        Text { text: "自动更新间隔"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+        TextField { id: intervalField; implicitWidth: 90; font.family: Theme.fontMono; text: "1440"; validator: IntValidator { bottom: 0; top: 100000 } }
+        Text { text: "分钟 (0 = 不自动更新)"; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
     }
-    Text { visible: dlg.kind === "local"; text: "配置内容 (Clash / Mihomo YAML)"; color: Theme.mutedForeground; font.pixelSize: 12 }
-    CodeEditor { id: content; visible: dlg.kind === "local"; Layout.fillWidth: true; Layout.preferredHeight: 220 }
-    Text {
-        visible: dlg.error.length > 0
-        Layout.fillWidth: true
-        text: dlg.error
-        color: Theme.destructive
-        font.pixelSize: 12
-        wrapMode: Text.Wrap
-    }
-    footer: [
-        Item { Layout.fillWidth: true },
-        PillButton { text: "取消"; onClicked: dlg.close() },
-        PillButton {
+    CodeEditor { id: content; visible: dlg.kind === "local"; Layout.fillWidth: true; Layout.preferredHeight: 220; placeholderText: "mixed-port: 7890\nproxies: …" }
+    Banner { Layout.fillWidth: true; shown: dlg.error.length > 0; tone: "error"; text: dlg.error }
+
+    buttons: [
+        Button { text: "取消"; kind: "ghost"; onClicked: dlg.close() },
+        Button {
             text: "添加"
-            kind: "accent"
-            busy: dlg.busy
-            enabled: nameField.text.trim().length > 0 && (dlg.kind === "local" || urlField.text.trim().length > 0)
-            onClicked: {
-                dlg.busy = true;
-                dlg.error = "";
-                if (dlg.kind === "remote")
-                    backend.addRemoteProfile(nameField.text.trim(), urlField.text.trim(), parseInt(intervalField.text) || 0);
-                else
-                    backend.addLocalProfile(nameField.text.trim(), content.text);
-            }
+            kind: "primary"
+            loading: dlg.busy
+            enabled: !dlg.busy && nameField.text.trim().length > 0 && (dlg.kind === "local" || urlField.text.trim().length > 0)
+            onClicked: dlg.submit()
         }
     ]
 }
