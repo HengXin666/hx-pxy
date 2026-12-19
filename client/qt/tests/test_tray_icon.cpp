@@ -55,8 +55,8 @@ private slots:
     void contrast() {
         const double onDark = meanLuma(tray::renderSpeedIcon(999, 999999, 32, {true, true}));
         const double onLight = meanLuma(tray::renderSpeedIcon(999, 999999, 32, {false, true}));
-        // coloured digits (amber / teal) narrow the gap the old white / black ink had; brighter on dark panels still
-        QVERIFY2(onDark > onLight + 12, qPrintable(QStringLiteral("%1 vs %2").arg(onDark).arg(onLight)));
+        // coloured digits narrow the gap and its size depends on the font the runner has; lineColours pins the palette
+        QVERIFY2(onDark > onLight, qPrintable(QStringLiteral("%1 vs %2").arg(onDark).arg(onLight)));
     }
     // Widget colours (2026-12-19, 0.2.1): the upload line is amber (red > blue), the download line teal (blue > red).
     void lineColours() {
