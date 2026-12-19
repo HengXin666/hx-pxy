@@ -26,7 +26,8 @@ HX-BCP 等下游服务直接用这个管理口; AppImage 另带一个 client 形
   所以"API 不得新建组"护栏 (`guard.go`) 对它同样生效: 令牌文件桌面用户的任何进程都能读.
 - **发现**: `GET /api/v1/system/info` 对本机调用者免鉴权, 新增 `profile`, `features` (已注册服务族, 含 `client`, `events`),
   `revision`, 以及只给本机调用者的 `client_token_file` 绝对路径. Qt 先探 19090: features 含 `client` 且令牌文件可读 → 直接用;
-  令牌不可读且没有 `HX_PXY_CLIENT_TOKEN_FILE` → 启动内置守护进程 (19390); 老守护进程没有 features → 退回 `/api/v1/client/status` 探测.
+  令牌不可读且没有 `HX_PXY_CLIENT_TOKEN_FILE` → 启动内置守护进程 (19390); 老守护进程没有 features → 只在内置端口 19390 上退回 `/api/v1/client/status` 探测 (401/404); 其它端口没有 features 一律当 Server —
+  老的 server 形态 (HX-webx 托管的 19090) 的全局鉴权在路由前对 `/api/v1/client/*` 也回 401, 曾被误认成客户端 (2026-12-19, 0.2.1).
 - **全局事件** (`internal/api/events.go`): `GET /api/v1/events` 推 `state {revision, kind, id}`; 中间件 `trackWrites` 在认证之内,
   `/api/v1/*` 非 GET 且 2xx 时 `revision+1`. revision 起点是启动时的毫秒时间戳 (重启不回退, 在 JS 安全整数内); 每个流有界缓冲 64,
   慢读者丢积压改发一次 `kind:"*"` (全量重载); 最多 32 个流. `auth/*`, `terminal/*`, `mcp` 不计.
@@ -61,4 +62,5 @@ internal/api/unify_test.go (本机令牌: 环回/转发头/非环回/终端/护�
 internal/dataplane/mihomo/compiler_client_layer_test.go (合并, 冲突降级, 源失败降级, 预校验仍报冲突);
 internal/adopt/adopt_test.go (dry-run 不写, 重新封存, 幂等, 源目录逐字节不变, 拒绝运行中的守护进程, Verge uid 冲突);
 internal/instance/running_test.go; internal/config/config_test.go; cmd/hx-pxyd/adopt_test.go;
-client/qt/tests/test_daemon_launcher.cpp (19090 优先, 令牌不可读回退 19390, system/info 解析).
+client/qt/tests/test_daemon_launcher.cpp (19090 优先, 令牌不可读回退 19390, system/info 解析,
+`defaultProberOldServerIsNotClient`: 假的老 server 守护进程对一切 /api/v1/* 回 401, 断言判成 Server 且不探 client/status).
