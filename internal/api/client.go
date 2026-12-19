@@ -53,6 +53,9 @@ type ClientService interface {
 	RefreshRuleProvider(context.Context, string) (clientprofile.RuleProvider, error)
 	BestOfGroup(context.Context, string, clientprofile.DelayRequest, *uint64) (clientprofile.BestResult, error)
 	RealDelay(context.Context, string, clientprofile.DelayRequest) (clientprofile.RealDelayResult, error)
+	HiddenGroups(context.Context) (clientprofile.HiddenGroups, error)
+	SetGroupHidden(context.Context, string, bool, *uint64) (clientprofile.HiddenGroups, error)
+	DeleteGroup(context.Context, string, *uint64) (clientprofile.DeleteGroupResult, error)
 	SpeedTest(context.Context, clientprofile.SpeedTestRequest, func(clientprofile.SpeedTestStart), func(clientprofile.SpeedSample)) (clientprofile.SpeedResult, error)
 }
 
@@ -158,7 +161,14 @@ func (s *Server) writeClientError(writer http.ResponseWriter, request *http.Requ
 	writer.Header().Set("X-HX-Revision", strconv.FormatUint(s.client.Revision(), 10))
 	var compileErr *clientprofile.CompileError
 	var fetchErr *clientprofile.FetchError
+	var referenced *clientprofile.GroupReferencedError
 	switch {
+	case errors.As(err, &referenced):
+		// the references are data the confirm dialog lists, not a message to parse
+		writeJSON(writer, http.StatusConflict, map[string]any{"error": map[string]any{
+			"code": "group_referenced", "message": referenced.Error(), "request_id": requestID(request),
+			"group": referenced.Group, "references": referenced.References, "total": referenced.Total,
+		}})
 	case errors.Is(err, clientprofile.ErrRevisionConflict):
 		s.writeAPIError(writer, request, http.StatusConflict, "revision_conflict", "state changed; reload and retry")
 	case errors.Is(err, clientprofile.ErrNotFound):

@@ -120,6 +120,7 @@ func (s *server) routes(m *http.ServeMux) {
 	}))
 	s.profileRoutes(m)
 	s.groupRoutes(m)
+	s.groupEditRoutes(m)
 	m.HandleFunc("GET "+prefix+"/connections", s.read(func(*http.Request) any { return s.connections() }))
 	m.HandleFunc("DELETE "+prefix+"/connections/{id}", s.write(func(w http.ResponseWriter, r *http.Request, _ obj) (any, bool) {
 		id := r.PathValue("id")
@@ -138,7 +139,7 @@ func (s *server) routes(m *http.ServeMux) {
 	}))
 	m.HandleFunc("GET "+prefix+"/rules", s.read(func(*http.Request) any { return s.rules }))
 	s.ruleRoutes(m)
-	m.HandleFunc("GET "+prefix+"/traffic", s.read(func(*http.Request) any { return obj{"up": s.lastUp, "down": s.lastDown} }))
+	m.HandleFunc("GET "+prefix+"/traffic", s.read(func(*http.Request) any { return s.trafficView() }))
 	s.testRoutes(m)
 	m.HandleFunc("GET "+prefix+"/events", s.events)
 }

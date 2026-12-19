@@ -1,7 +1,7 @@
 // mockserver: hx-pxy client profile API (docs/CLIENT_API.md) in memory, for developing and screenshotting the Qt client.
 // Standard library only. Run: go run ./client/qt/mock [-addr 127.0.0.1:19390] [-token-file path] [-foreign-tun] [-tun-reason no_capability]
 // Files: main.go (types, seed), state.go (events, views), http.go (plumbing, core routes), profiles.go, groups.go,
-// tests.go (real latency, 优选, speed test), rules.go (grouped rules, providers).
+// tests.go (real latency, 优选, speed test), rules.go (grouped rules, providers), group_edit.go (hide / delete groups, traffic split).
 package main
 
 import (
@@ -93,6 +93,7 @@ type server struct {
 	providers []obj
 	lastUp    int64
 	lastDown  int64
+	hidden    map[string][]string // profile id -> hidden group names
 }
 
 const prefix = "/api/v1/client"
@@ -107,7 +108,8 @@ func main() {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	s := &server{token: hex.EncodeToString(b), mode: "rule", sysProxy: true, enh: map[string]string{},
-		nodes: map[string]*node{}, subs: map[chan [2]string]map[string]bool{}}
+		nodes: map[string]*node{}, subs: map[chan [2]string]map[string]bool{},
+		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}}
 	if *foreign {
 		s.foreign = []string{"Meta"}
 	}
@@ -201,9 +203,16 @@ func (s *server) newConn() *conn {
 	if mrand.Intn(5) == 0 {
 		rule, payload = "MATCH", ""
 	}
+	chains := []string{g.Now, g.Name}
+	switch r := mrand.Intn(20); {
+	case r < 7: // bilibili, CN CIDR, … straight out
+		chains, rule, payload = []string{"DIRECT"}, "GEOIP", "CN"
+	case r == 7:
+		chains, rule, payload = []string{"REJECT"}, "RULE-SET", "reject"
+	}
 	return &conn{ID: fmt.Sprintf("c%06d-%04x", s.connSeq, mrand.Intn(65535)), Host: h,
 		Destination: fmt.Sprintf("%d.%d.%d.%d:443", 20+mrand.Intn(200), mrand.Intn(255), mrand.Intn(255), 1+mrand.Intn(254)),
 		Network:     []string{"tcp", "tcp", "tcp", "udp"}[mrand.Intn(4)], Process: procs[mrand.Intn(len(procs))], Rule: rule, RulePayload: payload,
-		Chains: []string{g.Now, g.Name}, Upload: int64(mrand.Intn(200000)), Download: int64(mrand.Intn(5000000)),
+		Chains: chains, Upload: int64(mrand.Intn(200000)), Download: int64(mrand.Intn(5000000)),
 		Start: time.Now().Add(-time.Duration(mrand.Intn(3600)) * time.Second).UTC().Format(time.RFC3339)}
 }

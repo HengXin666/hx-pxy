@@ -113,7 +113,11 @@ func (s *Service) Groups(ctx context.Context) ([]Group, error) {
 	if err := s.requireDataplane(); err != nil {
 		return nil, err
 	}
-	return s.dataplane.ClientGroups(ctx)
+	groups, err := s.dataplane.ClientGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.markHidden(ctx, groups), nil
 }
 
 // SelectGroup selects a member and remembers it for the active profile.
