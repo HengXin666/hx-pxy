@@ -8,24 +8,36 @@ import (
 // AutoUpdateInterval is how often RunAutoUpdate looks for due profiles.
 const AutoUpdateInterval = time.Minute
 
+// autoUpdateState is RunAutoUpdate's memory of its own attempts, owned by
+// that one goroutine.
+type autoUpdateState struct {
+	attempted map[string]time.Time
+	failures  map[string]int
+}
+
+func newAutoUpdateState() *autoUpdateState {
+	return &autoUpdateState{attempted: map[string]time.Time{}, failures: map[string]int{}}
+}
+
 // RunAutoUpdate refreshes remote profiles whose autoUpdateMinutes elapsed,
 // one at a time, until ctx ends. A failed refresh keeps the previous content
-// and is retried on the profile's next interval, not in a tight loop.
+// and is retried after 1, 5 and 15 minutes (never later than the profile's
+// interval), then on the interval; a success returns to the interval.
 func (s *Service) RunAutoUpdate(ctx context.Context) error {
 	ticker := time.NewTicker(AutoUpdateInterval)
 	defer ticker.Stop()
-	attempted := make(map[string]time.Time)
+	state := newAutoUpdateState()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			s.refreshDue(ctx, attempted)
+			s.refreshDue(ctx, state)
 		}
 	}
 }
 
-func (s *Service) refreshDue(ctx context.Context, attempted map[string]time.Time) {
+func (s *Service) refreshDue(ctx context.Context, state *autoUpdateState) {
 	profiles, err := s.profiles(ctx)
 	if err != nil {
 		s.logger.Warn("list client profiles for auto update failed", "component", "clientprofile", "error", err)
@@ -40,19 +52,26 @@ func (s *Service) refreshDue(ctx context.Context, attempted map[string]time.Time
 			continue
 		}
 		interval := time.Duration(profile.AutoUpdateMinutes) * time.Minute
-		last := profile.UpdatedAt
-		if tried := attempted[profile.ID]; tried.After(last) {
-			last = tried
+		due := profile.UpdatedAt.Add(interval)
+		if tried, ok := state.attempted[profile.ID]; ok && tried.After(profile.UpdatedAt) {
+			due = tried.Add(retryDelay(state.failures[profile.ID], interval))
 		}
-		if now.Sub(last) < interval {
+		if now.Before(due) {
 			continue
 		}
-		attempted[profile.ID] = now
+		state.attempted[profile.ID] = now
 		view, err := s.RefreshProfile(ctx, profile.ID, nil)
-		if err != nil {
-			s.logger.Warn("client profile auto update failed", "component", "clientprofile", "profile", profile.ID, "error", err)
-		} else if view.LastError != "" {
-			s.logger.Warn("client profile auto update kept previous content", "component", "clientprofile", "profile", profile.ID, "reason", view.LastError)
+		switch {
+		case err != nil:
+			state.failures[profile.ID]++
+			s.logger.Warn("client profile auto update failed", "component", "clientprofile", "profile", profile.ID,
+				"error", err, "failures", state.failures[profile.ID])
+		case view.LastError != "":
+			state.failures[profile.ID]++
+			s.logger.Warn("client profile auto update kept previous content", "component", "clientprofile", "profile", profile.ID,
+				"reason", view.LastError, "failures", state.failures[profile.ID])
+		default:
+			delete(state.failures, profile.ID)
 		}
 	}
 }
