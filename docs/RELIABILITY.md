@@ -112,6 +112,13 @@ Listener 与顶层 mixed / socks / http 端口等就绪; `/api/v1/dataplane/stat
 兜底不可行或失败时没有数据面: 客户端层把桌面系统代理恢复成原值, 不指向没人听的端口, 存储的开关不变;
 数据面恢复服务后按开关重新写入。
 
+TUN 缺能力 (#51 R5, #71): AppImage 更新后 Mihomo 二进制是新 inode, 没有 setcap 的 CAP_NET_ADMIN, 存储的 TUN
+开关却还开着; 原先编译仍写 `tun.enable: true`, Mihomo 建不了 TUN, 等就绪超时, 整个 Apply 回滚到同样带 TUN 的上一版,
+用户断网。现在每次编译都复查 (与开 TUN 时的检查同一套逻辑: 外部托管或 root 视为有能力): 缺能力时文档关掉 TUN,
+其余端口照常起来, `/api/v1/dataplane/status.tun_withheld` 为 `no_capability`, 开始让出时打一条 warn。
+看护发现能力回来 (用户重跑 setcap) 后重做一次 Apply, 计入与 `foreign_tun` 共用的独立窗口, 不做无界重试。
+Qt 客户端据此提示重新授权是后续工作。
+
 ---
 
 ## 5. systemd 服务规范

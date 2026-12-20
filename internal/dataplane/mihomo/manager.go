@@ -57,6 +57,10 @@ type Status struct {
 	// this process and Mihomo serves the active.yaml an earlier run left;
 	// LastError keeps the Apply failure. Empty otherwise. See last_known_good.go.
 	Degraded string `json:"degraded,omitempty"`
+	// TUNWithheld is why the running document leaves off the client TUN the
+	// profile turns on ("foreign_tun", "no_capability"); empty otherwise.
+	// See compiler_client.go tunBlocker.
+	TUNWithheld string `json:"tun_withheld,omitempty"`
 }
 
 type Manager struct {
@@ -255,6 +259,7 @@ func NewManager(
 	manager.controllerSocket = manager.controllerSocketPath()
 	manager.compiler.setControllerSocket(manager.controllerSocket)
 	manager.compiler.foreignTUNs = liveForeignTUNs
+	manager.compiler.tunCapable = manager.mihomoCanCreateTUN
 	manager.resolveBinary(binary)
 	manager.status = Status{
 		Available:       manager.available,
@@ -315,6 +320,7 @@ func (m *Manager) applyDesiredLocked(ctx context.Context) error {
 		}
 	}
 	m.recordClientLayerLocked(compiled.ClientLayerError)
+	m.recordTUNWithheldLocked(compiled.TUNWithheld)
 	m.bypass.publish(compiled.TUNBypassDomains)
 	m.withheld.set(compiled.WithheldEntries)
 	if m.entrySink != nil {

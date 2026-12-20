@@ -29,17 +29,25 @@ func (m *Manager) tunAvailability(_ context.Context) clientprofile.TUNAvailabili
 		return clientprofile.TUNAvailability{Reason: clientprofile.TUNReasonForeignTUN, Foreign: foreign}
 	}
 	m.mu.Lock()
-	binaryPath, available, external := m.binary, m.available, m.externalProcess
+	capable := m.mihomoCanCreateTUN()
 	m.mu.Unlock()
-	// A systemd managed data plane gets its capabilities from its unit, which
-	// this process cannot read; trust the operator's unit there.
-	if external || os.Geteuid() == 0 {
-		return clientprofile.TUNAvailability{Available: true}
-	}
-	if !available || !binaryHasCapability(binaryPath, capNetAdmin) {
+	if !capable {
 		return clientprofile.TUNAvailability{Reason: clientprofile.TUNReasonNoCapability}
 	}
 	return clientprofile.TUNAvailability{Available: true}
+}
+
+// mihomoCanCreateTUN reports whether the Mihomo this Manager runs holds
+// CAP_NET_ADMIN, reading the binary's capability xattr afresh each call (an
+// update swaps the inode). It reads only fields NewManager fixes and must
+// not lock: the compiler calls it (Compiler.tunCapable) while Apply holds m.mu.
+func (m *Manager) mihomoCanCreateTUN() bool {
+	// A systemd managed data plane gets its capabilities from its unit, which
+	// this process cannot read; trust the operator's unit there.
+	if m.externalProcess || os.Geteuid() == 0 {
+		return true
+	}
+	return m.available && binaryHasCapability(m.binary, capNetAdmin)
 }
 
 // liveForeignTUNs lists the foreign TUN devices up on this host now.

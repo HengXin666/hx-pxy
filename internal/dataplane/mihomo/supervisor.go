@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 )
 
 // Supervisor 负责维护 Mihomo 数据面的可用性。
@@ -184,11 +186,12 @@ func (m *Manager) retryApplyLocked(ctx context.Context) {
 	m.logger.Info("Mihomo applied by supervisor", "pid", m.status.PID)
 }
 
-// restoreWithheldTUNLocked 在外来 TUN (Clash Verge 的 Mihomo) 消失后重做 Apply,
-// 让被让出的客户端 TUN 自己回来。失败时 Apply 已回滚到在跑的文档, 重试计入
-// 独立窗口: 用尽也不熔断数据面, 只是不再试。
+// restoreWithheldTUNLocked 在客户端 TUN 被让出的原因消失后重做 Apply, 让它自己回来:
+// foreign_tun 是外来 TUN (Clash Verge 的 Mihomo) 消失, no_capability 是 Mihomo 重新拿到
+// CAP_NET_ADMIN (用户对更新后的二进制重跑了 setcap)。失败时 Apply 已回滚到在跑的文档,
+// 重试计入独立窗口: 用尽也不熔断数据面, 只是不再试。
 func (m *Manager) restoreWithheldTUNLocked(ctx context.Context) {
-	if !m.lastCompiled.TUNWithheld || m.compiler.foreignTUNs == nil || len(m.compiler.foreignTUNs()) > 0 {
+	if m.lastCompiled.TUNWithheld == "" || m.compiler.tunBlocker() != "" {
 		return
 	}
 	if m.sup != nil {
@@ -198,10 +201,20 @@ func (m *Manager) restoreWithheldTUNLocked(ctx context.Context) {
 		}
 		m.sup.tunRetries = append(m.sup.tunRetries, time.Now())
 	}
-	m.logger.Info("Foreign TUN is gone; applying again to bring the client TUN back")
+	m.logger.Info("The client TUN can come up again; applying to bring it back", "withheld", m.lastCompiled.TUNWithheld)
 	if err := m.applyLocked(ctx); err != nil {
 		m.logger.Warn("Supervisor TUN restore failed", "error", err)
 	}
+}
+
+// recordTUNWithheldLocked 记下被接受的文档为何让出客户端 TUN; 因缺 CAP_NET_ADMIN
+// 让出时只在刚开始让出那次打一条 warn。
+func (m *Manager) recordTUNWithheldLocked(reason string) {
+	if reason == clientprofile.TUNReasonNoCapability && m.status.TUNWithheld != reason {
+		m.logger.Warn("Mihomo lacks CAP_NET_ADMIN; running without the client TUN until it is granted again",
+			"binary", m.binary)
+	}
+	m.status.TUNWithheld = reason
 }
 
 // restoreConflictedPortsLocked 在被占端口空出后重做一次 Apply。只在端口确实
