@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	"github.com/HengXin666/hx-pxy/internal/store"
 	"github.com/HengXin666/hx-pxy/internal/systemsettings"
 )
@@ -60,12 +61,51 @@ func TestClientTUNStaysOffWhileAForeignTUNIsUp(t *testing.T) {
 	if tun := out["tun"].(map[string]any); tun["enable"] != false || compiled.TUNDevice != "" {
 		t.Fatalf("tun = %v device = %q, want TUN off while a foreign TUN is up", tun, compiled.TUNDevice)
 	}
+	if compiled.TUNWithheld != clientprofile.TUNReasonForeignTUN {
+		t.Fatalf("TUNWithheld = %q, want %q", compiled.TUNWithheld, clientprofile.TUNReasonForeignTUN)
+	}
 
 	compiler.foreignTUNs = func() []string { return nil }
 	if compiled, err = compiler.Compile(context.Background()); err != nil {
 		t.Fatalf("Compile() = %v", err)
 	}
-	if compiled.TUNDevice != managedTUNDevice {
-		t.Fatalf("device = %q, want the TUN back once the foreign TUN is gone", compiled.TUNDevice)
+	if compiled.TUNDevice != managedTUNDevice || compiled.TUNWithheld != "" {
+		t.Fatalf("device = %q withheld = %q, want the TUN back once the foreign TUN is gone", compiled.TUNDevice, compiled.TUNWithheld)
+	}
+}
+
+// #51 R5: an AppImage update replaces the Mihomo binary with a new inode that
+// lacks the setcap CAP_NET_ADMIN. The stored TUN switch must not keep the
+// whole document from applying: the TUN is left off, the reason is
+// no_capability, and every port the profile asks for is still there.
+func TestClientTUNStaysOffWhileMihomoLacksCapability(t *testing.T) {
+	compiler, err := NewCompiler(clientTestRepository(t), plaintextCipher{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	compiler.SetClientSource(staticClientSource{document: clientTestDocument()})
+	capable := false
+	compiler.tunCapable = func() bool { return capable }
+	compiled, err := compiler.Compile(context.Background())
+	if err != nil {
+		t.Fatalf("Compile() = %v", err)
+	}
+	out := decodeDocument(t, compiled.YAML)
+	if tun := out["tun"].(map[string]any); tun["enable"] != false || compiled.TUNDevice != "" {
+		t.Fatalf("tun = %v device = %q, want TUN off without CAP_NET_ADMIN", tun, compiled.TUNDevice)
+	}
+	if compiled.TUNWithheld != clientprofile.TUNReasonNoCapability {
+		t.Fatalf("TUNWithheld = %q, want %q", compiled.TUNWithheld, clientprofile.TUNReasonNoCapability)
+	}
+	if out["mixed-port"] != 7897 || out["socks-port"] != 7898 {
+		t.Fatalf("mixed-port = %v socks-port = %v, want the profile ports kept", out["mixed-port"], out["socks-port"])
+	}
+
+	capable = true
+	if compiled, err = compiler.Compile(context.Background()); err != nil {
+		t.Fatalf("Compile() = %v", err)
+	}
+	if compiled.TUNDevice != managedTUNDevice || compiled.TUNWithheld != "" {
+		t.Fatalf("device = %q withheld = %q, want the TUN back once the capability is granted", compiled.TUNDevice, compiled.TUNWithheld)
 	}
 }
