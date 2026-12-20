@@ -270,7 +270,9 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
 - `mixed-port` 等入站端口取客户端设置 (导入时取自 Verge), `allow-lan` 默认 false
 - `external-controller` 只由控制面管理 (Unix Socket), 订阅里的值丢弃; 前端不直连
 - `mode` 取 §3.1
-- TUN 开: `tun.enable=true, stack=mixed, auto-route=true, auto-detect-interface=true, dns-hijack=[any:53]`, 设备名 `hx-pxy-tun`
+- TUN 开: hx-pxy 拥有 `enable=true, device=hx-pxy-tun, auto-route=true, auto-detect-interface=true` 与 `iproute2-*` (表 2468 / 规则 9100);
+  `route-exclude-address`, `exclude-interface`, `exclude-uid`, `dns-hijack` 取 profile 与 hx-pxy 的并集 (至少 `any:53`, 私有网段, libvirt, 共存 TUN 的网段);
+  `strict-route`, `auto-redirect` 固定为 false; 其余键 (`mtu`, `stack`, `inet6-address`, `route-address` ...) 沿用 profile 的 `tun`, 没写时 `mtu=1500, stack=mixed`
 - 规则表最前插入 `PROCESS-NAME,hx-pxyd,DIRECT` (控制面自己的外连不进代理); 有诊断监听器 (§3.7) 时为
   `AND,((PROCESS-NAME,hx-pxyd),(NOT,((IN-NAME,hx-diag)))),DIRECT`, 诊断请求照常过规则
 - hx-pxy 自有的监听器, 共享入口, 统一入口 hub 与它们的 `sub-rules` 原样保留, 与 profile 合并;
