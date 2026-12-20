@@ -24,6 +24,7 @@
 /**
  * Qt6 桌面客户端只做 hx-pxyd 的前端, 状态全在守护进程, 列表在 C++ 增量更新
  * .agents/notes/implemented/feature/2026-12-19-qt-desktop-client.md
+ * .agents/notes/implemented/feature/2026-12-20-client-diagnose.md
  */
 Backend::Backend(AppSettings *settings, QObject *parent)
     : QObject(parent),
@@ -43,6 +44,7 @@ Backend::Backend(AppSettings *settings, QObject *parent)
       m_traffic(new TrafficHistory(this)),
       m_prefs(new UiPrefs(this)),
       m_speedTest(new SpeedTest(m_api, m_prefs, this)),
+      m_diagnose(new Diagnose(m_api, this)),
       m_ruleGroups(new RuleGroupModel(this)),
       m_ruleProviders(new RuleProviderModel(this)),
       m_ruleDebounce(new QTimer(this)) {

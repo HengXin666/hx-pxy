@@ -27,6 +27,7 @@ struct Status {
     QString dataplaneVersion;
     QString lastApplyError;
     QStringList foreignTun;
+    bool closeOnSwitch = true;  // switching a group's member closes its old connections (CLIENT_API §3.1)
     bool valid = false;
 
     static Status fromJson(const QJsonObject &o);

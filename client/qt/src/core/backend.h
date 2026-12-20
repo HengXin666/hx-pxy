@@ -17,6 +17,7 @@
 // Full types: moc needs them for the pointer properties QML reads.
 #include "core/app_settings.h"
 #include "core/client_status.h"
+#include "core/diagnose.h"
 #include "core/speed_test.h"
 #include "core/view_prefs.h"
 #include "models/connection_filter.h"
@@ -55,6 +56,7 @@ class Backend : public QObject {
     Q_PROPERTY(AppSettings *settings READ settings CONSTANT)
     Q_PROPERTY(UiPrefs *prefs READ prefs CONSTANT)
     Q_PROPERTY(SpeedTest *speedTest READ speedTest CONSTANT)
+    Q_PROPERTY(Diagnose *diagnose READ diagnose CONSTANT)
     Q_PROPERTY(RuleGroupModel *ruleGroups READ ruleGroups CONSTANT)
     Q_PROPERTY(RuleProviderModel *ruleProviders READ ruleProviders CONSTANT)
     // the group a sequential 真延迟 run is measuring, empty when none (one run at a time, like the daemon's lock)
@@ -81,6 +83,7 @@ public:
     AppSettings *settings() const { return m_settings; }
     UiPrefs *prefs() const { return m_prefs; }
     SpeedTest *speedTest() const { return m_speedTest; }
+    Diagnose *diagnose() const { return m_diagnose; }
     RuleGroupModel *ruleGroups() const { return m_ruleGroups; }
     RuleProviderModel *ruleProviders() const { return m_ruleProviders; }
     QString realTestGroup() const { return m_realGroup; }
@@ -96,6 +99,8 @@ public:
     Q_INVOKABLE void setMode(const QString &mode);
     Q_INVOKABLE void setTun(bool on);
     Q_INVOKABLE void setSystemProxy(bool on);
+    // PUT /close-on-switch: whether switching a group's member closes the connections through it
+    Q_INVOKABLE void setCloseOnSwitch(bool on);
     Q_INVOKABLE void selectNode(const QString &group, const QString &node);
     Q_INVOKABLE void testNode(const QString &node);
     // --- streaming group tests (backend_latency.cpp): every member's result shows as it arrives ---
@@ -187,6 +192,7 @@ private:
     TrafficHistory *m_traffic;
     UiPrefs *m_prefs;
     SpeedTest *m_speedTest;
+    Diagnose *m_diagnose;
     RuleGroupModel *m_ruleGroups;
     RuleProviderModel *m_ruleProviders;
     QTimer *m_ruleDebounce;

@@ -101,6 +101,9 @@ type server struct {
 	pool      *pool               // /api/v1 server routes (节点, 出口)
 	relay     *relay              // /api/v1 server routes (中转)
 	remotes   *remotes            // /api/v1/remotes (服务器) and the passthrough
+	// keepOnSwitch is closeOnSwitch off (the zero value is the daemon's default: on)
+	keepOnSwitch bool
+	diag         sync.Mutex // one diagnosis at a time, like hx-pxyd
 }
 
 const prefix = "/api/v1/client"
