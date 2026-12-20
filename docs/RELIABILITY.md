@@ -125,6 +125,14 @@ Qt 客户端据此提示重新授权是后续工作。
 时打 warn 列出外来设备并重做 Apply, 编译让出 TUN, `tun_withheld` 为 `foreign_tun`; 外来 TUN 消失后原有的恢复路径
 把 TUN 带回来。只看 `foreign_tun`, 不看 `no_capability` (在跑的 TUN 已有能力); 与恢复共用独立窗口, 不做无界重试。
 
+Apply 期间读状态不阻塞 (#51 R15, #77): Apply 与每轮看护持有 `Manager.mu` 最长十几秒 (`mihomo -t` 15s、
+就绪等待 8s、回滚), 以前 `Status()` 与 UI 轮询的控制器调用 (代理组、连接、流量、延迟测试、TUNAvailability、
+ClientStatus) 也拿这把锁, 桌面 UI 每次 Apply 都卡住。现在每次释放 `m.mu` 都经 `m.unlock()` 把 Status 与被接受
+文档的端点/组/规则来源深拷贝发布到 `atomic.Pointer` 快照 (`status_snapshot.go`); 读方锁空闲时 `TryLock` 刷新
+进程状态 (与以前一致, 能发现子进程退出), 锁被占时直接读快照, 即 Apply 之前的状态。控制器调用只取 socket 路径
+(构造后不变) 后直连 unix socket, 不持锁; `TUNAvailability` 只读构造后不变的字段。Apply、看护、Close、
+ValidateClient 仍按 `m.mu` 串行; 报告锁先于 `m.mu` 的锁序不变 (发布只是原子写, 不取锁)。
+
 ---
 
 ## 5. systemd 服务规范

@@ -24,14 +24,10 @@ type overviewConnection struct {
 }
 
 func (m *Manager) OverviewSnapshot(ctx context.Context) (overview.Snapshot, error) {
-	m.mu.Lock()
-	m.refreshProcessLocked()
-	if !m.isRunningLocked() || !m.status.Running {
-		m.mu.Unlock()
-		return overview.Snapshot{}, ErrNotRunning
+	socketPath, socketErr := m.runningSocket()
+	if socketErr != nil {
+		return overview.Snapshot{}, socketErr
 	}
-	socketPath := m.controllerSocket
-	m.mu.Unlock()
 
 	transport := &http.Transport{
 		Proxy: nil,

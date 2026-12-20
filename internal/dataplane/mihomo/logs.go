@@ -44,10 +44,7 @@ type logIdentity struct {
 }
 
 func (m *Manager) OpenLogStream(ctx context.Context) (proxylog.Reader, error) {
-	m.mu.Lock()
-	m.refreshProcessLocked()
-	running := m.isRunningLocked() && m.status.Running
-	m.mu.Unlock()
+	_, running := m.currentView()
 	if !running {
 		return nil, ErrNotRunning
 	}
@@ -86,14 +83,10 @@ func (m *Manager) OpenLogStream(ctx context.Context) (proxylog.Reader, error) {
 // sends every subscriber all events at or above that level whatever the
 // config's log-level (that one only filters its own stdout).
 func (m *Manager) dialLogSocket(ctx context.Context, level string) (*websocket.Conn, *http.Transport, error) {
-	m.mu.Lock()
-	m.refreshProcessLocked()
-	if !m.isRunningLocked() || !m.status.Running {
-		m.mu.Unlock()
-		return nil, nil, ErrNotRunning
+	socketPath, socketErr := m.runningSocket()
+	if socketErr != nil {
+		return nil, nil, socketErr
 	}
-	socketPath := m.controllerSocket
-	m.mu.Unlock()
 	transport := &http.Transport{
 		Proxy: nil,
 		DialContext: func(dialContext context.Context, _, _ string) (net.Conn, error) {
