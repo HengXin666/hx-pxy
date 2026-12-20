@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,6 +72,9 @@ type Config struct {
 	Runner         Runner
 	// Now is the clock of the read-back cache (readback.go); nil is time.Now.
 	Now func() time.Time
+	// Logger receives the line about a local proxy left out of the
+	// restore record; nil discards it.
+	Logger *slog.Logger
 }
 
 // DefaultConfig reads the XDG locations of the current user.
@@ -94,6 +99,12 @@ func DefaultConfig() (Config, error) {
 	}, nil
 }
 
+// WithLogger returns the config with its logger set.
+func (c Config) WithLogger(logger *slog.Logger) Config {
+	c.Logger = logger
+	return c
+}
+
 // Service applies and restores the system proxy. Calls are serialized.
 type Service struct {
 	config  Config
@@ -116,6 +127,9 @@ func New(config Config) (*Service, error) {
 	}
 	if len(config.Bypass) == 0 {
 		config.Bypass = append([]string(nil), DefaultBypass...)
+	}
+	if config.Logger == nil {
+		config.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 	return &Service{config: config, desktop: detectDesktop(config.CurrentDesktop, config.Runner)}, nil
 }
@@ -200,6 +214,13 @@ func (s *Service) Enable(ctx context.Context, host string, port int) error {
 		record, err := s.capture(ctx)
 		if err != nil {
 			return err
+		}
+		// A loopback proxy in the desktop now is another client's (Verge's
+		// 7897) or a stale one of ours: either is a dead port once hx-pxy
+		// turns the proxy off, so the record keeps "no proxy" instead.
+		if dropped := dropLocalProxy(&record, port); dropped != "" {
+			s.config.Logger.Warn("system proxy restore record treats a local proxy as unset",
+				"component", "sysproxy", "desktop", record.Desktop, "proxy", dropped)
 		}
 		if err := s.writeRecord(record); err != nil {
 			return err

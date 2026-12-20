@@ -22,6 +22,7 @@ func TestTUNFactReadsDocumentAndDevice(t *testing.T) {
 		return device, nil
 	}
 	manager := &Manager{lastCompiled: Compiled{TUNDevice: managedTUNDevice}}
+	manager.publishLocked()
 
 	if got := manager.tunFact(); got != (clientprofile.DataplaneTUN{InDocument: true}) {
 		t.Fatalf("missing device: %+v", got)
@@ -35,7 +36,8 @@ func TestTUNFactReadsDocumentAndDevice(t *testing.T) {
 		t.Fatalf("up device: %+v", got)
 	}
 
-	manager.lastCompiled = Compiled{TUNWithheld: true}
+	manager.lastCompiled = Compiled{TUNWithheld: clientprofile.TUNReasonForeignTUN}
+	manager.publishLocked()
 	device = nil
 	if got := manager.tunFact(); got != (clientprofile.DataplaneTUN{Withheld: true}) {
 		t.Fatalf("withheld: %+v", got)

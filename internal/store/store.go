@@ -19,6 +19,7 @@ type Store struct {
 	db       *sql.DB
 	path     string
 	backupMu sync.Mutex
+	schema   SchemaState
 }
 
 type Status struct {

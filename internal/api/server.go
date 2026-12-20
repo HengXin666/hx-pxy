@@ -112,6 +112,9 @@ type SystemInfo struct {
 	// ClientTokenFile is the local token path; system_info.go shows it to
 	// local callers only, and only with the client layer.
 	ClientTokenFile string `json:"-"`
+	// SchemaNewer: the database schema is newer than this program, which then
+	// serves it read-only (schema_guard.go); writes answer schema_newer.
+	SchemaNewer bool `json:"schema_newer"`
 }
 
 type UpdaterService interface {
@@ -440,7 +443,7 @@ func WithWebRoot(root string) Option {
 func (s *Server) Handler() http.Handler {
 	mux := s.routes()
 	// trackWrites sits inside authentication: only admitted writes count.
-	var handler http.Handler = s.trackWrites(mux)
+	var handler http.Handler = s.trackWrites(s.schemaGuard(mux))
 	if s.auth != nil {
 		s.registerAuthRoutes(mux)
 		handler = s.requireAuth(handler)

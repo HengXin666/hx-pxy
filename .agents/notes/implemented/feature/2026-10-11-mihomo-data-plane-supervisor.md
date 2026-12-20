@@ -92,6 +92,8 @@ kill -9 后       7890=0        <- 端口真的没了
 - 已有被接受的配置时, 看护只复用 active 配置, 不自行改配置; 还没有时它重做的是
   Apply 本身, 配置正确性仍由 Apply 负责。
 - 端口冲突一直不消失时, 10 分钟内最多重做 5 次 Apply, 之后等窗口滑出再试。
+- 接管的 Mihomo 跑的是旧二进制时 (`pending_restart`), 看护在它连接数为 0 或排空超时后用当前二进制重启它,
+  不计入熔断 (2026-12-20-lossless-update-adopt-dataplane.md)。
 
 ## Alternatives considered
 

@@ -6,20 +6,20 @@ import (
 	"testing"
 )
 
-// fakeSystemProxy answers Applied from fixed values.
-type fakeSystemProxy struct {
+// factsSystemProxy answers Applied from fixed values.
+type factsSystemProxy struct {
 	applied    bool
 	err        error
 	host       string
 	port, read int
 }
 
-func (f *fakeSystemProxy) Enable(context.Context, string, int) error { return nil }
-func (f *fakeSystemProxy) Disable(context.Context) error             { return nil }
-func (f *fakeSystemProxy) Pending() bool                             { return false }
-func (f *fakeSystemProxy) Desktop() string                           { return "kde" }
-func (f *fakeSystemProxy) Bypass() []string                          { return nil }
-func (f *fakeSystemProxy) Applied(_ context.Context, host string, port int) (bool, error) {
+func (f *factsSystemProxy) Enable(context.Context, string, int) error { return nil }
+func (f *factsSystemProxy) Disable(context.Context) error             { return nil }
+func (f *factsSystemProxy) Pending() bool                             { return false }
+func (f *factsSystemProxy) Desktop() string                           { return "kde" }
+func (f *factsSystemProxy) Bypass() []string                          { return nil }
+func (f *factsSystemProxy) Applied(_ context.Context, host string, port int) (bool, error) {
 	f.read++
 	f.host, f.port = host, port
 	return f.applied, f.err
@@ -80,7 +80,7 @@ func TestStatusTUNActiveReportsFact(t *testing.T) {
 }
 
 func TestStatusSystemProxyApplied(t *testing.T) {
-	proxy := &fakeSystemProxy{applied: true}
+	proxy := &factsSystemProxy{applied: true}
 	service, _, _ := newTestService(t, WithSystemProxy(proxy))
 	settings := saveSwitches(t, service, false, true)
 
