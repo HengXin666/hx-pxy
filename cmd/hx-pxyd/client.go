@@ -54,7 +54,7 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 	}
 	if proxyConfig, err := sysproxy.DefaultConfig(); err != nil {
 		logger.Warn("system proxy unavailable", "component", "sysproxy", "error", err)
-	} else if proxy, err := sysproxy.New(proxyConfig); err != nil {
+	} else if proxy, err := sysproxy.New(proxyConfig.WithLogger(logger)); err != nil {
 		logger.Warn("system proxy unavailable", "component", "sysproxy", "error", err)
 	} else {
 		options = append(options, clientprofile.WithSystemProxy(proxy))
