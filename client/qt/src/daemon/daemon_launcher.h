@@ -55,9 +55,10 @@ public:
     bool managed() const { return m_plan.managed(); }
     bool tunBusy() const { return m_tunBusy; }
 
-    // 退出 (还原代理): stop the bundled daemon when it is ours (managed), then call done. Blocking, bounded.
+    // 退出 (还原代理): stop the bundled daemon and its Mihomo when they are ours (managed). Blocking, bounded.
     void stopIfManaged();
-    // One time, on request: pkexec setcap on the data-dir mihomo, then restart the daemon so mihomo re-execs.
+    // One time, on request: pkexec setcap on the data-dir mihomo, then restart the daemon and its Mihomo so mihomo
+    // re-execs with the capability.
     Q_INVOKABLE void enableTun();
 
 signals:
@@ -77,6 +78,8 @@ private:
     bool systemdAvailable() const;
     bool unitActive() const;
     void stopDetached();
+    // Asks the next hx-pxyd exit to stop Mihomo too; without it a restart keeps Mihomo and its connections.
+    void requestDataPlaneStop() const;
     QString pidFile() const;
     void waitHealthy(int attemptsLeft);
     void setState(const QString &state, const QString &message);

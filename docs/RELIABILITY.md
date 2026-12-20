@@ -22,12 +22,16 @@
 | 配置编译失败 | 保留当前配置，返回结构化错误 | 写坏生效配置文件 |
 | Mihomo 校验失败 | 不应用候选配置 | 强制重启数据面 |
 | Mihomo 应用后不健康 | 回滚上一版配置 | 继续运行未知状态配置 |
-| 控制面崩溃 | systemd 重启；数据面继续工作 | 控制面退出时主动杀死健康数据面 |
+| 控制面崩溃 | systemd 重启；数据面继续工作，新控制面接管它 (§14.3) | 控制面退出时主动杀死健康数据面 |
 | 数据面崩溃 | systemd 恢复；控制面发出告警 | 无限无退避重启 |
 | SQLite 短暂锁竞争 | busy timeout + 有界重试 | 无界重试或阻塞请求线程 |
 | 磁盘空间不足 | 停止非关键写入和测速，发出告警 | 持续写日志直至磁盘耗尽 |
 | SMTP 不可用 | 保存告警状态并有限重试 | 阻塞核心任务 |
 | 服务器断电 | WAL 恢复，加载最后有效配置 | 依赖内存状态才能启动 |
+| 数据库比程序新 (降级 / 手动跑旧版本) | 不迁移, 只读安全模式, 写请求 503 `schema_newer`, 数据面照常 (#51 R8) | 守护进程拒绝启动, 数据面跟着没了 |
+| 全新安装没有 geo 数据库 | AppImage 内置钉 sha256 的四个 geo 文件, 守护进程启动时只补缺的 (#51 R6) | `mihomo -t` 校验时经未就绪的代理下载导致整份配置失败 |
+| 客户端 profile 直连下载失败 | 经 `hx-fastest` 抓取监听再试一次; 自动更新失败按 1, 5, 15 分钟退避, 之后按间隔 (#51 R16) | 等一整个更新间隔才再试 |
+| 开启系统代理时桌面已指向本机代理 (如 Verge `127.0.0.1:7897`) | 恢复记录把它当作 "未设置" 并记一条 warn 日志 (#51 R17) | 关闭后把桌面指回已退役的本机端口 |
 
 ---
 
@@ -99,6 +103,41 @@ runtime/
 - [ ] 回滚也必须经过校验和健康检查。
 - [ ] 连续回滚失败时停止自动变更并进入人工干预状态。
 - [ ] UI 展示候选配置 diff、校验结果、应用时间和回滚原因。
+
+端口被占 (#51 R1, #67): 发布前逐个探测新端口, 只降级被占的那一个, 不让整个 Apply 失败 (TUN 与其余端口照常起来)。
+客户端 mixed / socks / http 端口挪到上方第一个空闲且文档内未用的端口 (最多试 100 个); 统一入口 hub 被占仍报错,
+走去掉 hub 的回退; 其余 Listener 从文档里拿掉。每个被占端口记进 `/api/v1/dataplane/status.conflicts`
+(含占用进程的 pid / comm, 能查到时), 并打一条 warn。看护发现某个被占端口空出后重做一次 Apply, 端口回到配置值;
+这类重做计入独立窗口, 不做无界重试。
+
+启动兜底 (#51 R7, #69): 启动时 Apply 失败 (编译错误或 `mihomo -t` 拒绝), 且本进程没有被接受的配置、也没有数据面在跑
+(没有接管到上一个 hx-pxyd 留下的 Mihomo) 时, 先用 `mihomo -t` 校验磁盘上的 `active.yaml`, 通过就拉起它, 按其中的
+Listener 与顶层 mixed / socks / http 端口等就绪; `/api/v1/dataplane/status.degraded` 为 `last_known_good`,
+`last_error` 保留原始错误, Apply 的调用方仍收到失败。降级期间看护每轮重做完整 Apply (计入主熔断窗口, 有界),
+降级的 Mihomo 挂了就从同一文件重新拉起 (独立窗口); 任何一次 Apply 成功即热重载替换它并清掉 `degraded`。
+兜底不可行或失败时没有数据面: 客户端层把桌面系统代理恢复成原值, 不指向没人听的端口, 存储的开关不变;
+数据面恢复服务后按开关重新写入。
+
+TUN 缺能力 (#51 R5, #71): AppImage 更新后 Mihomo 二进制是新 inode, 没有 setcap 的 CAP_NET_ADMIN, 存储的 TUN
+开关却还开着; 原先编译仍写 `tun.enable: true`, Mihomo 建不了 TUN, 等就绪超时, 整个 Apply 回滚到同样带 TUN 的上一版,
+用户断网。现在每次编译都复查 (与开 TUN 时的检查同一套逻辑: 外部托管或 root 视为有能力): 缺能力时文档关掉 TUN,
+其余端口照常起来, `/api/v1/dataplane/status.tun_withheld` 为 `no_capability`, 开始让出时打一条 warn。
+看护发现能力回来 (用户重跑 setcap) 后重做一次 Apply, 计入与 `foreign_tun` 共用的独立窗口, 不做无界重试。
+Qt 客户端据此提示重新授权是后续工作。
+
+外来 TUN 后起 (#51 R4, #75): 外来 TUN 原先只在编译时检查; 客户端 TUN 已在跑时 Clash Verge 的 Mihomo 才起 TUN
+(设备如 `Meta`), 它的 ip rule 9000 排在我们的 9100 前面接走整机流量, 没人复查。现在看护在数据面健康的那一轮
+复查 (`supervisor.go` reconcileWithheldTUNLocked): 被接受的文档跑着客户端 TUN 而 `tunBlocker` 报 `foreign_tun`
+时打 warn 列出外来设备并重做 Apply, 编译让出 TUN, `tun_withheld` 为 `foreign_tun`; 外来 TUN 消失后原有的恢复路径
+把 TUN 带回来。只看 `foreign_tun`, 不看 `no_capability` (在跑的 TUN 已有能力); 与恢复共用独立窗口, 不做无界重试。
+
+Apply 期间读状态不阻塞 (#51 R15, #77): Apply 与每轮看护持有 `Manager.mu` 最长十几秒 (`mihomo -t` 15s、
+就绪等待 8s、回滚), 以前 `Status()` 与 UI 轮询的控制器调用 (代理组、连接、流量、延迟测试、TUNAvailability、
+ClientStatus) 也拿这把锁, 桌面 UI 每次 Apply 都卡住。现在每次释放 `m.mu` 都经 `m.unlock()` 把 Status 与被接受
+文档的端点/组/规则来源深拷贝发布到 `atomic.Pointer` 快照 (`status_snapshot.go`); 读方锁空闲时 `TryLock` 刷新
+进程状态 (与以前一致, 能发现子进程退出), 锁被占时直接读快照, 即 Apply 之前的状态。控制器调用只取 socket 路径
+(构造后不变) 后直连 unix socket, 不持锁; `TUNAvailability` 只读构造后不变的字段。Apply、看护、Close、
+ValidateClient 仍按 `m.mu` 串行; 报告锁先于 `m.mu` 的锁序不变 (发布只是原子写, 不取锁)。
 
 ---
 
@@ -315,6 +354,11 @@ readiness 和失败回滚仍全部由安装器执行。非 systemd 本地开发�
 - 破坏性迁移前自动在线备份。
 - 迁移脚本必须在空库、上一正式版本数据库和包含大数据量的数据库上测试。
 - 迁移失败时不启动新版本写服务。
+- 有待执行的迁移时先 `VACUUM INTO <db>.pre-v<目标版本>` (0600, 保留最近 3 份; 同名快照已存在说明上次迁移中途失败, 保留较旧的那份),
+  空库不做快照 (#51 R8)。
+- 库版本 (`schema_migrations` 与 `PRAGMA user_version` 取大) 比程序新时不迁移、不退出: 只读安全模式, 管理写请求返回
+  503 `schema_newer`, `/api/v1/system/info.schema_newer` 与客户端 `/status.schemaNewer` 为 true, 数据面照常按库编译拉起。
+  后台任务 (统计、探测、订阅刷新) 仍会写库, 见 `.agents/notes/implemented/bug-fix/2026-12-20-schema-backup-and-newer-safe-mode.md`。
 
 ### 7.3 备份
 
@@ -391,7 +435,8 @@ readiness 和失败回滚仍全部由安装器执行。非 systemd 本地开发�
 - 每条请求包含 trace ID，不记录完整 Authorization、Cookie 或订阅 URL。
 - 高频连接和流量事件采用采样或聚合，不逐连接写 info 日志。
 - 支持临时提高单模块日志级别并自动恢复。
-- 受管 Mihomo 文件日志必须在线轮转，不得依赖进程重启后清理。
+- 受管 Mihomo 文件日志必须在线轮转，不得依赖进程重启后清理。Mihomo 直接以 `O_APPEND` 写 `mihomo.log`
+  (不经控制面的管道, 控制面退出后它照常写), 控制面在 Apply、看护每个 tick 与拉起时按大小和 24 小时做 copytruncate。
 
 ### 9.2 审计日志
 
@@ -503,7 +548,10 @@ Listener 用户密码的处理取决于数据面能力：若数据面需要明�
 - 进程存在且 PID 与受管实例一致。
 - External Controller 可访问。
 - 当前配置版本与控制面记录一致。
-- 关键 Listener 已监听。
+- 关键 Listener 已监听, 且监听的 socket 属于受管 Mihomo (#51 R2, #67): Linux 上按 `/proc/net/tcp{,6}` 与
+  `/proc/<pid>/fd` 核对 (Mihomo 带 setcap 能力时不可 dump, fd 表读不了, 改看监听 socket 的 uid 是否是自己),
+  别的进程占着同一端口时拨号能通也不算就绪; 看护重启 Mihomo 前发现端口在别的进程手里,
+  改做完整 Apply (按上条降级)。其他平台查不到属主, 仍以能拨通为准。
 - 关键代理组存在。
 - 最近一段时间没有持续重启。
 
@@ -549,6 +597,28 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
 - 失败立即回滚旧数据面版本。
 
 禁止自动追踪 `latest` 并无校验升级。生产配置必须记录精确控制面和数据面版本。
+
+### 14.3 无损更新 (#61; 覆盖 #51 R14 的"控制面重启带走数据面"与 R19 的"kill -9 后孤儿占端口")
+
+受管 Mihomo (非 `--mihomo-external`) 的数据面比控制面活得久:
+
+- Mihomo 在自己的会话里 (`setsid`), 日志写文件而不是控制面的管道; systemd 用户单元用 `KillMode=process`。
+  所以 hx-pxyd 的重启, 崩溃, `kill -9`, run.sh 的 Ctrl+C 都不碰 Mihomo, TUN 与已有连接都在。
+- 拉起后写 `<runtimeDir>/mihomo.pid` (`pid`, `start_time`, `binary`, `version`, `config`)。下一个 hx-pxyd 构造
+  Manager 时核对 pid 存活, start_time 相同, `/proc/<pid>/exe` 是记录的二进制, 控制 socket 应答 `GET /version`,
+  才接管 (`/api/v1/dataplane/status.adopted=true`); 首次 Apply 走 `PUT /configs` 热重载, 端口预检把它的端口当作自己的。
+  记录丢失时 (旧版本被 kill -9) 只接管命令行正好是 `-d <runtimeDir> -f <active.yaml>` 的 mihomo。记录无效就删掉,
+  照旧拉起。
+- hx-pxyd 退出默认留下 Mihomo。只有数据目录里有停止标记 `dataplane.stop-on-exit` 时才连 Mihomo 一起停, 停后删
+  标记与记录; 写标记的是 Qt 托盘「退出 (还原代理)」, 「启用 TUN 权限」, 以及 `run.sh --stop-dataplane`。启动时
+  残留的标记作废。
+- 配置变更 (规则, 订阅, 监听, 组) 一律热重载, 已建立的连接留在原进程。
+- 换 Mihomo 二进制: 接管时记录的二进制路径或版本与当前不同, 或可执行文件已被替换, `pending_restart` 记为
+  `binary_updated`; 看护每个 tick 读 `GET /connections`, 连接数为 0 或超过 `--mihomo-drain-timeout`
+  (`HX_PXY_MIHOMO_DRAIN_TIMEOUT`, 默认 10m, 0 到 24h) 后才用新二进制重启。Mihomo 不能把监听 fd (SCM_RIGHTS /
+  SO_REUSEPORT) 或 TUN 交给另一个进程, 而 AGENTS.md §1 不允许自己写数据转发, 所以这是在不改上游时的诚实做法:
+  排空超时后仍开着的连接会断, TUN 会重建。
+- 只在 Linux 上接管 (`/proc`, pidfd); 其他平台不接管。
 
 ---
 

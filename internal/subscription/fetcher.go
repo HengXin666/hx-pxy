@@ -69,7 +69,7 @@ func (loader *DefaultSourceLoader) Load(
 ) (FetchResult, error) {
 	switch sourceType {
 	case SourceRemote:
-		return loader.loadRemote(ctx, config, condition)
+		return loader.loadRemote(ctx, config, condition, nil)
 	case SourceInline:
 		return FetchResult{
 			Content: []byte(config.Inline),
@@ -89,6 +89,7 @@ func (loader *DefaultSourceLoader) loadRemote(
 	ctx context.Context,
 	config SourceConfig,
 	condition FetchCondition,
+	proxy *url.URL,
 ) (FetchResult, error) {
 	parsedURL, err := url.Parse(config.URL)
 	if err != nil {
@@ -97,13 +98,18 @@ func (loader *DefaultSourceLoader) loadRemote(
 	if err := validateRemoteURL(parsedURL); err != nil {
 		return FetchResult{}, err
 	}
+	if proxy != nil {
+		if err := validateProxiedTarget(parsedURL, config.AllowPrivate); err != nil {
+			return FetchResult{}, err
+		}
+	}
 
 	timeout := defaultFetchTimeout
 	if config.TimeoutSeconds > 0 {
 		timeout = time.Duration(config.TimeoutSeconds) * time.Second
 	}
 	transport := &http.Transport{
-		Proxy:                 nil,
+		Proxy:                 proxyFunc(proxy),
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          8,
 		MaxIdleConnsPerHost:   2,
@@ -112,6 +118,11 @@ func (loader *DefaultSourceLoader) loadRemote(
 		ResponseHeaderTimeout: timeout,
 		ExpectContinueTimeout: time.Second,
 		DialContext: func(dialContext context.Context, network, address string) (net.Conn, error) {
+			if proxy != nil && address == proxy.Host {
+				// The loopback fetch listener itself, the one private
+				// address a proxied load dials.
+				return loader.dialer.DialContext(dialContext, network, address)
+			}
 			return loader.dialContext(dialContext, network, address, config.AllowPrivate)
 		},
 	}
@@ -123,7 +134,13 @@ func (loader *DefaultSourceLoader) loadRemote(
 			if len(via) >= maximumRedirects {
 				return errors.New("subscription redirect limit exceeded")
 			}
-			return validateRemoteURL(request.URL)
+			if err := validateRemoteURL(request.URL); err != nil {
+				return err
+			}
+			if proxy != nil {
+				return validateProxiedTarget(request.URL, config.AllowPrivate)
+			}
+			return nil
 		},
 	}
 
