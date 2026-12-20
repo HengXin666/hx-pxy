@@ -74,6 +74,13 @@ func (c *Compiler) loadClientDocument(ctx context.Context, override *clientprofi
 	if err != nil {
 		return nil, err
 	}
+	// The stored TUN switch was checked when it was turned on, not now: a
+	// foreign TUN that came up since (another Mihomo client) would fight ours
+	// over the host routes, so the running document leaves the TUN off while
+	// one is up and the status reports foreign_tun.
+	if document.TUN && c.foreignTUNs != nil && len(c.foreignTUNs()) > 0 {
+		document.TUN = false
+	}
 	return &document, nil
 }
 
@@ -327,7 +334,7 @@ func applyClientOverrides(document map[string]any, client clientprofile.Document
 		document["tun"] = map[string]any{"enable": false}
 		return endpoints, nil
 	}
-	document["tun"] = map[string]any{
+	document["tun"] = withManagedTUNRouting(map[string]any{
 		"enable": true, "device": managedTUNDevice, "stack": "mixed",
 		"auto-route": true, "auto-detect-interface": true, "strict-route": false,
 		"auto-redirect": false, "dns-hijack": []string{"any:53"},
@@ -338,7 +345,7 @@ func applyClientOverrides(document map[string]any, client clientprofile.Document
 		// get real addresses instead of fake-ip ones they could not reach.
 		"exclude-interface": clientTUNExcludedInterfaces,
 		"exclude-uid":       []int{clientTUNExcludedUID},
-	}
+	})
 	// Browsers with their own DNS over HTTPS (Firefox TRR) connect by IP and
 	// bypass the fake-ip mapping; sniffing TLS / HTTP / QUIC recovers the host
 	// so domain rules still match. A profile's own sniffer is kept.

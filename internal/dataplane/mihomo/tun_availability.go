@@ -25,11 +25,8 @@ func (m *Manager) TUNAvailability(ctx context.Context) clientprofile.TUNAvailabi
 }
 
 func (m *Manager) tunAvailability(_ context.Context) clientprofile.TUNAvailability {
-	devices, err := net.Interfaces()
-	if err == nil {
-		if foreign := foreignTUNDevices(linuxSysClassNet, devices); len(foreign) > 0 {
-			return clientprofile.TUNAvailability{Reason: clientprofile.TUNReasonForeignTUN, Foreign: foreign}
-		}
+	if foreign := liveForeignTUNs(); len(foreign) > 0 {
+		return clientprofile.TUNAvailability{Reason: clientprofile.TUNReasonForeignTUN, Foreign: foreign}
 	}
 	m.mu.Lock()
 	binaryPath, available, external := m.binary, m.available, m.externalProcess
@@ -43,6 +40,15 @@ func (m *Manager) tunAvailability(_ context.Context) clientprofile.TUNAvailabili
 		return clientprofile.TUNAvailability{Reason: clientprofile.TUNReasonNoCapability}
 	}
 	return clientprofile.TUNAvailability{Available: true}
+}
+
+// liveForeignTUNs lists the foreign TUN devices up on this host now.
+func liveForeignTUNs() []string {
+	devices, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	return foreignTUNDevices(linuxSysClassNet, devices)
 }
 
 // foreignTUNDevices lists the up TUN devices other than hx-pxy's own, by the

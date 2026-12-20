@@ -233,6 +233,7 @@ func NewManager(
 	// 下建 socket —— 那正是 2026-10-13 生产升级后"数据面在跑、控制面认定它没运行"的原因。
 	manager.controllerSocket = manager.controllerSocketPath()
 	manager.compiler.setControllerSocket(manager.controllerSocket)
+	manager.compiler.foreignTUNs = liveForeignTUNs
 	manager.resolveBinary(binary)
 	manager.status = Status{
 		Available:       manager.available,
