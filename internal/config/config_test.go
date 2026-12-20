@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestConfigValidateAcceptsExplicitLoopbackAddresses(t *testing.T) {
@@ -94,6 +95,8 @@ func TestConfigValidateRejectsUnsafeMihomoResourceSettings(t *testing.T) {
 		func(config *Config) { config.MihomoMaxProcs = 0 },
 		func(config *Config) { config.MihomoLogMaxBytes = 1024 },
 		func(config *Config) { config.MihomoLogBackups = -1 },
+		func(config *Config) { config.MihomoDrainTimeout = -1 },
+		func(config *Config) { config.MihomoDrainTimeout = 25 * time.Hour },
 	}
 	for index, mutate := range tests {
 		config := validTestConfig(t)
