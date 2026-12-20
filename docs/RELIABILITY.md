@@ -94,6 +94,7 @@ runtime/
 - [ ] 所有配置版本具有单调版本号和内容哈希。
 - [ ] 只有一个配置 Apply 事务能够同时运行。
 - [ ] 新请求到来时合并为最新 Desired State，避免重复连续重启。
+- [x] url-test / load-balance (round-robin、consistent-hashing、sticky-sessions) 组的节点成员按节点名 (`hx-node-<指纹>`) 稳定排序输出，延迟只决定选中哪些节点 (排序 + limit + retain)，不决定写入配置的顺序；这两类组由 Mihomo 自行测速选路，顺序无意义，若按延迟排序则每轮探测都改变配置字节、触发一次完整重载 (issue #81)。select 与 fallback 保留流水线顺序 (select 首个成员为默认，fallback 顺序即优先级)；组引用保持 source_spec 顺序在前，DIRECT 在末尾。由 `internal/dataplane/mihomo/compiler_member_order_test.go` 验证。
 - [ ] 回滚也必须经过校验和健康检查。
 - [ ] 连续回滚失败时停止自动变更并进入人工干预状态。
 - [ ] UI 展示候选配置 diff、校验结果、应用时间和回滚原因。
