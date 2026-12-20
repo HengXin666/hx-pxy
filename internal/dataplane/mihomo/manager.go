@@ -233,6 +233,7 @@ func NewManager(
 	// 下建 socket —— 那正是 2026-10-13 生产升级后"数据面在跑、控制面认定它没运行"的原因。
 	manager.controllerSocket = manager.controllerSocketPath()
 	manager.compiler.setControllerSocket(manager.controllerSocket)
+	manager.compiler.foreignTUNs = liveForeignTUNs
 	manager.resolveBinary(binary)
 	manager.status = Status{
 		Available:       manager.available,
@@ -250,6 +251,12 @@ func NewManager(
 func (m *Manager) Apply(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.applyLocked(ctx)
+}
+
+// applyLocked compiles the desired state and publishes it; the supervisor
+// calls it too, to retry an Apply that never got a configuration accepted.
+func (m *Manager) applyLocked(ctx context.Context) error {
 	m.refreshProcessLocked()
 
 	compiled, err := m.compiler.Compile(ctx)
@@ -289,7 +296,7 @@ func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) er
 		m.status.LastError = ""
 		return nil
 	}
-	if !m.externalProcess && len(compiled.Endpoints) == 0 && compiled.ProxyCount == 0 && compiled.TUNDevice == "" {
+	if !m.externalProcess && compiled.idle() {
 		if err := m.stopLocked(ctx); err != nil {
 			m.recordFailureLocked(err)
 			return err
@@ -478,8 +485,9 @@ func (m *Manager) startLocked(configPath string) error {
 	m.process = item
 	// 立刻记 PID, 别等 refreshProcessLocked —— 否则拉起后的日志/状态里 PID 恒为 0,
 	// 排障时看不出"换了哪个进程"。
-	// 只记 PID, 不动 Running/State: 那两者的判据是"端口真的在听", 由看护的
-	// listenersReadyLocked 判定; 这里提前置 true 会让看护误以为已恢复而不再处理。
+	// 只记 PID, 不动 Running/State: 那两者的判据是"端口真的在听", 由调用方
+	// (Apply 的 waitReadyLocked, 看护的 markServingLocked) 判定; 这里提前置 true
+	// 会让看护误以为已恢复而不再处理。
 	m.status.PID = command.Process.Pid
 	go func() {
 		err := command.Wait()

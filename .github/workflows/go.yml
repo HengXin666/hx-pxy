@@ -1,0 +1,52 @@
+name: go
+
+# Go tests gate every PR: the release workflow ran them only on tags, so a
+# data plane regression could merge and surface first on a user's machine.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  MIHOMO_VERSION: v1.19.29
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # run_test.go drives run.sh, which starts the web dev server.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      # The supervisor and manager tests drive a real Mihomo; without it they skip.
+      - name: Download pinned test data plane
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${MIHOMO_VERSION}" \
+            --repo MetaCubeX/mihomo \
+            --pattern "mihomo-linux-amd64-${MIHOMO_VERSION}.gz" \
+            --dir "${RUNNER_TEMP}"
+          gzip -dc "${RUNNER_TEMP}/mihomo-linux-amd64-${MIHOMO_VERSION}.gz" \
+            > "${RUNNER_TEMP}/mihomo"
+          chmod 0755 "${RUNNER_TEMP}/mihomo"
+          printf '%s\n' "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...

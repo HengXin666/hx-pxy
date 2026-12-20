@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -30,13 +31,16 @@ const (
 	supervisorDefaultInterval = 15 * time.Second
 	supervisorMaxRestarts     = 5
 	supervisorRestartWindow   = 10 * time.Minute
+	supervisorTrippedPrefix   = "supervisor tripped"
 )
 
 // supervisor 是看护循环的运行态。所有者是 Manager, 生命周期随 ctx。
 type supervisor struct {
 	interval time.Duration
 	restarts []time.Time
-	cancel   context.CancelFunc
+	// tunRetries 是外来 TUN 消失后为恢复客户端 TUN 重做的 Apply。
+	tunRetries []time.Time
+	cancel     context.CancelFunc
 	supervisorDone
 }
 
@@ -89,12 +93,24 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 	if m.externalProcess {
 		return // 外部/systemd 管的数据面不由本进程负责
 	}
-	// 从未成功启动过 => 没有可用配置, 拉起无意义; 交给 Apply 流程。
-	if m.status.ActiveConfig == "" {
+	m.refreshProcessLocked()
+	// 还没有任何配置被 Apply 接受过: active.yaml 若存在也是上一次运行留下的,
+	// 拉起它既不对也没人会标记 Running。上次 Apply 失败 (比如端口被别的程序占着)
+	// 就重做完整 Apply, 冲突消失后编译出的配置连同客户端层一起生效。
+	if m.lastCompiled.YAML == nil {
+		if m.status.State == "failed" && m.available && !m.trippedLocked() {
+			m.retryApplyLocked(ctx)
+		}
 		return
 	}
-	m.refreshProcessLocked()
+	// The accepted document serves nothing, so Mihomo was stopped on purpose;
+	// active.yaml still holds the document before it.
+	if m.lastCompiled.idle() {
+		return
+	}
 	if m.isRunningLocked() && m.listenersReadyLocked() {
+		m.markServingLocked()
+		m.restoreWithheldTUNLocked(ctx)
 		return
 	}
 	if m.trippedLocked() {
@@ -112,13 +128,63 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 		}
 	}
 	m.logger.Warn("Mihomo data plane is down; restarting", "config", config)
+	m.countRestartLocked()
 	if err := m.startLocked(config); err != nil {
 		m.status.LastError = "supervisor restart: " + err.Error()
 		m.logger.Error("Supervisor failed to restart Mihomo", "error", err)
-	} else {
-		m.status.LastError = ""
-		m.logger.Info("Mihomo restarted by supervisor", "pid", m.status.PID)
+		return
 	}
+	compiled := m.lastCompiled
+	if err := m.waitReadyLocked(ctx, compiled.Endpoints, compiled.ProxyCount, compiled.TUNDevice); err != nil {
+		m.status.LastError = "supervisor restart: " + err.Error()
+		m.logger.Error("Mihomo restarted by supervisor but is not ready", "pid", m.status.PID, "error", err)
+		return
+	}
+	m.markServingLocked()
+}
+
+// retryApplyLocked 重做一次完整 Apply, 计入熔断窗口。
+func (m *Manager) retryApplyLocked(ctx context.Context) {
+	m.countRestartLocked()
+	if err := m.applyLocked(ctx); err != nil {
+		m.logger.Warn("Supervisor Apply retry failed", "error", err)
+		return
+	}
+	m.logger.Info("Mihomo applied by supervisor", "pid", m.status.PID)
+}
+
+// restoreWithheldTUNLocked 在外来 TUN (Clash Verge 的 Mihomo) 消失后重做 Apply,
+// 让被让出的客户端 TUN 自己回来。失败时 Apply 已回滚到在跑的文档, 重试计入
+// 独立窗口: 用尽也不熔断数据面, 只是不再试。
+func (m *Manager) restoreWithheldTUNLocked(ctx context.Context) {
+	if !m.lastCompiled.TUNWithheld || m.compiler.foreignTUNs == nil || len(m.compiler.foreignTUNs()) > 0 {
+		return
+	}
+	if m.sup != nil {
+		m.sup.tunRetries = keepWithinWindow(m.sup.tunRetries)
+		if len(m.sup.tunRetries) >= supervisorMaxRestarts {
+			return
+		}
+		m.sup.tunRetries = append(m.sup.tunRetries, time.Now())
+	}
+	m.logger.Info("Foreign TUN is gone; applying again to bring the client TUN back")
+	if err := m.applyLocked(ctx); err != nil {
+		m.logger.Warn("Supervisor TUN restore failed", "error", err)
+	}
+}
+
+// markServingLocked 把在跑且端口在听的数据面记为 running。
+func (m *Manager) markServingLocked() {
+	if m.status.Running && m.status.State == "running" {
+		return
+	}
+	m.status.Running = true
+	m.status.State = "running"
+	m.status.LastError = ""
+	m.logger.Info("Mihomo data plane is serving", "pid", m.status.PID)
+}
+
+func (m *Manager) countRestartLocked() {
 	if m.sup != nil {
 		m.sup.restarts = append(m.sup.restarts, time.Now())
 	}
@@ -144,24 +210,33 @@ func (m *Manager) trippedLocked() bool {
 	if m.sup == nil {
 		return false
 	}
+	kept := keepWithinWindow(m.sup.restarts)
+	m.sup.restarts = kept
+	if len(kept) >= supervisorMaxRestarts {
+		m.status.State = "failed"
+		if !strings.HasPrefix(m.status.LastError, supervisorTrippedPrefix) {
+			// 保留最后一次失败的原因, 只在刚熔断时记一次。
+			m.status.LastError = fmt.Sprintf(
+				"%s: %d restarts within %s; refusing to restart further; last error: %s",
+				supervisorTrippedPrefix, len(kept), supervisorRestartWindow, m.status.LastError)
+			m.logger.Error("Mihomo supervisor tripped; manual intervention required",
+				"restarts", len(kept), "window", supervisorRestartWindow.String())
+		}
+		return true
+	}
+	return false
+}
+
+// keepWithinWindow 丢掉熔断窗口之外的尝试时间。
+func keepWithinWindow(attempts []time.Time) []time.Time {
 	cutoff := time.Now().Add(-supervisorRestartWindow)
-	kept := m.sup.restarts[:0]
-	for _, t := range m.sup.restarts {
+	kept := attempts[:0]
+	for _, t := range attempts {
 		if t.After(cutoff) {
 			kept = append(kept, t)
 		}
 	}
-	m.sup.restarts = kept
-	if len(kept) >= supervisorMaxRestarts {
-		m.status.State = "failed"
-		m.status.LastError = fmt.Sprintf(
-			"supervisor tripped: %d restarts within %s; refusing to restart further",
-			len(kept), supervisorRestartWindow)
-		m.logger.Error("Mihomo supervisor tripped; manual intervention required",
-			"restarts", len(kept), "window", supervisorRestartWindow.String())
-		return true
-	}
-	return false
+	return kept
 }
 
 // StopSupervisor 停止看护。Close 会调用它; 单独暴露便于测试与优雅退出。
