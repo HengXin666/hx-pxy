@@ -49,15 +49,12 @@ type connectionMetadata struct {
 }
 
 func (m *Manager) TrafficSnapshot(ctx context.Context) (metrics.RuntimeSnapshot, error) {
-	m.mu.Lock()
-	m.refreshProcessLocked()
-	if !m.isRunningLocked() || !m.status.Running {
-		m.mu.Unlock()
+	view, running := m.currentView()
+	if !running {
 		return metrics.RuntimeSnapshot{}, ErrNotRunning
 	}
 	socketPath := m.controllerSocket
-	endpoints := append([]Endpoint(nil), m.lastCompiled.Endpoints...)
-	m.mu.Unlock()
+	endpoints := append([]Endpoint(nil), view.endpoints...)
 
 	nodes, err := m.compiler.repository.ListNodeConfigs(ctx, nil)
 	if err != nil {
@@ -184,14 +181,10 @@ func (m *Manager) proxyDelay(
 	testURL string,
 	timeout time.Duration,
 ) (int, error) {
-	m.mu.Lock()
-	m.refreshProcessLocked()
-	if !m.isRunningLocked() || !m.status.Running {
-		m.mu.Unlock()
-		return 0, ErrNotRunning
+	socketPath, socketErr := m.runningSocket()
+	if socketErr != nil {
+		return 0, socketErr
 	}
-	socketPath := m.controllerSocket
-	m.mu.Unlock()
 
 	client, transport := controllerClient(socketPath, timeout+time.Second)
 	defer transport.CloseIdleConnections()
@@ -274,14 +267,10 @@ func (m *Manager) ReadGroup(ctx context.Context, groupName string) (GroupSelecti
 	if groupName == "" {
 		return GroupSelection{}, errors.New("proxy group name is required")
 	}
-	m.mu.Lock()
-	m.refreshProcessLocked()
-	if !m.isRunningLocked() || !m.status.Running {
-		m.mu.Unlock()
-		return GroupSelection{}, ErrNotRunning
+	socketPath, socketErr := m.runningSocket()
+	if socketErr != nil {
+		return GroupSelection{}, socketErr
 	}
-	socketPath := m.controllerSocket
-	m.mu.Unlock()
 
 	client, transport := controllerClient(socketPath, 5*time.Second)
 	defer transport.CloseIdleConnections()
@@ -338,14 +327,10 @@ func (m *Manager) SelectProxy(ctx context.Context, groupName, proxyName string) 
 		return errors.New("proxy group and member names are required")
 	}
 
-	m.mu.Lock()
-	m.refreshProcessLocked()
-	if !m.isRunningLocked() || !m.status.Running {
-		m.mu.Unlock()
-		return ErrNotRunning
+	socketPath, socketErr := m.runningSocket()
+	if socketErr != nil {
+		return socketErr
 	}
-	socketPath := m.controllerSocket
-	m.mu.Unlock()
 
 	payload, err := json.Marshal(map[string]string{"name": proxyName})
 	if err != nil {
@@ -391,14 +376,10 @@ func (m *Manager) CloseConnectionsByInboundUser(ctx context.Context, listenerID,
 		return errors.New("listener id and inbound username are required")
 	}
 	inboundName := listenerConfigName(listenerID)
-	m.mu.Lock()
-	m.refreshProcessLocked()
-	if !m.isRunningLocked() || !m.status.Running {
-		m.mu.Unlock()
-		return ErrNotRunning
+	socketPath, socketErr := m.runningSocket()
+	if socketErr != nil {
+		return socketErr
 	}
-	socketPath := m.controllerSocket
-	m.mu.Unlock()
 
 	client, transport := controllerClient(socketPath, 5*time.Second)
 	defer transport.CloseIdleConnections()

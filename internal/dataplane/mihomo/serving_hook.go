@@ -36,13 +36,13 @@ func (m *Manager) notifyServing() {
 	defer m.serving.mu.Unlock()
 	m.mu.Lock()
 	if !m.serving.applied {
-		m.mu.Unlock()
+		m.unlock()
 		return
 	}
 	stopped := !m.status.Running
 	changed := stopped != m.serving.stopped
 	m.serving.stopped = stopped
-	m.mu.Unlock()
+	m.unlock()
 	if changed {
 		m.serving.hook(!stopped)
 	}

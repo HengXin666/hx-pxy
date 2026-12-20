@@ -28,10 +28,9 @@ func (m *Manager) tunAvailability(_ context.Context) clientprofile.TUNAvailabili
 	if foreign := liveForeignTUNs(); len(foreign) > 0 {
 		return clientprofile.TUNAvailability{Reason: clientprofile.TUNReasonForeignTUN, Foreign: foreign}
 	}
-	m.mu.Lock()
-	capable := m.mihomoCanCreateTUN()
-	m.mu.Unlock()
-	if !capable {
+	// mihomoCanCreateTUN reads only fields fixed by NewManager: no m.mu,
+	// so this answers while an Apply runs (R15).
+	if !m.mihomoCanCreateTUN() {
 		return clientprofile.TUNAvailability{Reason: clientprofile.TUNReasonNoCapability}
 	}
 	return clientprofile.TUNAvailability{Available: true}

@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -107,6 +108,8 @@ type Manager struct {
 	lkg lastKnownGood
 	// serving reports data plane transitions to the caller; see serving_hook.go.
 	serving servingNotifier
+	// view is the state UI reads use without m.mu; see status_snapshot.go.
+	view atomic.Pointer[runtimeView]
 }
 
 type ManagerOption func(*Manager) error
@@ -275,13 +278,14 @@ func NewManager(
 	if !manager.externalProcess {
 		manager.adoptRunning()
 	}
+	manager.publishLocked()
 	return manager, nil
 }
 
 func (m *Manager) Apply(ctx context.Context) error {
 	err := func() error {
 		m.mu.Lock()
-		defer m.mu.Unlock()
+		defer m.unlock()
 		m.serving.applied = true
 		return m.applyLocked(ctx)
 	}()
@@ -469,16 +473,6 @@ func (m *Manager) publishCompiledLocked(ctx context.Context, compiled Compiled) 
 	return nil
 }
 
-func (m *Manager) Status() Status {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.refreshProcessLocked()
-	result := m.status
-	result.ActiveListeners = append([]Endpoint(nil), m.status.ActiveListeners...)
-	result.Conflicts = append([]PortConflict(nil), m.status.Conflicts...)
-	return result
-}
-
 // Close stops supervising the data plane. Mihomo keeps running so the next
 // hx-pxyd adopts it with every connection intact; it is stopped only when the
 // stop-on-exit marker exists (the tray 退出 writes it), which Close
@@ -486,7 +480,7 @@ func (m *Manager) Status() Status {
 func (m *Manager) Close(ctx context.Context) error {
 	m.StopSupervisor()
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer m.unlock()
 	if m.externalProcess {
 		return nil
 	}
