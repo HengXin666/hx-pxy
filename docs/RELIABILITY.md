@@ -119,6 +119,12 @@ TUN 缺能力 (#51 R5, #71): AppImage 更新后 Mihomo 二进制是新 inode, �
 看护发现能力回来 (用户重跑 setcap) 后重做一次 Apply, 计入与 `foreign_tun` 共用的独立窗口, 不做无界重试。
 Qt 客户端据此提示重新授权是后续工作。
 
+外来 TUN 后起 (#51 R4, #75): 外来 TUN 原先只在编译时检查; 客户端 TUN 已在跑时 Clash Verge 的 Mihomo 才起 TUN
+(设备如 `Meta`), 它的 ip rule 9000 排在我们的 9100 前面接走整机流量, 没人复查。现在看护在数据面健康的那一轮
+复查 (`supervisor.go` reconcileWithheldTUNLocked): 被接受的文档跑着客户端 TUN 而 `tunBlocker` 报 `foreign_tun`
+时打 warn 列出外来设备并重做 Apply, 编译让出 TUN, `tun_withheld` 为 `foreign_tun`; 外来 TUN 消失后原有的恢复路径
+把 TUN 带回来。只看 `foreign_tun`, 不看 `no_capability` (在跑的 TUN 已有能力); 与恢复共用独立窗口, 不做无界重试。
+
 ---
 
 ## 5. systemd 服务规范

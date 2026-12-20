@@ -40,7 +40,7 @@ const (
 type supervisor struct {
 	interval time.Duration
 	restarts []time.Time
-	// tunRetries 是外来 TUN 消失后为恢复客户端 TUN 重做的 Apply。
+	// tunRetries 是为让出或恢复客户端 TUN 重做的 Apply (reconcileWithheldTUNLocked)。
 	tunRetries []time.Time
 	// portRetries 是被占端口空出后为回到配置端口重做的 Apply。
 	portRetries []time.Time
@@ -132,7 +132,7 @@ func (m *Manager) superviseLocked(ctx context.Context) {
 	replace := m.drainedLocked(ctx)
 	if !replace && m.isRunningLocked() && m.listenersReadyLocked() {
 		m.markServingLocked()
-		m.restoreWithheldTUNLocked(ctx)
+		m.reconcileWithheldTUNLocked(ctx)
 		return
 	}
 	if !replace && m.trippedLocked() {
@@ -186,12 +186,21 @@ func (m *Manager) retryApplyLocked(ctx context.Context) {
 	m.logger.Info("Mihomo applied by supervisor", "pid", m.status.PID)
 }
 
-// restoreWithheldTUNLocked 在客户端 TUN 被让出的原因消失后重做 Apply, 让它自己回来:
-// foreign_tun 是外来 TUN (Clash Verge 的 Mihomo) 消失, no_capability 是 Mihomo 重新拿到
-// CAP_NET_ADMIN (用户对更新后的二进制重跑了 setcap)。失败时 Apply 已回滚到在跑的文档,
-// 重试计入独立窗口: 用尽也不熔断数据面, 只是不再试。
-func (m *Manager) restoreWithheldTUNLocked(ctx context.Context) {
-	if m.lastCompiled.TUNWithheld == "" || m.compiler.tunBlocker() != "" {
+// reconcileWithheldTUNLocked 让被接受的文档里客户端 TUN 的有无跟上 tunBlocker 的现状, 两个方向:
+//   - 让出 → 恢复: 让出的原因消失 (foreign_tun 是外来 TUN 如 Clash Verge 的 Mihomo 消失,
+//     no_capability 是 Mihomo 重新拿到 CAP_NET_ADMIN, 用户对更新后的二进制重跑了 setcap)。
+//   - 在跑 → 让出 (#51 R4): 客户端 TUN 起来之后外来 TUN 才出现, 它的 ip rule (Verge 是 9000)
+//     排在我们 (9100) 前面接走整机流量。重做 Apply, 编译让出 TUN 并报 foreign_tun;
+//     外来 TUN 消失后上一条把 TUN 带回来。在跑的 TUN 已有能力, 不看 no_capability。
+//
+// 失败时 Apply 已回滚到在跑的文档; 两个方向共用 tunRetries 独立窗口, 用尽也不熔断数据面,
+// 只是不再试, 所以回滚后条件仍成立也不会无界循环。
+func (m *Manager) reconcileWithheldTUNLocked(ctx context.Context) {
+	compiled := m.lastCompiled
+	blocker := m.compiler.tunBlocker()
+	restore := compiled.TUNWithheld != "" && blocker == ""
+	withhold := compiled.ClientTUN && compiled.TUNWithheld == "" && blocker == clientprofile.TUNReasonForeignTUN
+	if !restore && !withhold {
 		return
 	}
 	if m.sup != nil {
@@ -201,9 +210,14 @@ func (m *Manager) restoreWithheldTUNLocked(ctx context.Context) {
 		}
 		m.sup.tunRetries = append(m.sup.tunRetries, time.Now())
 	}
-	m.logger.Info("The client TUN can come up again; applying to bring it back", "withheld", m.lastCompiled.TUNWithheld)
+	if restore {
+		m.logger.Info("The client TUN can come up again; applying to bring it back", "withheld", compiled.TUNWithheld)
+	} else {
+		m.logger.Warn("A foreign TUN came up after the client TUN; applying again to withhold ours",
+			"foreign", m.compiler.foreignTUNs())
+	}
 	if err := m.applyLocked(ctx); err != nil {
-		m.logger.Warn("Supervisor TUN restore failed", "error", err)
+		m.logger.Warn("Supervisor TUN reconcile failed", "error", err)
 	}
 }
 

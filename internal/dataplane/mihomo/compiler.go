@@ -50,7 +50,11 @@ type Compiled struct {
 	// TUNReasonNoCapability (Mihomo lacks CAP_NET_ADMIN); empty when nothing
 	// is withheld. The supervisor applies again once the reason clears. See
 	// compiler_client.go.
-	TUNWithheld      string
+	TUNWithheld string
+	// ClientTUN reports that this document runs the client profile's TUN
+	// (not only a server TUN rule); the supervisor withholds it when a
+	// foreign TUN comes up later. See supervisor.go reconcileWithheldTUNLocked.
+	ClientTUN        bool
 	YAML             []byte
 	Endpoints        []Endpoint
 	ProxyCount       int
@@ -500,6 +504,7 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 			}
 			return ""
 		}(),
+		ClientTUN:         client.tun,
 		YAML:              encoded,
 		Endpoints:         endpoints,
 		ProxyCount:        len(proxies) + client.proxyCount,
