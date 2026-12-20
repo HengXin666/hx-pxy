@@ -101,6 +101,11 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 		}
 		return
 	}
+	// The accepted document serves nothing, so Mihomo was stopped on purpose;
+	// active.yaml still holds the document before it.
+	if m.lastCompiled.idle() {
+		return
+	}
 	if m.isRunningLocked() && m.listenersReadyLocked() {
 		m.markServingLocked()
 		return

@@ -100,6 +100,12 @@ type Compiler struct {
 	foreignTUNs func() []string
 }
 
+// idle reports a document that serves nothing: no listener, proxy or TUN.
+// The Manager runs no Mihomo for it.
+func (c Compiled) idle() bool {
+	return len(c.Endpoints) == 0 && c.ProxyCount == 0 && c.TUNDevice == ""
+}
+
 func NewCompiler(repository Repository, cipher Cipher) (*Compiler, error) {
 	if repository == nil {
 		return nil, errors.New("mihomo compiler repository is required")
