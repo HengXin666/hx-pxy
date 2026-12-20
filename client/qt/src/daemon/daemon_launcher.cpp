@@ -346,8 +346,16 @@ void DaemonLauncher::finish() {
     emit ready(m_plan);
 }
 
+// The tray 退出 and 启用 TUN 权限 are the only exits that take Mihomo down; a restart keeps it (KillMode=process).
+void DaemonLauncher::requestDataPlaneStop() const {
+    QFile marker(stopMarkerPath(m_plan));
+    if (!marker.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        qWarning("[daemon] cannot write %s; Mihomo keeps running", qPrintable(marker.fileName()));
+}
+
 void DaemonLauncher::stopIfManaged() {
     if (!m_plan.managed()) return;
+    requestDataPlaneStop();
     if (unitActive()) {
         m_runner->run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("stop"), QLatin1String(kUnitName)},
                       20000);
@@ -374,6 +382,7 @@ void DaemonLauncher::enableTun() {
                 return rc == 126 ? QStringLiteral("已取消授权")
                                  : QStringLiteral("pkexec setcap 失败 (%1): %2").arg(rc).arg(out.trimmed().left(300));
             // mihomo only gains the capability when it is exec'd again
+            requestDataPlaneStop();
             return launchBlocking(true, true);
         },
         [this](const QString &error) {

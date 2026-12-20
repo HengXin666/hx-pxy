@@ -277,6 +277,8 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
   profile 里的节点或组与 hx-pxy 自有名字冲突时编译失败 (`name_conflict`), 不静默覆盖
 - server 形态 + `HX_PXY_CLIENT_LAYER=1` 时客户端层可选: 已落库的合并失败让数据面退回纯服务端文档 (下游监听器不断),
   原因在 `/status.dataplane.lastApplyError` 与 `/api/v1/dataplane/status.client_layer_error`; 客户端写操作的预校验仍直接返回 `name_conflict`
+- `/api/v1/dataplane/status.adopted`: 在跑的 Mihomo 是上一个 hx-pxyd 拉起, 本进程接管的; `pending_restart`: 非空
+  (`binary_updated`) 表示它跑的是旧二进制, 连接排空后会被重启 (`docs/RELIABILITY.md` §14.3); 两者缺省为 false / 空
 
 ## 6. 系统代理
 

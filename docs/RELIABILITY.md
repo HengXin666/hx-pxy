@@ -22,7 +22,7 @@
 | 配置编译失败 | 保留当前配置，返回结构化错误 | 写坏生效配置文件 |
 | Mihomo 校验失败 | 不应用候选配置 | 强制重启数据面 |
 | Mihomo 应用后不健康 | 回滚上一版配置 | 继续运行未知状态配置 |
-| 控制面崩溃 | systemd 重启；数据面继续工作 | 控制面退出时主动杀死健康数据面 |
+| 控制面崩溃 | systemd 重启；数据面继续工作，新控制面接管它 (§14.3) | 控制面退出时主动杀死健康数据面 |
 | 数据面崩溃 | systemd 恢复；控制面发出告警 | 无限无退避重启 |
 | SQLite 短暂锁竞争 | busy timeout + 有界重试 | 无界重试或阻塞请求线程 |
 | 磁盘空间不足 | 停止非关键写入和测速，发出告警 | 持续写日志直至磁盘耗尽 |
@@ -389,7 +389,8 @@ readiness 和失败回滚仍全部由安装器执行。非 systemd 本地开发�
 - 每条请求包含 trace ID，不记录完整 Authorization、Cookie 或订阅 URL。
 - 高频连接和流量事件采用采样或聚合，不逐连接写 info 日志。
 - 支持临时提高单模块日志级别并自动恢复。
-- 受管 Mihomo 文件日志必须在线轮转，不得依赖进程重启后清理。
+- 受管 Mihomo 文件日志必须在线轮转，不得依赖进程重启后清理。Mihomo 直接以 `O_APPEND` 写 `mihomo.log`
+  (不经控制面的管道, 控制面退出后它照常写), 控制面在 Apply、看护每个 tick 与拉起时按大小和 24 小时做 copytruncate。
 
 ### 9.2 审计日志
 
@@ -547,6 +548,28 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
 - 失败立即回滚旧数据面版本。
 
 禁止自动追踪 `latest` 并无校验升级。生产配置必须记录精确控制面和数据面版本。
+
+### 14.3 无损更新 (#61; 覆盖 #51 R14 的"控制面重启带走数据面"与 R19 的"kill -9 后孤儿占端口")
+
+受管 Mihomo (非 `--mihomo-external`) 的数据面比控制面活得久:
+
+- Mihomo 在自己的会话里 (`setsid`), 日志写文件而不是控制面的管道; systemd 用户单元用 `KillMode=process`。
+  所以 hx-pxyd 的重启, 崩溃, `kill -9`, run.sh 的 Ctrl+C 都不碰 Mihomo, TUN 与已有连接都在。
+- 拉起后写 `<runtimeDir>/mihomo.pid` (`pid`, `start_time`, `binary`, `version`, `config`)。下一个 hx-pxyd 构造
+  Manager 时核对 pid 存活, start_time 相同, `/proc/<pid>/exe` 是记录的二进制, 控制 socket 应答 `GET /version`,
+  才接管 (`/api/v1/dataplane/status.adopted=true`); 首次 Apply 走 `PUT /configs` 热重载, 端口预检把它的端口当作自己的。
+  记录丢失时 (旧版本被 kill -9) 只接管命令行正好是 `-d <runtimeDir> -f <active.yaml>` 的 mihomo。记录无效就删掉,
+  照旧拉起。
+- hx-pxyd 退出默认留下 Mihomo。只有数据目录里有停止标记 `dataplane.stop-on-exit` 时才连 Mihomo 一起停, 停后删
+  标记与记录; 写标记的是 Qt 托盘「退出 (还原代理)」, 「启用 TUN 权限」, 以及 `run.sh --stop-dataplane`。启动时
+  残留的标记作废。
+- 配置变更 (规则, 订阅, 监听, 组) 一律热重载, 已建立的连接留在原进程。
+- 换 Mihomo 二进制: 接管时记录的二进制路径或版本与当前不同, 或可执行文件已被替换, `pending_restart` 记为
+  `binary_updated`; 看护每个 tick 读 `GET /connections`, 连接数为 0 或超过 `--mihomo-drain-timeout`
+  (`HX_PXY_MIHOMO_DRAIN_TIMEOUT`, 默认 10m, 0 到 24h) 后才用新二进制重启。Mihomo 不能把监听 fd (SCM_RIGHTS /
+  SO_REUSEPORT) 或 TUN 交给另一个进程, 而 AGENTS.md §1 不允许自己写数据转发, 所以这是在不改上游时的诚实做法:
+  排空超时后仍开着的连接会断, TUN 会重建。
+- 只在 Linux 上接管 (`/proc`, pidfd); 其他平台不接管。
 
 ---
 
