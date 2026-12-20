@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -45,6 +46,15 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 	token, err := clientprofile.EnsureToken(cfg.DataDirectory)
 	if err != nil {
 		return nil, err
+	}
+	// Before the first Apply: without geo databases `mihomo -t` downloads
+	// them through a proxy that is not up yet (#51 R6).
+	if executable, err := os.Executable(); err == nil {
+		if seeded, err := clientprofile.SeedBundledGeoData(executable, filepath.Dir(cfg.RuntimeConfigPath)); err != nil {
+			logger.Warn("seed bundled geo data failed", "component", "clientprofile", "error", err)
+		} else if len(seeded) > 0 {
+			logger.Info("seeded bundled geo data", "component", "clientprofile", "files", seeded)
+		}
 	}
 	options := []clientprofile.Option{
 		clientprofile.WithFetcher(clientprofile.SubscriptionFetcher{Loader: subscription.NewDefaultSourceLoader()}),

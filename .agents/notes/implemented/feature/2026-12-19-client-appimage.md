@@ -30,6 +30,8 @@ hx-pxyd 与 Mihomo。同一台机器上往往已经跑着服务端形态的 hx-p
   标签 `client-v<version>` 与它相等。资产名 `HX-Pxy-<version>-x86_64.AppImage` 加 `SHA256SUMS`, 与 Studio 一致。
 - AppImage 里有 `hx-pxy-client`, `hx-pxyd` (CGO_ENABLED=0) 和固定版本的 Mihomo (`packaging/bundle.lock`, 与服务端
   Release 的数据面同版本, amd64 用 compatible 构建, 下载后校验 sha256)。linuxdeploy, plugin-qt, appimagetool 也固定版本并校验。
+  还带 `usr/share/hx-pxy/geo/` 下四个固定 sha256 的 geo 数据库, 守护进程启动时补进 Mihomo 运行目录
+  (`.agents/notes/implemented/bug-fix/2026-12-20-bundled-geo-data.md`)。
 - 启动时选后端 (`decide`): `HX_PXY_URL` 或设置页地址 → 只用它, 绝不启动任何东西; 否则同时探测 19090 与 19390,
   探测是 1.5 s 内 `/health/live` 再加不带令牌的 `/api/v1/client/status` (404 即服务端形态, 不能用);
   19090 是 client 形态就用它; 19390 已有内置守护进程就接着用; 否则启动内置的。
