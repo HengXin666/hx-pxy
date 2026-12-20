@@ -58,7 +58,7 @@
 }
 ```
 - `mode`: `rule` | `global` | `direct`
-- `tun.available=false` 时 `reason` 为 code: `no_capability` (Mihomo 没有 CAP_NET_ADMIN) | `foreign_tun` (发现别的 TUN, 名字在 `foreignTun`)
+- `tun.available=false` 时 `reason` 为 code: `no_capability` (Mihomo 没有 CAP_NET_ADMIN) | `foreign_tun` (发现接管默认路由的别的 TUN, 名字在 `foreignTun`; 只路由部分网段的 TUN 如 `tailscale0` 与我们的 TUN 共存, 不算)
 - `systemProxy.desktop`: `kde` | `gnome` | `env` (都不是时只写环境文件)
 
 `PUT /mode` `{"mode":"global"}` → 新的 `/status`

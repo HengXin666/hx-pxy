@@ -234,6 +234,7 @@ func NewManager(
 	manager.controllerSocket = manager.controllerSocketPath()
 	manager.compiler.setControllerSocket(manager.controllerSocket)
 	manager.compiler.foreignTUNs = liveForeignTUNs
+	manager.compiler.hostTUNs = liveHostTUNs
 	manager.resolveBinary(binary)
 	manager.status = Status{
 		Available:       manager.available,
