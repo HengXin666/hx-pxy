@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
-	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	listenerservice "github.com/HengXin666/hx-pxy/internal/listener"
@@ -55,11 +55,7 @@ func newSupervisedManager(t *testing.T, port int) (*Manager, string, func()) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		closeContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := manager.Close(closeContext); err != nil {
-			t.Errorf("Close() error = %v", err)
-		}
+		closeStoppingDataPlane(t, manager)
 		_ = database.Close()
 	})
 	groups, err := proxygroup.NewService(database, deferredApply{})
@@ -173,7 +169,7 @@ func TestSupervisorReportsRestartedMihomoRunning(t *testing.T) {
 	manager.mu.Lock()
 	item := manager.process
 	manager.mu.Unlock()
-	if err := item.command.Process.Kill(); err != nil {
+	if err := syscall.Kill(item.pid, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
 	<-item.done

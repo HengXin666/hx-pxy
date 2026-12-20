@@ -39,11 +39,13 @@ hx-pxyd 与 Mihomo。同一台机器上往往已经跑着服务端形态的 hx-p
   `HX_PXY_TERMINAL=0`。有 systemd --user 就写 `hx-pxy-client-daemon.service` 并 `restart` (只 start, 不 enable:
   登录时由客户端的自启动项拉起), 没有就脱离进程启动并记 pid; 子进程去掉 AppRun 的 `LD_LIBRARY_PATH` 等变量。
   客户端以会话覆盖 (不落盘) 指向 19390 与数据目录里的令牌。
-- 「关闭界面」不碰守护进程; 「退出 (还原代理)」先关系统代理与 TUN, 再停内置守护进程 —— 只要它是我们的内置
-  守护进程 (本次启动的, 或上次启动后留着的), 外部的 hx-pxyd 从不停。
+- 「关闭界面」不碰守护进程; 「退出 (还原代理)」先关系统代理与 TUN, 再写停止标记 `dataplane.stop-on-exit` 并停内置
+  守护进程 (它退出时连 Mihomo 一起停) —— 只要它是我们的内置守护进程 (本次启动的, 或上次启动后留着的), 外部的
+  hx-pxyd 从不停。单元带 `KillMode=process`: 换了二进制的 restart 只重启 hx-pxyd, 新的 hx-pxyd 接管在跑的 Mihomo,
+  连接不断 (2026-12-20-lossless-update-adopt-dataplane.md)。
 - TUN 需要 Mihomo 有 CAP_NET_ADMIN: `/status` 报 `no_capability` 且后端是内置的时, 托盘与设置页给出一次性的
-  「启用 TUN 权限」, 执行 `pkexec setcap cap_net_admin,cap_net_bind_service=+ep <数据目录的 mihomo>` 后重启守护进程
-  并重连 (重读 `/status`); 从不自动执行。
+  「启用 TUN 权限」, 执行 `pkexec setcap cap_net_admin,cap_net_bind_service=+ep <数据目录的 mihomo>` 后写停止标记并
+  重启守护进程 (Mihomo 要重新 exec 才拿到能力), 再重连 (重读 `/status`); 从不自动执行。
 - 自更新 (HX-UI-Qt 的 `HxUpdater`, 已从客户端的近似拷贝迁出): 查 Release 列表而不是 `releases/latest`,
   取非草稿非预发布的 `client-v*` 中最新的一个 (单个对象形状也接受, 供测试); 下载到同目录 `.part`, 按 SHA256SUMS
   校验, 旧文件移进同目录的 `.old/` (只留一份), 新文件按新版本命名; 同目录的 `HX-Pxy.AppImage` 软链原先指向旧文件时

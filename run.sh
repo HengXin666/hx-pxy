@@ -14,6 +14,7 @@ FRONTEND_PORT=""
 MIHOMO_BINARY="mihomo"
 BINARY_SOURCE=""
 BACKEND_ONLY="false"
+STOP_DATAPLANE="false"
 REQUIRE_FRONTEND="false"
 INSTALL_FRONTEND_DEPS="true"
 RANDOM_PORT_MIN=49152
@@ -66,7 +67,9 @@ Usage:
   ./run.sh [options]
 
 Starts HX-Pxy locally without root, systemd, service users, or files under
-/usr/local, /etc, /var/lib, and /var/log. Ctrl+C stops all child processes.
+/usr/local, /etc, /var/lib, and /var/log. Ctrl+C stops the backend and the
+frontend; a running Mihomo data plane keeps its connections and the next run
+adopts it (pass --stop-dataplane to stop it too).
 
 Options:
   --version VERSION          Backend build version. Default: dev
@@ -78,6 +81,7 @@ Options:
   --frontend-port PORT       Frontend development port. Default: random high port
   --mihomo PATH              Mihomo executable path or command name. Default: mihomo
   --backend-only             Do not discover or start the frontend.
+  --stop-dataplane           On exit stop Mihomo too instead of leaving it for the next run.
   --require-frontend         Fail when frontend/package.json is absent.
   --install-frontend-deps    Install local frontend dependencies when missing (default).
   --no-install-frontend-deps Fail instead of installing when node_modules is missing.
@@ -197,6 +201,10 @@ parse_arguments() {
                 ;;
             --backend-only)
                 BACKEND_ONLY="true"
+                shift
+                ;;
+            --stop-dataplane)
+                STOP_DATAPLANE="true"
                 shift
                 ;;
             --require-frontend)
@@ -388,6 +396,10 @@ cleanup() {
 
     log "local run stopping (status=${status})"
 
+    # hx-pxyd stops Mihomo on exit only when this marker exists (docs/RELIABILITY.md §14).
+    if [[ "${STOP_DATAPLANE}" == "true" && -d "${DATA_DIR}" ]]; then
+        : >"${DATA_DIR}/dataplane.stop-on-exit" 2>/dev/null || true
+    fi
     signal_process_group TERM "${FRONTEND_PROCESS_GROUP}"
     signal_process_group TERM "${BACKEND_PROCESS_GROUP}"
     wait_for_process_group frontend "${FRONTEND_PROCESS_GROUP}"

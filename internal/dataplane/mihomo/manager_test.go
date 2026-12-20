@@ -99,7 +99,7 @@ func TestValidateEndpointAvailabilityAllowsSamePortBindChange(t *testing.T) {
 
 	manager := &Manager{
 		lastCompiled: Compiled{Endpoints: []Endpoint{{BindAddress: "127.0.0.1", Port: port}}},
-		process:      &process{command: &exec.Cmd{}},
+		process:      &process{},
 	}
 	err = manager.validateEndpointAvailabilityLocked([]Endpoint{{BindAddress: "0.0.0.0", Port: port}})
 	if err != nil {
@@ -108,7 +108,7 @@ func TestValidateEndpointAvailabilityAllowsSamePortBindChange(t *testing.T) {
 
 	// A port NOT owned by the manager is still probed and rejected when
 	// another process holds it.
-	manager = &Manager{process: &process{command: &exec.Cmd{}}}
+	manager = &Manager{process: &process{}}
 	err = manager.validateEndpointAvailabilityLocked([]Endpoint{{BindAddress: "127.0.0.1", Port: port}})
 	if err == nil {
 		t.Fatal("validateEndpointAvailabilityLocked() succeeded for a foreign occupied port")
@@ -148,11 +148,7 @@ func TestManagerRunsDirectMixedListener(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		closeContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := manager.Close(closeContext); err != nil {
-			t.Errorf("Close() error = %v", err)
-		}
+		closeStoppingDataPlane(t, manager)
 	}()
 	groupService, err := proxygroup.NewService(database, manager)
 	if err != nil {
@@ -411,11 +407,7 @@ func TestManagerValidatesWebSocketProtocolListeners(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		closeContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := manager.Close(closeContext); err != nil {
-			t.Errorf("Close() error = %v", err)
-		}
+		closeStoppingDataPlane(t, manager)
 	}()
 	groupService, _ := proxygroup.NewService(database, manager)
 	listenerService, _ := listenerservice.NewService(database, box, manager)
@@ -500,11 +492,7 @@ func newRuntimeTestServicesWithSubscriptions(t *testing.T) (*Manager, *proxygrou
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		closeContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := manager.Close(closeContext); err != nil {
-			t.Errorf("Close() error = %v", err)
-		}
+		closeStoppingDataPlane(t, manager)
 		if err := database.Close(); err != nil {
 			t.Errorf("database Close() error = %v", err)
 		}
