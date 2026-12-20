@@ -41,6 +41,8 @@ Decision-ID: client-profile-backend
   (root 运行或 systemd 托管数据面视为可用), 用 `tunDevicePresent` 同一 sysfs 判据列出 hx-pxy-tun 以外的 UP TUN.
 - **状态**: profile, 增强层, 每组已选节点存 SQLite (迁移 44); 订阅 URL 用主密钥 AEAD 封存, 对外只给 `scheme://host/…`;
   模式 / TUN / 系统代理 / 端口 / active 存 metadata `client_settings`. revision 只在内存, 写操作串行并支持 `If-Match`.
+- **远程 profile 下载**复用订阅加载器; 直连失败后经 `hx-fastest` 抓取监听再试, 自动更新失败短退避
+  (`.agents/notes/implemented/bug-fix/2026-12-20-client-profile-fetch-fallback.md`).
 - **事件流**每个 SSE 请求一个处理 goroutine, 变更信号是容量 1 的合并信号通道, 流量与连接快照全局 900ms 复用一次
   (多个前端也只打一次控制器).
 - **系统代理** (`internal/sysproxy`) 先写 `$XDG_STATE_HOME/hx-pxy/restore.json` 再改 KDE / GNOME / environment.d,

@@ -93,7 +93,7 @@
 ```
 - `POST /profiles` `{"name":"vps","type":"remote","url":"https://…","autoUpdateMinutes":1440}` 或 `{"name":"x","type":"local","content":"<yaml>"}` → 新条目
 - `PUT /profiles/{id}` 改名, 地址, 间隔; `DELETE /profiles/{id}` (不能删 active, 409 `profile_active`)
-- `POST /profiles/{id}/refresh` → 条目; 下载失败保留上一份, `lastError` 写原因
+- `POST /profiles/{id}/refresh` → 条目; 先直连下载, 失败且有 active profile 时经 `hx-fastest` 抓取监听再试一次; 都失败保留上一份, `lastError` 写原因. `autoUpdateMinutes` 到期的自动更新失败后按 1, 5, 15 分钟重试, 之后按间隔
 - `PUT /profiles/active` `{"id":"p_2"}` → `/status`; 编译或应用失败回滚并 422 `{"code":"compile_failed","message":"…"}`
 - `GET /profiles/{id}/content` → 订阅原文 (text/yaml); 订阅里的密码等原样返回, 只发给已鉴权的本机前端
 - `GET /enhancements/{scope}/{kind}` → text; `PUT` 同路径, body 为 text; `scope` 为 profile id 或 `global`
