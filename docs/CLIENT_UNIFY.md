@@ -208,6 +208,7 @@ Qt 的"连接目标"抽象: `Target { local | remote(id) }`, API 客户端 base 
 | 风险 | 缓解 |
 |---|---|
 | 中转随用户会话退出而断 (用户服务) | 设置页提供"注销后保持运行" (`loginctl enable-linger`, 需用户确认一次); 文档写明 |
+| profile 组的 `include-all` 在合并文档里收进服务端约 8000 个 `hx-node-*`, 用户流量被均衡到服务端节点 (2026-12-20 实测) | 合并时 include-all 只看 profile 自己的节点与 provider, 按 Mihomo 的排序与 filter 语义显式展开; `hx-fastest` 同样 (`.agents/notes/implemented/bug-fix/2026-12-20-client-include-all-sees-profile-only.md`) |
 | hx-pxy 组名与 Clash profile 名字冲突 | 客户端改动预校验报 `name_conflict` 不落库; server 形态上已落库的冲突让数据面退回纯服务端文档 (下游不断) 并在状态里报出; Qt 出口页即时校验 |
 | 桌面监听器暴露在局域网 | 默认环回; 局域网需逐项开关, 必须带认证 (共享入口用户名+密码); 页面显示暴露地址 |
 | 本机令牌权限扩大到全部管理 API | 只认环回来源; 文件 0600; 终端类路由仍要 2FA; 令牌可在设置页轮换 |
