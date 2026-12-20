@@ -296,7 +296,7 @@ func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) er
 		m.status.LastError = ""
 		return nil
 	}
-	if !m.externalProcess && len(compiled.Endpoints) == 0 && compiled.ProxyCount == 0 && compiled.TUNDevice == "" {
+	if !m.externalProcess && compiled.idle() {
 		if err := m.stopLocked(ctx); err != nil {
 			m.recordFailureLocked(err)
 			return err
