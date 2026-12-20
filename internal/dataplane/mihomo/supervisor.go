@@ -87,16 +87,26 @@ func (m *Manager) StartSupervisor(ctx context.Context, interval time.Duration) {
 	m.logger.Info("Mihomo supervisor started", "interval", interval.String())
 }
 
-// superviseOnce 检查一次并在需要时拉起。
+// superviseOnce 检查一次并在需要时拉起; 数据面有无服务的变化在解锁后报告。
 func (m *Manager) superviseOnce(ctx context.Context) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.superviseLocked(ctx)
+	m.mu.Unlock()
+	m.notifyServing()
+}
 
+func (m *Manager) superviseLocked(ctx context.Context) {
 	if m.externalProcess {
 		return // 外部/systemd 管的数据面不由本进程负责
 	}
 	m.refreshProcessLocked()
 	m.rotateLogLocked()
+	// 降级跑着上一次的 active.yaml: 看住它, 并继续重试完整 Apply。
+	// 必须在下面 lastCompiled.YAML == nil 的分支之前, 否则降级的进程没人管。
+	if m.status.Degraded != "" {
+		m.superviseDegradedLocked(ctx)
+		return
+	}
 	// 还没有任何配置被 Apply 接受过: active.yaml 若存在也是上一次运行留下的,
 	// 拉起它既不对也没人会标记 Running。上次 Apply 失败 (比如端口被别的程序占着)
 	// 就重做完整 Apply, 冲突消失后编译出的配置连同客户端层一起生效。

@@ -104,6 +104,14 @@ runtime/
 (含占用进程的 pid / comm, 能查到时), 并打一条 warn。看护发现某个被占端口空出后重做一次 Apply, 端口回到配置值;
 这类重做计入独立窗口, 不做无界重试。
 
+启动兜底 (#51 R7, #69): 启动时 Apply 失败 (编译错误或 `mihomo -t` 拒绝), 且本进程没有被接受的配置、也没有数据面在跑
+(没有接管到上一个 hx-pxyd 留下的 Mihomo) 时, 先用 `mihomo -t` 校验磁盘上的 `active.yaml`, 通过就拉起它, 按其中的
+Listener 与顶层 mixed / socks / http 端口等就绪; `/api/v1/dataplane/status.degraded` 为 `last_known_good`,
+`last_error` 保留原始错误, Apply 的调用方仍收到失败。降级期间看护每轮重做完整 Apply (计入主熔断窗口, 有界),
+降级的 Mihomo 挂了就从同一文件重新拉起 (独立窗口); 任何一次 Apply 成功即热重载替换它并清掉 `degraded`。
+兜底不可行或失败时没有数据面: 客户端层把桌面系统代理恢复成原值, 不指向没人听的端口, 存储的开关不变;
+数据面恢复服务后按开关重新写入。
+
 ---
 
 ## 5. systemd 服务规范
