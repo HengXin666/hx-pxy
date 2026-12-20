@@ -103,6 +103,10 @@ AppWindow {
         function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
         function onCopy(text, what) { backend.copyText(text, what); }
     }
+    Connections {
+        target: serverServices
+        function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
+    }
 
     // Screenshot mode drives the UI through this (ScreenshotRunner). Pages load lazily; screenshot mode loads them
     // synchronously, so the page's item exists right after `page` is set.
@@ -118,13 +122,14 @@ AppWindow {
         if (win.remote && name !== "servers-remote" && !name.startsWith("terminal")) serverRemotes.switchLocal();
         const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
                       "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6,
-                      topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8, nodes: 9, "nodes-residential": 9,
-                      exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11,
+                      topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8, nodes: 9, "nodes-residential": 9, "nodes-provider": 9, "nodes-channel": 9,
+                      exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11, "relay-service": 11,
+                      "relay-service-edit": 11, "relay-tenant": 11,
                       servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
-        if (name.startsWith("nodes")) nodesHost.item.showTab(name === "nodes-residential" ? 1 : 0);
+        if (name.startsWith("nodes")) nodesHost.item.demo(name);
         if (name.startsWith("exit")) exitHost.item.demo(name);
         if (name.startsWith("relay")) relayHost.item.demo(name);
         if (name.startsWith("servers")) serversHost.item.demo(name);

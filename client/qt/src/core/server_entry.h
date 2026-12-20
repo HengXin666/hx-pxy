@@ -1,6 +1,6 @@
 // 中转 / 入口 page, unified entry (docs/CLIENT_UNIFY.md §7): one port speaking HTTP and SOCKS5 whose username picks
 // the exit (/api/v1/entry). Tenants with their pools and usage, the Clash subscription per tenant, the secret (and
-// with it the subscription token) reset, and the session slots, where switching a slot releases its binding so the
+// with it the subscription token) reset, creating and editing tenants, and the session slots, where switching a slot releases its binding so the
 // next connection gets a new exit.
 #pragma once
 
@@ -40,6 +40,10 @@ public:
     Q_INVOKABLE void resetSecret(const QString &tenantId);
     Q_INVOKABLE void setEnabled(const QString &tenantId, bool on);
     Q_INVOKABLE void switchSlot(const QString &slotId);
+    // 新建 / 编辑租户 (models/relay_rows.h tenantForm): an empty id is a new tenant, whose secret is revealed once
+    Q_INVOKABLE QVariantMap tenantForm(const QString &tenantId) const;
+    Q_INVOKABLE QString tenantProblem(const QVariantMap &form) const;
+    Q_INVOKABLE void saveTenant(const QVariantMap &form);
 
     // Reply bodies -> state; public so tests drive them without a daemon.
     void applyStatus(int httpStatus, const QJsonObject &status);
@@ -56,6 +60,7 @@ signals:
     void result(const QString &text, bool error);
     // after a reset: the tenant's new secret and ready-to-paste connection strings
     void secretRevealed(const QString &tenant, const QString &secret, const QStringList &examples);
+    void tenantSaved(bool ok, const QString &error);
 
 private:
     void sync();

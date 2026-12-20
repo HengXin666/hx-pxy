@@ -20,6 +20,7 @@
 #include "core/server_entry.h"
 #include "core/server_groups.h"
 #include "core/server_relay.h"
+#include "core/server_services.h"
 #include "core/server_remotes.h"
 #include "core/remote_terminal.h"
 #include "core/server_residential.h"
@@ -185,6 +186,7 @@ int main(int argc, char *argv[]) {
     ServerGroups serverGroups(backend.apiClient(), backend.groups());  // 出口 page
     ServerEgress serverEgress(backend.apiClient());
     ServerRelay serverRelay(backend.apiClient());  // 中转 / 入口 page
+    ServerServices serverServices(backend.apiClient());  // its 新建 / 编辑代理服务 dialog
     ServerEntry serverEntry(backend.apiClient());
     // 服务器 page; its target (this daemon or a remote through it) is what every server page above talks to
     ServerRemotes serverRemotes(backend.apiClient());
@@ -205,6 +207,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("serverGroups", &serverGroups);
     engine.rootContext()->setContextProperty("serverEgress", &serverEgress);
     engine.rootContext()->setContextProperty("serverRelay", &serverRelay);
+    engine.rootContext()->setContextProperty("serverServices", &serverServices);
     engine.rootContext()->setContextProperty("serverEntry", &serverEntry);
     engine.rootContext()->setContextProperty("serverRemotes", &serverRemotes);
     engine.rootContext()->setContextProperty("remoteTerminal", &remoteTerminal);

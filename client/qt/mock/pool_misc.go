@@ -21,7 +21,8 @@ func (p *pool) seedMisc() {
 	}}
 	p.provs = []obj{
 		{"id": "rp_1", "name": "BestProxy 美国", "vendor": "bestproxy", "protocol": "socks5", "gateway_host": "gw.bestproxy.example", "gateway_port": 1080,
-			"rotation_mode": "session-template", "default_region_mode": "fixed", "default_region": "us", "max_concurrent_sessions": 10,
+			"rotation_mode": "session-template", "username_template": "{user}-country-{region}-session-{session}", "session_ttl_seconds": 600,
+			"default_region_mode": "fixed", "default_region": "us", "max_concurrent_sessions": 10,
 			"session_expiry_policy": "rotate", "credentials_configured": true, "enabled": true, "version": 3, "upstream_proxy_group_id": "grp_1"},
 		{"id": "rp_2", "name": "CF Worker 池", "vendor": "cf-worker", "protocol": "vless", "rotation_mode": "cf-worker", "worker_url_configured": true,
 			"default_region_mode": "application-random", "default_random_regions": []string{"jp", "sg", "us"}, "max_concurrent_sessions": 4,
@@ -31,10 +32,10 @@ func (p *pool) seedMisc() {
 		{"id": "rc_1", "name": "美国住宅 · 粘滞", "provider_id": "rp_1", "providers": []obj{{"name": "BestProxy 美国"}}, "mode": "sticky",
 			"region_mode": "fixed", "region": "us", "endpoint": obj{"kind": "vless", "bind_address": "127.0.0.1", "port": 30101},
 			"public_endpoint": obj{"host": "res.example.com", "port": 443}, "session_count": 4, "active_session_count": 3,
-			"last_exit_ip": "198.51.100.77", "rotate_count": 12, "version": 2},
+			"last_exit_ip": "198.51.100.77", "rotate_count": 12, "proxy_group_id": "grp_2", "enabled": true, "version": 2},
 		{"id": "rc_2", "name": "亚洲随机", "provider_id": "rp_2", "provider_name": "CF Worker 池", "mode": "passthrough",
 			"region_mode": "application-random", "random_regions": []string{"jp", "sg"}, "endpoint": obj{"kind": "mixed", "bind_address": "127.0.0.1", "port": 30102},
-			"public_endpoint": obj{}, "session_count": 0, "active_session_count": 1, "rotate_count": 0, "version": 1},
+			"public_endpoint": obj{}, "session_count": 0, "active_session_count": 1, "rotate_count": 0, "proxy_group_id": "grp_4", "enabled": false, "version": 1},
 	}
 }
 

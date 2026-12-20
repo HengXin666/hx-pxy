@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QHostAddress>
+#include <QRegularExpression>
 
 #include "core/format.h"
 
@@ -236,6 +237,53 @@ QStringList tenantExamples(const QString &tenant, const QString &secret, const Q
     return {QStringLiteral("export http_proxy=http://%1%2 https_proxy=http://%1%2 all_proxy=socks5h://%1%2").arg(cred, address),
             QStringLiteral("socks5h://%1%2").arg(cred, address),
             QStringLiteral("http://%1-pool-%2-session-job1-ttl-30:%3@%4").arg(tenant, pool, QString::fromLatin1(QUrl::toPercentEncoding(secret)), address)};
+}
+
+QVariantMap tenantForm(const QJsonObject &t) {
+    QStringList pools, groups;
+    for (const auto &v : t.value("pools").toArray(QJsonArray{"sub", "subresi"})) {
+        const QString p = v.toString();
+        if (p == QLatin1String("group")) groups << QStringLiteral("*");
+        else if (p.startsWith(QLatin1String("group:"))) groups << p.mid(6);
+        else pools << p;
+    }
+    const qint64 quota = qint64(t.value("resi_quota_bytes").toDouble());
+    return {{"id", t.value("id").toString()},
+            {"version", t.value("version").toInt()},
+            {"name", t.value("name").toString()},
+            {"note", t.value("note").toString()},
+            {"quota", quota > 0 ? QString::number(double(quota) / (1024.0 * 1024 * 1024), 'g', 6) : QString()},
+            {"pools", pools},
+            {"groups", groups.join(QStringLiteral(", "))}};
+}
+
+QString tenantProblem(const QVariantMap &f) {
+    static const QRegularExpression name(QStringLiteral("^[A-Za-z0-9_]{1,64}$"));
+    if (f.value("id").toString().isEmpty() && !name.match(f.value("name").toString().trimmed()).hasMatch())
+        return QStringLiteral("名称只能是 1 到 64 个字母, 数字或下划线 (它就是连接用户名的开头)");
+    if (f.value("pools").toStringList().isEmpty()) return QStringLiteral("至少选一个池");
+    const QString quota = f.value("quota").toString().trimmed();
+    bool ok = true;
+    if (!quota.isEmpty() && (quota.toDouble(&ok) < 0 || !ok)) return QStringLiteral("住宅流量上限填 GB 数, 留空为不限");
+    return {};
+}
+
+QJsonObject tenantBody(const QVariantMap &f) {
+    QJsonArray pools;
+    for (const auto &p : f.value("pools").toStringList()) pools << p;
+    // "a, b" -> group:a, group:b; "*" -> every proxy group
+    QStringList names;
+    for (const auto &n : f.value("groups").toString().split(QLatin1Char(','))) {
+        if (!n.trimmed().isEmpty()) names << n.trimmed();
+    }
+    if (names.contains(QStringLiteral("*"))) pools << QStringLiteral("group");
+    else for (const auto &n : names) pools << QStringLiteral("group:") + n;
+    const double gb = f.value("quota").toString().trimmed().toDouble();
+    QJsonObject b{{"pools", pools}, {"note", f.value("note").toString().trimmed()},
+                  {"resi_quota_bytes", gb > 0 ? double(qRound64(gb * 1024 * 1024 * 1024)) : 0.0}};
+    if (f.value("id").toString().isEmpty()) b.insert("name", f.value("name").toString().trimmed());
+    else b.insert("version", f.value("version").toInt());
+    return b;
 }
 
 }  // namespace relayrows
