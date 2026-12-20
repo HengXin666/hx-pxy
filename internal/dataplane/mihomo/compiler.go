@@ -44,7 +44,11 @@ type Endpoint struct {
 }
 
 type Compiled struct {
-	TUNDevice        string
+	TUNDevice string
+	// TUNWithheld is a client TUN the profile turns on but this document
+	// leaves off because a foreign TUN was up; the supervisor applies again
+	// once it is gone. See compiler_client.go.
+	TUNWithheld      bool
 	YAML             []byte
 	Endpoints        []Endpoint
 	ProxyCount       int
@@ -136,7 +140,7 @@ func (c *Compiler) compile(ctx context.Context, hub EntryHub) (Compiled, error) 
 // source's document, which is how a client change is validated before it
 // is saved.
 func (c *Compiler) compileWith(ctx context.Context, hub EntryHub, clientOverride *clientprofile.Document) (Compiled, error) {
-	clientDocument, err := c.loadClientDocument(ctx, clientOverride)
+	clientDocument, _, err := c.loadClientDocument(ctx, clientOverride)
 	if err != nil {
 		return Compiled{}, err
 	}

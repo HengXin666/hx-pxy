@@ -38,7 +38,9 @@ const (
 type supervisor struct {
 	interval time.Duration
 	restarts []time.Time
-	cancel   context.CancelFunc
+	// tunRetries 是外来 TUN 消失后为恢复客户端 TUN 重做的 Apply。
+	tunRetries []time.Time
+	cancel     context.CancelFunc
 	supervisorDone
 }
 
@@ -108,6 +110,7 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 	}
 	if m.isRunningLocked() && m.listenersReadyLocked() {
 		m.markServingLocked()
+		m.restoreWithheldTUNLocked(ctx)
 		return
 	}
 	if m.trippedLocked() {
@@ -150,9 +153,29 @@ func (m *Manager) retryApplyLocked(ctx context.Context) {
 	m.logger.Info("Mihomo applied by supervisor", "pid", m.status.PID)
 }
 
+// restoreWithheldTUNLocked 在外来 TUN (Clash Verge 的 Mihomo) 消失后重做 Apply,
+// 让被让出的客户端 TUN 自己回来。失败时 Apply 已回滚到在跑的文档, 重试计入
+// 独立窗口: 用尽也不熔断数据面, 只是不再试。
+func (m *Manager) restoreWithheldTUNLocked(ctx context.Context) {
+	if !m.lastCompiled.TUNWithheld || m.compiler.foreignTUNs == nil || len(m.compiler.foreignTUNs()) > 0 {
+		return
+	}
+	if m.sup != nil {
+		m.sup.tunRetries = keepWithinWindow(m.sup.tunRetries)
+		if len(m.sup.tunRetries) >= supervisorMaxRestarts {
+			return
+		}
+		m.sup.tunRetries = append(m.sup.tunRetries, time.Now())
+	}
+	m.logger.Info("Foreign TUN is gone; applying again to bring the client TUN back")
+	if err := m.applyLocked(ctx); err != nil {
+		m.logger.Warn("Supervisor TUN restore failed", "error", err)
+	}
+}
+
 // markServingLocked 把在跑且端口在听的数据面记为 running。
 func (m *Manager) markServingLocked() {
-	if m.status.Running {
+	if m.status.Running && m.status.State == "running" {
 		return
 	}
 	m.status.Running = true
@@ -187,13 +210,7 @@ func (m *Manager) trippedLocked() bool {
 	if m.sup == nil {
 		return false
 	}
-	cutoff := time.Now().Add(-supervisorRestartWindow)
-	kept := m.sup.restarts[:0]
-	for _, t := range m.sup.restarts {
-		if t.After(cutoff) {
-			kept = append(kept, t)
-		}
-	}
+	kept := keepWithinWindow(m.sup.restarts)
 	m.sup.restarts = kept
 	if len(kept) >= supervisorMaxRestarts {
 		m.status.State = "failed"
@@ -208,6 +225,18 @@ func (m *Manager) trippedLocked() bool {
 		return true
 	}
 	return false
+}
+
+// keepWithinWindow 丢掉熔断窗口之外的尝试时间。
+func keepWithinWindow(attempts []time.Time) []time.Time {
+	cutoff := time.Now().Add(-supervisorRestartWindow)
+	kept := attempts[:0]
+	for _, t := range attempts {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	return kept
 }
 
 // StopSupervisor 停止看护。Close 会调用它; 单独暴露便于测试与优雅退出。

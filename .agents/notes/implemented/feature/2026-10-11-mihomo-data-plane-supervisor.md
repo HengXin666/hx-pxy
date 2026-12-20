@@ -57,6 +57,15 @@ kill -9 后       7890=0        <- 端口真的没了
    控制器调用 (`controllerCall`, `TrafficSnapshot`, `ReadGroup` ...) 都先看
    `status.Running`, 不置它数据面就永远被当成没运行。
 
+5. **数据面空闲时不拉起** (#48)
+   被接受的文档没有监听, 代理和 TUN (`Compiled.idle`) 时 Manager 有意停了 mihomo,
+   磁盘上的 active.yaml 还是上一版; 看护直接返回, 不然删掉的监听又回来。
+
+6. **外来 TUN 消失后让客户端 TUN 回来** (#48)
+   编译时外来 TUN 在, 客户端 TUN 被让出, 记 `Compiled.TUNWithheld`。看护在数据面
+   在跑且外来 TUN 已无时重做一次 Apply; 重试计入独立的 `tunRetries` 窗口 (10 分钟 5 次),
+   用尽只是不再试, 不熔断在跑的数据面。Apply 失败会回滚到在跑的文档。
+
 3. **熔断: 10 分钟内 5 次放弃**
    崩溃循环必须停 —— 达上限后写 `status.LastError` 交给人看, 不做无界重试
    (AGENTS.md §5 禁止无界重试/无界 goroutine)。
