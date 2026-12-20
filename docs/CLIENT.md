@@ -172,3 +172,47 @@ Web 控制台 ──────┤                                             
   (规则走 DIRECT, 源地址是 198.18.0.1); 下一次查询后新连接就绕过了
 - 按进程 (cgroup) 绕过没有做: 连接建立后再打包标记 (SO_MARK / cgroup 匹配加 fwmark) 改不了 `connect()` 时已经选定的源地址,
   需要 cgroup BPF `sock_create` 钩子在建 socket 时就绑到物理网卡, 复杂度和权限都更高, 先不做
+
+## 13. 排查: 切换后断不开, 网页慢在哪 (#53)
+
+**切换节点后旧连接**: 默认 (`closeOnSwitch: true`, 设置页「切换后断开旧连接」) 在 代理 页把某个组换到另一个成员后,
+守护进程立即关闭链路经过这个组的所有连接, 程序重连时走新节点; 以前这些连接留在旧节点上, 节点不通时页面就一直转圈。
+只对用户自己的切换生效: 应用配置后恢复记住的选择, 真延迟 / 网速测试用的隐藏组 `hx-probe` 都不断连接。
+关掉后旧连接留到程序自己断开, 与 Clash Verge 默认行为一致。
+
+**诊断**: 连接 页右上「诊断」(或某条连接右键「诊断这个主机」), 或命令行:
+
+```sh
+hx-pxyd diagnose https://www.google.com          # 依次找 127.0.0.1:19390, 127.0.0.1:19090; 令牌按 system/info 公布的文件
+hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
+```
+
+守护进程对这个网址逐段测一次 (总时限 20 秒, `POST /api/v1/client/diagnose`, 见 `CLIENT_API.md` §3.7):
+
+| 阶段 | 测什么 |
+|---|---|
+| 控制器 | Mihomo 控制器一次往返 (`/version`), 顺带连接数与是否正在应用配置 |
+| DNS 解析 | Mihomo 自己的解析器 (`/dns/query`) 查这个域名; 198.18/15 的答案标 fake-ip |
+| 本机端口 | TCP 连本机混合端口: hx-pxy / Mihomo 接入本身的耗时 |
+| CONNECT / TLS 握手 / 首字节 / 整个请求 | 一次真实 GET (最多读 64 KiB), 按用户规则走; Mihomo 先应答 CONNECT 再拨号, 所以 CONNECT 仍是本机, TLS 握手里含规则匹配, 连节点, 节点连目标 |
+| 节点 → 204, 节点 → 目标 | 实际出口节点 (连接表里这条请求的 `chains[0]`) 的 URL 测试, 分别测 generate_204 与目标 |
+| 直连 → 目标 | DIRECT 的 URL 测试: 不经任何代理访问目标要多久 |
+
+请求经一个隐藏的环回监听器 `hx-diag` 进 Mihomo (第一次诊断时分配端口并应用一次配置): 它没有 `proxy`, 照常过规则,
+而 `PROCESS-NAME,hx-pxyd,DIRECT` 在它存在时改为 `AND,((PROCESS-NAME,hx-pxyd),(NOT,((IN-NAME,hx-diag)))),DIRECT`,
+否则守护进程自己发的诊断请求会被这条规则送去直连。
+
+结论 (从近到远, 先命中的为准):
+
+| verdict | 含义 | 阈值 |
+|---|---|---|
+| `blocked_by_rule` | 出口是 REJECT, 规则把它拒绝了, 不是网络问题 | — |
+| `local_slow` | hx-pxy / Mihomo 本机慢: 控制器无应答或 > 300 ms, 混合端口连不上或 > 50 ms, CONNECT > 100 ms | 50 / 100 / 300 ms |
+| `dns_slow` | Mihomo 解析失败或 > 400 ms | 400 ms |
+| `node_down` | 节点连 generate_204 都超时 | — |
+| `node_slow` | 节点测 204 > 1000 ms, 或经节点访问目标比直连慢 2 倍且多 500 ms 以上 | 1000 ms, 2×, +500 ms |
+| `target_slow` | 节点正常, 但经节点与直连访问目标都慢 (> 1500 ms) 或失败; 走直连的地址直连就慢; 请求失败或首字节 > 3000 ms | 1500 / 3000 ms |
+| `ok` | 各段都没有明显变慢 | — |
+
+国内访问被墙的目标时「直连 → 目标」失败是正常的, 结论不会因此判成节点或目标慢。阈值写在
+`internal/clientprofile/diagnose_verdict.go`。
