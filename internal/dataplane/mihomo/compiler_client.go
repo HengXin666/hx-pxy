@@ -153,12 +153,18 @@ func mergeClientDocument(document map[string]any, client clientprofile.Document,
 	for _, group := range hxGroups {
 		groups = append(groups, group)
 	}
+	scope := profileIncludeScope(document, profile)
 	for _, entry := range listOf(profile["proxy-groups"]) {
 		name := entryName(entry)
 		if _, taken := owned[name]; taken {
 			return clientMerge{}, clientprofile.NameConflict(fmt.Errorf("profile group %q uses a name hx-pxy owns", name))
 		}
-		groups = append(groups, entry)
+		// include-all sees the profile's proxies only, never hx-pxy's own.
+		limited, err := limitIncludeAll(entry, scope)
+		if err != nil {
+			return clientMerge{}, err
+		}
+		groups = append(groups, limited)
 		result.groups = append(result.groups, name)
 	}
 	hxListeners, _ := document["listeners"].([]map[string]any)

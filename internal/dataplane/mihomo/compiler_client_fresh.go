@@ -49,11 +49,17 @@ func addFreshRules(document map[string]any, profile map[string]any, client clien
 				return nil, nil, nil, ownedName("group", clientprofile.FetchGroup)
 			}
 		}
-		document["proxy-groups"] = append(groups, map[string]any{
+		// The fastest subscription node: include-all limited to the
+		// profile's proxies and providers (compiler_client_include_all.go).
+		fastest, err := limitIncludeAll(map[string]any{
 			"name": clientprofile.FetchGroup, "type": "url-test", "hidden": true, "include-all": true,
 			"exclude-type": "Direct|Reject", "url": "https://www.gstatic.com/generate_204",
 			"interval": 600, "tolerance": 50, "lazy": false,
-		})
+		}, profileIncludeScope(document, profile))
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		document["proxy-groups"] = append(groups, fastest)
 	}
 	if port := client.Ports.Fetch; port > 0 {
 		var err error

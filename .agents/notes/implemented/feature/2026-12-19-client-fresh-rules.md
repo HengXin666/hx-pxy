@@ -29,7 +29,8 @@ Decision-ID: client-fresh-rules
 - 规则源用 MetaCubeX/meta-rules-dat 的 mrs 规则集 (上游每天构建, cn 源为 blackmatrix7 ChinaMax, Mihomo 原生二进制格式, 体积小): `geosite/private`, `geosite/cn` 走 DIRECT, `geoip/cn` 带 `no-resolve` 走 DIRECT。rule-provider `interval: 86400`, Mihomo 自己定时刷新
 - 插入位置: 最后的 MATCH 之前。订阅与增强里的每条规则 (把 woa.com, 10.x 送进办公虚拟机的规则, 去广告) 都优先, 新规则只接住没人匹配的流量
 - 同时打开 `geo-auto-update` (24 小时) 并给出同一仓库的 `geox-url`, 订阅自己的 GEOSITE / GEOIP 规则也随之更新; 订阅写了这几个键时不覆盖
-- 下载出口: 隐藏的 url-test 组 `hx-fastest` (`include-all`, 排除 Direct / Reject, 10 分钟测一次), 规则集经它下载; 订阅没有节点时走 DIRECT
+- 下载出口: 隐藏的 url-test 组 `hx-fastest` (`include-all`, 排除 Direct / Reject, 10 分钟测一次), 规则集经它下载; 订阅没有节点时走 DIRECT.
+  include-all 只看订阅自己的节点与 provider, 不看服务端节点 (`.agents/notes/implemented/bug-fix/2026-12-20-client-include-all-sees-profile-only.md`)
 - 自更新: `POST /fetch-proxy` 按需分配环回端口 `ports.fetch`, 编译出同名 mixed 监听器直接指向 `hx-fastest`, 不过规则; 客户端连上守护进程后取地址设给 HxUpdater.proxy
 
 ## Alternatives considered
