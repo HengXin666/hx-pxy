@@ -25,11 +25,15 @@
   "application": "HX-Pxy", "version": "…", "profile": "server",
   "features": ["auth","client","dataplane","events","listeners","nodes","proxy-groups","settings","subscriptions","…"],
   "revision": 1797663994992,
+  "schema_newer": false,
   "client_token_file": "/home/hx/…/rundata/client-token"
 }
 ```
 - `features` 是已注册的服务族, `client` 表示有客户端层; 老版本没有 `features` 字段 (前端退回探测 `/api/v1/client/status`, 404 即无客户端层)
 - `client_token_file` 只在有客户端层且调用者是本机直连时出现; `revision` 同 §4.1
+- `schema_newer: true`: 数据库由更新版本的 hx-pxy 写过 (降级后运行旧版本), 守护进程不迁移, 以只读安全模式服务:
+  读照常, 数据面照常, 除登录 / 登出 / 2FA 校验与远程转发外, 所有 `/api/*` 写请求返回 503 `{"error":{"code":"schema_newer"}}`;
+  前端应提示升级. 客户端 `GET /status` 同样带 `schemaNewer`
 
 ## 2. 状态版本
 
@@ -54,7 +58,8 @@
   "activeProfile": "p_良心云",
   "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": ""},
   "foreignTun": [],
-  "closeOnSwitch": true
+  "closeOnSwitch": true,
+  "schemaNewer": false
 }
 ```
 - `mode`: `rule` | `global` | `direct`
@@ -93,7 +98,7 @@
 ```
 - `POST /profiles` `{"name":"vps","type":"remote","url":"https://…","autoUpdateMinutes":1440}` 或 `{"name":"x","type":"local","content":"<yaml>"}` → 新条目
 - `PUT /profiles/{id}` 改名, 地址, 间隔; `DELETE /profiles/{id}` (不能删 active, 409 `profile_active`)
-- `POST /profiles/{id}/refresh` → 条目; 下载失败保留上一份, `lastError` 写原因
+- `POST /profiles/{id}/refresh` → 条目; 先直连下载, 失败且有 active profile 时经 `hx-fastest` 抓取监听再试一次; 都失败保留上一份, `lastError` 写原因. `autoUpdateMinutes` 到期的自动更新失败后按 1, 5, 15 分钟重试, 之后按间隔
 - `PUT /profiles/active` `{"id":"p_2"}` → `/status`; 编译或应用失败回滚并 422 `{"code":"compile_failed","message":"…"}`
 - `GET /profiles/{id}/content` → 订阅原文 (text/yaml); 订阅里的密码等原样返回, 只发给已鉴权的本机前端
 - `GET /enhancements/{scope}/{kind}` → text; `PUT` 同路径, body 为 text; `scope` 为 profile id 或 `global`

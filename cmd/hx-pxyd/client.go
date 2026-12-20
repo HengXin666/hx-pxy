@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -47,6 +48,15 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 	if err != nil {
 		return nil, err
 	}
+	// Before the first Apply: without geo databases `mihomo -t` downloads
+	// them through a proxy that is not up yet (#51 R6).
+	if executable, err := os.Executable(); err == nil {
+		if seeded, err := clientprofile.SeedBundledGeoData(executable, filepath.Dir(cfg.RuntimeConfigPath)); err != nil {
+			logger.Warn("seed bundled geo data failed", "component", "clientprofile", "error", err)
+		} else if len(seeded) > 0 {
+			logger.Info("seeded bundled geo data", "component", "clientprofile", "files", seeded)
+		}
+	}
 	options := []clientprofile.Option{
 		clientprofile.WithFetcher(clientprofile.SubscriptionFetcher{Loader: subscription.NewDefaultSourceLoader()}),
 		clientprofile.WithLogger(logger),
@@ -55,7 +65,7 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 	}
 	if proxyConfig, err := sysproxy.DefaultConfig(); err != nil {
 		logger.Warn("system proxy unavailable", "component", "sysproxy", "error", err)
-	} else if proxy, err := sysproxy.New(proxyConfig); err != nil {
+	} else if proxy, err := sysproxy.New(proxyConfig.WithLogger(logger)); err != nil {
 		logger.Warn("system proxy unavailable", "component", "sysproxy", "error", err)
 	} else {
 		options = append(options, clientprofile.WithSystemProxy(proxy))

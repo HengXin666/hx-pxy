@@ -158,6 +158,10 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	defer database.Close()
+	if schema := database.SchemaState(); schema.Newer {
+		logger.Warn("database schema is newer than this program; serving it read-only (management writes answer schema_newer)",
+			"database_schema", schema.Version, "supported_schema", schema.Supported)
+	}
 	if err := database.SetMetadata(startupContext, "application_version", version); err != nil {
 		return err
 	}
@@ -538,6 +542,7 @@ func run(logger *slog.Logger) error {
 			SupportedProtocols: nodeparse.SupportedProtocols(),
 			Profile:            cfg.ProfileName(),
 			ClientTokenFile:    client.advertisedTokenFile(),
+			SchemaNewer:        database.SchemaNewer(),
 		}),
 	}
 	apiServer, err := api.NewServer(transfers, logger, append(apiOptions, client.apiOptions(proxyLogService)...)...)
