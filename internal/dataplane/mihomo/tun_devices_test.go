@@ -173,8 +173,8 @@ func TestTailscaleCoexistsWithTheClientTUN(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compile() = %v", err)
 	}
-	if compiled.TUNDevice != managedTUNDevice || compiled.TUNWithheld {
-		t.Fatalf("device = %q withheld = %v, want the client TUN on", compiled.TUNDevice, compiled.TUNWithheld)
+	if compiled.TUNDevice != managedTUNDevice || compiled.TUNWithheld != "" {
+		t.Fatalf("device = %q withheld = %q, want the client TUN on", compiled.TUNDevice, compiled.TUNWithheld)
 	}
 	excludes := toStringList(decodeDocument(t, compiled.YAML)["tun"].(map[string]any)["route-exclude-address"])
 	for _, want := range []string{"100.101.2.3/32", "100.100.100.100/32", "fd7a:115c:a1e0::/48", "192.168.0.0/16"} {

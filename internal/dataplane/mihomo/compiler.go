@@ -45,10 +45,16 @@ type Endpoint struct {
 
 type Compiled struct {
 	TUNDevice string
-	// TUNWithheld is a client TUN the profile turns on but this document
-	// leaves off because a foreign TUN was up; the supervisor applies again
-	// once it is gone. See compiler_client.go.
-	TUNWithheld      bool
+	// TUNWithheld is why this document leaves off a client TUN the profile
+	// turns on: clientprofile.TUNReasonForeignTUN (another TUN is up) or
+	// TUNReasonNoCapability (Mihomo lacks CAP_NET_ADMIN); empty when nothing
+	// is withheld. The supervisor applies again once the reason clears. See
+	// compiler_client.go.
+	TUNWithheld string
+	// ClientTUN reports that this document runs the client profile's TUN
+	// (not only a server TUN rule); the supervisor withholds it when a
+	// foreign TUN comes up later. See supervisor.go reconcileWithheldTUNLocked.
+	ClientTUN        bool
 	YAML             []byte
 	Endpoints        []Endpoint
 	ProxyCount       int
@@ -106,6 +112,9 @@ type Compiler struct {
 	// the networks of a coexisting one off its routes. The Manager sets it,
 	// nil adds nothing. See tun_devices.go.
 	hostTUNs func() hostTUNs
+	// tunCapable reports whether Mihomo can create a TUN now; the Manager
+	// sets it, nil skips the check. See compiler_client.go.
+	tunCapable func() bool
 }
 
 // idle reports a document that serves nothing: no listener, proxy or TUN.
@@ -502,6 +511,7 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 			}
 			return ""
 		}(),
+		ClientTUN:         client.tun,
 		YAML:              encoded,
 		Endpoints:         endpoints,
 		ProxyCount:        len(proxies) + client.proxyCount,
@@ -663,6 +673,9 @@ func compileGroup(
 		seen[name] = struct{}{}
 		members = append(members, name)
 	}
+	// Group references keep their spec order; only the node members, whose
+	// pipeline order follows latency, are subject to stabilizeNodeMembers.
+	firstNode := len(members)
 	for _, nodeID := range resolvedNodeIDs {
 		node, exists := nodes[nodeID]
 		if !exists {
@@ -682,6 +695,7 @@ func compileGroup(
 		seen[memberName] = struct{}{}
 		members = append(members, memberName)
 	}
+	stabilizeNodeMembers(record.Strategy, members[firstNode:])
 	if spec.IncludeDirect {
 		members = append(members, "DIRECT")
 	}

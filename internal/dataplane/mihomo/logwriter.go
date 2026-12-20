@@ -1,152 +1,102 @@
 package mihomo
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"sync"
 	"time"
 )
 
-type rotatingLogWriter struct {
-	mu       sync.Mutex
-	path     string
-	maxBytes int64
-	backups  int
-	file     *os.File
-	size     int64
-	openedAt time.Time
-}
+// logMaxAge rotates a quiet mihomo.log so it does not accumulate months of lines.
+const logMaxAge = 24 * time.Hour
 
-func newRotatingLogWriter(path string, maxBytes int64, backups int) (*rotatingLogWriter, error) {
-	writer := &rotatingLogWriter{path: path, maxBytes: maxBytes, backups: backups}
-	if err := writer.open(); err != nil {
-		return nil, err
+// rotateLogLocked rotates mihomo.log in place once it reaches logMaxBytes or
+// logMaxAge. Mihomo writes the file itself (O_APPEND, see startLocked) and
+// may outlive this hx-pxyd, so rotation is copytruncate: the tail is copied
+// to mihomo.log.1 and the file is truncated under the open descriptor. Lines
+// written between the copy and the truncate are lost; the active file can
+// exceed the limit by what Mihomo logs between two checks (a supervisor tick,
+// an Apply or a start).
+func (m *Manager) rotateLogLocked() {
+	if m.externalProcess {
+		return
 	}
-	if writer.size > writer.maxBytes {
-		if err := writer.trimToTail(); err != nil {
-			_ = writer.file.Close()
-			return nil, err
-		}
-	}
-	if writer.size >= writer.maxBytes {
-		if err := writer.rotate(); err != nil {
-			_ = writer.file.Close()
-			return nil, err
-		}
-	}
-	return writer, nil
-}
-
-func (w *rotatingLogWriter) trimToTail() error {
-	if w.file != nil {
-		if err := w.file.Close(); err != nil {
-			return fmt.Errorf("close oversized Mihomo log: %w", err)
-		}
-		w.file = nil
-	}
-	file, err := os.Open(w.path)
+	now := time.Now()
+	rotated, err := rotateLog(m.logPath, m.logMaxBytes, m.logBackups, m.logRotatedAt, now)
 	if err != nil {
-		return fmt.Errorf("open oversized Mihomo log: %w", err)
+		m.logger.Warn("rotate Mihomo log failed", "error", err)
+		return
 	}
-	if _, err := file.Seek(-w.maxBytes, io.SeekEnd); err != nil {
-		_ = file.Close()
-		return fmt.Errorf("seek oversized Mihomo log: %w", err)
+	if rotated {
+		m.logRotatedAt = now
 	}
-	tail, err := io.ReadAll(io.LimitReader(file, w.maxBytes))
-	closeErr := file.Close()
-	if err != nil {
-		return fmt.Errorf("read oversized Mihomo log tail: %w", err)
-	}
-	if closeErr != nil {
-		return fmt.Errorf("close oversized Mihomo log reader: %w", closeErr)
-	}
-	if err := os.WriteFile(w.path, tail, 0o600); err != nil {
-		return fmt.Errorf("trim oversized Mihomo log: %w", err)
-	}
-	return w.open()
 }
 
-func (w *rotatingLogWriter) Write(content []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	originalLength := len(content)
-	if originalLength == 0 {
-		return 0, nil
+// logStartedAt approximates when the content of the log at path began: its
+// last write, so a log nobody wrote to for a day rotates on the next check.
+func logStartedAt(path string, now time.Time) time.Time {
+	info, err := os.Stat(path)
+	if err != nil || info.ModTime().After(now) {
+		return now
 	}
-	if int64(len(content)) > w.maxBytes {
-		content = content[len(content)-int(w.maxBytes):]
-	}
-	// Age rotation prevents a low-volume active file accumulating months of logs.
-	if w.size > 0 && (w.size+int64(len(content)) > w.maxBytes || time.Since(w.openedAt) >= 24*time.Hour) {
-		if err := w.rotate(); err != nil {
-			return 0, err
-		}
-	}
-	written, err := w.file.Write(content)
-	w.size += int64(written)
-	if err != nil {
-		return written, err
-	}
-	if written != len(content) {
-		return written, fmt.Errorf("short Mihomo log write: wrote %d of %d bytes", written, len(content))
-	}
-	return originalLength, nil
+	return info.ModTime()
 }
 
-func (w *rotatingLogWriter) Close() error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.file == nil {
-		return nil
+// rotateLog keeps backups files of at most maxBytes each (path.1 newest) and
+// truncates path. It does nothing to an empty log or one below maxBytes that
+// was rotated less than logMaxAge before now.
+func rotateLog(path string, maxBytes int64, backups int, rotatedAt, now time.Time) (bool, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
 	}
-	err := w.file.Close()
-	w.file = nil
-	return err
-}
-
-func (w *rotatingLogWriter) open() error {
-	file, err := os.OpenFile(w.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return fmt.Errorf("open Mihomo log: %w", err)
+		return false, fmt.Errorf("stat Mihomo log: %w", err)
 	}
-	info, err := file.Stat()
-	if err != nil {
-		_ = file.Close()
-		return fmt.Errorf("stat Mihomo log: %w", err)
+	if info.Size() == 0 || (info.Size() < maxBytes && now.Sub(rotatedAt) < logMaxAge) {
+		return false, nil
 	}
-	w.file = file
-	w.size = info.Size()
-	w.openedAt = info.ModTime()
-	return nil
-}
-
-func (w *rotatingLogWriter) rotate() error {
-	if w.file != nil {
-		if err := w.file.Close(); err != nil {
-			return fmt.Errorf("close Mihomo log for rotation: %w", err)
-		}
-		w.file = nil
-	}
-	if w.backups == 0 {
-		if err := os.Remove(w.path); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("remove Mihomo log during rotation: %w", err)
-		}
-	} else {
-		for index := w.backups - 1; index >= 1; index-- {
-			source := fmt.Sprintf("%s.%d", w.path, index)
-			destination := fmt.Sprintf("%s.%d", w.path, index+1)
-			if err := os.Rename(source, destination); err != nil && !os.IsNotExist(err) {
-				return fmt.Errorf("rotate Mihomo log backup: %w", err)
+	if backups > 0 {
+		for index := backups - 1; index >= 1; index-- {
+			source := fmt.Sprintf("%s.%d", path, index)
+			destination := fmt.Sprintf("%s.%d", path, index+1)
+			if err := os.Rename(source, destination); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return false, fmt.Errorf("rotate Mihomo log backup: %w", err)
 			}
 		}
-		if err := os.Rename(w.path, w.path+".1"); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("rotate Mihomo log: %w", err)
+		if err := copyLogTail(path, path+".1", maxBytes); err != nil {
+			return false, err
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(w.path), 0o700); err != nil {
-		return fmt.Errorf("create Mihomo log directory: %w", err)
+	if err := os.Truncate(path, 0); err != nil {
+		return false, fmt.Errorf("truncate Mihomo log: %w", err)
 	}
-	return w.open()
+	return true, nil
+}
+
+// copyLogTail writes the last maxBytes of source to destination.
+func copyLogTail(source, destination string, maxBytes int64) error {
+	input, err := os.Open(source)
+	if err != nil {
+		return fmt.Errorf("open Mihomo log for rotation: %w", err)
+	}
+	defer input.Close()
+	info, err := input.Stat()
+	if err != nil {
+		return fmt.Errorf("stat Mihomo log for rotation: %w", err)
+	}
+	if info.Size() > maxBytes {
+		if _, err := input.Seek(-maxBytes, io.SeekEnd); err != nil {
+			return fmt.Errorf("seek Mihomo log tail: %w", err)
+		}
+	}
+	tail, err := io.ReadAll(io.LimitReader(input, maxBytes))
+	if err != nil {
+		return fmt.Errorf("read Mihomo log tail: %w", err)
+	}
+	if err := writeFileAtomic(destination, tail, 0o600); err != nil {
+		return fmt.Errorf("write Mihomo log backup: %w", err)
+	}
+	return nil
 }

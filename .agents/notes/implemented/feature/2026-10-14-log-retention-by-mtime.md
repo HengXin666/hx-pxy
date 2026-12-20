@@ -18,8 +18,8 @@ Decision-ID: log-retention-by-mtime
 
 两处都只有"按字节"的机制, 没有时间维度:
 
-- `internal/dataplane/mihomo/manager.go` 用 `newRotatingLogWriter(m.logPath, ...)` 写
-  `<runtimeDir>/mihomo.log`, 默认 8 MiB × 2 个备份。轮转只保证**总量**有界, 不保证
+- Mihomo 自己写 `<runtimeDir>/mihomo.log` (O_APPEND), hx-pxyd 按大小与 24 小时年龄做 copytruncate 轮转
+  (`internal/dataplane/mihomo/logwriter.go`, 见 2026-12-20-lossless-update-adopt-dataplane.md), 默认 8 MiB × 2 个备份。轮转只保证**总量**有界, 不保证
   时间有界: 一个几乎不写日志的实例可以把一年前的 `mihomo.log.2` 一直留在盘上。
 - 控制面按运行目录的 sha256 前 8 字节在 `~/.hx-pxy-runtime/<hash>/` 建短实例目录
   (见 `shortControllerSocketPath`)。每个不同的运行目录 (测试的 `t.TempDir()`、旧的
@@ -99,6 +99,6 @@ Decision-ID: log-retention-by-mtime
   是一个普通的 HOME 子目录, 放宽到"任意陈旧子目录"就是把删除权交给一个别人也可能用的目录名;
   误删的代价 (用户数据) 远大于漏清空目录的代价。 —— 否决。
 
-活跃 socket 保护与安静日志年龄轮转分别由 internal/logretention/socket_test.go 和 internal/dataplane/mihomo/logwriter_age_test.go 验证。
+活跃 socket 保护与安静日志年龄轮转分别由 internal/logretention/socket_test.go 和 internal/dataplane/mihomo/logwriter_test.go 验证。
 
 截断会记录告警；每轮从根重新扫描，不持久化扫描游标。超过上限且前部长期保留的树可能需要管理员收窄清理根或整理无关文件，不能声称下一轮必然到达尾部。

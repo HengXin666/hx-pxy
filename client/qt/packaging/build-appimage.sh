@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds dist/HX-Pxy-<version>-<arch>.AppImage and dist/SHA256SUMS:
-#   hx-pxyd (Go, CGO_ENABLED=0) + pinned mihomo (bundle.lock, sha256-checked) + the Qt client (Release),
+#   hx-pxyd (Go, CGO_ENABLED=0) + pinned mihomo and geo databases (bundle.lock, sha256-checked) + the Qt client (Release),
 #   Qt deployed by linuxdeploy + linuxdeploy-plugin-qt, packed by appimagetool (pinned, sha256-checked).
 # Run from anywhere; CI runs it on ubuntu-24.04 x86_64 (.github/workflows/client-release.yml).
 #
@@ -54,6 +54,29 @@ fetch() {
     echo "${sum}  ${dest}" | sha256sum -c --quiet || die "sha256 mismatch for ${url}"
 }
 
+# fetch_geodata <dest dir>: the pinned geo databases (bundle.lock GEODATA_*), raw.githubusercontent.com first and
+# the jsDelivr mirror of the same commit second; whatever is kept matches the pinned sha256
+fetch_geodata() {
+    local dest="$1" entry name rest upstream sum cached url
+    mkdir -p "${dest}" "${TOOLS}/geodata-${GEODATA_COMMIT}"
+    while IFS= read -r entry; do
+        [[ -n "${entry}" ]] || continue
+        name="${entry%%=*}"; rest="${entry#*=}"; upstream="${rest%%:*}"; sum="${rest#*:}"
+        cached="${TOOLS}/geodata-${GEODATA_COMMIT}/${upstream}"
+        for url in "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/${GEODATA_COMMIT}/${upstream}" \
+            "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@${GEODATA_COMMIT}/${upstream}"; do
+            echo "${sum}  ${cached}" | sha256sum -c --status 2>/dev/null && break
+            log "download ${url}"
+            rm -f "${cached}.tmp"
+            curl --fail --silent --show-error --location --retry 3 --output "${cached}.tmp" "${url}" &&
+                echo "${sum}  ${cached}.tmp" | sha256sum -c --status && mv "${cached}.tmp" "${cached}" ||
+                echo "warning: ${url} failed or did not match its sha256" >&2
+        done
+        echo "${sum}  ${cached}" | sha256sum -c --quiet || die "no pinned copy of ${upstream} (meta-rules-dat ${GEODATA_COMMIT})"
+        install -Dm0644 "${cached}" "${dest}/${name}"
+    done <<< "${GEODATA_FILES}"
+}
+
 pick() { local name="$1_${ARCH}"; printf '%s' "${!name}"; }
 
 find_qmake() {
@@ -99,6 +122,10 @@ main() {
     gzip -dc "${mihomo_gz}" > "${BUILD_DIR}/mihomo"
     chmod 0755 "${BUILD_DIR}/mihomo"
 
+    log "geo databases (meta-rules-dat ${GEODATA_COMMIT})"
+    rm -rf "${BUILD_DIR}/geo"
+    fetch_geodata "${BUILD_DIR}/geo"
+
     log "linuxdeploy ${LINUXDEPLOY_VERSION}, plugin-qt ${LINUXDEPLOY_QT_VERSION}, appimagetool ${APPIMAGETOOL_VERSION}"
     local ld="${TOOLS}/linuxdeploy-${ARCH}.AppImage" ldqt="${TOOLS}/linuxdeploy-plugin-qt-${ARCH}.AppImage"
     fetch "https://github.com/linuxdeploy/linuxdeploy/releases/download/${LINUXDEPLOY_VERSION}/linuxdeploy-${ARCH}.AppImage" \
@@ -124,10 +151,13 @@ main() {
     install -Dm0755 "${BUILD_DIR}/hx-pxyd" "${APPDIR}/usr/bin/hx-pxyd"
     install -Dm0755 "${BUILD_DIR}/mihomo" "${APPDIR}/usr/bin/mihomo"
     mkdir -p "${APPDIR}/usr/share/hx-pxy"
+    # hx-pxyd copies the ones the runtime directory lacks on start (<exe>/../share/hx-pxy/geo)
+    cp -r "${BUILD_DIR}/geo" "${APPDIR}/usr/share/hx-pxy/geo"
     {
         echo "hx-pxy-client ${VERSION}"
         echo "hx-pxyd $(git -C "${ROOT}" describe --always --dirty 2>/dev/null || echo unknown)"
         echo "mihomo ${MIHOMO_VERSION} $(pick MIHOMO_ASSET) sha256:$(pick MIHOMO_SHA256)"
+        echo "geodata meta-rules-dat@${GEODATA_COMMIT}"
     } > "${APPDIR}/usr/share/hx-pxy/bundle.txt"
     cp "${QT_SRC}/assets/icons/hx-pxy-256.png" "${BUILD_DIR}/hx-pxy.png"
 

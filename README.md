@@ -445,6 +445,8 @@ HX_PXY_MIHOMO_EGRESS_INTERFACE=off bash run.sh
 
 默认 `GOMAXPROCS` 最多为 4，Mihomo 日志单文件上限 8 MiB、保留 2 份。可通过 `HX_PXY_MIHOMO_MAX_PROCS`、`HX_PXY_MIHOMO_LOG_MAX_BYTES` 和 `HX_PXY_MIHOMO_LOG_BACKUPS` 调整。
 
+hx-pxyd 退出时不停受管 Mihomo，下一次启动接管它，连接不断；`run.sh --stop-dataplane` 或在数据目录放 `dataplane.stop-on-exit` 才连 Mihomo 一起停。换了 Mihomo 二进制时，旧进程最多排空 `HX_PXY_MIHOMO_DRAIN_TIMEOUT`（默认 `10m`）再换。见 `docs/RELIABILITY.md` §14.3。
+
 ### 浏览器终端
 
 浏览器本机 Shell 默认开启。需要紧急关闭时：
