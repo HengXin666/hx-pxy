@@ -70,7 +70,7 @@ Starts HX-Pxy locally without root, systemd, service users, or files under
 
 Options:
   --version VERSION          Backend build version. Default: dev
-  --binary PATH              Run an existing hx-pxyd binary.
+  --binary PATH              Run an existing hx-pxyd binary in place (keeps its file capabilities).
   --listen ADDRESS           Backend listen address. Default: random loopback high port
   --data-dir PATH            Local runtime data. Default: ./.tmp/run-data
   --frontend-dir PATH        React project directory. Default: ./web
@@ -267,8 +267,9 @@ build_or_copy_backend() {
     if [[ -n "${BINARY_SOURCE}" ]]; then
         [[ -f "${BINARY_SOURCE}" ]] || fail "binary does not exist: ${BINARY_SOURCE}"
         [[ -x "${BINARY_SOURCE}" ]] || fail "binary is not executable: ${BINARY_SOURCE}"
-        cp -- "${BINARY_SOURCE}" "${BACKEND_BINARY}"
-        chmod 0755 "${BACKEND_BINARY}"
+        # Run it in place: a copy would drop its file capabilities (cap_net_admin
+        # for the TUN bypass routes), which belong to that file.
+        BACKEND_BINARY="${BINARY_SOURCE}"
         return
     fi
 
