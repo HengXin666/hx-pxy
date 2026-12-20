@@ -20,6 +20,9 @@ type runtimeView struct {
 	endpoints         []Endpoint
 	clientGroups      []string
 	clientRuleSources []string
+	// tunDevice and tunWithheld are the accepted document's TUN facts (R13).
+	tunDevice   string
+	tunWithheld string
 }
 
 // publishLocked stores a deep copy of the current state as the snapshot.
@@ -30,6 +33,8 @@ func (m *Manager) publishLocked() {
 		endpoints:         m.lastCompiled.Endpoints,
 		clientGroups:      m.lastCompiled.ClientGroups,
 		clientRuleSources: m.lastCompiled.ClientRuleSources,
+		tunDevice:         m.lastCompiled.TUNDevice,
+		tunWithheld:       m.lastCompiled.TUNWithheld,
 	}
 	view.status.ActiveListeners = append([]Endpoint(nil), m.status.ActiveListeners...)
 	view.status.Conflicts = append([]PortConflict(nil), m.status.Conflicts...)

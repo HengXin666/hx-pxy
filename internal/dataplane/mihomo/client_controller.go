@@ -145,7 +145,7 @@ func (m *Manager) ClientStatus() clientprofile.DataplaneStatus {
 		// The server document runs, but without the client layer.
 		lastError = status.ClientLayerError
 	}
-	return clientprofile.DataplaneStatus{Running: status.Running, Version: status.Version, LastApplyError: lastError}
+	return clientprofile.DataplaneStatus{Running: status.Running, Version: status.Version, LastApplyError: lastError, TUN: m.tunFact()}
 }
 
 // controllerCall sends one request to the running data plane's controller

@@ -528,6 +528,7 @@ func run(logger *slog.Logger) error {
 		api.WithRoutingRules(routingRulesService),
 		api.WithLogs(logHandler),
 		api.WithDataPlane(mihomoManager),
+		api.WithDataplaneReadiness(dataplaneReadiness(mihomoManager)),
 		api.WithOverview(mihomoManager),
 		api.WithAuth(authService),
 		api.WithAlerts(alertService),

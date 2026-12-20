@@ -37,6 +37,9 @@ type fakeDataplane struct {
 	dnsAnswers  []string
 	// connectionLog answers OpenConnectionLog; nil is a stream that will not open
 	connectionLog func(context.Context) (ConnectionLogReader, error)
+	// tunFact and stopped shape ClientStatus (R13 tun.active)
+	tunFact DataplaneTUN
+	stopped bool
 }
 
 func newFakeDataplane() *fakeDataplane {
@@ -69,7 +72,9 @@ func (f *fakeDataplane) ValidateClient(_ context.Context, document Document) err
 }
 
 func (f *fakeDataplane) ClientStatus() DataplaneStatus {
-	return DataplaneStatus{Running: true, Version: "test"}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return DataplaneStatus{Running: !f.stopped, Version: "test", TUN: f.tunFact}
 }
 func (f *fakeDataplane) TUNAvailability(context.Context) TUNAvailability {
 	f.mu.Lock()

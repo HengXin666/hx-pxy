@@ -25,6 +25,9 @@ func (p *fakeSystemProxy) Disable(context.Context) error {
 func (p *fakeSystemProxy) Pending() bool    { return p.pending }
 func (p *fakeSystemProxy) Desktop() string  { return "test" }
 func (p *fakeSystemProxy) Bypass() []string { return nil }
+func (p *fakeSystemProxy) Applied(context.Context, string, int) (bool, error) {
+	return p.enabled, nil
+}
 
 // R7: with no data plane serving, the desktop proxy is restored instead of
 // pointing at a dead mixed port; once one serves again it follows the stored

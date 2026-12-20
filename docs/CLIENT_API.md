@@ -16,6 +16,8 @@
 - 只接受**直连环回**: `RemoteAddr` 为环回, 且请求不带 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` / `X-Forwarded-Host`
   (同机反代转进来的请求也是环回地址); 令牌比较用常量时间
 - 错误体统一 `{"error":{"code":"<slug>","message":"<人读>"}}`, 前端只看 `code`
+- `GET /health/ready` (免鉴权): 200 `{"status":"ready"}`; 未就绪 503 `{"status":"not_ready"}`, 数据面有东西要跑 (状态不是
+  `idle`) 却没在跑时 503 `{"status":"not_ready","reason":"dataplane_not_running"}` (R13); `/health/live` 不看数据面
 
 ### 1.1 发现: `GET /api/v1/system/info`
 
@@ -51,9 +53,9 @@
 {
   "revision": 42,
   "mode": "rule",
-  "tun": {"enabled": false, "available": true, "reason": "", "bypassReason": ""},
+  "tun": {"enabled": false, "available": true, "reason": "", "bypassReason": "", "active": false, "activeReason": ""},
   "tunBypass": {"domains": ["wetype.weixin.qq.com"], "cidrs": [], "uids": []},
-  "systemProxy": {"enabled": true, "desktop": "kde", "bypass": ["localhost","127.0.0.0/8","::1"]},
+  "systemProxy": {"enabled": true, "applied": true, "desktop": "kde", "bypass": ["localhost","127.0.0.0/8","::1"]},
   "ports": {"mixed": 7897, "socks": 0, "http": 0, "probe": 0, "fetch": 0, "diagnose": 0, "sharedInbound": 7890, "entry": 7880},
   "activeProfile": "p_良心云",
   "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": ""},
@@ -72,6 +74,14 @@
   - `tun`: `foreignTun` 中算作 Verge 的那些: 名为 `Meta` (Verge Mihomo 默认 TUN 名) 的, 或已发现 Verge unit / 进程时全部外来 TUN
   - unit 与进程的结果缓存 10 秒, 轮询 `/status` 不会每次都跑 systemctl; 守护进程启动时发现残留会打一条 warn 日志
 - `systemProxy.desktop`: `kde` | `gnome` | `env` (都不是时只写环境文件)
+- `enabled` 是开关 (设置里存的意图), 下面两个是事实 (R13, `RELIABILITY.md` §12.3):
+  - `tun.active`: 数据面在跑, 它接受的文档打开了 TUN, 且受管设备 `hx-pxy-tun` 是 up; `tun.activeReason` 只在
+    `enabled=true` 且 `active=false` 时非空, 取值 `dataplane_not_running` (数据面没在跑) | `withheld` (文档没带 TUN,
+    如编译时有别的 TUN; 原因已知时看 `tun.reason`: `foreign_tun` / `no_capability`) | `device_down` (文档带了, 设备不在或没 up);
+    `enabled=false` 时 `active=false`、`activeReason=""`。前端按 code 判断, 不拆字符串
+  - `systemProxy.applied`: 桌面当前的代理读回来指向 `127.0.0.1:<mixed>` (KDE: `ProxyType=1` 且 `httpProxy`/`httpsProxy` 指向它;
+    GNOME: `mode='manual'` 且 http/https 的 host/port 匹配; `env`: 环境文件里 `http_proxy`/`https_proxy` 匹配);
+    `enabled=false` 或读不回来时为 false。用户在桌面设置里改掉后它变 false, KDE/GNOME 的读回缓存 5 秒
 
 `PUT /mode` `{"mode":"global"}` → 新的 `/status`
 `PUT /tun` `{"enabled":true}` → 新的 `/status`; 不可用时 409 `{"code":"tun_unavailable"}`

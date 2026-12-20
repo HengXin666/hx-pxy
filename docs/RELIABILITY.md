@@ -562,6 +562,15 @@ Listener 用户密码的处理取决于数据面能力：若数据面需要明�
 
 不使用“访问某一个外部网站失败”作为数据面进程不健康的唯一依据。
 
+### 12.3 状态报事实 (R13)
+
+- `/health/ready` 除启动标记外再看数据面: Manager 状态不是 `idle` (有 Listener / 代理 / TUN 要跑) 而进程没在跑时
+  503 `reason=dataplane_not_running`; `idle` 视为就绪。`/health/live` 不变。读的是 Manager `Status()`, 应用中
+  (持锁等就绪, 最长约 8 秒) 这次探测会等到应用结束
+- 客户端 `/status` 在开关旁边加事实字段: `tun.active` / `tun.activeReason` (数据面在跑 + 文档带 TUN + `hx-pxy-tun` up)、
+  `systemProxy.applied` (读回桌面代理); 字段与 code 见 `CLIENT_API.md` §3.1。系统代理读回要起 kreadconfig6 / gsettings
+  进程, 缓存 5 秒, 开关变化时清掉
+
 ---
 
 ## 13. 告警状态机

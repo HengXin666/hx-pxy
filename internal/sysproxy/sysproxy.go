@@ -70,6 +70,8 @@ type Config struct {
 	CurrentDesktop string
 	Bypass         []string
 	Runner         Runner
+	// Now is the clock of the read-back cache (readback.go); nil is time.Now.
+	Now func() time.Time
 	// Logger receives the line about a local proxy left out of the
 	// restore record; nil discards it.
 	Logger *slog.Logger
@@ -108,6 +110,15 @@ type Service struct {
 	config  Config
 	desktop string
 	mu      sync.Mutex
+	// readBack is the last Applied answer (readback.go); guarded by mu.
+	readBack readBack
+}
+
+func (s *Service) now() time.Time {
+	if s.config.Now != nil {
+		return s.config.Now()
+	}
+	return time.Now()
 }
 
 func New(config Config) (*Service, error) {
@@ -198,6 +209,7 @@ func (s *Service) Enable(ctx context.Context, host string, port int) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.readBack = readBack{}
 	if _, err := s.readRecord(); errors.Is(err, os.ErrNotExist) {
 		record, err := s.capture(ctx)
 		if err != nil {
@@ -234,6 +246,7 @@ func (s *Service) Enable(ctx context.Context, host string, port int) error {
 func (s *Service) Disable(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.readBack = readBack{}
 	record, err := s.readRecord()
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
