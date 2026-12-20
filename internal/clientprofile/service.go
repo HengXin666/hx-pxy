@@ -65,6 +65,7 @@ type Service struct {
 	dataplane        Dataplane
 	systemProxy      SystemProxy
 	staticPorts      StaticPorts
+	vergeDetector    *VergeDetector
 	logger           *slog.Logger
 	now              func() time.Time
 
@@ -84,6 +85,12 @@ func WithStaticPorts(ports StaticPorts) Option { return func(s *Service) { s.sta
 func WithLogger(logger *slog.Logger) Option    { return func(s *Service) { s.logger = logger } }
 func WithClock(now func() time.Time) Option    { return func(s *Service) { s.now = now } }
 func WithDataplane(dataplane Dataplane) Option { return func(s *Service) { s.dataplane = dataplane } }
+
+// WithVergeDetector turns on the Clash Verge leftover detection behind
+// Status.ForeignProxy and the startup warning; without it both find nothing.
+func WithVergeDetector(detector *VergeDetector) Option {
+	return func(s *Service) { s.vergeDetector = detector }
+}
 
 func NewService(repository Repository, cipher Cipher, options ...Option) (*Service, error) {
 	if repository == nil || cipher == nil {
@@ -163,6 +170,8 @@ type Status struct {
 	ActiveProfile string            `json:"activeProfile"`
 	Dataplane     DataplaneStatus   `json:"dataplane"`
 	ForeignTUN    []string          `json:"foreignTun"`
+	// ForeignProxy is what is left of Clash Verge (verge_detect.go).
+	ForeignProxy ForeignProxy `json:"foreignProxy"`
 	// CloseOnSwitch: selecting another member of a group closes the
 	// connections through it (Settings.CloseOnSwitch).
 	CloseOnSwitch bool `json:"closeOnSwitch"`
@@ -216,6 +225,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP, Probe: settings.Ports.Probe, Fetch: settings.Ports.Fetch, Diagnose: settings.Ports.Diagnose},
 		ActiveProfile: settings.ActiveProfile,
 		ForeignTUN:    []string{},
+		ForeignProxy:  ForeignProxy{Processes: []ForeignProcess{}, TUN: []string{}},
 		CloseOnSwitch: settings.CloseOnSwitch,
 	}
 	if s.systemProxy != nil {
@@ -235,6 +245,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		status.ForeignTUN = append(status.ForeignTUN, availability.Foreign...)
 	}
 	status.TUN.Active, status.TUN.ActiveReason = tunActive(settings.TUN, s.dataplane != nil, status.Dataplane)
+	status.ForeignProxy = s.detectForeignProxy(ctx, status.ForeignTUN)
 	return status, nil
 }
 
