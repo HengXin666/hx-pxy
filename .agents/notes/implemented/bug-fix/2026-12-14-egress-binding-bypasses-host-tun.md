@@ -28,6 +28,8 @@ Decision-ID: egress-binding-bypasses-host-tun
 - hx-pxy 自己的 TUN (`hx-pxy-tun`) 不算 (2026-12-20, #51 R10): 它的 `auto-detect-interface` 靠 netlink 即时跟随默认网卡,
   而 mihomo 拨号时 `interface-name` 优先于它; 把出口钉在物理网卡上, 切 Wi-Fi / 插拔网线 / 唤醒后要等
   后台跟随 (10 秒一次) 整份 Apply 才恢复。只有我们的 TUN 时 `auto` 返回空, 不写 `interface-name`。
+- 只有接管默认路由的外来 TUN 才让 `auto` 绑定 (2026-12-20, #51 R12): 只路由部分网段的 TUN (`tailscale0`) 不抓我们的拨号,
+  绑定物理网卡反而让 tailnet 地址不通。判定见 `.agents/notes/implemented/bug-fix/2026-12-20-coexisting-host-tuns.md`。
 - 健康检查和延迟测试由同一个 Mihomo 进程拨号, 全局 `interface-name` 同样覆盖它们。
 
 用 `interface-name` 而不是 `routing-mark`: Verge 的策略路由规则 (`ip rule` 9000-9010) 不含 fwmark 例外,

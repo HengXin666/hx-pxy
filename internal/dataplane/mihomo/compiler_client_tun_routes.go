@@ -2,6 +2,7 @@ package mihomo
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -97,4 +98,20 @@ func clientTUNSniffer() map[string]any {
 			"QUIC": map[string]any{"ports": []any{443, 8443}},
 		},
 	}
+}
+
+// excludeCoexistingTUNRoutes keeps the networks of a coexisting TUN (a
+// tailnet, an office VPN) off the client TUN routes, so they keep reaching
+// that TUN whatever the rule order between the two.
+func excludeCoexistingTUNRoutes(document map[string]any, routes []netip.Prefix) {
+	tun, ok := document["tun"].(map[string]any)
+	if !ok || len(routes) == 0 {
+		return
+	}
+	extra := make([]string, 0, len(routes))
+	for _, route := range routes {
+		extra = append(extra, route.String())
+	}
+	excludes, _ := tun["route-exclude-address"].([]string)
+	tun["route-exclude-address"] = appendMissing(slices.Clone(excludes), extra)
 }

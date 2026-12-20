@@ -102,6 +102,10 @@ type Compiler struct {
 	// foreignTUNs lists the up TUN devices that are not hx-pxy's own; the
 	// Manager sets it, nil skips the check. See compiler_client.go.
 	foreignTUNs func() []string
+	// hostTUNs classifies the host's up TUN devices; the client TUN keeps
+	// the networks of a coexisting one off its routes. The Manager sets it,
+	// nil adds nothing. See tun_devices.go.
+	hostTUNs func() hostTUNs
 }
 
 // idle reports a document that serves nothing: no listener, proxy or TUN.
@@ -483,6 +487,9 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 			return Compiled{}, &clientMergeError{err: err}
 		}
 		endpoints = append(endpoints, client.endpoints...)
+		if client.tun && c.hostTUNs != nil {
+			excludeCoexistingTUNRoutes(document, c.hostTUNs().coexistingRoutes())
+		}
 	}
 	encoded, err := yaml.Marshal(document)
 	if err != nil {

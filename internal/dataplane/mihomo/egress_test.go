@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -44,7 +45,7 @@ func TestResolveEgressInterfaceAllowsExplicitDisable(t *testing.T) {
 	}
 }
 
-func TestTunDevicePresentNeedsAnUpTunDevice(t *testing.T) {
+func TestUpTUNDeviceNeedsAnUpTunDevice(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	flags := map[string]string{"Mihomo": "0x1001\n", "tun-down": "0x1001\n", "vnet0": "0x5002\n", "odd": "garbage\n"}
@@ -75,8 +76,9 @@ func TestTunDevicePresentNeedsAnUpTunDevice(t *testing.T) {
 		{"no interfaces", nil, false},
 	}
 	for _, testCase := range cases {
-		if got := tunDevicePresent(root, testCase.devices); got != testCase.want {
-			t.Errorf("%s: tunDevicePresent() = %v, want %v", testCase.name, got, testCase.want)
+		got := slices.ContainsFunc(testCase.devices, func(device net.Interface) bool { return upTUNDevice(root, device) })
+		if got != testCase.want {
+			t.Errorf("%s: upTUNDevice() on any = %v, want %v", testCase.name, got, testCase.want)
 		}
 	}
 }
