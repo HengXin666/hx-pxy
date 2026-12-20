@@ -25,9 +25,10 @@ type deferredApply struct{}
 
 func (deferredApply) Apply(context.Context) error { return nil }
 
-// newSupervisedManager returns a Manager with one mixed listener on port and
-// the name of the group it routes through; nothing is applied yet.
-func newSupervisedManager(t *testing.T, port int) (*Manager, string) {
+// newSupervisedManager returns a Manager with one mixed listener on port, the
+// name of the group it routes through and a func that deletes the listener
+// without applying; nothing is applied yet.
+func newSupervisedManager(t *testing.T, port int) (*Manager, string, func()) {
 	t.Helper()
 	binary, err := exec.LookPath("mihomo")
 	if err != nil {
@@ -74,12 +75,18 @@ func newSupervisedManager(t *testing.T, port int) (*Manager, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := listeners.Create(ctx, listenerservice.CreateRequest{
+	listener, err := listeners.Create(ctx, listenerservice.CreateRequest{
 		Name: "supervised-mixed", Kind: "mixed", BindAddress: "127.0.0.1", Port: port, ProxyGroupID: group.ID,
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	return manager, group.Name
+	removeListener := func() {
+		if err := listeners.Delete(ctx, listener.ID, listener.Version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return manager, group.Name, removeListener
 }
 
 // The daemon started while another proxy client held a listener port: the
@@ -91,7 +98,7 @@ func TestSupervisorAppliesOnceABusyPortIsFreed(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := occupied.Addr().(*net.TCPAddr).Port
-	manager, groupName := newSupervisedManager(t, port)
+	manager, groupName, _ := newSupervisedManager(t, port)
 	ctx := context.Background()
 
 	if err := manager.Apply(ctx); err == nil {
@@ -130,7 +137,7 @@ func TestSupervisorApplyRetriesStopAtTheBreaker(t *testing.T) {
 	}
 	defer occupied.Close()
 	port := occupied.Addr().(*net.TCPAddr).Port
-	manager, _ := newSupervisedManager(t, port)
+	manager, _, _ := newSupervisedManager(t, port)
 	done := make(chan struct{})
 	close(done)
 	manager.sup = &supervisor{cancel: func() {}, supervisorDone: supervisorDone{done: done}}
@@ -157,7 +164,7 @@ func TestSupervisorApplyRetriesStopAtTheBreaker(t *testing.T) {
 // A Mihomo that died and was restarted by the supervisor is reported
 // running again, so controller calls stop failing with ErrNotRunning.
 func TestSupervisorReportsRestartedMihomoRunning(t *testing.T) {
-	manager, groupName := newSupervisedManager(t, reservePort(t))
+	manager, groupName, _ := newSupervisedManager(t, reservePort(t))
 	ctx := context.Background()
 	if err := manager.Apply(ctx); err != nil {
 		t.Fatalf("Apply() = %v", err)
@@ -180,5 +187,33 @@ func TestSupervisorReportsRestartedMihomoRunning(t *testing.T) {
 	}
 	if _, err := manager.ReadGroup(ctx, groupName); err != nil {
 		t.Fatalf("ReadGroup() after supervisor restart = %v", err)
+	}
+}
+
+// Removing the last listener leaves the data plane idle and Mihomo stopped.
+// The active.yaml the earlier Apply published is stale then; a supervisor
+// tick must not start it, or the removed listener comes back.
+func TestSupervisorLeavesAnIdleDataPlaneStopped(t *testing.T) {
+	port := reservePort(t)
+	manager, _, removeListener := newSupervisedManager(t, port)
+	ctx := context.Background()
+	if err := manager.Apply(ctx); err != nil {
+		t.Fatalf("Apply() = %v", err)
+	}
+	removeListener()
+	if err := manager.Apply(ctx); err != nil {
+		t.Fatalf("Apply() without listeners = %v", err)
+	}
+	if status := manager.Status(); status.Running || status.State != "idle" {
+		t.Fatalf("status after the last listener went = %+v, want idle", status)
+	}
+
+	manager.superviseOnce(ctx)
+
+	if status := manager.Status(); status.Running || status.State != "idle" || status.PID != 0 {
+		t.Fatalf("status after a supervisor tick = %+v, want still idle", status)
+	}
+	if portListening(port) {
+		t.Fatalf("removed listener port %d is served again", port)
 	}
 }
