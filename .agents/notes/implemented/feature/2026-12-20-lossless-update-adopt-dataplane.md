@@ -9,6 +9,7 @@ Decision-ID: lossless-update-adopt-dataplane
 - `internal/dataplane/mihomo/adopt.go`
 - `cmd/hx-pxyd/main.go`
 - `internal/config/config.go`
+- `client/qt/src/daemon/launch_plan.cpp`
 
 ## Problem
 
@@ -41,11 +42,13 @@ Decision-ID: lossless-update-adopt-dataplane
   只接管命令行正好是 `-d <runtimeDir> -f <active.yaml>` 且 socket 应答的 mihomo, 并补写记录。
 - 退出: `Close` 默认 detach (停看护与观察者, Mihomo 与记录留下)。只有停止标记 `dataplane.stop-on-exit` 存在时才
   停 Mihomo, 再删标记与记录。cmd/hx-pxyd 把标记放在数据目录 (`--data-dir`, Qt 的 `Plan.dataDir`), 默认在
-  runtimeDir; 启动时删掉旧标记 (它只对写它时在跑的那个 hx-pxyd 有效)。run.sh `--stop-dataplane` 退出前写标记。
+  runtimeDir; 启动时删掉旧标记 (它只对写它时在跑的那个 hx-pxyd 有效)。Qt 托盘「退出 (还原代理)」与「启用 TUN
+  权限」先写标记 (后者要 Mihomo 重新 exec 才拿到 setcap 的能力); run.sh `--stop-dataplane` 同理。
 - 换二进制: 接管时记录的 binary / version 与本 hx-pxyd 解析出的不同, 或 exe 显示 `(deleted)` (文件被 rename
   替换), 就记 `pending_restart: "binary_updated"`。看护每个 tick 读 `GET /connections`, 为 0 或超过
   `--mihomo-drain-timeout` / `HX_PXY_MIHOMO_DRAIN_TIMEOUT` (默认 10 分钟, 0 到 24h) 才停旧的, 走原有的拉起与就绪
   等待; 这次重启不计入熔断。`drain.go`。
+- Qt 单元加 `KillMode=process`: restart / stop 只给 hx-pxyd 发信号。
 - `/api/v1/dataplane/status` 只多两个字段: `adopted`, `pending_restart`。
 
 ## Alternatives considered
@@ -71,7 +74,7 @@ Decision-ID: lossless-update-adopt-dataplane
 - hx-pxyd 重启 (AppImage 更新, `systemctl --user restart`, run.sh 重跑, 崩溃, kill -9) 不再断连接也不重建 TUN;
   测试: `internal/dataplane/mihomo/adopt_test.go` 用真 Mihomo 经 mixed 端口保持一条 CONNECT 隧道跨两个 Manager。
 - 改规则, 订阅, 监听继续走 `PUT /configs?force=true`, 已建立的连接留在原进程 (`TestHotReloadKeepsEstablishedConnections`)。
-- 仍会断的: Mihomo 二进制换版本且排空超时后仍有连接; 换 Mihomo 必然重建 TUN; 有意停止 (停止标记)。
+- 仍会断的: Mihomo 二进制换版本且排空超时后仍有连接; 换 Mihomo 必然重建 TUN; 托盘「退出」; 「启用 TUN 权限」那一次。
 - 接管只在 Linux 上可用 (`/proc`, pidfd); 其他平台 `adopt_other.go` 一律不接管, 行为同旧版但 Mihomo 仍活过 hx-pxyd。
 - run.sh 的 Ctrl+C 默认留下 Mihomo; 开发机上要连 Mihomo 一起停用 `--stop-dataplane`。
 - 活动日志在两次检查之间可能超过 maxBytes; 拷贝与截断之间写入的几行会丢; 备份仍不超过 maxBytes。
