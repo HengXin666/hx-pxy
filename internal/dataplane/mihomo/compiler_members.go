@@ -28,6 +28,7 @@ type memberResolver struct {
 	now           time.Time
 	cache         map[string][]string
 	fingerprintOf map[string]string
+	latencyOf     map[string]*int
 }
 
 /*
@@ -36,10 +37,17 @@ Capped groups retain their members between applies
 */
 func newMemberResolver(candidates []store.GroupNodeCandidate, incumbents map[string]map[string]time.Time, now time.Time) *memberResolver {
 	fingerprints := make(map[string]string, len(candidates))
+	latencies := make(map[string]*int, len(candidates))
 	for _, candidate := range candidates {
 		fingerprints[candidate.ID] = candidate.Fingerprint
+		latencies[candidate.ID] = candidate.LastLatencyMS
 	}
-	return &memberResolver{candidates: candidates, incumbents: incumbents, now: now, cache: map[string][]string{}, fingerprintOf: fingerprints}
+	return &memberResolver{candidates: candidates, incumbents: incumbents, now: now, cache: map[string][]string{}, fingerprintOf: fingerprints, latencyOf: latencies}
+}
+
+// latency is the last latency sample of a candidate node, nil without one.
+func (r *memberResolver) latency(nodeID string) *int {
+	return r.latencyOf[nodeID]
 }
 
 // addFingerprints covers nodes a group carries through explicit node_ids that

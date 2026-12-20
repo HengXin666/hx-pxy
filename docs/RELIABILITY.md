@@ -95,6 +95,7 @@ runtime/
 - [ ] 只有一个配置 Apply 事务能够同时运行。
 - [ ] 新请求到来时合并为最新 Desired State，避免重复连续重启。
 - [x] url-test / load-balance (round-robin、consistent-hashing、sticky-sessions) 组的节点成员按节点名 (`hx-node-<指纹>`) 稳定排序输出，延迟只决定选中哪些节点 (排序 + limit + retain)，不决定写入配置的顺序；这两类组由 Mihomo 自行测速选路，顺序无意义，若按延迟排序则每轮探测都改变配置字节、触发一次完整重载 (issue #81)。select 与 fallback 保留流水线顺序 (select 首个成员为默认，fallback 顺序即优先级)；组引用保持 source_spec 顺序在前，DIRECT 在末尾。由 `internal/dataplane/mihomo/compiler_member_order_test.go` 验证。
+- [x] select (manual) 组按延迟排序的订阅池成员顺序粘滞: 保留上一次被 Mihomo 接受的配置里的顺序 (Manager 应用成功后交回 Compiler, 只存内存, 守护进程重启后回到延迟顺序, 最多多一次重载), 新成员按延迟追加到末尾, 消失的成员移除; 只有最快成员比当前首个成员快出明显幅度 (组设了 retain.margin>0 就用它, 单位毫秒; 否则须同时快 50 ms 以上且超过首个成员延迟的 30%) 才整体改回延迟顺序, 避免探测抖动每 1-3 分钟改一次配置并热重载 (issue #83); node_ids 显式节点仍在最前, fallback 仍严格按延迟 (优先级语义)。由 `internal/dataplane/mihomo/compiler_member_order_sticky_test.go` 验证。
 - [ ] 回滚也必须经过校验和健康检查。
 - [ ] 连续回滚失败时停止自动变更并进入人工干预状态。
 - [ ] UI 展示候选配置 diff、校验结果、应用时间和回滚原因。
