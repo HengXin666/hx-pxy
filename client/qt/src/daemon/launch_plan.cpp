@@ -107,6 +107,10 @@ QString quoted(const QString &s) {
 
 } // namespace
 
+/**
+ * 无损更新: 单元重启只换 hx-pxyd, Mihomo 留给新的 hx-pxyd 接管; 退出时的停止标记见 stopMarkerPath
+ * .agents/notes/implemented/feature/2026-12-20-lossless-update-adopt-dataplane.md
+ */
 QString unitText(const Plan &plan) {
     QString env;
     for (const auto &[k, v] : daemonEnvironment(plan))
@@ -123,8 +127,11 @@ QString unitText(const Plan &plan) {
                           "ExecStart=%3\n"
                           "Restart=on-failure\n"
                           "RestartSec=3\n"
-                          "TimeoutStopSec=15\n")
+                          "TimeoutStopSec=15\n"
+                          "KillMode=process\n")
         .arg(QString(plan.dataDir).replace(QLatin1Char('%'), QStringLiteral("%%")), env, quoted(QDir(plan.binDir).filePath(QStringLiteral("hx-pxyd"))));
 }
+
+QString stopMarkerPath(const Plan &plan) { return QDir(plan.dataDir).filePath(QLatin1String(kStopMarkerName)); }
 
 } // namespace hxpxy::daemon

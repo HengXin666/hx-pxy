@@ -19,6 +19,9 @@ inline constexpr char kDefaultUrl[] = "http://127.0.0.1:19090";
 // Fallback only: started when nothing usable answers on 19090.
 inline constexpr char kBundledListen[] = "127.0.0.1:19390";
 inline constexpr char kUnitName[] = "hx-pxy-client-daemon.service";
+// hx-pxyd leaves Mihomo running when it exits, for the next hx-pxyd to adopt with every connection intact; this
+// file in its data dir makes that exit stop Mihomo too (mihomo.StopOnExitMarkerName).
+inline constexpr char kStopMarkerName[] = "dataplane.stop-on-exit";
 
 // What a probe of <url>/health/live (1.5 s), then <url>/api/v1/system/info (no token) found. A daemon whose
 // system/info lists `features` decides by the "client" feature; an older one (no features, or 401) by
@@ -84,7 +87,10 @@ QString dataDirFor(const QString &xdgDataHome, const QString &home);
 Plan decide(const Inputs &in, const Probes &probes);
 // Environment for the bundled hx-pxyd (also written into the systemd unit), sorted by key.
 QList<QPair<QString, QString>> daemonEnvironment(const Plan &plan);
-// The systemd --user unit for the bundled daemon.
+// The systemd --user unit for the bundled daemon. KillMode=process: a restart or stop signals hx-pxyd only, so
+// Mihomo (its own session) keeps serving until hx-pxyd decides otherwise.
 QString unitText(const Plan &plan);
+// plan.dataDir/kStopMarkerName
+QString stopMarkerPath(const Plan &plan);
 
 } // namespace hxpxy::daemon
