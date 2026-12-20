@@ -30,6 +30,8 @@ Decision-ID: client-profile-backend
   `SUB-RULE,(IN-NAME,`) → profile 规则 → profile 没有 MATCH 时补 `MATCH,DIRECT`. hx-pxy 不带入站作用域的规则
   (服务端站点规则, `IN-TYPE,TUN`, reject 兜底, `MATCH,DIRECT`) 在客户端形态下丢弃: 它们只服务于服务端 TUN, 而客户端形态的 TUN
   与系统代理流量归 profile 管; 留着会让 reject 兜底吞掉全部桌面流量.
+  有诊断监听器 `hx-diag` (`2026-12-20-client-diagnose.md`) 时第一条改为
+  `AND,((PROCESS-NAME,hx-pxyd),(NOT,((IN-NAME,hx-diag)))),DIRECT`, 让守护进程的诊断请求照常过规则.
 - **merge 的 `append-rules` 与 rules 层的 `append` 一样插在最后一条 MATCH 之前**: 追加在 MATCH 之后永远不会命中, 用户真实的全局
   Merge.yaml 就有 104 条 append-rules.
 - **控制面独占的键**: `external-controller*`, `secret`, `external-ui*`, `tun`, `mode`, 各入站端口, `allow-lan`, `bind-address`,

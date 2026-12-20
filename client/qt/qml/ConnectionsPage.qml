@@ -25,7 +25,7 @@ Page {
         }
         if (backend.connections.count > 0) drawer.show(backend.connections.idAt(0));
     }
-    function closeOverlays() { demoing = false; drawer.hide(); rowMenu.close(); }
+    function closeOverlays() { demoing = false; drawer.hide(); rowMenu.close(); diagnoseDialog.close(); }
     actions: [
         // by final hop (CLIENT_API §3.4.1): 直连 = DIRECT, 代理 = a node, 拒绝 = REJECT
         SegmentedControl {
@@ -40,6 +40,15 @@ Page {
             size: "sm"
             placeholderText: "筛选 主机 / 进程 / 规则 / 节点"
             onTextChanged: backend.connections.filterText = text
+        },
+        // 诊断 a slow page: which stage (DNS, hx-pxy, node, target) is slow; opens on the selected connection's host
+        Button {
+            size: "sm"
+            kind: "secondary"
+            iconName: "activity"
+            text: "诊断"
+            enabled: backend.connected
+            onClicked: diagnoseDialog.openFor(drawer.open && drawer.d.host ? "https://" + drawer.d.host : "")
         },
         Button {
             size: "sm"
@@ -109,6 +118,12 @@ Page {
         MenuItem { text: "详情"; iconName: "info"; onTriggered: drawer.show(rowMenu.data_.connId) }
         MenuItem { text: "关闭连接"; iconName: "x"; onTriggered: backend.closeConnection(rowMenu.data_.connId) }
         MenuItem { text: "复制主机"; iconName: "copy"; onTriggered: backend.copyText(rowMenu.data_.host, "主机") }
+        MenuItem {
+            enabled: !!rowMenu.data_.host
+            text: "诊断这个主机"
+            iconName: "activity"
+            onTriggered: diagnoseDialog.openFor("https://" + rowMenu.data_.host)
+        }
         MenuItem { text: "只看这个主机"; iconName: "filter"; onTriggered: search.text = rowMenu.data_.host }
         MenuItem {
             enabled: !!rowMenu.data_.process
@@ -117,6 +132,7 @@ Page {
             onTriggered: search.text = rowMenu.data_.process
         }
     }
+    DiagnoseDialog { id: diagnoseDialog }
     ConfirmDialog {
         id: confirm
         title: "关闭全部连接"

@@ -29,6 +29,7 @@ class ClientStatus : public QObject {
     Q_PROPERTY(QString dataplaneVersion READ dataplaneVersion NOTIFY changed)
     Q_PROPERTY(QString lastApplyError READ lastApplyError NOTIFY changed)
     Q_PROPERTY(QStringList foreignTun READ foreignTun NOTIFY changed)
+    Q_PROPERTY(bool closeOnSwitch READ closeOnSwitch NOTIFY changed)
 public:
     explicit ClientStatus(QObject *parent = nullptr) : QObject(parent) {}
 
@@ -57,6 +58,7 @@ public:
     QString dataplaneVersion() const { return m_s.dataplaneVersion; }
     QString lastApplyError() const { return m_s.lastApplyError; }
     QStringList foreignTun() const { return m_s.foreignTun; }
+    bool closeOnSwitch() const { return m_s.closeOnSwitch; }
 
     // Human text for tun.reason (the code is what logic looks at).
     static QString reasonText(const QString &reason, const QStringList &foreign);

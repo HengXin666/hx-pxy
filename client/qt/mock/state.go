@@ -98,7 +98,8 @@ func (s *server) status() obj {
 		"tun":           obj{"enabled": s.tun, "available": reason == "", "reason": reason},
 		"systemProxy":   obj{"enabled": s.sysProxy, "desktop": "kde", "bypass": []string{"localhost", "127.0.0.0/8", "::1"}},
 		"ports":         obj{"mixed": 7897, "socks": 0, "http": 0, "probe": 41871, "sharedInbound": 7890, "entry": 7880},
-		"activeProfile": s.active, "dataplane": obj{"running": true, "version": "v1.19.29", "lastApplyError": ""}, "foreignTun": foreign}
+		"activeProfile": s.active, "dataplane": obj{"running": true, "version": "v1.19.29", "lastApplyError": ""}, "foreignTun": foreign,
+		"closeOnSwitch": !s.keepOnSwitch}
 }
 
 func (s *server) groupView(g *group) obj {
