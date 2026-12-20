@@ -63,6 +63,10 @@ type Compiled struct {
 	// group carries in this document. It is recorded after a successful
 	// apply and feeds the Retain stage of the next compile.
 	GroupMembers map[string][]string
+	// SelectOrder is group id -> node member names, in emitted order, of
+	// every select group whose pool order is sticky. The Manager hands it
+	// back after a successful apply (see compiler_member_order.go).
+	SelectOrder map[string][]string
 	// WithheldEntries are enabled listeners left out of this document: Docker
 	// companions that cannot serve (see compiler_docker_entries.go) and
 	// listeners pinned to a node the document no longer carries (see
@@ -112,6 +116,9 @@ type Compiler struct {
 	// the networks of a coexisting one off its routes. The Manager sets it,
 	// nil adds nothing. See tun_devices.go.
 	hostTUNs func() hostTUNs
+	// selectOrder is the select group member order of the last applied
+	// document; see compiler_member_order.go.
+	selectOrder selectOrderMemory
 	// tunCapable reports whether Mihomo can create a TUN now; the Manager
 	// sets it, nil skips the check. See compiler_client.go.
 	tunCapable func() bool
@@ -258,13 +265,17 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 
 	derived := newDerivedProxySet()
 	proxyGroups := make([]map[string]any, 0, len(enabledGroups))
+	selectOrder := make(map[string][]string)
 	for _, record := range sortGroupsByDependency(groups) {
 		if !record.Enabled {
 			continue
 		}
-		compiledGroup, err := compileGroup(record, nodeByID, members, groupNameByID, derived)
+		compiledGroup, order, err := compileGroup(record, nodeByID, members, groupNameByID, derived, c.selectOrder.lookup(record.ID))
 		if err != nil {
 			return Compiled{}, err
+		}
+		if order != nil {
+			selectOrder[record.ID] = order
 		}
 		proxyGroups = append(proxyGroups, compiledGroup)
 	}
@@ -520,6 +531,7 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 		TUNBypassDomains:  client.bypassDomains,
 		ControllerSocket:  c.controllerSocket,
 		GroupMembers:      members.memberships(groupNameByID),
+		SelectOrder:       selectOrder,
 		Entry:             entryCatalog,
 		WithheldEntries:   withheldEntries,
 	}, nil
@@ -637,10 +649,11 @@ func compileGroup(
 	resolver *memberResolver,
 	groupNameByID map[string]string,
 	derived *derivedProxySet,
-) (map[string]any, error) {
+	previousOrder []string,
+) (map[string]any, []string, error) {
 	spec, err := decodeSourceSpec(record.SourceSpecJSON)
 	if err != nil {
-		return nil, fmt.Errorf("decode group %q source spec: %w", record.Name, err)
+		return nil, nil, fmt.Errorf("decode group %q source spec: %w", record.Name, err)
 	}
 	// A group chain is expressed per member: this group's members are emitted as
 	// derived proxies that dial out through the dialer group's name.
@@ -650,13 +663,13 @@ func compileGroup(
 		if !exists {
 			// validateGroupDialerChains already rejected this; refuse rather
 			// than let the chain quietly become a direct connection.
-			return nil, fmt.Errorf("proxy group %q dials through a group that is missing or disabled", record.Name)
+			return nil, nil, fmt.Errorf("proxy group %q dials through a group that is missing or disabled", record.Name)
 		}
 		dialerName = name
 	}
 	resolvedNodeIDs, err := resolver.nodeIDs(record)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	members := make([]string, 0, len(spec.GroupIDs)+len(resolvedNodeIDs)+1)
 	seen := make(map[string]struct{}, len(spec.GroupIDs)+len(resolvedNodeIDs)+1)
@@ -676,6 +689,14 @@ func compileGroup(
 	// Group references keep their spec order; only the node members, whose
 	// pipeline order follows latency, are subject to stabilizeNodeMembers.
 	firstNode := len(members)
+	// Explicit node_ids lead the resolution in spec order; only the pool
+	// after them follows latency.
+	pinned := make(map[string]bool, len(spec.NodeIDs))
+	for _, nodeID := range spec.NodeIDs {
+		pinned[nodeID] = true
+	}
+	pinnedMembers := 0
+	latencyByName := make(map[string]*int, len(resolvedNodeIDs))
 	for _, nodeID := range resolvedNodeIDs {
 		node, exists := nodes[nodeID]
 		if !exists {
@@ -685,7 +706,7 @@ func compileGroup(
 		if dialerName != "" {
 			derivedName, err := derived.derive(node, record.ID, record.Name, dialerName)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			memberName = derivedName
 		}
@@ -694,8 +715,18 @@ func compileGroup(
 		}
 		seen[memberName] = struct{}{}
 		members = append(members, memberName)
+		latencyByName[memberName] = resolver.latency(nodeID)
+		if pinned[nodeID] {
+			pinnedMembers++
+		}
 	}
 	stabilizeNodeMembers(record.Strategy, members[firstNode:])
+	var order []string
+	if stickyOrderApplies(record.Strategy, spec) {
+		pool := members[firstNode+pinnedMembers:]
+		copy(pool, stickyLatencyOrder(previousOrder, slices.Clone(pool), latencyByName, spec.Retain))
+		order = slices.Clone(members[firstNode:])
+	}
 	if spec.IncludeDirect {
 		members = append(members, "DIRECT")
 	}
@@ -725,9 +756,9 @@ func compileGroup(
 		group["interval"] = spec.IntervalSeconds
 		group["lazy"] = true
 	default:
-		return nil, fmt.Errorf("proxy group %q uses unsupported strategy %q", record.Name, record.Strategy)
+		return nil, nil, fmt.Errorf("proxy group %q uses unsupported strategy %q", record.Name, record.Strategy)
 	}
-	return group, nil
+	return group, order, nil
 }
 
 func (c *Compiler) compileListener(
