@@ -9,6 +9,7 @@ Decision-ID: client-diagnose
 - `internal/clientprofile/diagnose.go`
 - `internal/dataplane/mihomo/client_diagnose.go`
 - `internal/api/client_diagnose.go`
+- `cmd/hx-pxyd/diagnose.go`
 
 ## Problem
 

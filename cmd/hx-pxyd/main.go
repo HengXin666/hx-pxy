@@ -69,6 +69,13 @@ func main() {
 		logger.Info("terminal helper exited", "status", "ok")
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "diagnose" {
+		if err := runDiagnose(os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "hx-pxyd diagnose:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "adopt" {
 		if err := runAdopt(os.Args[2:], os.Stdout, os.Stderr); err != nil {
 			logger.Error("adopt failed", "component", "adopt", "error", err)
