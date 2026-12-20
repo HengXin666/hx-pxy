@@ -30,6 +30,8 @@ hx-pxyd 与 Mihomo。同一台机器上往往已经跑着服务端形态的 hx-p
   标签 `client-v<version>` 与它相等。资产名 `HX-Pxy-<version>-x86_64.AppImage` 加 `SHA256SUMS`, 与 Studio 一致。
 - AppImage 里有 `hx-pxy-client`, `hx-pxyd` (CGO_ENABLED=0) 和固定版本的 Mihomo (`packaging/bundle.lock`, 与服务端
   Release 的数据面同版本, amd64 用 compatible 构建, 下载后校验 sha256)。linuxdeploy, plugin-qt, appimagetool 也固定版本并校验。
+  还带 `usr/share/hx-pxy/geo/` 下四个固定 sha256 的 geo 数据库, 守护进程启动时补进 Mihomo 运行目录
+  (`.agents/notes/implemented/bug-fix/2026-12-20-bundled-geo-data.md`)。
 - 启动时选后端 (`decide`): `HX_PXY_URL` 或设置页地址 → 只用它, 绝不启动任何东西; 否则同时探测 19090 与 19390,
   探测是 1.5 s 内 `/health/live` 再加不带令牌的 `/api/v1/client/status` (404 即服务端形态, 不能用);
   19090 是 client 形态就用它; 19390 已有内置守护进程就接着用; 否则启动内置的。
@@ -39,11 +41,13 @@ hx-pxyd 与 Mihomo。同一台机器上往往已经跑着服务端形态的 hx-p
   `HX_PXY_TERMINAL=0`。有 systemd --user 就写 `hx-pxy-client-daemon.service` 并 `restart` (只 start, 不 enable:
   登录时由客户端的自启动项拉起), 没有就脱离进程启动并记 pid; 子进程去掉 AppRun 的 `LD_LIBRARY_PATH` 等变量。
   客户端以会话覆盖 (不落盘) 指向 19390 与数据目录里的令牌。
-- 「关闭界面」不碰守护进程; 「退出 (还原代理)」先关系统代理与 TUN, 再停内置守护进程 —— 只要它是我们的内置
-  守护进程 (本次启动的, 或上次启动后留着的), 外部的 hx-pxyd 从不停。
+- 「关闭界面」不碰守护进程; 「退出 (还原代理)」先关系统代理与 TUN, 再写停止标记 `dataplane.stop-on-exit` 并停内置
+  守护进程 (它退出时连 Mihomo 一起停) —— 只要它是我们的内置守护进程 (本次启动的, 或上次启动后留着的), 外部的
+  hx-pxyd 从不停。单元带 `KillMode=process`: 换了二进制的 restart 只重启 hx-pxyd, 新的 hx-pxyd 接管在跑的 Mihomo,
+  连接不断 (2026-12-20-lossless-update-adopt-dataplane.md)。
 - TUN 需要 Mihomo 有 CAP_NET_ADMIN: `/status` 报 `no_capability` 且后端是内置的时, 托盘与设置页给出一次性的
-  「启用 TUN 权限」, 执行 `pkexec setcap cap_net_admin,cap_net_bind_service=+ep <数据目录的 mihomo>` 后重启守护进程
-  并重连 (重读 `/status`); 从不自动执行。
+  「启用 TUN 权限」, 执行 `pkexec setcap cap_net_admin,cap_net_bind_service=+ep <数据目录的 mihomo>` 后写停止标记并
+  重启守护进程 (Mihomo 要重新 exec 才拿到能力), 再重连 (重读 `/status`); 从不自动执行。
 - 自更新 (HX-UI-Qt 的 `HxUpdater`, 已从客户端的近似拷贝迁出): 查 Release 列表而不是 `releases/latest`,
   取非草稿非预发布的 `client-v*` 中最新的一个 (单个对象形状也接受, 供测试); 下载到同目录 `.part`, 按 SHA256SUMS
   校验, 旧文件移进同目录的 `.old/` (只留一份), 新文件按新版本命名; 同目录的 `HX-Pxy.AppImage` 软链原先指向旧文件时

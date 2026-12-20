@@ -157,11 +157,7 @@ func TestManagerTestsProxyThroughUnixController(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		closeContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := manager.Close(closeContext); err != nil {
-			t.Errorf("Close() error = %v", err)
-		}
+		closeStoppingDataPlane(t, manager)
 	}()
 	if err := manager.Apply(ctx); err != nil {
 		t.Fatalf("Apply() error = %v", err)

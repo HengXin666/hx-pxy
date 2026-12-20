@@ -97,6 +97,7 @@ func main() {
 .agents/notes/implemented/bug-fix/2026-12-18-egress-follows-host-after-startup.md
 .agents/notes/implemented/feature/2026-10-14-log-retention-by-mtime.md
 .agents/notes/implemented/feature/2026-12-20-client-tun-bypass.md
+.agents/notes/implemented/feature/2026-12-20-lossless-update-adopt-dataplane.md
 */
 func run(logger *slog.Logger) error {
 	cfg := config.Default()
@@ -116,6 +117,7 @@ func run(logger *slog.Logger) error {
 	flags.IntVar(&cfg.MihomoMaxProcs, "mihomo-max-procs", cfg.MihomoMaxProcs, "maximum CPU threads available to Mihomo")
 	flags.Int64Var(&cfg.MihomoLogMaxBytes, "mihomo-log-max-bytes", cfg.MihomoLogMaxBytes, "maximum bytes in each Mihomo log file")
 	flags.IntVar(&cfg.MihomoLogBackups, "mihomo-log-backups", cfg.MihomoLogBackups, "number of rotated Mihomo log files to keep")
+	flags.DurationVar(&cfg.MihomoDrainTimeout, "mihomo-drain-timeout", cfg.MihomoDrainTimeout, "how long an adopted Mihomo on an outdated binary keeps its connections before it is restarted")
 	flags.StringVar(&cfg.TerminalPrivilegedSocket, "terminal-socket", cfg.TerminalPrivilegedSocket, "local root PTY helper socket")
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -156,6 +158,10 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	defer database.Close()
+	if schema := database.SchemaState(); schema.Newer {
+		logger.Warn("database schema is newer than this program; serving it read-only (management writes answer schema_newer)",
+			"database_schema", schema.Version, "supported_schema", schema.Supported)
+	}
 	if err := database.SetMetadata(startupContext, "application_version", version); err != nil {
 		return err
 	}
@@ -195,6 +201,10 @@ func run(logger *slog.Logger) error {
 		mihomo.WithProcessMaxProcs(cfg.MihomoMaxProcs),
 		mihomo.WithLogRotation(cfg.MihomoLogMaxBytes, cfg.MihomoLogBackups),
 		mihomo.WithExternalProcess(cfg.MihomoExternal),
+		mihomo.WithDrainTimeout(cfg.MihomoDrainTimeout),
+		// Mihomo outlives this process unless the desktop tray's 退出 writes
+		// this marker first; the next hx-pxyd adopts it.
+		mihomo.WithStopOnExitMarker(filepath.Join(cfg.DataDirectory, mihomo.StopOnExitMarkerName)),
 	}
 	if strings.TrimSpace(cfg.EntryListen) != "" {
 		if hubSecret, err := loadEntryHubSecret(startupContext, database); err != nil {
@@ -532,6 +542,7 @@ func run(logger *slog.Logger) error {
 			SupportedProtocols: nodeparse.SupportedProtocols(),
 			Profile:            cfg.ProfileName(),
 			ClientTokenFile:    client.advertisedTokenFile(),
+			SchemaNewer:        database.SchemaNewer(),
 		}),
 	}
 	apiServer, err := api.NewServer(transfers, logger, append(apiOptions, client.apiOptions(proxyLogService)...)...)

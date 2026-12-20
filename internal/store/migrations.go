@@ -1328,9 +1328,11 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 	if err != nil {
 		return err
 	}
-	latestVersion := migrations[len(migrations)-1].version
-	if currentVersion > latestVersion {
-		return fmt.Errorf("database schema version %d is newer than supported version %d", currentVersion, latestVersion)
+	// A newer database (an older program after a downgrade) is opened
+	// without migrating; the daemon then runs in read-only safe mode.
+	pending, err := s.checkSchema(ctx, currentVersion)
+	if err != nil || !pending {
+		return err
 	}
 
 	for _, migration := range migrations {
