@@ -666,6 +666,9 @@ func compileGroup(
 		seen[name] = struct{}{}
 		members = append(members, name)
 	}
+	// Group references keep their spec order; only the node members, whose
+	// pipeline order follows latency, are subject to stabilizeNodeMembers.
+	firstNode := len(members)
 	for _, nodeID := range resolvedNodeIDs {
 		node, exists := nodes[nodeID]
 		if !exists {
@@ -685,6 +688,7 @@ func compileGroup(
 		seen[memberName] = struct{}{}
 		members = append(members, memberName)
 	}
+	stabilizeNodeMembers(record.Strategy, members[firstNode:])
 	if spec.IncludeDirect {
 		members = append(members, "DIRECT")
 	}
