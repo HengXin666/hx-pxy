@@ -20,6 +20,9 @@ func (s *server) groupRoutes(m *http.ServeMux) {
 		}
 		for _, n := range g.All {
 			if n == now {
+				if now != g.Now && !s.keepOnSwitch {
+					s.closeVia(g.Name)
+				}
 				g.Now = now
 				s.publish("groups", s.groupsView())
 				return s.groupView(g), true

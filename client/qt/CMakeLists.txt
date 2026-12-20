@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hx-pxy-client VERSION 0.3.7 LANGUAGES CXX)
+project(hx-pxy-client VERSION 0.3.8 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,6 +45,7 @@ add_library(hxpxy_core STATIC
     src/core/backend_probe.cpp src/core/backend_latency.cpp src/core/backend_groups.cpp
     src/core/latency_run.cpp src/core/latency_run.h
     src/core/speed_test.cpp src/core/speed_test.h src/core/view_prefs.h
+    src/core/diagnose.cpp src/core/diagnose.h
     src/core/site_items.cpp src/core/site_items.h
     src/core/site_probe.cpp src/core/site_probe.h
     src/core/site_test.cpp src/core/site_test.h
@@ -131,7 +132,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

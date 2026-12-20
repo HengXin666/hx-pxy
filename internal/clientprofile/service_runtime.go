@@ -137,10 +137,10 @@ func (s *Service) SelectGroup(ctx context.Context, group, member string, expecte
 	if err != nil {
 		return Group{}, err
 	}
-	found := false
+	found, previous := false, ""
 	for _, candidate := range groups {
 		if candidate.Name == group {
-			found = true
+			found, previous = true, candidate.Now
 		}
 	}
 	if !found {
@@ -152,6 +152,9 @@ func (s *Service) SelectGroup(ctx context.Context, group, member string, expecte
 	settings, err := s.Settings(ctx)
 	if err != nil {
 		return Group{}, err
+	}
+	if settings.CloseOnSwitch && previous != member {
+		s.closeAfterSwitch(ctx, group)
 	}
 	if settings.ActiveProfile != "" {
 		if err := s.repository.PutClientSelection(ctx, store.ClientSelectionRecord{
@@ -172,6 +175,51 @@ func (s *Service) SelectGroup(ctx context.Context, group, member string, expecte
 		}
 	}
 	return Group{}, ErrNotFound
+}
+
+// closeSwitchTimeout bounds closing the old connections after a switch; the
+// selection itself already succeeded, so a slow close never fails it.
+const closeSwitchTimeout = 5 * time.Second
+
+// closeAfterSwitch closes the connections still pinned to the member the
+// user just left, so programs reconnect through the new one instead of
+// hanging on a tunnel to the old node (issue #53). Only the user's own
+// selection does this: the probe group (probe.go) and the selections
+// restored after an apply (service.go apply) call SelectProxy directly.
+func (s *Service) closeAfterSwitch(ctx context.Context, group string) {
+	closeContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeSwitchTimeout)
+	defer cancel()
+	closed, err := s.dataplane.CloseConnectionsVia(closeContext, group)
+	if err != nil {
+		s.logger.Warn("close connections after switch failed", "component", "clientprofile", "group", group, "closed", closed, "error", err)
+		return
+	}
+	if closed > 0 {
+		s.logger.Info("closed connections after switch", "component", "clientprofile", "group", group, "closed", closed)
+	}
+}
+
+// SetCloseOnSwitch turns closing the old connections on a switch on or off.
+// It changes no data plane document, so nothing is applied.
+func (s *Service) SetCloseOnSwitch(ctx context.Context, enabled bool, expected *uint64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkRevision(expected); err != nil {
+		return err
+	}
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if settings.CloseOnSwitch == enabled {
+		return nil
+	}
+	settings.CloseOnSwitch = enabled
+	if err := s.saveSettings(ctx, settings); err != nil {
+		return err
+	}
+	s.bump()
+	return nil
 }
 
 // DelayRequest is the body of the delay endpoints.

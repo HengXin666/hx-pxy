@@ -35,6 +35,11 @@ void Backend::setSystemProxy(bool on) {
                     [this](const Reply &r) { applyStatusReply(r); });
 }
 
+void Backend::setCloseOnSwitch(bool on) {
+    m_api->sendJson("PUT", "/close-on-switch", QJsonDocument(QJsonObject{{"enabled", on}}), this,
+                    [this](const Reply &r) { applyStatusReply(r); });
+}
+
 void Backend::selectNode(const QString &group, const QString &node) {
     m_api->sendJson("PUT", "/groups/" + ApiClient::seg(group), QJsonDocument(QJsonObject{{"now", node}}), this,
                     [this](const Reply &r) {
