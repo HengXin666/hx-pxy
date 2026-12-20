@@ -71,7 +71,8 @@ func (m *Manager) ApplyClient(ctx context.Context) error {
 }
 
 // ValidateClient compiles the merged document for a candidate client
-// document, checks that its ports are free, and runs `mihomo -t` on it when
+// document, moves or leaves out the ports other processes hold as Apply
+// would, and runs `mihomo -t` on it when
 // the binary is installed. Nothing is published.
 func (m *Manager) ValidateClient(ctx context.Context, document clientprofile.Document) error {
 	m.mu.Lock()
@@ -80,7 +81,10 @@ func (m *Manager) ValidateClient(ctx context.Context, document clientprofile.Doc
 	if err != nil {
 		return err
 	}
-	if err := m.validateEndpointAvailabilityLocked(compiled.Endpoints); err != nil {
+	// A taken port moves or is left out at Apply instead of failing it, so
+	// it does not reject the document here either; the check runs on what
+	// Apply would publish.
+	if compiled, _, err = m.degradeTakenPortsLocked(compiled); err != nil {
 		return err
 	}
 	if !m.available {

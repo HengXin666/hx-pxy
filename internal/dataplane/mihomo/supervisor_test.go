@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -30,6 +29,13 @@ func (deferredApply) Apply(context.Context) error { return nil }
 // name of the group it routes through and a func that deletes the listener
 // without applying; nothing is applied yet.
 func newSupervisedManager(t *testing.T, port int) (*Manager, string, func()) {
+	t.Helper()
+	return newSupervisedManagerWith(t, port)
+}
+
+// newSupervisedManagerWith is newSupervisedManager with one more mixed
+// listener on each of extra; the returned func deletes only the first.
+func newSupervisedManagerWith(t *testing.T, port int, extra ...int) (*Manager, string, func()) {
 	t.Helper()
 	binary, err := exec.LookPath("mihomo")
 	if err != nil {
@@ -78,6 +84,14 @@ func newSupervisedManager(t *testing.T, port int) (*Manager, string, func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for index, extraPort := range extra {
+		if _, err := listeners.Create(ctx, listenerservice.CreateRequest{
+			Name: "supervised-extra-" + strconv.Itoa(index), Kind: "mixed", BindAddress: "127.0.0.1",
+			Port: extraPort, ProxyGroupID: group.ID,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	removeListener := func() {
 		if err := listeners.Delete(ctx, listener.ID, listener.Version); err != nil {
 			t.Fatal(err)
@@ -86,61 +100,22 @@ func newSupervisedManager(t *testing.T, port int) (*Manager, string, func()) {
 	return manager, group.Name, removeListener
 }
 
-// The daemon started while another proxy client held a listener port: the
-// first Apply failed. Once the port is free, one supervisor tick must bring
-// the data plane up and report it running, so controller calls work.
-func TestSupervisorAppliesOnceABusyPortIsFreed(t *testing.T) {
-	occupied, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := occupied.Addr().(*net.TCPAddr).Port
-	manager, groupName, _ := newSupervisedManager(t, port)
-	ctx := context.Background()
-
-	if err := manager.Apply(ctx); err == nil {
-		t.Fatal("Apply() succeeded while the listener port was taken")
-	}
-	if status := manager.Status(); status.Running || status.State != "failed" {
-		t.Fatalf("status after failed Apply = %+v", status)
-	}
-	if err := occupied.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	manager.superviseOnce(ctx)
-
-	status := manager.Status()
-	if !status.Running || status.State != "running" || status.LastError != "" || status.ListenerCount != 1 {
-		t.Fatalf("status after one supervisor tick = %+v, want running with the listener", status)
-	}
-	if _, err := manager.ReadGroup(ctx, groupName); err != nil {
-		t.Fatalf("ReadGroup() after recovery = %v", err)
-	}
-	if _, err := manager.TrafficSnapshot(ctx); err != nil {
-		t.Fatalf("TrafficSnapshot() after recovery = %v", err)
-	}
-	if !portListening(port) {
-		t.Fatalf("listener port %d is not served after recovery", port)
-	}
-}
-
-// While the port stays taken the supervisor keeps retrying within the
-// circuit breaker and then stops, keeping the cause readable.
+// While Apply keeps failing the supervisor keeps retrying within the circuit
+// breaker and then stops, keeping the cause readable. A taken port no longer
+// fails Apply (ports.go), so a binary that rejects every document does.
 func TestSupervisorApplyRetriesStopAtTheBreaker(t *testing.T) {
-	occupied, err := net.Listen("tcp", "127.0.0.1:0")
+	manager, _, _ := newSupervisedManager(t, reservePort(t))
+	rejecting, err := exec.LookPath("false")
 	if err != nil {
-		t.Fatal(err)
+		t.Skip("false is not available")
 	}
-	defer occupied.Close()
-	port := occupied.Addr().(*net.TCPAddr).Port
-	manager, _, _ := newSupervisedManager(t, port)
+	manager.binary = rejecting
 	done := make(chan struct{})
 	close(done)
 	manager.sup = &supervisor{cancel: func() {}, supervisorDone: supervisorDone{done: done}}
 	ctx := context.Background()
 	if err := manager.Apply(ctx); err == nil {
-		t.Fatal("Apply() succeeded while the listener port was taken")
+		t.Fatal("Apply() succeeded with a binary that rejects every document")
 	}
 	for range supervisorMaxRestarts + 2 {
 		manager.superviseOnce(ctx)
@@ -152,9 +127,8 @@ func TestSupervisorApplyRetriesStopAtTheBreaker(t *testing.T) {
 	if status.Running {
 		t.Fatalf("status = %+v, want not running", status)
 	}
-	want := "127.0.0.1:" + strconv.Itoa(port)
-	if !strings.Contains(status.LastError, supervisorTrippedPrefix) || !strings.Contains(status.LastError, want) {
-		t.Fatalf("LastError = %q, want the breaker and the busy port", status.LastError)
+	if !strings.Contains(status.LastError, supervisorTrippedPrefix) || !strings.Contains(status.LastError, "validation failed") {
+		t.Fatalf("LastError = %q, want the breaker and the last failure", status.LastError)
 	}
 }
 
