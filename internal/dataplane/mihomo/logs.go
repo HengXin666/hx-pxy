@@ -46,12 +46,11 @@ type logIdentity struct {
 func (m *Manager) OpenLogStream(ctx context.Context) (proxylog.Reader, error) {
 	m.mu.Lock()
 	m.refreshProcessLocked()
-	if !m.isRunningLocked() || !m.status.Running {
-		m.mu.Unlock()
+	running := m.isRunningLocked() && m.status.Running
+	m.mu.Unlock()
+	if !running {
 		return nil, ErrNotRunning
 	}
-	socketPath := m.controllerSocket
-	m.mu.Unlock()
 	nodeIdentity := make(map[string]logIdentity)
 	groupIdentity := make(map[string]string)
 	if m.compiler != nil {
@@ -71,6 +70,30 @@ func (m *Manager) OpenLogStream(ctx context.Context) (proxylog.Reader, error) {
 		}
 	}
 
+	connection, transport, err := m.dialLogSocket(ctx, "debug")
+	if err != nil {
+		return nil, err
+	}
+	return &logReader{
+		connection:    connection,
+		transport:     transport,
+		nodeIdentity:  nodeIdentity,
+		groupIdentity: groupIdentity,
+	}, nil
+}
+
+// dialLogSocket opens the controller's /logs WebSocket at level. Mihomo
+// sends every subscriber all events at or above that level whatever the
+// config's log-level (that one only filters its own stdout).
+func (m *Manager) dialLogSocket(ctx context.Context, level string) (*websocket.Conn, *http.Transport, error) {
+	m.mu.Lock()
+	m.refreshProcessLocked()
+	if !m.isRunningLocked() || !m.status.Running {
+		m.mu.Unlock()
+		return nil, nil, ErrNotRunning
+	}
+	socketPath := m.controllerSocket
+	m.mu.Unlock()
 	transport := &http.Transport{
 		Proxy: nil,
 		DialContext: func(dialContext context.Context, _, _ string) (net.Conn, error) {
@@ -79,23 +102,18 @@ func (m *Manager) OpenLogStream(ctx context.Context) (proxylog.Reader, error) {
 		},
 	}
 	client := &http.Client{Transport: transport}
-	connection, response, err := websocket.Dial(ctx, "ws://unix/logs?level=debug", &websocket.DialOptions{
+	connection, response, err := websocket.Dial(ctx, "ws://unix/logs?level="+level, &websocket.DialOptions{
 		HTTPClient: client,
 	})
 	if err != nil {
 		transport.CloseIdleConnections()
 		if response != nil {
-			return nil, fmt.Errorf("open Mihomo log stream: controller returned status %d: %w", response.StatusCode, err)
+			return nil, nil, fmt.Errorf("open Mihomo log stream: controller returned status %d: %w", response.StatusCode, err)
 		}
-		return nil, fmt.Errorf("open Mihomo log stream: %w", err)
+		return nil, nil, fmt.Errorf("open Mihomo log stream: %w", err)
 	}
 	connection.SetReadLimit(maxLogFrameSize)
-	return &logReader{
-		connection:    connection,
-		transport:     transport,
-		nodeIdentity:  nodeIdentity,
-		groupIdentity: groupIdentity,
-	}, nil
+	return connection, transport, nil
 }
 
 func (r *logReader) Next(ctx context.Context) (proxylog.Event, error) {

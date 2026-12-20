@@ -2,6 +2,7 @@ package clientprofile
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -34,6 +35,8 @@ type fakeDataplane struct {
 	// proxyDelays overrides ProxyDelay's 42 per proxy name (0 = timeout)
 	proxyDelays map[string]int
 	dnsAnswers  []string
+	// connectionLog answers OpenConnectionLog; nil is a stream that will not open
+	connectionLog func(context.Context) (ConnectionLogReader, error)
 }
 
 func newFakeDataplane() *fakeDataplane {
@@ -139,9 +142,18 @@ func (f *fakeDataplane) DNSQuery(context.Context, string) ([]string, error) {
 	return append([]string(nil), f.dnsAnswers...), nil
 }
 func (f *fakeDataplane) ControllerPing(context.Context) (string, error) { return "test", nil }
-func (f *fakeDataplane) CloseConnection(context.Context, string) error  { return nil }
-func (f *fakeDataplane) CloseConnections(context.Context) error         { return nil }
-func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error)    { return f.rules, nil }
+func (f *fakeDataplane) OpenConnectionLog(ctx context.Context) (ConnectionLogReader, error) {
+	f.mu.Lock()
+	open := f.connectionLog
+	f.mu.Unlock()
+	if open == nil {
+		return nil, errors.New("no log stream")
+	}
+	return open(ctx)
+}
+func (f *fakeDataplane) CloseConnection(context.Context, string) error { return nil }
+func (f *fakeDataplane) CloseConnections(context.Context) error        { return nil }
+func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error)   { return f.rules, nil }
 func (f *fakeDataplane) RuleProviders(context.Context) ([]RuleProvider, error) {
 	return append([]RuleProvider(nil), f.providers...), nil
 }
