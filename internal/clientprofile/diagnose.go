@@ -108,6 +108,9 @@ func (s *Service) Diagnose(ctx context.Context, request DiagnoseRequest) (Diagno
 	}
 	result := DiagnoseResult{URL: target, Host: host, Stages: []Stage{}, Chains: []string{}}
 	var facts diagnoseFacts
+	// Opened first: the stages before the request give the subscription
+	// time to be in place when the request's lines are written.
+	connectionLog := s.startConnectionLog(ctx)
 
 	controller := s.diagnoseController(ctx)
 	facts.ControllerOK, facts.ControllerMs = controller.OK, controller.Ms
@@ -124,6 +127,7 @@ func (s *Service) Diagnose(ctx context.Context, request DiagnoseRequest) (Diagno
 	var connections int
 	address, err := s.diagnoseAddress(ctx)
 	if err != nil {
+		connectionLog.stop(ctx, 0)
 		result.Stages = append(result.Stages, Stage{Name: StageRequest, Detail: "诊断入口不可用: " + probeErrorText(err)})
 	} else {
 		trace := proxiedGet(ctx, address, target, func(source string) {
@@ -140,6 +144,7 @@ func (s *Service) Diagnose(ctx context.Context, request DiagnoseRequest) (Diagno
 		result.Status = trace.status
 		result.Stages = append(result.Stages, trace.stages(strings.EqualFold(scheme(target), "https"))...)
 		facts.RequestOK, facts.ConnectMs, facts.TTFBMs = trace.err == nil, millis(trace.connect), millis(trace.ttfb)
+		facts.DialError = mergeConnectionLog(&result, connectionLog.stop(ctx, diagnoseLogGrace), trace.source)
 	}
 	if len(result.Chains) > 0 {
 		result.Node = result.Chains[0]

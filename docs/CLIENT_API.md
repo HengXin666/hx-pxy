@@ -213,7 +213,8 @@
 - 阶段按运行顺序; `ms` 0 = 没跑到或失败, `skipped: true` = 不适用 (IP 不解析, 出口不是节点时不测节点, 混合端口关着)。
   `connect` `tls` 只在 https 时出现。阶段与 `verdict` (`ok` `dns_slow` `local_slow` `node_slow` `node_down` `target_slow`
   `blocked_by_rule`) 的含义与阈值见 `CLIENT.md` §13; 前端只看 `verdict`, `summary` 给人读
-- `chains` 同 §3.4 (Mihomo 顺序, `chains[0]` = `node` 是出口); 在连接表里找不到这条请求时 `chains` 为 `[]`
+- `chains` 同 §3.4 (Mihomo 顺序, `chains[0]` = `node` 是出口); 在连接表里找不到这条请求时按 Mihomo 日志里同一源端口的
+  `match`/`dial ... error` 行补 (日志只有规则目标与出口两级; 拨号失败时只有规则目标), 都没有时为 `[]`
 - 请求经隐藏环回监听器 `hx-diag` (`ports.diagnose`, 第一次诊断时分配并应用一次), 它照常过规则; 见 §5
 
 ### 3.6 最快节点出口 `POST /fetch-proxy`
