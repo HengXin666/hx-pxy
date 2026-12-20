@@ -287,6 +287,10 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
   失败), 数据面跑的是上一次留在磁盘上的 `active.yaml`; 此时 `running` 为 true, `last_error` 是那次 Apply 的错误。
   看护每轮重做完整 Apply (计入熔断), 成功后该字段消失; 正常时缺省。兜底也起不来时没有数据面, 守护进程把桌面系统代理
   恢复成原值 (存储的开关不变), 数据面恢复服务后按开关重新写入 (`docs/RELIABILITY.md` §4.2)
+- `/api/v1/dataplane/status.tun_withheld`: 存储的 TUN 开关是开的, 但在跑的文档把 TUN 让出了, 值为原因 code:
+  `foreign_tun` (发现别的 TUN) | `no_capability` (Mihomo 二进制没有 CAP_NET_ADMIN, 典型是 AppImage 更新后新二进制
+  丢了 setcap); 其余端口照常服务。原因消失后看护重做一次 Apply 让 TUN 回来 (独立窗口, 有界); 没有让出时缺省
+  (`docs/RELIABILITY.md` §4.2)。Qt 客户端据此提示重新授权是后续工作
 
 ## 6. 系统代理
 
