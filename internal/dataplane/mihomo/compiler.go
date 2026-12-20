@@ -95,6 +95,9 @@ type Compiler struct {
 	// clientOptional keeps the server document running when the client
 	// layer cannot merge (server profile + HX_PXY_CLIENT_LAYER=1).
 	clientOptional bool
+	// foreignTUNs lists the up TUN devices that are not hx-pxy's own; the
+	// Manager sets it, nil skips the check. See compiler_client.go.
+	foreignTUNs func() []string
 }
 
 func NewCompiler(repository Repository, cipher Cipher) (*Compiler, error) {
