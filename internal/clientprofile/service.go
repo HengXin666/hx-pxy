@@ -67,6 +67,7 @@ type Service struct {
 
 	mu       sync.Mutex
 	probeMu  sync.Mutex // one latency or speed test through the probe at a time (probe.go)
+	diagMu   sync.Mutex // one diagnosis at a time (diagnose.go)
 	revision atomic.Uint64
 	events   *broadcaster
 	traffic  trafficCache
@@ -159,6 +160,9 @@ type Status struct {
 	ActiveProfile string            `json:"activeProfile"`
 	Dataplane     DataplaneStatus   `json:"dataplane"`
 	ForeignTUN    []string          `json:"foreignTun"`
+	// CloseOnSwitch: selecting another member of a group closes the
+	// connections through it (Settings.CloseOnSwitch).
+	CloseOnSwitch bool `json:"closeOnSwitch"`
 }
 
 type TUNStatus struct {
@@ -182,6 +186,7 @@ type StatusPorts struct {
 	HTTP          int `json:"http"`
 	Probe         int `json:"probe"`
 	Fetch         int `json:"fetch"`
+	Diagnose      int `json:"diagnose"`
 	SharedInbound int `json:"sharedInbound"`
 	Entry         int `json:"entry"`
 }
@@ -197,9 +202,10 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		TUN:           TUNStatus{Enabled: settings.TUN, Available: true},
 		TUNBypass:     settings.TUNBypass.lists(),
 		SystemProxy:   SystemProxyStatus{Enabled: settings.SystemProxy, Desktop: "env", Bypass: []string{}},
-		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP, Probe: settings.Ports.Probe, Fetch: settings.Ports.Fetch},
+		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP, Probe: settings.Ports.Probe, Fetch: settings.Ports.Fetch, Diagnose: settings.Ports.Diagnose},
 		ActiveProfile: settings.ActiveProfile,
 		ForeignTUN:    []string{},
+		CloseOnSwitch: settings.CloseOnSwitch,
 	}
 	if s.systemProxy != nil {
 		status.SystemProxy.Desktop = s.systemProxy.Desktop()

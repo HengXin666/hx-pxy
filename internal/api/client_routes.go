@@ -20,6 +20,8 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("PUT "+p+"/tun", s.handleClientTUN)
 	mux.HandleFunc("PUT "+p+"/tun-bypass", s.handleClientTUNBypass)
 	mux.HandleFunc("PUT "+p+"/system-proxy", s.handleClientSystemProxy)
+	mux.HandleFunc("PUT "+p+"/close-on-switch", s.handleClientCloseOnSwitch)
+	mux.HandleFunc("POST "+p+"/diagnose", s.handleClientDiagnose)
 	mux.HandleFunc("GET "+p+"/profiles", s.handleClientProfiles)
 	mux.HandleFunc("POST "+p+"/profiles", s.handleClientCreateProfile)
 	mux.HandleFunc("PUT "+p+"/profiles/active", s.handleClientActivate)

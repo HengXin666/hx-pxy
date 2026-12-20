@@ -28,6 +28,12 @@ type fakeDataplane struct {
 	rules      []Rule
 	providers  []RuleProvider
 	refreshed  []string
+	// connections answers Connections; closedVia records CloseConnectionsVia
+	connections []Connection
+	closedVia   []string
+	// proxyDelays overrides ProxyDelay's 42 per proxy name (0 = timeout)
+	proxyDelays map[string]int
+	dnsAnswers  []string
 }
 
 func newFakeDataplane() *fakeDataplane {
@@ -108,15 +114,34 @@ func (f *fakeDataplane) GroupDelay(context.Context, string, string, time.Duratio
 	}
 	return result, nil
 }
-func (f *fakeDataplane) ProxyDelay(context.Context, string, string, time.Duration) (int, error) {
+func (f *fakeDataplane) ProxyDelay(_ context.Context, proxy, _ string, _ time.Duration) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if delay, set := f.proxyDelays[proxy]; set {
+		return delay, nil
+	}
 	return 42, nil
 }
 func (f *fakeDataplane) Connections(context.Context) (ConnectionsSnapshot, error) {
-	return ConnectionsSnapshot{}, nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return ConnectionsSnapshot{Items: append([]Connection(nil), f.connections...)}, nil
 }
-func (f *fakeDataplane) CloseConnection(context.Context, string) error { return nil }
-func (f *fakeDataplane) CloseConnections(context.Context) error        { return nil }
-func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error)   { return f.rules, nil }
+func (f *fakeDataplane) CloseConnectionsVia(_ context.Context, name string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closedVia = append(f.closedVia, name)
+	return 0, nil
+}
+func (f *fakeDataplane) DNSQuery(context.Context, string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.dnsAnswers...), nil
+}
+func (f *fakeDataplane) ControllerPing(context.Context) (string, error) { return "test", nil }
+func (f *fakeDataplane) CloseConnection(context.Context, string) error  { return nil }
+func (f *fakeDataplane) CloseConnections(context.Context) error         { return nil }
+func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error)    { return f.rules, nil }
 func (f *fakeDataplane) RuleProviders(context.Context) ([]RuleProvider, error) {
 	return append([]RuleProvider(nil), f.providers...), nil
 }
