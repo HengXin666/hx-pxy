@@ -23,6 +23,17 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # run_test.go drives run.sh, which starts the web dev server.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
       # The supervisor and manager tests drive a real Mihomo; without it they skip.
       - name: Download pinned test data plane
         env:
