@@ -49,6 +49,7 @@ Status Status::fromJson(const QJsonObject &o) {
     s.dataplaneVersion = dp.value("version").toString();
     s.lastApplyError = dp.value("lastApplyError").toString();
     s.foreignTun = strings(o.value("foreignTun"));
+    s.closeOnSwitch = o.value("closeOnSwitch").toBool(true);  // older daemons always kept them
     s.valid = o.contains("mode");
     return s;
 }

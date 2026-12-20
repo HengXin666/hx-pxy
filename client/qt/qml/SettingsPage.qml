@@ -115,7 +115,23 @@ Page {
     SectionTitle { text: "网络"; iconName: "wifi" }
     Card {
         spacing: Theme.space4
+        // kept by hx-pxyd (/status closeOnSwitch), so every front end shows the same switch
         SettingRow {
+            iconName: "unplug"
+            title: "切换后断开旧连接"
+            text: "换节点后, 经这个代理组的连接立即重连到新节点"
+            InfoTip { text: "关掉时旧连接留在原节点, 直到程序自己断开; 有的页面会一直卡住" }
+            ToggleSwitch {
+                enabled: backend.connected
+                checked: backend.status.closeOnSwitch
+                onToggled: {
+                    backend.setCloseOnSwitch(checked);
+                    checked = Qt.binding(() => backend.status.closeOnSwitch);
+                }
+            }
+        }
+        SettingRow {
+            divider: true
             iconName: "zap"
             title: "延迟测试地址"
             InfoTip { text: "测延迟时 hx-pxyd 经每个节点请求这个地址" }
