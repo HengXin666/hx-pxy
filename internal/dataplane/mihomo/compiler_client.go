@@ -41,7 +41,7 @@ func (e *clientMergeError) Unwrap() error { return e.err }
 
 // compileServing compiles the document the data plane runs.
 func (c *Compiler) compileServing(ctx context.Context, hub EntryHub) (Compiled, error) {
-	clientDocument, err := c.loadClientDocument(ctx, nil)
+	clientDocument, tunWithheld, err := c.loadClientDocument(ctx, nil)
 	if err != nil {
 		if !c.clientOptional {
 			return Compiled{}, err
@@ -51,6 +51,7 @@ func (c *Compiler) compileServing(ctx context.Context, hub EntryHub) (Compiled, 
 		return compiled, serverErr
 	}
 	compiled, err := c.compileDocument(ctx, hub, clientDocument)
+	compiled.TUNWithheld = tunWithheld
 	var mergeErr *clientMergeError
 	if err == nil || !c.clientOptional || !errors.As(err, &mergeErr) {
 		return compiled, err
@@ -63,16 +64,17 @@ func (c *Compiler) compileServing(ctx context.Context, hub EntryHub) (Compiled, 
 	return compiled, nil
 }
 
-func (c *Compiler) loadClientDocument(ctx context.Context, override *clientprofile.Document) (*clientprofile.Document, error) {
+// loadClientDocument also reports whether it turned the profile's TUN off.
+func (c *Compiler) loadClientDocument(ctx context.Context, override *clientprofile.Document) (*clientprofile.Document, bool, error) {
 	if override != nil {
-		return override, nil
+		return override, false, nil
 	}
 	if c.client == nil {
-		return nil, nil
+		return nil, false, nil
 	}
 	document, err := c.client.ClientDocument(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// The stored TUN switch was checked when it was turned on, not now: a
 	// foreign TUN that came up since (another Mihomo client) would fight ours
@@ -80,8 +82,9 @@ func (c *Compiler) loadClientDocument(ctx context.Context, override *clientprofi
 	// one is up and the status reports foreign_tun.
 	if document.TUN && c.foreignTUNs != nil && len(c.foreignTUNs()) > 0 {
 		document.TUN = false
+		return &document, true, nil
 	}
-	return &document, nil
+	return &document, false, nil
 }
 
 // clientProcessRule keeps the control plane's own dials (subscription
