@@ -28,6 +28,14 @@ type Dataplane interface {
 	Connections(ctx context.Context) (ConnectionsSnapshot, error)
 	CloseConnection(ctx context.Context, id string) error
 	CloseConnections(ctx context.Context) error
+	// CloseConnectionsVia closes every live connection whose chain passes
+	// through the named group or proxy and reports how many it closed.
+	CloseConnectionsVia(ctx context.Context, name string) (int, error)
+	// DNSQuery resolves host with the data plane's own resolver (A and
+	// AAAA); ControllerPing is one round trip to its controller and answers
+	// its version. Both serve the diagnosis (diagnose.go).
+	DNSQuery(ctx context.Context, host string) ([]string, error)
+	ControllerPing(ctx context.Context) (string, error)
 	ClientRules(ctx context.Context) ([]Rule, error)
 	// RuleProviders lists the running rule providers (RULE-SET sources);
 	// RefreshRuleProvider downloads one again.

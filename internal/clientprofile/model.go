@@ -128,6 +128,10 @@ type Ports struct {
 	// Fetch is the loopback listener that takes the fastest node (fetch_proxy.go);
 	// zero until the client first asks for it.
 	Fetch int `json:"fetch,omitempty"`
+	// Diagnose is the loopback listener the diagnosis request goes through
+	// (diagnose.go); unlike the probe it follows the rules. Zero until the
+	// first diagnosis allocates it.
+	Diagnose int `json:"diagnose,omitempty"`
 }
 
 // DefaultMixedPort is the client mixed port before anything was imported.
@@ -144,10 +148,15 @@ type Settings struct {
 	// TUNBypass is traffic that leaves by the physical NIC even with the
 	// TUN on (tun_bypass.go); it only takes effect while TUN is on.
 	TUNBypass TUNBypass `json:"tunBypass"`
+	// CloseOnSwitch closes the live connections through a group when the user
+	// selects another member in it (service_runtime.go). A settings document
+	// written before the field existed decodes over DefaultSettings, so it
+	// reads true.
+	CloseOnSwitch bool `json:"closeOnSwitch"`
 }
 
 func DefaultSettings() Settings {
-	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}}
+	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}, CloseOnSwitch: true}
 }
 
 // Document is the active profile after every enhancement layer, plus the

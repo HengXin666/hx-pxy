@@ -30,6 +30,8 @@ type ClientService interface {
 	SetTUN(context.Context, bool, *uint64) error
 	SetTUNBypass(context.Context, clientprofile.TUNBypass, *uint64) error
 	SetSystemProxy(context.Context, bool, *uint64) error
+	SetCloseOnSwitch(context.Context, bool, *uint64) error
+	Diagnose(context.Context, clientprofile.DiagnoseRequest) (clientprofile.DiagnoseResult, error)
 	ListProfiles(context.Context) (clientprofile.ProfileList, error)
 	CreateProfile(context.Context, clientprofile.CreateProfileRequest, *uint64) (clientprofile.ProfileView, error)
 	UpdateProfile(context.Context, string, clientprofile.UpdateProfileRequest, *uint64) (clientprofile.ProfileView, error)
@@ -185,6 +187,8 @@ func (s *Server) writeClientError(writer http.ResponseWriter, request *http.Requ
 		s.writeAPIError(writer, request, http.StatusConflict, "profile_active", "the active profile cannot be deleted")
 	case errors.Is(err, clientprofile.ErrProbeBusy):
 		s.writeAPIError(writer, request, http.StatusConflict, "probe_busy", "another latency or speed test is running")
+	case errors.Is(err, clientprofile.ErrDiagnoseBusy):
+		s.writeAPIError(writer, request, http.StatusConflict, "diagnose_busy", "another diagnosis is running")
 	case errors.Is(err, clientprofile.ErrTUNUnavailable):
 		s.writeAPIError(writer, request, http.StatusConflict, "tun_unavailable", err.Error())
 	case errors.As(err, &compileErr):

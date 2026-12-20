@@ -50,10 +50,11 @@
   "tun": {"enabled": false, "available": true, "reason": "", "bypassReason": ""},
   "tunBypass": {"domains": ["wetype.weixin.qq.com"], "cidrs": [], "uids": []},
   "systemProxy": {"enabled": true, "desktop": "kde", "bypass": ["localhost","127.0.0.0/8","::1"]},
-  "ports": {"mixed": 7897, "socks": 0, "http": 0, "probe": 0, "fetch": 0, "sharedInbound": 7890, "entry": 7880},
+  "ports": {"mixed": 7897, "socks": 0, "http": 0, "probe": 0, "fetch": 0, "diagnose": 0, "sharedInbound": 7890, "entry": 7880},
   "activeProfile": "p_良心云",
   "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": ""},
-  "foreignTun": []
+  "foreignTun": [],
+  "closeOnSwitch": true
 }
 ```
 - `mode`: `rule` | `global` | `direct`
@@ -66,6 +67,9 @@
 域名按后缀匹配 (含子域), 规范化为小写去重排序; 非法值 400 `invalid_request`。只在 TUN 打开时生效, 见 `CLIENT.md` §12。
 `tun.bypassReason` 非空 (`no_capability`) 表示守护进程没有 CAP_NET_ADMIN, 绕过路由没法写
 `PUT /system-proxy` `{"enabled":true}` → 新的 `/status`
+`PUT /close-on-switch` `{"enabled":false}` → 新的 `/status`; `closeOnSwitch` (默认 true, 旧设置没有这个字段也读作 true):
+`PUT /groups/{name}` 把组换到另一个成员后, 关闭链路 (`chains`) 里含这个组的所有连接。选同一个成员, 应用后恢复选择,
+测试入口 `hx-probe` 的选择都不关。不改数据面文档, 不触发应用
 
 ### 3.2 配置 (Clash 订阅 + 增强层)
 
@@ -106,7 +110,7 @@
   "all":[{"name":"🇺🇸美国洛杉矶01","type":"vless","udp":true,"delay":182,"alive":true}]}]
 ```
 - `type` 用配置里的写法: `select` `url-test` `fallback` `load-balance` `relay` (Mihomo 运行时的 `Selector` 等已换算)
-- `PUT /groups/{name}` `{"now":"节点名"}` → 该组; 选择持久化 (按 profile 记住, 切回时恢复)
+- `PUT /groups/{name}` `{"now":"节点名"}` → 该组; 选择持久化 (按 profile 记住, 切回时恢复); 成员变了且 `closeOnSwitch` 时关闭经过该组的连接 (§3.1)
 - `POST /groups/{name}/delay` `{"url":"https://www.gstatic.com/generate_204","timeoutMs":5000}` → `{"节点名":182,"另一个":0}` (0 = 超时)
 - `POST /proxies/{name}/delay` 同上 → `{"delay":182}`。这两个是 Mihomo 的 URL 测试: 每次新建到节点的连接, 含握手 (Verge 的「延迟」)
 - `POST /proxies/{name}/real-delay` 同上 → `{"node":"🇺🇸美国01","delay":96,"cold":231,"error":""}`: 真延迟。经测试入口 (§3.5)
@@ -190,6 +194,28 @@
 - `GET /connections` 每条连接的 `chains` 同样可以用这条规则在前端分类 (直连 / 代理 / 拒绝)
 
 
+### 3.7 诊断 `POST /diagnose`
+
+`{"url":"https://www.google.com"}` (空 = 这个地址; 没有 scheme 时补 `https://`; 只接受 http/https) → 总时限 20 秒, 一次只跑一个
+(忙时 409 `diagnose_busy`), 不带 If-Match, 不改 revision:
+```json
+{"url":"https://www.google.com","host":"www.google.com","status":200,
+ "rule":"DOMAIN-SUFFIX","rulePayload":"google.com","chains":["🇭🇰香港01","节点选择"],"node":"🇭🇰香港01",
+ "stages":[{"name":"controller","ms":1,"ok":true,"detail":"Mihomo v1.19.29 · 512 条连接"},
+           {"name":"dns","ms":14,"ok":true,"detail":"142.250.72.196"},
+           {"name":"local","ms":1,"ok":true,"detail":"127.0.0.1:7897"},
+           {"name":"connect","ms":1,"ok":true,"detail":"…"},{"name":"tls","ms":320,"ok":true,"detail":"…"},
+           {"name":"first_byte","ms":150,"ok":true,"detail":"…"},{"name":"request","ms":520,"ok":true,"detail":"HTTP 200 · 读了 65536 字节"},
+           {"name":"node_204","ms":180,"ok":true,"detail":"…"},{"name":"node_target","ms":260,"ok":true,"detail":"…"},
+           {"name":"direct","ms":0,"ok":false,"detail":"DIRECT → …: 超时或失败"}],
+ "verdict":"ok","summary":"各段都正常: 本机, DNS, 节点与目标都没有明显变慢"}
+```
+- 阶段按运行顺序; `ms` 0 = 没跑到或失败, `skipped: true` = 不适用 (IP 不解析, 出口不是节点时不测节点, 混合端口关着)。
+  `connect` `tls` 只在 https 时出现。阶段与 `verdict` (`ok` `dns_slow` `local_slow` `node_slow` `node_down` `target_slow`
+  `blocked_by_rule`) 的含义与阈值见 `CLIENT.md` §13; 前端只看 `verdict`, `summary` 给人读
+- `chains` 同 §3.4 (Mihomo 顺序, `chains[0]` = `node` 是出口); 在连接表里找不到这条请求时 `chains` 为 `[]`
+- 请求经隐藏环回监听器 `hx-diag` (`ports.diagnose`, 第一次诊断时分配并应用一次), 它照常过规则; 见 §5
+
 ### 3.6 最快节点出口 `POST /fetch-proxy`
 
 编译结果总带一个隐藏的 url-test 组 `hx-fastest` (`include-all`, 排除 Direct / Reject, 每 10 分钟测
@@ -244,7 +270,8 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
 - `external-controller` 只由控制面管理 (Unix Socket), 订阅里的值丢弃; 前端不直连
 - `mode` 取 §3.1
 - TUN 开: `tun.enable=true, stack=mixed, auto-route=true, auto-detect-interface=true, dns-hijack=[any:53]`, 设备名 `hx-pxy-tun`
-- 规则表最前插入 `PROCESS-NAME,hx-pxyd,DIRECT` (控制面自己的外连不进代理)
+- 规则表最前插入 `PROCESS-NAME,hx-pxyd,DIRECT` (控制面自己的外连不进代理); 有诊断监听器 (§3.7) 时为
+  `AND,((PROCESS-NAME,hx-pxyd),(NOT,((IN-NAME,hx-diag)))),DIRECT`, 诊断请求照常过规则
 - hx-pxy 自有的监听器, 共享入口, 统一入口 hub 与它们的 `sub-rules` 原样保留, 与 profile 合并;
   profile 里的节点或组与 hx-pxy 自有名字冲突时编译失败 (`name_conflict`), 不静默覆盖
 - server 形态 + `HX_PXY_CLIENT_LAYER=1` 时客户端层可选: 已落库的合并失败让数据面退回纯服务端文档 (下游监听器不断),
