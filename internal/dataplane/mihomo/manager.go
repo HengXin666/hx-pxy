@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
+	"sync/atomic"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -45,11 +45,23 @@ type Status struct {
 	// ClientLayerError is why the running document leaves the optional
 	// client layer out (compiler_client.go compileServing); empty otherwise.
 	ClientLayerError string `json:"client_layer_error,omitempty"`
-}
-
-type process struct {
-	command *exec.Cmd
-	done    chan error
+	// Adopted is true when the running Mihomo was started by an earlier
+	// hx-pxyd and this one took it over; see adopt.go.
+	Adopted bool `json:"adopted,omitempty"`
+	// PendingRestart names why the running Mihomo is replaced once its
+	// connections drain ("binary_updated"); empty otherwise. See drain.go.
+	PendingRestart string `json:"pending_restart,omitempty"`
+	// Conflicts are the ports another process held at the last Apply; the
+	// data plane serves without them (or on a moved client port). See ports.go.
+	Conflicts []PortConflict `json:"conflicts,omitempty"`
+	// Degraded is "last_known_good" while no configuration was accepted in
+	// this process and Mihomo serves the active.yaml an earlier run left;
+	// LastError keeps the Apply failure. Empty otherwise. See last_known_good.go.
+	Degraded string `json:"degraded,omitempty"`
+	// TUNWithheld is why the running document leaves off the client TUN the
+	// profile turns on ("foreign_tun", "no_capability"); empty otherwise.
+	// See compiler_client.go tunBlocker.
+	TUNWithheld string `json:"tun_withheld,omitempty"`
 }
 
 type Manager struct {
@@ -74,6 +86,13 @@ type Manager struct {
 	logMaxBytes      int64
 	logBackups       int
 	externalProcess  bool
+	// stopMarker is the file whose presence makes Close stop Mihomo instead
+	// of leaving it running for the next hx-pxyd; see WithStopOnExitMarker.
+	stopMarker string
+	// logRotatedAt is when mihomo.log was last rotated; see logwriter.go.
+	logRotatedAt time.Time
+	// drain is the pending replacement of an adopted Mihomo; see drain.go.
+	drain drainState
 	// sup 是数据面看护的运行态; nil 表示未启用。所有者是本 Manager。
 	sup *supervisor
 	// withheld is the Docker companion entries the running document leaves
@@ -84,6 +103,13 @@ type Manager struct {
 	// bypass is what Apply shares with the TUN bypass route keeper; see
 	// tun_bypass_routes.go.
 	bypass tunBypassShared
+	// lkg is the data plane serving the last known good active.yaml; see
+	// last_known_good.go.
+	lkg lastKnownGood
+	// serving reports data plane transitions to the caller; see serving_hook.go.
+	serving servingNotifier
+	// view is the state UI reads use without m.mu; see status_snapshot.go.
+	view atomic.Pointer[runtimeView]
 }
 
 type ManagerOption func(*Manager) error
@@ -219,6 +245,8 @@ func NewManager(
 		maxProcs:    min(runtime.NumCPU(), 4),
 		logMaxBytes: 8 << 20,
 		logBackups:  2,
+		stopMarker:  filepath.Join(runtimeDirectory, StopOnExitMarkerName),
+		drain:       drainState{timeout: defaultDrainTimeout},
 	}
 	for _, option := range options {
 		if option == nil {
@@ -234,6 +262,7 @@ func NewManager(
 	manager.controllerSocket = manager.controllerSocketPath()
 	manager.compiler.setControllerSocket(manager.controllerSocket)
 	manager.compiler.foreignTUNs = liveForeignTUNs
+	manager.compiler.tunCapable = manager.mihomoCanCreateTUN
 	manager.resolveBinary(binary)
 	manager.status = Status{
 		Available:       manager.available,
@@ -245,19 +274,41 @@ func NewManager(
 		MaxProcs:        manager.maxProcs,
 		LogMaxBytes:     manager.logMaxBytes,
 	}
+	manager.logRotatedAt = logStartedAt(manager.logPath, time.Now())
+	if !manager.externalProcess {
+		manager.adoptRunning()
+	}
+	manager.publishLocked()
 	return manager, nil
 }
 
 func (m *Manager) Apply(ctx context.Context) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.applyLocked(ctx)
+	err := func() error {
+		m.mu.Lock()
+		defer m.unlock()
+		m.serving.applied = true
+		return m.applyLocked(ctx)
+	}()
+	m.notifyServing()
+	return err
 }
 
 // applyLocked compiles the desired state and publishes it; the supervisor
 // calls it too, to retry an Apply that never got a configuration accepted.
+// A failure with no data plane running falls back to the last known good
+// active.yaml (last_known_good.go); the caller still gets the failure.
 func (m *Manager) applyLocked(ctx context.Context) error {
+	if err := m.applyDesiredLocked(ctx); err != nil {
+		m.fallBackLocked(ctx, err)
+		return err
+	}
+	m.clearDegradedLocked()
+	return nil
+}
+
+func (m *Manager) applyDesiredLocked(ctx context.Context) error {
 	m.refreshProcessLocked()
+	m.rotateLogLocked()
 
 	compiled, err := m.compiler.Compile(ctx)
 	if err != nil {
@@ -273,6 +324,7 @@ func (m *Manager) applyLocked(ctx context.Context) error {
 		}
 	}
 	m.recordClientLayerLocked(compiled.ClientLayerError)
+	m.recordTUNWithheldLocked(compiled.TUNWithheld)
 	m.bypass.publish(compiled.TUNBypassDomains)
 	m.withheld.set(compiled.WithheldEntries)
 	if m.entrySink != nil {
@@ -290,7 +342,25 @@ func (m *Manager) applyLocked(ctx context.Context) error {
 	return nil
 }
 
+// applyCompiledLocked first takes the ports other processes hold out of the
+// document, so one taken port never keeps the rest (TUN included) down and
+// the equal-document shortcut compares what is actually published.
 func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) error {
+	var conflicts []PortConflict
+	if m.available {
+		var err error
+		if compiled, conflicts, err = m.degradeTakenPortsLocked(compiled); err != nil {
+			return m.failLocked(err)
+		}
+	}
+	if err := m.publishCompiledLocked(ctx, compiled); err != nil {
+		return err
+	}
+	m.status.Conflicts = conflicts
+	return nil
+}
+
+func (m *Manager) publishCompiledLocked(ctx context.Context, compiled Compiled) error {
 	if m.status.Running && bytes.Equal(compiled.YAML, m.lastCompiled.YAML) {
 		m.status.ListenerCount = len(compiled.Endpoints)
 		m.status.ProxyCount = compiled.ProxyCount
@@ -319,9 +389,6 @@ func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) er
 		err := fmt.Errorf("%w: configure --mihomo or install mihomo", ErrUnavailable)
 		m.recordFailureLocked(err)
 		return err
-	}
-	if err := m.validateEndpointAvailabilityLocked(compiled.Endpoints); err != nil {
-		return m.failLocked(err)
 	}
 	if err := os.MkdirAll(m.runtimeDir, 0o700); err != nil {
 		return m.failLocked(fmt.Errorf("create mihomo runtime directory: %w", err))
@@ -366,7 +433,7 @@ func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) er
 		if m.externalProcess {
 			m.status.PID = 0
 		} else {
-			m.status.PID = m.process.command.Process.Pid
+			m.status.PID = m.process.pid
 		}
 		m.status.ListenerCount = len(compiled.Endpoints)
 		m.status.ProxyCount = compiled.ProxyCount
@@ -399,7 +466,7 @@ func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) er
 	m.lastCompiled = compiled
 	m.status.State = "running"
 	m.status.Running = true
-	m.status.PID = m.process.command.Process.Pid
+	m.status.PID = m.process.pid
 	m.status.ListenerCount = len(compiled.Endpoints)
 	m.status.ProxyCount = compiled.ProxyCount
 	m.status.ActiveListeners = append([]Endpoint(nil), compiled.Endpoints...)
@@ -408,23 +475,26 @@ func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) er
 	return nil
 }
 
-func (m *Manager) Status() Status {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.refreshProcessLocked()
-	result := m.status
-	result.ActiveListeners = append([]Endpoint(nil), m.status.ActiveListeners...)
-	return result
-}
-
+// Close stops supervising the data plane. Mihomo keeps running so the next
+// hx-pxyd adopts it with every connection intact; it is stopped only when the
+// stop-on-exit marker exists (the tray 退出 writes it), which Close
+// then removes.
 func (m *Manager) Close(ctx context.Context) error {
 	m.StopSupervisor()
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer m.unlock()
 	if m.externalProcess {
 		return nil
 	}
-	return m.stopLocked(ctx)
+	if _, err := os.Stat(m.stopMarker); err != nil {
+		m.detachLocked()
+		return nil
+	}
+	err := m.stopLocked(ctx)
+	if removeErr := os.Remove(m.stopMarker); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+		err = errors.Join(err, removeErr)
+	}
+	return err
 }
 
 func (m *Manager) resolveBinary(value string) {
@@ -463,40 +533,6 @@ func (m *Manager) validateLocked(ctx context.Context, path string) error {
 		m.logger.Error("Mihomo configuration validation failed", "error", err, "output_bytes", len(output))
 		return fmt.Errorf("mihomo config validation failed: %w", err)
 	}
-	return nil
-}
-
-func (m *Manager) startLocked(configPath string) error {
-	if err := os.Remove(m.controllerSocket); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove stale Mihomo controller socket: %w", err)
-	}
-	logFile, err := newRotatingLogWriter(m.logPath, m.logMaxBytes, m.logBackups)
-	if err != nil {
-		return fmt.Errorf("open mihomo log: %w", err)
-	}
-	command := exec.Command(m.binary, "-d", m.runtimeDir, "-f", configPath)
-	command.Env = m.commandEnvironment()
-	command.Stdout = logFile
-	command.Stderr = logFile
-	if err := command.Start(); err != nil {
-		_ = logFile.Close()
-		return fmt.Errorf("start mihomo: %w", err)
-	}
-	m.logger.Info("Mihomo process started", "pid", command.Process.Pid, "config", configPath)
-	item := &process{command: command, done: make(chan error, 1)}
-	m.process = item
-	// 立刻记 PID, 别等 refreshProcessLocked —— 否则拉起后的日志/状态里 PID 恒为 0,
-	// 排障时看不出"换了哪个进程"。
-	// 只记 PID, 不动 Running/State: 那两者的判据是"端口真的在听", 由调用方
-	// (Apply 的 waitReadyLocked, 看护的 markServingLocked) 判定; 这里提前置 true
-	// 会让看护误以为已恢复而不再处理。
-	m.status.PID = command.Process.Pid
-	go func() {
-		err := command.Wait()
-		_ = logFile.Close()
-		item.done <- err
-		close(item.done)
-	}()
 	return nil
 }
 
@@ -573,38 +609,6 @@ func (m *Manager) commandEnvironment() []string {
 	return append(environment, prefix+strconv.Itoa(m.maxProcs))
 }
 
-func (m *Manager) stopLocked(ctx context.Context) error {
-	m.refreshProcessLocked()
-	if m.process == nil {
-		m.status.Running = false
-		m.status.PID = 0
-		return nil
-	}
-	item := m.process
-	if err := item.command.Process.Signal(syscall.SIGTERM); err != nil {
-		m.logger.Warn("Mihomo graceful stop signal failed", "pid", item.command.Process.Pid, "error", err)
-	}
-	select {
-	case <-item.done:
-	case <-ctx.Done():
-		m.logger.Warn("Mihomo stop timed out; sending SIGKILL", "pid", item.command.Process.Pid, "reason", "context")
-		_ = item.command.Process.Kill()
-		<-item.done
-		m.process = nil
-		m.status.Running = false
-		m.status.PID = 0
-		return ctx.Err()
-	case <-time.After(5 * time.Second):
-		m.logger.Warn("Mihomo stop timed out; sending SIGKILL", "pid", item.command.Process.Pid, "reason", "deadline")
-		_ = item.command.Process.Kill()
-		<-item.done
-	}
-	m.process = nil
-	m.status.Running = false
-	m.status.PID = 0
-	return nil
-}
-
 func (m *Manager) waitReadyLocked(ctx context.Context, endpoints []Endpoint, proxyCount int, tunDevice ...string) error {
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
@@ -619,13 +623,10 @@ func (m *Manager) waitReadyLocked(ctx context.Context, endpoints []Endpoint, pro
 			allReady = up == (tunDevice[0] != "")
 		}
 		for _, endpoint := range endpoints {
-			address := probeAddress(endpoint.BindAddress, endpoint.Port)
-			connection, err := net.DialTimeout("tcp", address, 250*time.Millisecond)
-			if err != nil {
+			if !m.endpointServedLocked(endpoint.BindAddress, endpoint.Port) {
 				allReady = false
 				break
 			}
-			_ = connection.Close()
 		}
 		if allReady && proxyCount > 0 {
 			connection, err := net.DialTimeout("unix", m.controllerSocket, 250*time.Millisecond)
@@ -647,90 +648,49 @@ func (m *Manager) waitReadyLocked(ctx context.Context, endpoints []Endpoint, pro
 	return errors.New("mihomo listeners or managed TUN did not become ready (TUN requires /dev/net/tun and CAP_NET_ADMIN)")
 }
 
-// validateEndpointAvailabilityLocked catches a port owned by another process
-// before publishing a configuration that Mihomo cannot fully bind. Existing
-// endpoints from the currently managed configuration are exempt so a normal
-// reload can keep them in place, and ports already owned by OUR managed
-// config at any bind address are exempt too: changing a listener from
-// 127.0.0.1:32822 to 0.0.0.0:32822 releases the old address during the
-// upcoming reload, so probing the new address while the old listener is still
-// bound would spuriously fail. The reload itself still enforces the bind and
-// rolls back on failure.
-func (m *Manager) validateEndpointAvailabilityLocked(endpoints []Endpoint) error {
-	reserved := m.currentEndpointKeysLocked()
-	managedPorts := m.currentManagedPortsLocked()
-	for _, endpoint := range endpoints {
-		key := endpointKey(endpoint.BindAddress, endpoint.Port)
-		if _, alreadyManaged := reserved[key]; alreadyManaged {
-			continue
-		}
-		if _, ours := managedPorts[endpoint.Port]; ours {
-			continue
-		}
-		address := net.JoinHostPort(strings.TrimSpace(endpoint.BindAddress), strconv.Itoa(endpoint.Port))
-		probe, err := net.Listen("tcp", address)
-		if err != nil {
-			return fmt.Errorf("Mihomo listener %s is unavailable: %w", address, err)
-		}
-		_ = probe.Close()
-	}
-	return nil
-}
-
 // currentManagedPortsLocked returns the ports currently expected to be owned
-// by our own data plane (from the last compiled config and, for an external
-// process, the last active file). Used by validateEndpointAvailabilityLocked
-// to allow same-port bind-address transitions.
+// by our own data plane: the last compiled config and, for a Mihomo this
+// Manager did not start, the last active file. Used by
+// degradeTakenPortsLocked to allow same-port bind-address transitions:
+// changing 127.0.0.1:32822 to 0.0.0.0:32822 releases the old address during
+// the reload, which itself still enforces the bind and rolls back on failure.
 func (m *Manager) currentManagedPortsLocked() map[int]struct{} {
 	ports := make(map[int]struct{})
-	add := func(bindAddress string, port int) {
-		if port > 0 {
-			ports[port] = struct{}{}
+	for _, endpoint := range m.currentEndpointsLocked() {
+		if endpoint.Port > 0 {
+			ports[endpoint.Port] = struct{}{}
 		}
-	}
-	if m.isRunningLocked() {
-		for _, endpoint := range m.lastCompiled.Endpoints {
-			add(endpoint.BindAddress, endpoint.Port)
-		}
-	}
-	if !m.externalProcess {
-		return ports
-	}
-	contents, err := os.ReadFile(m.activePath)
-	if err != nil {
-		return ports
-	}
-	var document struct {
-		Listeners []struct {
-			BindAddress string `yaml:"listen"`
-			Port        int    `yaml:"port"`
-		} `yaml:"listeners"`
-	}
-	if err := yaml.Unmarshal(contents, &document); err != nil {
-		return ports
-	}
-	for _, listener := range document.Listeners {
-		add(listener.BindAddress, listener.Port)
 	}
 	return ports
 }
 
 func (m *Manager) currentEndpointKeysLocked() map[string]struct{} {
 	keys := make(map[string]struct{})
-	if m.isRunningLocked() {
-		for _, endpoint := range m.lastCompiled.Endpoints {
+	for _, endpoint := range m.currentEndpointsLocked() {
+		if endpoint.BindAddress != "" && endpoint.Port > 0 {
 			keys[endpointKey(endpoint.BindAddress, endpoint.Port)] = struct{}{}
 		}
 	}
-	if !m.externalProcess {
-		return keys
-	}
+	return keys
+}
 
-	// The systemd-managed data plane may already be running when the control
-	// plane starts, so recover its expected endpoints from the last active file.
+// currentEndpointsLocked is what the running data plane listens on. A
+// systemd-managed or adopted Mihomo may be running before this Manager applied
+// anything, so its endpoints are recovered from the last active file.
+func (m *Manager) currentEndpointsLocked() []Endpoint {
+	var endpoints []Endpoint
+	if m.isRunningLocked() {
+		endpoints = append(endpoints, m.lastCompiled.Endpoints...)
+		if m.status.Degraded != "" {
+			endpoints = append(endpoints, m.lkg.endpoints...)
+		}
+	}
+	if !m.externalProcess && !m.process.isAdopted() {
+		return endpoints
+	}
 	contents, err := os.ReadFile(m.activePath)
 	if err != nil {
-		return keys
+		return endpoints
 	}
 	var document struct {
 		Listeners []struct {
@@ -739,61 +699,16 @@ func (m *Manager) currentEndpointKeysLocked() map[string]struct{} {
 		} `yaml:"listeners"`
 	}
 	if err := yaml.Unmarshal(contents, &document); err != nil {
-		return keys
+		return endpoints
 	}
 	for _, listener := range document.Listeners {
-		if listener.BindAddress != "" && listener.Port > 0 {
-			keys[endpointKey(listener.BindAddress, listener.Port)] = struct{}{}
-		}
+		endpoints = append(endpoints, Endpoint{BindAddress: listener.BindAddress, Port: listener.Port})
 	}
-	return keys
+	return endpoints
 }
 
 func endpointKey(bindAddress string, port int) string {
 	return net.JoinHostPort(strings.TrimSpace(bindAddress), strconv.Itoa(port))
-}
-
-func (m *Manager) refreshProcessLocked() {
-	if m.externalProcess {
-		wasRunning := m.status.Running
-		m.status.Running = m.externalSocketReadyLocked()
-		m.status.PID = 0
-		if wasRunning && !m.status.Running {
-			m.logger.Error("external Mihomo process became unavailable")
-		} else if !wasRunning && m.status.Running {
-			m.logger.Info("external Mihomo process became available")
-		}
-		if m.status.Running && m.status.State == "failed" {
-			m.status.State = "running"
-		}
-		return
-	}
-	if m.process == nil {
-		return
-	}
-	select {
-	case err := <-m.process.done:
-		item := m.process
-		m.process = nil
-		m.status.Running = false
-		m.status.PID = 0
-		m.status.State = "failed"
-		if err != nil {
-			m.status.LastError = "mihomo exited: " + err.Error()
-			m.logger.Error("Mihomo process exited unexpectedly", "pid", item.command.Process.Pid, "error", err)
-		} else {
-			m.status.LastError = "mihomo exited"
-			m.logger.Warn("Mihomo process exited unexpectedly", "pid", item.command.Process.Pid)
-		}
-	default:
-	}
-}
-
-func (m *Manager) isRunningLocked() bool {
-	if m.externalProcess {
-		return m.externalSocketReadyLocked()
-	}
-	return m.process != nil
 }
 
 func (m *Manager) externalSocketReadyLocked() bool {
@@ -831,7 +746,7 @@ func (m *Manager) rollbackAndRestartLocked(ctx context.Context, hadOldConfig boo
 		if m.externalProcess {
 			m.status.PID = 0
 		} else {
-			m.status.PID = m.process.command.Process.Pid
+			m.status.PID = m.process.pid
 		}
 		m.status.ListenerCount = len(oldEndpoints)
 		m.status.ActiveListeners = append([]Endpoint(nil), oldEndpoints...)
@@ -847,7 +762,7 @@ func (m *Manager) rollbackAndRestartLocked(ctx context.Context, hadOldConfig boo
 	}
 	m.lastCompiled.Endpoints = append([]Endpoint(nil), oldEndpoints...)
 	m.status.Running = true
-	m.status.PID = m.process.command.Process.Pid
+	m.status.PID = m.process.pid
 	m.status.ListenerCount = len(oldEndpoints)
 	m.status.ActiveListeners = append([]Endpoint(nil), oldEndpoints...)
 	return nil

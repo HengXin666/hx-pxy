@@ -71,16 +71,20 @@ func (m *Manager) ApplyClient(ctx context.Context) error {
 }
 
 // ValidateClient compiles the merged document for a candidate client
-// document, checks that its ports are free, and runs `mihomo -t` on it when
+// document, moves or leaves out the ports other processes hold as Apply
+// would, and runs `mihomo -t` on it when
 // the binary is installed. Nothing is published.
 func (m *Manager) ValidateClient(ctx context.Context, document clientprofile.Document) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	defer m.unlock()
 	compiled, err := m.compiler.compileWith(ctx, m.compiler.entryHub, &document)
 	if err != nil {
 		return err
 	}
-	if err := m.validateEndpointAvailabilityLocked(compiled.Endpoints); err != nil {
+	// A taken port moves or is left out at Apply instead of failing it, so
+	// it does not reject the document here either; the check runs on what
+	// Apply would publish.
+	if compiled, _, err = m.degradeTakenPortsLocked(compiled); err != nil {
 		return err
 	}
 	if !m.available {
@@ -147,14 +151,10 @@ func (m *Manager) ClientStatus() clientprofile.DataplaneStatus {
 // controllerCall sends one request to the running data plane's controller
 // and decodes a JSON answer into out when out is not nil.
 func (m *Manager) controllerCall(ctx context.Context, method, path string, query url.Values, timeout time.Duration, out any) (int, error) {
-	m.mu.Lock()
-	m.refreshProcessLocked()
-	if !m.isRunningLocked() || !m.status.Running {
-		m.mu.Unlock()
-		return 0, ErrNotRunning
+	socketPath, socketErr := m.runningSocket()
+	if socketErr != nil {
+		return 0, socketErr
 	}
-	socketPath := m.controllerSocket
-	m.mu.Unlock()
 	client, transport := controllerClient(socketPath, timeout)
 	defer transport.CloseIdleConnections()
 	target := "http://unix" + path
@@ -209,9 +209,8 @@ func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, erro
 	if _, err := m.controllerCall(ctx, http.MethodGet, "/proxies", nil, 5*time.Second, &payload); err != nil {
 		return nil, err
 	}
-	m.mu.Lock()
-	order := append([]string(nil), m.lastCompiled.ClientGroups...)
-	m.mu.Unlock()
+	view, _ := m.currentView()
+	order := append([]string(nil), view.clientGroups...)
 	order = append(order, "GLOBAL")
 	groups := make([]clientprofile.Group, 0, len(order))
 	for _, name := range order {
@@ -393,9 +392,8 @@ func (m *Manager) ClientRules(ctx context.Context) ([]clientprofile.Rule, error)
 	if _, err := m.controllerCall(ctx, http.MethodGet, "/rules", nil, 5*time.Second, &payload); err != nil {
 		return nil, err
 	}
-	m.mu.Lock()
-	sources := append([]string(nil), m.lastCompiled.ClientRuleSources...)
-	m.mu.Unlock()
+	view, _ := m.currentView()
+	sources := append([]string(nil), view.clientRuleSources...)
 	rules := make([]clientprofile.Rule, 0, len(payload.Rules))
 	for index, rule := range payload.Rules {
 		source := ""

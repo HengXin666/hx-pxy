@@ -55,6 +55,9 @@ func (s *Service) fetch(ctx context.Context, url string) (Fetched, error) {
 	}
 	fetched, err := s.fetcher.Fetch(ctx, url)
 	if err != nil {
+		fetched, err = s.fetchViaProxy(ctx, url, err)
+	}
+	if err != nil {
 		return Fetched{}, &FetchError{Err: err}
 	}
 	if len(fetched.Content) == 0 {

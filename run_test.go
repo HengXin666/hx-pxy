@@ -42,7 +42,8 @@ func TestRunScriptSyntaxAndHelp(t *testing.T) {
 		"--install-frontend-deps",
 		"--no-install-frontend-deps",
 		"--mihomo",
-		"Ctrl+C stops all child processes",
+		"Ctrl+C stops the backend and the",
+		"--stop-dataplane",
 		"random loopback high port",
 		"ports 49152-65535",
 	} {
@@ -377,6 +378,8 @@ func TestRunScriptStartsFrontendAndProxiesBackend(t *testing.T) {
 		"--frontend-host", "127.0.0.1",
 		"--frontend-port", fmt.Sprintf("%d", frontendPort),
 		"--data-dir", t.TempDir(),
+		// Without it Mihomo outlives run.sh for the next run to adopt.
+		"--stop-dataplane",
 	)
 	command.Stdout = &stdout
 	command.Stderr = &stderr
@@ -701,6 +704,10 @@ func TestRunScriptStartsFrontendAndProxiesBackend(t *testing.T) {
 	if response, requestErr := client.Get(frontendURL + "/"); requestErr == nil {
 		response.Body.Close()
 		t.Fatal("frontend still accepts requests after run.sh stopped")
+	}
+	if connection, dialErr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", sharedPort), time.Second); dialErr == nil {
+		connection.Close()
+		t.Fatal("Mihomo still serves the shared listener after run.sh --stop-dataplane stopped")
 	}
 }
 

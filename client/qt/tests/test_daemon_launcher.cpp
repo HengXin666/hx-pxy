@@ -1,6 +1,6 @@
 // Which hx-pxyd the client uses and how the bundled one is started: env / 设置 overrides never start
 // anything, a server-profile daemon on 19090 is not mistaken for a client, the launch plan carries the right
-// environment, the systemd --user path and the detached fallback, stop on 退出, and pkexec setcap.
+// environment, the systemd --user path and the detached fallback, stop on 退出 (Mihomo too), and pkexec setcap.
 // Processes and probes are injected; nothing here starts a real process.
 #include <QDir>
 #include <QFile>
@@ -256,6 +256,9 @@ private slots:
         QVERIFY(unit.contains("Environment=\"HX_PXY_LISTEN=127.0.0.1:19390\"\n"));
         QVERIFY(unit.contains("WorkingDirectory=/home/h x/.data/hx-pxy-client\n"));
         QVERIFY(unit.contains("Restart=on-failure"));
+        // a restart or stop signals hx-pxyd only; Mihomo keeps its connections until hx-pxyd stops it
+        QVERIFY(unit.contains("KillMode=process\n"));
+        QCOMPARE(stopMarkerPath(p), QString("/home/h x/.data/hx-pxy-client/dataplane.stop-on-exit"));
     }
 
     void healthFailureLaunchesViaSystemd() {
@@ -278,9 +281,12 @@ private slots:
         QVERIFY(runner.saw("systemctl --user restart hx-pxy-client-daemon.service"));
         QVERIFY(!runner.saw("detached"));
 
-        // 退出 (还原代理) stops the unit we manage
+        // a start or restart leaves Mihomo to be adopted
+        QVERIFY(!QFile::exists(stopMarkerPath(p)));
+        // 退出 (还原代理) stops the unit we manage, and asks it to stop Mihomo too
         l.stopIfManaged();
         QVERIFY(runner.saw("systemctl --user stop hx-pxy-client-daemon.service"));
+        QVERIFY(QFile::exists(stopMarkerPath(p)));
     }
 
     void alreadyRunningUnchangedIsLeftAlone() {
@@ -343,6 +349,8 @@ private slots:
                            m_tmp.filePath("data/hx-pxy-client/bin/mihomo") + " cap_net_admin=+ep " +
                            m_tmp.filePath("data/hx-pxy-client/bin/hx-pxyd")));
         QVERIFY(runner.saw("systemctl --user restart"));
+        // the restart must re-exec Mihomo for the capability to apply
+        QVERIFY(QFile::exists(stopMarkerPath(l.plan())));
 
         runner.pkexecCode = 126; // dismissed the polkit dialog
         runner.log.clear();
@@ -377,6 +385,7 @@ private slots:
         l.stopIfManaged();
         l.enableTun();
         QVERIFY(runner.log.isEmpty());
+        QVERIFY(!QFile::exists(stopMarkerPath(l.plan())));
     }
 };
 

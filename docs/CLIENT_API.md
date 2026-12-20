@@ -25,11 +25,15 @@
   "application": "HX-Pxy", "version": "…", "profile": "server",
   "features": ["auth","client","dataplane","events","listeners","nodes","proxy-groups","settings","subscriptions","…"],
   "revision": 1797663994992,
+  "schema_newer": false,
   "client_token_file": "/home/hx/…/rundata/client-token"
 }
 ```
 - `features` 是已注册的服务族, `client` 表示有客户端层; 老版本没有 `features` 字段 (前端退回探测 `/api/v1/client/status`, 404 即无客户端层)
 - `client_token_file` 只在有客户端层且调用者是本机直连时出现; `revision` 同 §4.1
+- `schema_newer: true`: 数据库由更新版本的 hx-pxy 写过 (降级后运行旧版本), 守护进程不迁移, 以只读安全模式服务:
+  读照常, 数据面照常, 除登录 / 登出 / 2FA 校验与远程转发外, 所有 `/api/*` 写请求返回 503 `{"error":{"code":"schema_newer"}}`;
+  前端应提示升级. 客户端 `GET /status` 同样带 `schemaNewer`
 
 ## 2. 状态版本
 
@@ -54,7 +58,8 @@
   "activeProfile": "p_良心云",
   "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": ""},
   "foreignTun": [],
-  "closeOnSwitch": true
+  "closeOnSwitch": true,
+  "schemaNewer": false
 }
 ```
 - `mode`: `rule` | `global` | `direct`
@@ -93,7 +98,7 @@
 ```
 - `POST /profiles` `{"name":"vps","type":"remote","url":"https://…","autoUpdateMinutes":1440}` 或 `{"name":"x","type":"local","content":"<yaml>"}` → 新条目
 - `PUT /profiles/{id}` 改名, 地址, 间隔; `DELETE /profiles/{id}` (不能删 active, 409 `profile_active`)
-- `POST /profiles/{id}/refresh` → 条目; 下载失败保留上一份, `lastError` 写原因
+- `POST /profiles/{id}/refresh` → 条目; 先直连下载, 失败且有 active profile 时经 `hx-fastest` 抓取监听再试一次; 都失败保留上一份, `lastError` 写原因. `autoUpdateMinutes` 到期的自动更新失败后按 1, 5, 15 分钟重试, 之后按间隔
 - `PUT /profiles/active` `{"id":"p_2"}` → `/status`; 编译或应用失败回滚并 422 `{"code":"compile_failed","message":"…"}`
 - `GET /profiles/{id}/content` → 订阅原文 (text/yaml); 订阅里的密码等原样返回, 只发给已鉴权的本机前端
 - `GET /enhancements/{scope}/{kind}` → text; `PUT` 同路径, body 为 text; `scope` 为 profile id 或 `global`
@@ -277,6 +282,20 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
   profile 里的节点或组与 hx-pxy 自有名字冲突时编译失败 (`name_conflict`), 不静默覆盖
 - server 形态 + `HX_PXY_CLIENT_LAYER=1` 时客户端层可选: 已落库的合并失败让数据面退回纯服务端文档 (下游监听器不断),
   原因在 `/status.dataplane.lastApplyError` 与 `/api/v1/dataplane/status.client_layer_error`; 客户端写操作的预校验仍直接返回 `name_conflict`
+- `/api/v1/dataplane/status.adopted`: 在跑的 Mihomo 是上一个 hx-pxyd 拉起, 本进程接管的; `pending_restart`: 非空
+  (`binary_updated`) 表示它跑的是旧二进制, 连接排空后会被重启 (`docs/RELIABILITY.md` §14.3); 两者缺省为 false / 空
+- `/api/v1/dataplane/status.conflicts`: 上次 Apply 时被别的进程占着的端口, 数据面绕开它们照常运行; 每项
+  `{endpoint, bind_address, port, pid?, comm?, moved_to?}`: 客户端 mixed / socks / http 端口挪到 `moved_to`,
+  其余监听器暂不提供; `pid` / `comm` 是占用进程 (查不到时缺省, 例如 root 的服务)。端口空出后看护自动收回,
+  该字段随之消失; 没有冲突时缺省 (`docs/RELIABILITY.md` §4.2)
+- `/api/v1/dataplane/status.degraded`: `last_known_good` 表示本进程还没有任何配置被接受 (启动时编译或 `mihomo -t`
+  失败), 数据面跑的是上一次留在磁盘上的 `active.yaml`; 此时 `running` 为 true, `last_error` 是那次 Apply 的错误。
+  看护每轮重做完整 Apply (计入熔断), 成功后该字段消失; 正常时缺省。兜底也起不来时没有数据面, 守护进程把桌面系统代理
+  恢复成原值 (存储的开关不变), 数据面恢复服务后按开关重新写入 (`docs/RELIABILITY.md` §4.2)
+- `/api/v1/dataplane/status.tun_withheld`: 存储的 TUN 开关是开的, 但在跑的文档把 TUN 让出了, 值为原因 code:
+  `foreign_tun` (发现别的 TUN) | `no_capability` (Mihomo 二进制没有 CAP_NET_ADMIN, 典型是 AppImage 更新后新二进制
+  丢了 setcap); 其余端口照常服务。原因消失后看护重做一次 Apply 让 TUN 回来 (独立窗口, 有界); 没有让出时缺省
+  (`docs/RELIABILITY.md` §4.2)。Qt 客户端据此提示重新授权是后续工作
 
 ## 6. 系统代理
 
