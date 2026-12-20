@@ -1,6 +1,7 @@
 # 客户端与服务端合一: 桌面上的完整 hx-pxy
 
-状态: U1 / U2 已实现 (`feat/client-unify-u1`), U3–U6 设计中 · 2026-12-19 · 前置: `docs/CLIENT.md`, `docs/CLIENT_API.md` · 决策记录:
+状态: U1 / U2 已实现 (`feat/client-unify-u1`), U3 已实现 (#35), U3b / U4 已实现 (#38 / #39), U5 已实现 (远程服务器:
+`/api/v1/remotes` 登记, 透传与 SSH 隧道, Qt 服务器页与目标切换, 见 `docs/CLIENT_API.md` §7), U6 设计中 · 2026-12-20 · 前置: `docs/CLIENT.md`, `docs/CLIENT_API.md` · 决策记录:
 `.agents/notes/proposed/architecture/2026-12-19-client-unify.md`, 已实现部分
 `.agents/notes/implemented/architecture/2026-12-19-client-layer-on-server.md` · 架构图: `docs/img/client-unify.svg`
 

@@ -19,10 +19,7 @@ ServerEgress::ServerEgress(ApiClient *main, QObject *parent)
     m_api->setPrefix(QStringLiteral("/api/v1"));
 }
 
-void ServerEgress::sync() {
-    m_api->setBaseUrl(m_main->baseUrl());
-    m_api->setToken(m_main->token());
-}
+void ServerEgress::sync() { m_api->followServer(*m_main); }
 
 void ServerEgress::begin() {
     if (m_pending++ == 0) emit loadingChanged();

@@ -15,10 +15,7 @@ ServerNodes::ServerNodes(ApiClient *main, QObject *parent)
     m_api->setPrefix(QStringLiteral("/api/v1"));
 }
 
-void ServerNodes::sync() {
-    m_api->setBaseUrl(m_main->baseUrl());
-    m_api->setToken(m_main->token());
-}
+void ServerNodes::sync() { m_api->followServer(*m_main); }
 
 void ServerNodes::setError(const QString &e) {
     if (e == m_error) return;

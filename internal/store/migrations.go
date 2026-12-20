@@ -1287,6 +1287,25 @@ CREATE TABLE client_selections (
 ) STRICT;
 `,
 	},
+	{
+		version: 45,
+		name:    "remotes",
+		// Remote hx-pxyd servers this daemon manages (docs/CLIENT_UNIFY.md
+		// §6.3). api_key_sealed is AEAD-sealed by internal/remote; the store
+		// never sees the plain key. ssh_json is the tunnel target, empty for https.
+		sql: `
+CREATE TABLE remotes (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    transport TEXT NOT NULL CHECK (transport IN ('https', 'ssh')),
+    url TEXT NOT NULL DEFAULT '',
+    ssh_json TEXT NOT NULL DEFAULT '',
+    api_key_sealed BLOB,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+) STRICT;
+`,
+	},
 }
 
 /*
