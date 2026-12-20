@@ -40,7 +40,9 @@ type supervisor struct {
 	restarts []time.Time
 	// tunRetries 是外来 TUN 消失后为恢复客户端 TUN 重做的 Apply。
 	tunRetries []time.Time
-	cancel     context.CancelFunc
+	// portRetries 是被占端口空出后为回到配置端口重做的 Apply。
+	portRetries []time.Time
+	cancel      context.CancelFunc
 	supervisorDone
 }
 
@@ -104,6 +106,11 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 		}
 		return
 	}
+	// 上次 Apply 让出的端口空出来了: 重做一次 Apply, 端口回到配置值。
+	// 放在 idle 判断之前: 让出唯一的监听器也会让文档变成 idle。
+	if m.restoreConflictedPortsLocked(ctx) {
+		return
+	}
 	// The accepted document serves nothing, so Mihomo was stopped on purpose;
 	// active.yaml still holds the document before it.
 	if m.lastCompiled.idle() {
@@ -129,6 +136,13 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 		if err := m.stopLocked(ctx); err != nil {
 			m.logger.Warn("Supervisor stop before restart failed", "error", err)
 		}
+	}
+	// 端口在别的进程手里: 原样重启只会让 Mihomo 起来却没拿到端口,
+	// 重做完整 Apply, 由它让出或挪走被占端口。
+	if m.foreignHeldLocked() {
+		m.logger.Warn("Mihomo port is held by another process; applying again instead of restarting")
+		m.retryApplyLocked(ctx)
+		return
 	}
 	if replace {
 		m.logger.Info("Mihomo drained; restarting it on the updated binary", "config", config)
@@ -180,6 +194,26 @@ func (m *Manager) restoreWithheldTUNLocked(ctx context.Context) {
 	}
 }
 
+// restoreConflictedPortsLocked 在被占端口空出后重做一次 Apply。只在端口确实
+// 空出时才做, 重试计入独立窗口: 用尽也不熔断数据面, 只是不再试。
+func (m *Manager) restoreConflictedPortsLocked(ctx context.Context) bool {
+	if len(m.status.Conflicts) == 0 || !m.conflictFreedLocked() {
+		return false
+	}
+	if m.sup != nil {
+		m.sup.portRetries = keepWithinWindow(m.sup.portRetries)
+		if len(m.sup.portRetries) >= supervisorMaxRestarts {
+			return false
+		}
+		m.sup.portRetries = append(m.sup.portRetries, time.Now())
+	}
+	m.logger.Info("A port held by another process is free; applying again to take it back")
+	if err := m.applyLocked(ctx); err != nil {
+		m.logger.Warn("Supervisor port restore failed", "error", err)
+	}
+	return true
+}
+
 // markServingLocked 把在跑且端口在听的数据面记为 running。
 func (m *Manager) markServingLocked() {
 	if m.status.Running && m.status.State == "running" {
@@ -198,14 +232,16 @@ func (m *Manager) countRestartLocked() {
 }
 
 // listenersReadyLocked 判"端口真的在听" —— 进程在但没监听等同故障。
+// 有本机 Mihomo 时还要求监听的 socket 属于它: 别的进程占着同一端口时拨号也能通。
 func (m *Manager) listenersReadyLocked() bool {
 	ports := m.currentManagedPortsLocked()
 	if len(ports) == 0 {
 		// 还没编译出监听器 (首次 Apply 前): 不判故障, 避免误重启。
 		return true
 	}
+	pid := m.ownedPIDLocked()
 	for port := range ports {
-		if !portListening(port) {
+		if pid > 0 && !portOwnedBy(pid, port) || pid == 0 && !portListening(port) {
 			return false
 		}
 	}
