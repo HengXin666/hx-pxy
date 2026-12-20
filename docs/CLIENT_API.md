@@ -283,6 +283,10 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
   `{endpoint, bind_address, port, pid?, comm?, moved_to?}`: 客户端 mixed / socks / http 端口挪到 `moved_to`,
   其余监听器暂不提供; `pid` / `comm` 是占用进程 (查不到时缺省, 例如 root 的服务)。端口空出后看护自动收回,
   该字段随之消失; 没有冲突时缺省 (`docs/RELIABILITY.md` §4.2)
+- `/api/v1/dataplane/status.degraded`: `last_known_good` 表示本进程还没有任何配置被接受 (启动时编译或 `mihomo -t`
+  失败), 数据面跑的是上一次留在磁盘上的 `active.yaml`; 此时 `running` 为 true, `last_error` 是那次 Apply 的错误。
+  看护每轮重做完整 Apply (计入熔断), 成功后该字段消失; 正常时缺省。兜底也起不来时没有数据面, 守护进程把桌面系统代理
+  恢复成原值 (存储的开关不变), 数据面恢复服务后按开关重新写入 (`docs/RELIABILITY.md` §4.2)
 
 ## 6. 系统代理
 
