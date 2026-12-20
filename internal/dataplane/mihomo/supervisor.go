@@ -94,6 +94,7 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 		return // 外部/systemd 管的数据面不由本进程负责
 	}
 	m.refreshProcessLocked()
+	m.rotateLogLocked()
 	// 还没有任何配置被 Apply 接受过: active.yaml 若存在也是上一次运行留下的,
 	// 拉起它既不对也没人会标记 Running。上次 Apply 失败 (比如端口被别的程序占着)
 	// 就重做完整 Apply, 冲突消失后编译出的配置连同客户端层一起生效。
@@ -108,12 +109,14 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 	if m.lastCompiled.idle() {
 		return
 	}
-	if m.isRunningLocked() && m.listenersReadyLocked() {
+	// An adopted Mihomo running an outdated binary is replaced once drained.
+	replace := m.drainedLocked(ctx)
+	if !replace && m.isRunningLocked() && m.listenersReadyLocked() {
 		m.markServingLocked()
 		m.restoreWithheldTUNLocked(ctx)
 		return
 	}
-	if m.trippedLocked() {
+	if !replace && m.trippedLocked() {
 		return
 	}
 	config := m.status.ActiveConfig
@@ -127,8 +130,12 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 			m.logger.Warn("Supervisor stop before restart failed", "error", err)
 		}
 	}
-	m.logger.Warn("Mihomo data plane is down; restarting", "config", config)
-	m.countRestartLocked()
+	if replace {
+		m.logger.Info("Mihomo drained; restarting it on the updated binary", "config", config)
+	} else {
+		m.logger.Warn("Mihomo data plane is down; restarting", "config", config)
+		m.countRestartLocked()
+	}
 	if err := m.startLocked(config); err != nil {
 		m.status.LastError = "supervisor restart: " + err.Error()
 		m.logger.Error("Supervisor failed to restart Mihomo", "error", err)
