@@ -59,6 +59,7 @@ type diagnoseFacts struct {
 	RequestOK    bool
 	TTFBMs       int
 	Exit         string // chains[0]; empty when the connection was not found
+	DialError    string // the data plane's error dialling Exit (diagnose_log.go)
 	NodeTested   bool
 	Node204Ms    int
 	NodeTargetMs int
@@ -85,6 +86,10 @@ func diagnoseVerdict(f diagnoseFacts) (string, string) {
 		return VerdictLocalSlow, fmt.Sprintf("连本机混合端口用了 %d ms (> %d), hx-pxy / Mihomo 本机接入慢", f.LocalMs, LocalSlowMs)
 	case f.ConnectMs > ConnectSlowMs:
 		return VerdictLocalSlow, fmt.Sprintf("本机监听器应答 CONNECT 用了 %d ms (> %d), hx-pxy / Mihomo 本机慢", f.ConnectMs, ConnectSlowMs)
+	case !f.RequestOK && f.DialError != "" && proxied:
+		// The data plane could not reach the exit at all: nothing behind it
+		// (DNS of the target, the target) was ever tried.
+		return VerdictNodeDown, "出口 " + f.Exit + " 拨号失败: " + shortDialError(f.DialError) + "; 节点 (或它背后的代理) 不可用, 换一个节点"
 	case !f.DNSSkipped && !f.DNSOK:
 		return VerdictDNSSlow, "Mihomo 的 DNS 解析不出这个域名; 检查配置里的 nameserver"
 	case !f.DNSSkipped && f.DNSMs > DNSSlowMs:
@@ -112,6 +117,8 @@ func targetVerdict(f diagnoseFacts, proxied bool) (string, string, bool) {
 		return VerdictTargetSlow, "节点本身正常, 但经节点与直连访问目标都慢或失败, 慢在目标网站", true
 	case proxied && f.NodeTargetMs > TargetSlowMs:
 		return VerdictTargetSlow, fmt.Sprintf("经节点访问目标用了 %d ms (> %d), 目标响应慢", f.NodeTargetMs, TargetSlowMs), true
+	case !f.RequestOK && f.DialError != "" && f.Exit != "" && !proxied:
+		return VerdictTargetSlow, "这个地址走 " + f.Exit + ", 连目标失败: " + shortDialError(f.DialError) + "; 目标网站不可达或本地网络有问题", true
 	case f.Exit != "" && !proxied && directSlow:
 		return VerdictTargetSlow, "这个地址走直连, 直连访问目标就慢或失败, 慢在目标网站或本地网络", true
 	case !f.RequestOK:

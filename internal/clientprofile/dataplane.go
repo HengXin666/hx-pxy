@@ -36,6 +36,9 @@ type Dataplane interface {
 	// its version. Both serve the diagnosis (diagnose.go).
 	DNSQuery(ctx context.Context, host string) ([]string, error)
 	ControllerPing(ctx context.Context) (string, error)
+	// OpenConnectionLog follows the data plane's per-connection log lines
+	// (rule match and dial errors) for the diagnosis (diagnose_log.go).
+	OpenConnectionLog(ctx context.Context) (ConnectionLogReader, error)
 	ClientRules(ctx context.Context) ([]Rule, error)
 	// RuleProviders lists the running rule providers (RULE-SET sources);
 	// RefreshRuleProvider downloads one again.
