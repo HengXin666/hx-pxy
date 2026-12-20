@@ -67,7 +67,7 @@ QStringList ScreenshotRunner::allShots() {
             "profiles-import", "connections", "rules", "rules-expanded", "logs", "settings", "settings-mid", "settings-about",
             "overview-hover", "topology", "tests", "tests-dialog",
             "tests-menu", "proxies-testing", "proxies-groups", "connections-detail", "nodes", "nodes-residential", "exit", "exit-dialog", "relay", "relay-lan", "relay-secret", "relay-entry",
-            "servers", "servers-add", "servers-remote"};
+            "servers", "servers-add", "servers-remote", "terminal-code", "terminal"};
 }
 
 void ScreenshotRunner::start() {
@@ -126,8 +126,8 @@ void ScreenshotRunner::next() {
             std::fprintf(stderr, "screenshot: no %s for %s\n", extra->page, qPrintable(shot));
     }
     prepareExtra(shot);
-    // the speed test shot waits for the mock's run to draw a graph
-    const bool slow = m_shots.at(m_shot).contains(QLatin1String("speedtest"));
+    // the speed test shot waits for the mock's run to draw a graph, the terminal shots for switch, 2FA and commands
+    const bool slow = m_shots.at(m_shot).contains(QLatin1String("speedtest")) || m_shots.at(m_shot).startsWith(QLatin1String("terminal"));
     QTimer::singleShot(slow ? 5000 : kSettleMs, this, &ScreenshotRunner::grab);
 }
 

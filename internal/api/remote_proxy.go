@@ -17,22 +17,28 @@ import (
 )
 
 // ANY /api/v1/remotes/{id}/api/{path...} forwards to the remote's
-// /api/v1/{path} with its API key. Management requests only: the body is
-// capped, a plain response must finish in 30 s, and an SSE response streams
-// for as long as the caller reads it, flushed event by event. The remote's
-// own streams send heartbeats; the passthrough adds none.
+// /api/v1/{path} with its API key, or with the held 2FA session on terminal
+// routes (remote_terminal.go). Management requests only: the body is capped,
+// a plain response must finish in 30 s, and an SSE response or the terminal
+// WebSocket streams for as long as the caller reads it. The remote's own
+// streams send heartbeats; the passthrough adds none.
 
 const (
 	remoteBodyLimit    = 4 << 20
-	remoteTimeout      = 30 * time.Second
 	remoteWriteTimeout = 30 * time.Second
 )
 
+// remoteTimeout bounds a plain passthrough answer (a variable so tests can
+// show a stream outlives it).
+var remoteTimeout = 30 * time.Second
+
 // strippedRemoteHeaders are local credentials and hop identity that must not
 // reach the remote: the local token, cookies and CSRF of this daemon, and
-// forwarding headers (the remote decides on its own who calls it).
+// forwarding headers (the remote decides on its own who calls it). Origin is
+// this daemon's page, checked here (sameOrigin), and would fail the remote's
+// own WebSocket origin check.
 var strippedRemoteHeaders = []string{
-	"Authorization", "Cookie", "X-API-Key", "X-CSRF-Token",
+	"Authorization", "Cookie", "X-API-Key", "X-CSRF-Token", "Origin",
 	"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP",
 }
 
@@ -66,10 +72,25 @@ func (s *Server) handleRemotePassthrough(writer http.ResponseWriter, request *ht
 			"auth writes are not forwarded; change the remote's credentials on the remote itself")
 		return
 	}
+	var held *remoteTerminalSession
+	if remoteTerminalRoute(remotePath) {
+		session, ok := s.remoteSessions.get(id)
+		if !ok {
+			s.writeRemoteTwoFactorRequired(writer, request)
+			return
+		}
+		held = &session
+	}
 	if request.Header.Get("Upgrade") != "" {
-		s.writeAPIError(writer, request, http.StatusNotImplemented, "remote_upgrade_unsupported",
-			"WebSocket passthrough (remote terminal) is not available yet")
-		return
+		if remotePath != "terminal/ws" || request.Method != http.MethodGet {
+			s.writeAPIError(writer, request, http.StatusNotImplemented, "remote_upgrade_unsupported",
+				"only the terminal WebSocket (terminal/ws) is forwarded")
+			return
+		}
+		if !sameOrigin(request) {
+			s.writeAPIError(writer, request, http.StatusForbidden, "origin_mismatch", "the WebSocket origin must match this daemon")
+			return
+		}
 	}
 	if request.ContentLength > remoteBodyLimit {
 		s.writeAPIError(writer, request, http.StatusRequestEntityTooLarge, "body_too_large", "request body exceeds 4 MiB")
@@ -104,19 +125,22 @@ func (s *Server) handleRemotePassthrough(writer http.ResponseWriter, request *ht
 			}
 			out.Out.URL.RawQuery = request.URL.RawQuery
 			out.Out.Host = target.Host
-			for _, header := range strippedRemoteHeaders {
-				out.Out.Header.Del(header)
-			}
-			if endpoint.APIKey != "" {
-				out.Out.Header.Set("Authorization", "Bearer "+endpoint.APIKey)
-			}
+			applyRemoteCredential(out.Out.Header, out.Out.Method, endpoint, held)
 		},
 		ModifyResponse: func(response *http.Response) error {
 			response.Header.Del("Set-Cookie")
-			if isEventStream(response.Header.Get("Content-Type")) {
+			// A stream lives as long as the caller reads it: an SSE response,
+			// or the terminal WebSocket once the remote switched protocols
+			// (ReverseProxy then copies both ways; the hijack clears the
+			// server's request deadlines).
+			if isEventStream(response.Header.Get("Content-Type")) || response.StatusCode == http.StatusSwitchingProtocols {
 				timeout.Stop()
 			}
-			if response.StatusCode == http.StatusUnauthorized {
+			if response.StatusCode == http.StatusUnauthorized && held != nil {
+				// The held session lapsed on the remote: ask for a new code.
+				s.remoteSessions.drop(id)
+				rewriteTwoFactorRequired(response, requestID(request))
+			} else if response.StatusCode == http.StatusUnauthorized {
 				rewriteUnauthorized(response, requestID(request))
 			}
 			return nil
@@ -168,10 +192,21 @@ func isEventStream(contentType string) bool {
 // on this daemon means the caller's local credential is wrong, and a client
 // must not drop its local token because the remote key was refused.
 func rewriteUnauthorized(response *http.Response, id string) {
+	replaceRemoteError(response, http.StatusBadGateway, "remote_unauthorized", "remote rejected the API key", id)
+}
+
+// rewriteTwoFactorRequired turns a remote 401 on a terminal route into the
+// local 403 that asks the client for a new two-factor code.
+func rewriteTwoFactorRequired(response *http.Response, id string) {
+	replaceRemoteError(response, http.StatusForbidden, "remote_terminal_requires_two_factor_verification",
+		"the remote's two-factor session lapsed; enter a new code", id)
+}
+
+func replaceRemoteError(response *http.Response, status int, code, message, id string) {
 	_ = response.Body.Close()
-	body := fmt.Sprintf(`{"error":{"code":"remote_unauthorized","message":"remote rejected the API key","request_id":%q}}`+"\n", id)
-	response.StatusCode = http.StatusBadGateway
-	response.Status = strconv.Itoa(http.StatusBadGateway) + " " + http.StatusText(http.StatusBadGateway)
+	body := fmt.Sprintf(`{"error":{"code":%q,"message":%q,"request_id":%q}}`+"\n", code, message, id)
+	response.StatusCode = status
+	response.Status = strconv.Itoa(status) + " " + http.StatusText(status)
 	response.Body = io.NopCloser(bytes.NewBufferString(body))
 	response.ContentLength = int64(len(body))
 	response.Header = http.Header{

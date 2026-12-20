@@ -1,13 +1,22 @@
 // 服务器 (docs/CLIENT_UNIFY.md §6.3, §7): the remote hx-pxyd servers this machine's daemon manages, each with a
 // status light, version, data plane and today's traffic; add (HTTPS + API key or SSH tunnel), test, delete, and
-// "切换到此服务器", which points 节点 / 出口 / 中转 at that server until 返回本机. State is in serverRemotes (C++).
+// "切换到此服务器", which points 节点 / 出口 / 中转 at that server until 返回本机; per remote also 系统更新
+// (serverRemotes.update) and 打开终端, which makes it the target and opens the 终端 page (remoteTerminal).
+// State is in serverRemotes (C++).
 import QtQuick
 import QtQuick.Layouts
 import HxUi
 
 Page {
     id: page
-    function closeOverlays() { addDlg.close(); removeDlg.close(); }
+    signal navigate(int p)
+    property string terminalFor: ""  // 打开终端 on a remote that is not the target yet: open once it is
+    function openTerminal(rid) {
+        if (serverRemotes.targetId === rid) { page.navigate(13); return; }
+        page.terminalFor = rid;
+        serverRemotes.switchTo(rid);
+    }
+    function closeOverlays() { addDlg.close(); removeDlg.close(); updateDlg.close(); }
     // screenshot mode: "servers-add" opens the filled add dialog, "servers-remote" switches to the first live remote
     function demo(name) {
         contentY = 0;
@@ -30,6 +39,14 @@ Page {
 
     onVisibleChanged: if (visible) serverRemotes.refresh()
     Component.onCompleted: serverRemotes.refresh()
+    Connections {
+        target: serverRemotes
+        function onTargetChanged() {
+            if (page.terminalFor.length > 0 && serverRemotes.targetId === page.terminalFor) page.navigate(13);
+            page.terminalFor = "";
+        }
+        function onResult(text, error) { if (error) page.terminalFor = ""; }  // the switch failed
+    }
 
     Banner { Layout.fillWidth: true; shown: serverRemotes.error.length > 0; tone: "error"; text: serverRemotes.error }
 
@@ -71,6 +88,14 @@ Page {
             delegate: RemoteRow {
                 Layout.fillWidth: true
                 onRemoveAsked: (rid, name) => { removeDlg.targetId = rid; removeDlg.title = "删除服务器「" + name + "」"; removeDlg.open(); }
+                onUpdateAsked: (rid, name, version) => {
+                    updateDlg.targetId = rid;
+                    updateDlg.title = "更新服务器「" + name + "」";
+                    updateDlg.text = "让远程 hx-pxyd 下载并安装最新版本 (当前 " + (version.length > 0 ? version : "—")
+                                     + "); 安装时它会重启, 管理与终端连接会断开片刻, 代理流量由数据面继续承载";
+                    updateDlg.open();
+                }
+                onTerminalAsked: rid => page.openTerminal(rid)
             }
         }
         EmptyState {
@@ -101,5 +126,11 @@ Page {
         confirmText: "删除"
         danger: true
         onAccepted: serverRemotes.remove(targetId)
+    }
+    ConfirmDialog {
+        id: updateDlg
+        property string targetId: ""
+        confirmText: "开始更新"
+        onAccepted: serverRemotes.update(targetId)
     }
 }

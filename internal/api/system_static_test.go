@@ -46,6 +46,9 @@ func (*systemUpdateAuth) VerifyTwoFactor(context.Context, string, string, string
 	return nil
 }
 func (*systemUpdateAuth) RenewTwoFactorVerification(context.Context, string) error { return nil }
+func (*systemUpdateAuth) OpenTwoFactorSession(context.Context, string, string, string) (auth.Session, error) {
+	return auth.Session{}, auth.ErrTwoFactorNotEnabled
+}
 func (*systemUpdateAuth) AuthenticateAPIKey(context.Context, string) (auth.Session, error) {
 	return auth.Session{Username: "admin"}, nil
 }

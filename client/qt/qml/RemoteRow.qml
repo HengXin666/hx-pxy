@@ -1,6 +1,8 @@
 // One remote hx-pxyd on the 服务器 page: status light, name, transport, address, version, data plane and today's
-// traffic, with test, "切换到此服务器" and delete. Rows come from serverRemotes.remotes; `removeAsked` goes to the
-// page's confirm dialog.
+// traffic, with test, 系统更新, 打开终端, "切换到此服务器" and delete. Rows come from serverRemotes.remotes;
+// `removeAsked` and `updateAsked` go to the page's confirm dialogs, `terminalAsked` to the page (switch, then 终端).
+// 打开终端 needs the remote to serve "terminal"; 系统更新 is offered unless its features are known and lack
+// "system-update" (a remote too old to list features is exactly the one to update).
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -19,7 +21,14 @@ RowLayout {
     required property string todayText
     required property bool current
     required property bool testing
+    required property var features
+    required property bool updating
+    required property string updateText
+    readonly property bool canUpdate: !features || features.length === 0 || features.indexOf("system-update") >= 0
+    readonly property bool canTerminal: !!features && features.indexOf("terminal") >= 0
     signal removeAsked(string id, string name)
+    signal updateAsked(string id, string name, string version)
+    signal terminalAsked(string id)
 
     spacing: Theme.space3
 
@@ -73,9 +82,9 @@ RowLayout {
         }
         Text {
             Layout.fillWidth: true
-            text: row.testing ? "测试中…" : row.statusText
+            text: row.updating ? row.updateText : row.testing ? "测试中…" : row.statusText
             elide: Text.ElideRight
-            color: row.status === "error" && !row.testing ? Theme.destructive : Theme.mutedForeground
+            color: row.updating ? Theme.info : row.status === "error" && !row.testing ? Theme.destructive : Theme.mutedForeground
             font.pixelSize: Theme.fontSmall
         }
     }
@@ -104,6 +113,17 @@ RowLayout {
         iconName: "refresh-cw"; size: 28; iconSize: 14; tip: "测试连接"
         enabled: !row.testing
         onClicked: serverRemotes.test(row.rowId)
+    }
+    IconButton {
+        iconName: "download"; size: 28; iconSize: 14; tip: row.updating ? "正在更新" : "系统更新"
+        busy: row.updating
+        enabled: row.canUpdate && !row.testing && !row.updating
+        onClicked: row.updateAsked(row.rowId, row.name, row.version)
+    }
+    IconButton {
+        iconName: "terminal"; size: 28; iconSize: 14; tip: "打开终端"
+        enabled: row.canTerminal && !row.testing && !row.updating
+        onClicked: row.terminalAsked(row.rowId)
     }
     Button {
         Layout.preferredWidth: 120  // same width as current or not, so the columns stay aligned
