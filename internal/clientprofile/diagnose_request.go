@@ -52,6 +52,24 @@ func proxiedGet(ctx context.Context, proxyAddress, target string, whileOpen func
 		DisableCompression: true,
 	}
 	defer transport.CloseIdleConnections()
+	var looked bool
+	var lookupTime time.Duration
+	// lookup runs whileOpen once, on the first chance; its own time is kept
+	// out of the request timings.
+	lookup := func() {
+		mu.Lock()
+		local, done := source, looked
+		looked = true
+		mu.Unlock()
+		if done || whileOpen == nil {
+			return
+		}
+		began := time.Now()
+		whileOpen(local)
+		mu.Lock()
+		lookupTime = time.Since(began)
+		mu.Unlock()
+	}
 	client := &http.Client{Transport: transport, Timeout: diagnoseRequestBudget,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	trace := &httptrace.ClientTrace{
@@ -64,6 +82,10 @@ func proxiedGet(ctx context.Context, proxyAddress, target string, whileOpen func
 		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
 			if err == nil {
 				mark(&tlsDone)
+				// Look the connection up while the tunnel is surely open: a
+				// server that answers and closes at once (Google's 302) is
+				// gone from Mihomo's table by the time the body is read.
+				lookup()
 			}
 		},
 		WroteRequest:         func(httptrace.WroteRequestInfo) { mark(&wroteRequest) },
@@ -85,9 +107,8 @@ func proxiedGet(ctx context.Context, proxyAddress, target string, whileOpen func
 		mu.Lock()
 		local := source
 		mu.Unlock()
-		if whileOpen != nil {
-			whileOpen(local)
-		}
+		_ = local
+		lookup()
 		_ = response.Body.Close()
 	}
 	result.err = err
@@ -102,7 +123,13 @@ func proxiedGet(ctx context.Context, proxyAddress, target string, whileOpen func
 	result.connect = between(connectDone, tlsStart)
 	result.tls = between(tlsStart, tlsDone)
 	result.firstByte = between(wroteRequest, firstByte)
-	result.ttfb = between(started, firstByte)
+	result.ttfb = between(started, firstByte) - lookupTime
+	if result.ttfb < 0 {
+		result.ttfb = 0
+	}
+	if result.total -= lookupTime; result.total < 0 {
+		result.total = 0
+	}
 	return result
 }
 

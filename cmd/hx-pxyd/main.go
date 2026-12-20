@@ -52,6 +52,14 @@ import (
 var version = "dev"
 
 func main() {
+	// diagnose is a client of the running daemon: no process log on stdout.
+	if len(os.Args) > 1 && os.Args[1] == "diagnose" {
+		if err := runDiagnose(os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "hx-pxyd diagnose:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	logger.Info("process starting", "component", "hx-pxyd", "version", version, "pid", os.Getpid())
 	defer func() {
@@ -67,13 +75,6 @@ func main() {
 			os.Exit(1)
 		}
 		logger.Info("terminal helper exited", "status", "ok")
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "diagnose" {
-		if err := runDiagnose(os.Args[2:], os.Stdout, os.Stderr); err != nil {
-			fmt.Fprintln(os.Stderr, "hx-pxyd diagnose:", err)
-			os.Exit(1)
-		}
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "adopt" {
