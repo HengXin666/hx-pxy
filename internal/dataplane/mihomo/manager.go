@@ -332,6 +332,8 @@ func (m *Manager) applyDesiredLocked(ctx context.Context) error {
 		m.entrySink(compiled.Entry)
 	}
 	m.logWithheldEntries(compiled.WithheldEntries)
+	// Select group order sticks to what Mihomo accepted (issue #83).
+	m.compiler.rememberAppliedOrder(compiled)
 	// Only a configuration Mihomo actually accepted becomes the previous
 	// membership the Retain stage keeps. A failed record never undoes the
 	// apply; it stays pending in memory until a write succeeds.
