@@ -94,6 +94,25 @@ func (s *Service) Startup(ctx context.Context) error {
 	return s.systemProxy.Enable(ctx, "127.0.0.1", settings.Ports.Mixed)
 }
 
+// FollowDataPlane keeps the desktop proxy off a dead port (issue #51 R7):
+// with no data plane serving it restores what the desktop had, and once one
+// serves again it reconciles with the stored switch as Startup does. The
+// stored switch itself never changes.
+func (s *Service) FollowDataPlane(ctx context.Context, serving bool) error {
+	if s.systemProxy == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if serving {
+		return s.Startup(ctx)
+	}
+	if !s.systemProxy.Pending() {
+		return nil
+	}
+	return s.systemProxy.Disable(ctx)
+}
+
 // Shutdown restores the desktop proxy on a graceful exit; the stored switch
 // stays on, so the next start writes it again.
 func (s *Service) Shutdown(ctx context.Context) error {

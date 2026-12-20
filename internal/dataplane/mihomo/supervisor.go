@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 )
 
 // Supervisor 负责维护 Mihomo 数据面的可用性。
@@ -38,9 +40,11 @@ const (
 type supervisor struct {
 	interval time.Duration
 	restarts []time.Time
-	// tunRetries 是外来 TUN 消失后为恢复客户端 TUN 重做的 Apply。
+	// tunRetries 是为让出或恢复客户端 TUN 重做的 Apply (reconcileWithheldTUNLocked)。
 	tunRetries []time.Time
-	cancel     context.CancelFunc
+	// portRetries 是被占端口空出后为回到配置端口重做的 Apply。
+	portRetries []time.Time
+	cancel      context.CancelFunc
 	supervisorDone
 }
 
@@ -61,13 +65,13 @@ func (m *Manager) StartSupervisor(ctx context.Context, interval time.Duration) {
 	}
 	m.mu.Lock()
 	if m.sup != nil {
-		m.mu.Unlock()
+		m.unlock()
 		return
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	m.sup = &supervisor{interval: interval, cancel: cancel}
 	m.sup.done = make(chan struct{})
-	m.mu.Unlock()
+	m.unlock()
 
 	go func() {
 		defer close(m.sup.done)
@@ -85,15 +89,26 @@ func (m *Manager) StartSupervisor(ctx context.Context, interval time.Duration) {
 	m.logger.Info("Mihomo supervisor started", "interval", interval.String())
 }
 
-// superviseOnce 检查一次并在需要时拉起。
+// superviseOnce 检查一次并在需要时拉起; 数据面有无服务的变化在解锁后报告。
 func (m *Manager) superviseOnce(ctx context.Context) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.superviseLocked(ctx)
+	m.unlock()
+	m.notifyServing()
+}
 
+func (m *Manager) superviseLocked(ctx context.Context) {
 	if m.externalProcess {
 		return // 外部/systemd 管的数据面不由本进程负责
 	}
 	m.refreshProcessLocked()
+	m.rotateLogLocked()
+	// 降级跑着上一次的 active.yaml: 看住它, 并继续重试完整 Apply。
+	// 必须在下面 lastCompiled.YAML == nil 的分支之前, 否则降级的进程没人管。
+	if m.status.Degraded != "" {
+		m.superviseDegradedLocked(ctx)
+		return
+	}
 	// 还没有任何配置被 Apply 接受过: active.yaml 若存在也是上一次运行留下的,
 	// 拉起它既不对也没人会标记 Running。上次 Apply 失败 (比如端口被别的程序占着)
 	// 就重做完整 Apply, 冲突消失后编译出的配置连同客户端层一起生效。
@@ -103,17 +118,24 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 		}
 		return
 	}
+	// 上次 Apply 让出的端口空出来了: 重做一次 Apply, 端口回到配置值。
+	// 放在 idle 判断之前: 让出唯一的监听器也会让文档变成 idle。
+	if m.restoreConflictedPortsLocked(ctx) {
+		return
+	}
 	// The accepted document serves nothing, so Mihomo was stopped on purpose;
 	// active.yaml still holds the document before it.
 	if m.lastCompiled.idle() {
 		return
 	}
-	if m.isRunningLocked() && m.listenersReadyLocked() {
+	// An adopted Mihomo running an outdated binary is replaced once drained.
+	replace := m.drainedLocked(ctx)
+	if !replace && m.isRunningLocked() && m.listenersReadyLocked() {
 		m.markServingLocked()
-		m.restoreWithheldTUNLocked(ctx)
+		m.reconcileWithheldTUNLocked(ctx)
 		return
 	}
-	if m.trippedLocked() {
+	if !replace && m.trippedLocked() {
 		return
 	}
 	config := m.status.ActiveConfig
@@ -127,8 +149,19 @@ func (m *Manager) superviseOnce(ctx context.Context) {
 			m.logger.Warn("Supervisor stop before restart failed", "error", err)
 		}
 	}
-	m.logger.Warn("Mihomo data plane is down; restarting", "config", config)
-	m.countRestartLocked()
+	// 端口在别的进程手里: 原样重启只会让 Mihomo 起来却没拿到端口,
+	// 重做完整 Apply, 由它让出或挪走被占端口。
+	if m.foreignHeldLocked() {
+		m.logger.Warn("Mihomo port is held by another process; applying again instead of restarting")
+		m.retryApplyLocked(ctx)
+		return
+	}
+	if replace {
+		m.logger.Info("Mihomo drained; restarting it on the updated binary", "config", config)
+	} else {
+		m.logger.Warn("Mihomo data plane is down; restarting", "config", config)
+		m.countRestartLocked()
+	}
 	if err := m.startLocked(config); err != nil {
 		m.status.LastError = "supervisor restart: " + err.Error()
 		m.logger.Error("Supervisor failed to restart Mihomo", "error", err)
@@ -153,11 +186,21 @@ func (m *Manager) retryApplyLocked(ctx context.Context) {
 	m.logger.Info("Mihomo applied by supervisor", "pid", m.status.PID)
 }
 
-// restoreWithheldTUNLocked 在外来 TUN (Clash Verge 的 Mihomo) 消失后重做 Apply,
-// 让被让出的客户端 TUN 自己回来。失败时 Apply 已回滚到在跑的文档, 重试计入
-// 独立窗口: 用尽也不熔断数据面, 只是不再试。
-func (m *Manager) restoreWithheldTUNLocked(ctx context.Context) {
-	if !m.lastCompiled.TUNWithheld || m.compiler.foreignTUNs == nil || len(m.compiler.foreignTUNs()) > 0 {
+// reconcileWithheldTUNLocked 让被接受的文档里客户端 TUN 的有无跟上 tunBlocker 的现状, 两个方向:
+//   - 让出 → 恢复: 让出的原因消失 (foreign_tun 是外来 TUN 如 Clash Verge 的 Mihomo 消失,
+//     no_capability 是 Mihomo 重新拿到 CAP_NET_ADMIN, 用户对更新后的二进制重跑了 setcap)。
+//   - 在跑 → 让出 (#51 R4): 客户端 TUN 起来之后外来 TUN 才出现, 它的 ip rule (Verge 是 9000)
+//     排在我们 (9100) 前面接走整机流量。重做 Apply, 编译让出 TUN 并报 foreign_tun;
+//     外来 TUN 消失后上一条把 TUN 带回来。在跑的 TUN 已有能力, 不看 no_capability。
+//
+// 失败时 Apply 已回滚到在跑的文档; 两个方向共用 tunRetries 独立窗口, 用尽也不熔断数据面,
+// 只是不再试, 所以回滚后条件仍成立也不会无界循环。
+func (m *Manager) reconcileWithheldTUNLocked(ctx context.Context) {
+	compiled := m.lastCompiled
+	blocker := m.compiler.tunBlocker()
+	restore := compiled.TUNWithheld != "" && blocker == ""
+	withhold := compiled.ClientTUN && compiled.TUNWithheld == "" && blocker == clientprofile.TUNReasonForeignTUN
+	if !restore && !withhold {
 		return
 	}
 	if m.sup != nil {
@@ -167,10 +210,45 @@ func (m *Manager) restoreWithheldTUNLocked(ctx context.Context) {
 		}
 		m.sup.tunRetries = append(m.sup.tunRetries, time.Now())
 	}
-	m.logger.Info("Foreign TUN is gone; applying again to bring the client TUN back")
-	if err := m.applyLocked(ctx); err != nil {
-		m.logger.Warn("Supervisor TUN restore failed", "error", err)
+	if restore {
+		m.logger.Info("The client TUN can come up again; applying to bring it back", "withheld", compiled.TUNWithheld)
+	} else {
+		m.logger.Warn("A foreign TUN came up after the client TUN; applying again to withhold ours",
+			"foreign", m.compiler.foreignTUNs())
 	}
+	if err := m.applyLocked(ctx); err != nil {
+		m.logger.Warn("Supervisor TUN reconcile failed", "error", err)
+	}
+}
+
+// recordTUNWithheldLocked 记下被接受的文档为何让出客户端 TUN; 因缺 CAP_NET_ADMIN
+// 让出时只在刚开始让出那次打一条 warn。
+func (m *Manager) recordTUNWithheldLocked(reason string) {
+	if reason == clientprofile.TUNReasonNoCapability && m.status.TUNWithheld != reason {
+		m.logger.Warn("Mihomo lacks CAP_NET_ADMIN; running without the client TUN until it is granted again",
+			"binary", m.binary)
+	}
+	m.status.TUNWithheld = reason
+}
+
+// restoreConflictedPortsLocked 在被占端口空出后重做一次 Apply。只在端口确实
+// 空出时才做, 重试计入独立窗口: 用尽也不熔断数据面, 只是不再试。
+func (m *Manager) restoreConflictedPortsLocked(ctx context.Context) bool {
+	if len(m.status.Conflicts) == 0 || !m.conflictFreedLocked() {
+		return false
+	}
+	if m.sup != nil {
+		m.sup.portRetries = keepWithinWindow(m.sup.portRetries)
+		if len(m.sup.portRetries) >= supervisorMaxRestarts {
+			return false
+		}
+		m.sup.portRetries = append(m.sup.portRetries, time.Now())
+	}
+	m.logger.Info("A port held by another process is free; applying again to take it back")
+	if err := m.applyLocked(ctx); err != nil {
+		m.logger.Warn("Supervisor port restore failed", "error", err)
+	}
+	return true
 }
 
 // markServingLocked 把在跑且端口在听的数据面记为 running。
@@ -191,14 +269,16 @@ func (m *Manager) countRestartLocked() {
 }
 
 // listenersReadyLocked 判"端口真的在听" —— 进程在但没监听等同故障。
+// 有本机 Mihomo 时还要求监听的 socket 属于它: 别的进程占着同一端口时拨号也能通。
 func (m *Manager) listenersReadyLocked() bool {
 	ports := m.currentManagedPortsLocked()
 	if len(ports) == 0 {
 		// 还没编译出监听器 (首次 Apply 前): 不判故障, 避免误重启。
 		return true
 	}
+	pid := m.ownedPIDLocked()
 	for port := range ports {
-		if !portListening(port) {
+		if pid > 0 && !portOwnedBy(pid, port) || pid == 0 && !portListening(port) {
 			return false
 		}
 	}
@@ -244,7 +324,7 @@ func (m *Manager) StopSupervisor() {
 	m.mu.Lock()
 	sup := m.sup
 	m.sup = nil
-	m.mu.Unlock()
+	m.unlock()
 	if sup == nil {
 		return
 	}

@@ -1,7 +1,9 @@
 package sysproxy
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -197,5 +199,87 @@ func TestKDEWithoutToolFallsBackToEnv(t *testing.T) {
 	service, _ := newTestService(t, "KDE", fake)
 	if service.Desktop() != DesktopEnv {
 		t.Fatalf("desktop = %s", service.Desktop())
+	}
+}
+
+// TestEnableDisableDropsForeignLocalProxy: coming from Verge, KDE points at
+// 127.0.0.1 7897. Turning hx-pxy's proxy off must leave no proxy, not
+// Verge's dead port, and say so in the log.
+func TestEnableDisableDropsForeignLocalProxy(t *testing.T) {
+	fake := newFakeDesktop()
+	fake.kde = map[string]string{
+		"ProxyType": "1", "httpProxy": "http://127.0.0.1 7897", "httpsProxy": "http://127.0.0.1 7897",
+		"socksProxy": "socks://127.0.0.1 7897", "NoProxyFor": "corp.example",
+	}
+	var logs bytes.Buffer
+	root := t.TempDir()
+	service, err := New(Config{
+		StateDirectory:  filepath.Join(root, "state"),
+		EnvironmentFile: filepath.Join(root, "env", "90-hx-pxy.conf"),
+		CurrentDesktop:  "KDE",
+		Runner:          fake,
+		Logger:          slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := service.Enable(ctx, "127.0.0.1", 7890); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Disable(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fake.kde["ProxyType"] != "0" {
+		t.Fatalf("ProxyType = %q, want 0", fake.kde["ProxyType"])
+	}
+	for _, key := range []string{"httpProxy", "httpsProxy", "socksProxy"} {
+		if value, exists := fake.kde[key]; exists {
+			t.Fatalf("%s restored to %q", key, value)
+		}
+	}
+	if fake.kde["NoProxyFor"] != "corp.example" {
+		t.Fatalf("NoProxyFor = %q, want the original", fake.kde["NoProxyFor"])
+	}
+	if !strings.Contains(logs.String(), "127.0.0.1:7897") {
+		t.Fatalf("no log line about the dropped proxy: %q", logs.String())
+	}
+}
+
+// TestRemoteProxyIsRestored: a proxy on another host is the user's own
+// setting and comes back verbatim.
+func TestRemoteProxyIsRestored(t *testing.T) {
+	fake := newFakeDesktop()
+	fake.gnome["org.gnome.system.proxy mode"] = "'manual'"
+	fake.gnome["org.gnome.system.proxy.http host"] = "'proxy.corp.example'"
+	fake.gnome["org.gnome.system.proxy.http port"] = "3128"
+	service, _ := newTestService(t, "GNOME", fake)
+	ctx := context.Background()
+	if err := service.Enable(ctx, "127.0.0.1", 7890); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Disable(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fake.gnome["org.gnome.system.proxy mode"] != "'manual'" || fake.gnome["org.gnome.system.proxy.http host"] != "'proxy.corp.example'" {
+		t.Fatalf("gnome after disable = %v", fake.gnome)
+	}
+}
+
+func TestGNOMELocalProxyBecomesNone(t *testing.T) {
+	fake := newFakeDesktop()
+	fake.gnome["org.gnome.system.proxy mode"] = "'manual'"
+	fake.gnome["org.gnome.system.proxy.http host"] = "'127.0.0.1'"
+	fake.gnome["org.gnome.system.proxy.http port"] = "7897"
+	service, _ := newTestService(t, "GNOME", fake)
+	ctx := context.Background()
+	if err := service.Enable(ctx, "127.0.0.1", 7890); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Disable(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fake.gnome["org.gnome.system.proxy mode"] != "'none'" || fake.gnome["org.gnome.system.proxy.http port"] != "0" {
+		t.Fatalf("gnome after disable = %v", fake.gnome)
 	}
 }
