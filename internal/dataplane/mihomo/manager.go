@@ -53,6 +53,10 @@ type Status struct {
 	// Conflicts are the ports another process held at the last Apply; the
 	// data plane serves without them (or on a moved client port). See ports.go.
 	Conflicts []PortConflict `json:"conflicts,omitempty"`
+	// Degraded is "last_known_good" while no configuration was accepted in
+	// this process and Mihomo serves the active.yaml an earlier run left;
+	// LastError keeps the Apply failure. Empty otherwise. See last_known_good.go.
+	Degraded string `json:"degraded,omitempty"`
 }
 
 type Manager struct {
@@ -94,6 +98,11 @@ type Manager struct {
 	// bypass is what Apply shares with the TUN bypass route keeper; see
 	// tun_bypass_routes.go.
 	bypass tunBypassShared
+	// lkg is the data plane serving the last known good active.yaml; see
+	// last_known_good.go.
+	lkg lastKnownGood
+	// serving reports data plane transitions to the caller; see serving_hook.go.
+	serving servingNotifier
 }
 
 type ManagerOption func(*Manager) error
@@ -265,14 +274,30 @@ func NewManager(
 }
 
 func (m *Manager) Apply(ctx context.Context) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.applyLocked(ctx)
+	err := func() error {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.serving.applied = true
+		return m.applyLocked(ctx)
+	}()
+	m.notifyServing()
+	return err
 }
 
 // applyLocked compiles the desired state and publishes it; the supervisor
 // calls it too, to retry an Apply that never got a configuration accepted.
+// A failure with no data plane running falls back to the last known good
+// active.yaml (last_known_good.go); the caller still gets the failure.
 func (m *Manager) applyLocked(ctx context.Context) error {
+	if err := m.applyDesiredLocked(ctx); err != nil {
+		m.fallBackLocked(ctx, err)
+		return err
+	}
+	m.clearDegradedLocked()
+	return nil
+}
+
+func (m *Manager) applyDesiredLocked(ctx context.Context) error {
 	m.refreshProcessLocked()
 	m.rotateLogLocked()
 
@@ -654,6 +679,9 @@ func (m *Manager) currentEndpointsLocked() []Endpoint {
 	var endpoints []Endpoint
 	if m.isRunningLocked() {
 		endpoints = append(endpoints, m.lastCompiled.Endpoints...)
+		if m.status.Degraded != "" {
+			endpoints = append(endpoints, m.lkg.endpoints...)
+		}
 	}
 	if !m.externalProcess && !m.process.isAdopted() {
 		return endpoints
