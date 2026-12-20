@@ -30,6 +30,7 @@ type clientProfile struct {
 	token     string
 	tokenFile string
 	optional  bool
+	follower  *servingFollower
 }
 
 /*
@@ -68,7 +69,10 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 		return nil, err
 	}
 	logger.Info("client layer enabled", "component", "clientprofile", "profile", cfg.ProfileName())
-	return &clientProfile{service: service, token: token, tokenFile: tokenFile, optional: !cfg.IsClient()}, nil
+	return &clientProfile{
+		service: service, token: token, tokenFile: tokenFile, optional: !cfg.IsClient(),
+		follower: newServingFollower(service, logger),
+	}, nil
 }
 
 // managerOption merges the client document into every compile.
@@ -76,16 +80,20 @@ func (c *clientProfile) managerOption() mihomo.ManagerOption {
 	if c == nil {
 		return nil
 	}
-	source := mihomo.WithClientSource(c.service)
-	if !c.optional {
-		return source
+	options := []mihomo.ManagerOption{
+		mihomo.WithClientSource(c.service),
+		mihomo.WithServingHook(c.follower.observe),
 	}
-	optional := mihomo.WithClientLayerOptional()
+	if c.optional {
+		options = append(options, mihomo.WithClientLayerOptional())
+	}
 	return func(manager *mihomo.Manager) error {
-		if err := source(manager); err != nil {
-			return err
+		for _, option := range options {
+			if err := option(manager); err != nil {
+				return err
+			}
 		}
-		return optional(manager)
+		return nil
 	}
 }
 
@@ -108,6 +116,7 @@ func (c *clientProfile) start(ctx context.Context, manager *mihomo.Manager, logg
 	if err := c.service.Startup(ctx); err != nil {
 		logger.Error("system proxy reconcile at startup failed", "component", "sysproxy", "error", err)
 	}
+	c.follower.start()
 }
 
 // stop restores the desktop proxy on a graceful exit.
@@ -115,6 +124,9 @@ func (c *clientProfile) stop(logger *slog.Logger) {
 	if c == nil {
 		return
 	}
+	// The follower stops first, so nothing writes the desktop proxy again
+	// after Shutdown restores it.
+	c.follower.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := c.service.Shutdown(ctx); err != nil {
