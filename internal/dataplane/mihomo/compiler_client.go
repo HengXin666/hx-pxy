@@ -64,27 +64,44 @@ func (c *Compiler) compileServing(ctx context.Context, hub EntryHub) (Compiled, 
 	return compiled, nil
 }
 
-// loadClientDocument also reports whether it turned the profile's TUN off.
-func (c *Compiler) loadClientDocument(ctx context.Context, override *clientprofile.Document) (*clientprofile.Document, bool, error) {
+// loadClientDocument also reports why it turned the profile's TUN off, empty
+// when it did not.
+func (c *Compiler) loadClientDocument(ctx context.Context, override *clientprofile.Document) (*clientprofile.Document, string, error) {
 	if override != nil {
-		return override, false, nil
+		return override, "", nil
 	}
 	if c.client == nil {
-		return nil, false, nil
+		return nil, "", nil
 	}
 	document, err := c.client.ClientDocument(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, "", err
 	}
-	// The stored TUN switch was checked when it was turned on, not now: a
-	// foreign TUN that came up since (another Mihomo client) would fight ours
-	// over the host routes, so the running document leaves the TUN off while
-	// one is up and the status reports foreign_tun.
-	if document.TUN && c.foreignTUNs != nil && len(c.foreignTUNs()) > 0 {
+	if !document.TUN {
+		return &document, "", nil
+	}
+	if reason := c.tunBlocker(); reason != "" {
 		document.TUN = false
-		return &document, true, nil
+		return &document, reason, nil
 	}
-	return &document, false, nil
+	return &document, "", nil
+}
+
+// tunBlocker reports why the client TUN cannot come up now, empty when it
+// can. The stored TUN switch was checked when it was turned on, not now: a
+// foreign TUN that came up since (another Mihomo client) would fight ours
+// over the host routes, and a Mihomo binary replaced since (an AppImage
+// update) is a new inode without the setcap CAP_NET_ADMIN, so it cannot
+// create the TUN and the whole Apply would time out and roll back. Either
+// way the running document leaves the TUN off and the status says why.
+func (c *Compiler) tunBlocker() string {
+	if c.foreignTUNs != nil && len(c.foreignTUNs()) > 0 {
+		return clientprofile.TUNReasonForeignTUN
+	}
+	if c.tunCapable != nil && !c.tunCapable() {
+		return clientprofile.TUNReasonNoCapability
+	}
+	return ""
 }
 
 // clientProcessRule keeps the control plane's own dials (subscription

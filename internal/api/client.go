@@ -235,7 +235,11 @@ func (s *Server) writeStatus(writer http.ResponseWriter, request *http.Request) 
 		s.writeClientError(writer, request, err)
 		return
 	}
-	s.writeClientJSON(writer, http.StatusOK, status)
+	// schemaNewer: the daemon serves a newer database read-only (#51 R8).
+	s.writeClientJSON(writer, http.StatusOK, struct {
+		clientprofile.Status
+		SchemaNewer bool `json:"schemaNewer"`
+	}{status, s.systemInfo != nil && s.systemInfo.SchemaNewer})
 }
 
 func encodeEvent(name string, value any) ([]byte, error) {
