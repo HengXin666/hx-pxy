@@ -22,25 +22,49 @@ const (
 // Mihomo process should bind for outbound traffic. Reading /proc/net/route
 // intentionally uses the main routing table, which is not replaced by Clash
 // style policy routing through a TUN device. auto binds nothing when the host
-// has no TUN device, since then nothing can capture the dials.
+// has no foreign TUN device, since then nothing can capture the dials; hx-pxy's
+// own TUN does not count, its auto-detect-interface already follows the
+// default interface the moment it changes.
 /*
 受管 Mihomo 绑定物理出口以绕开宿主机 TUN, 无线网卡也绑定
 .agents/notes/implemented/bug-fix/2026-12-14-egress-binding-bypasses-host-tun.md
 */
 func ResolveEgressInterface(value string) (string, error) {
+	return liveEgressHost().resolve(value)
+}
+
+// egressHost is what resolving the egress spec reads of the host; tests
+// replace it with fixtures
+type egressHost struct {
+	interfaces      func() ([]net.Interface, error)
+	interfaceByName func(string) (*net.Interface, error)
+	sysClassNet     string
+	mainRoutes      func() (io.ReadCloser, error)
+}
+
+func liveEgressHost() egressHost {
+	return egressHost{
+		interfaces:      net.Interfaces,
+		interfaceByName: net.InterfaceByName,
+		sysClassNet:     linuxSysClassNet,
+		mainRoutes:      func() (io.ReadCloser, error) { return os.Open(linuxRouteTablePath) },
+	}
+}
+
+func (h egressHost) resolve(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	switch strings.ToLower(value) {
 	case "off", "none", "disabled":
 		return "", nil
 	case "auto":
-		devices, err := net.Interfaces()
+		devices, err := h.interfaces()
 		if err != nil {
 			return "", fmt.Errorf("list host interfaces: %w", err)
 		}
-		if !tunDevicePresent(linuxSysClassNet, devices) {
+		if len(foreignTUNDevices(h.sysClassNet, devices)) == 0 {
 			return "", nil
 		}
-		file, err := os.Open(linuxRouteTablePath)
+		file, err := h.mainRoutes()
 		if err != nil {
 			return "", fmt.Errorf("open Linux main route table: %w", err)
 		}
@@ -53,7 +77,7 @@ func ResolveEgressInterface(value string) (string, error) {
 		return "", errors.New("egress interface is required")
 	}
 
-	device, err := net.InterfaceByName(value)
+	device, err := h.interfaceByName(value)
 	if err != nil {
 		return "", fmt.Errorf("resolve egress interface %q: %w", value, err)
 	}
