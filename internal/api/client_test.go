@@ -158,6 +158,10 @@ func TestClientAPIAuth(t *testing.T) {
 	if status.Mode != clientprofile.ModeRule || status.TUN.Available || status.TUN.Reason != "foreign_tun" || len(status.ForeignTUN) != 1 {
 		t.Fatalf("status = %+v", status)
 	}
+	// Meta is Verge's default TUN; no detector is wired here, so no unit or process.
+	if fp := status.ForeignProxy; fp.Service != nil || fp.Processes == nil || len(fp.Processes) != 0 || len(fp.TUN) != 1 || fp.TUN[0] != "Meta" {
+		t.Fatalf("status = %+v", status)
+	}
 }
 
 func TestClientAPINotRegisteredInServerProfile(t *testing.T) {

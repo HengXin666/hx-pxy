@@ -195,6 +195,9 @@ helper 还接受一个与 PTY 帧分离的无参数更新请求；它只在校�
 - 安装器切换完整 Release 时会重启控制面、终端 helper 和数据面以保证二进制契约一致；日常配置热重载和控制面自身退出不会停止健康数据面。
 - 数据面升级前先验证新二进制和当前配置兼容性。
 - systemd 重启次数和最近退出码写入系统状态与告警。
+- 客户端形态与 Clash Verge 不共存 (`CLIENT.md` §2)。Verge 的 root 服务 `clash-verge-service.service` (以 `verge-mihomo` 跑内核) 开机自启, 会先于 hx-pxy 占端口和 TUN (`Meta`)。
+  #51 R3 只做只读检测: 守护进程启动时发现 unit / 进程 / Verge TUN 打一条 warn, `GET /api/v1/client/status` 的 `foreignProxy` 报告同样内容 (`CLIENT_API.md` §3.1); 不停服务, 不改 unit。
+  Qt 一键禁用 (`pkexec systemctl disable --now clash-verge-service`, 并移除 Verge 的开机自启项) 是后续工作。
 
 ---
 
