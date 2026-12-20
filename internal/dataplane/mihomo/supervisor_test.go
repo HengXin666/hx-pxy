@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	listenerservice "github.com/HengXin666/hx-pxy/internal/listener"
 	"github.com/HengXin666/hx-pxy/internal/proxygroup"
 	"github.com/HengXin666/hx-pxy/internal/secret"
@@ -215,5 +216,53 @@ func TestSupervisorLeavesAnIdleDataPlaneStopped(t *testing.T) {
 	}
 	if portListening(port) {
 		t.Fatalf("removed listener port %d is served again", port)
+	}
+}
+
+// countingClientSource serves one client document and counts the compiles
+// that read it.
+type countingClientSource struct {
+	document clientprofile.Document
+	reads    *int
+}
+
+func (s countingClientSource) ClientDocument(context.Context) (clientprofile.Document, error) {
+	*s.reads++
+	return s.document, nil
+}
+
+// The client TUN stays off while Clash's TUN is up. Once that TUN goes away,
+// a supervisor tick must compile and apply again so hx-pxy's TUN comes back
+// without the user touching anything; while it is still up, ticks leave the
+// running document alone.
+func TestSupervisorReappliesWhenTheForeignTUNGoesAway(t *testing.T) {
+	manager, _, _ := newSupervisedManager(t, reservePort(t))
+	reads := 0
+	manager.compiler.SetClientSource(countingClientSource{reads: &reads, document: clientprofile.Document{
+		Config: map[string]any{"rules": []any{"MATCH,DIRECT"}},
+		Mode:   clientprofile.ModeRule,
+		TUN:    true,
+		Ports:  clientprofile.Ports{Mixed: reservePort(t)},
+	}})
+	foreign := []string{"Mihomo"}
+	manager.compiler.foreignTUNs = func() []string { return foreign }
+	ctx := context.Background()
+	if err := manager.Apply(ctx); err != nil {
+		t.Fatalf("Apply() with a foreign TUN up = %v", err)
+	}
+	if status := manager.Status(); !status.Running {
+		t.Fatalf("status = %+v, want running without the TUN", status)
+	}
+
+	applied := reads
+	manager.superviseOnce(ctx)
+	if reads != applied {
+		t.Fatalf("supervisor compiled again while the foreign TUN is still up")
+	}
+
+	foreign = nil
+	manager.superviseOnce(ctx)
+	if reads != applied+1 {
+		t.Fatalf("compiles after the foreign TUN went = %d, want one Apply to bring the TUN back", reads-applied)
 	}
 }
