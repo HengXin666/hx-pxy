@@ -44,6 +44,9 @@ type Cipher interface {
 type SystemProxy interface {
 	Enable(ctx context.Context, host string, port int) error
 	Disable(ctx context.Context) error
+	// Applied reads back whether the desktop's current proxy points at
+	// host:port (systemProxy.applied, R13).
+	Applied(ctx context.Context, host string, port int) (bool, error)
 	Pending() bool
 	Desktop() string
 	Bypass() []string
@@ -172,10 +175,18 @@ type TUNStatus struct {
 	// BypassReason is why the TUN bypass routes cannot be kept, such as
 	// no_capability; empty when they are kept or none are configured.
 	BypassReason string `json:"bypassReason"`
+	// Active is the fact behind Enabled (the switch): the data plane runs,
+	// its document turns the TUN on and the device is up. ActiveReason is
+	// a TUNActive* code when Enabled but not Active, else empty.
+	Active       bool   `json:"active"`
+	ActiveReason string `json:"activeReason"`
 }
 
 type SystemProxyStatus struct {
-	Enabled bool     `json:"enabled"`
+	Enabled bool `json:"enabled"`
+	// Applied: the desktop's current proxy reads back as the client mixed
+	// port; false when Enabled is false or the read-back fails.
+	Applied bool     `json:"applied"`
 	Desktop string   `json:"desktop"`
 	Bypass  []string `json:"bypass"`
 }
@@ -210,6 +221,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	if s.systemProxy != nil {
 		status.SystemProxy.Desktop = s.systemProxy.Desktop()
 		status.SystemProxy.Bypass = append(status.SystemProxy.Bypass, s.systemProxy.Bypass()...)
+		status.SystemProxy.Applied = s.systemProxyApplied(ctx, settings)
 	}
 	if s.staticPorts != nil {
 		status.Ports.SharedInbound, status.Ports.Entry = s.staticPorts(ctx)
@@ -222,6 +234,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		status.TUN.BypassReason = availability.BypassReason
 		status.ForeignTUN = append(status.ForeignTUN, availability.Foreign...)
 	}
+	status.TUN.Active, status.TUN.ActiveReason = tunActive(settings.TUN, s.dataplane != nil, status.Dataplane)
 	return status, nil
 }
 
