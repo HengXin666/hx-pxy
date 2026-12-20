@@ -363,18 +363,7 @@ func applyClientOverrides(document map[string]any, client clientprofile.Document
 		document["tun"] = map[string]any{"enable": false}
 		return endpoints, nil
 	}
-	document["tun"] = withManagedTUNRouting(map[string]any{
-		"enable": true, "device": managedTUNDevice, "stack": "mixed",
-		"auto-route": true, "auto-detect-interface": true, "strict-route": false,
-		"auto-redirect": false, "dns-hijack": []string{"any:53"},
-		"route-exclude-address": tunRouteExcludes(clientRules(document)),
-		// Local VMs keep their own path to the network: traffic forwarded from
-		// libvirt bridges skips the TUN routes, and so do the DNS lookups that
-		// libvirt's dnsmasq (running as nobody) makes for the guests, so guests
-		// get real addresses instead of fake-ip ones they could not reach.
-		"exclude-interface": clientTUNExcludedInterfaces,
-		"exclude-uid":       []int{clientTUNExcludedUID},
-	})
+	document["tun"] = clientTUNBlock(client.Config["tun"], clientRules(document))
 	// Browsers with their own DNS over HTTPS (Firefox TRR) connect by IP and
 	// bypass the fake-ip mapping; sniffing TLS / HTTP / QUIC recovers the host
 	// so domain rules still match. A profile's own sniffer is kept.

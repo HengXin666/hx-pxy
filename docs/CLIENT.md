@@ -41,7 +41,7 @@ Web 控制台 ──────┤                                             
   (`hx-pxy-netd`, polkit 授权一次, 只接受"开/关 TUN, 写/删 ip rule"几条命令), 守护进程本身不提权。
 - 控制面自己的外连 (订阅抓取, 探测, 远程服务器 API) 打 `SO_MARK`, Mihomo 用 `routing-mark` 与 `auto-detect-interface`,
   策略路由让带标记的包不进 TUN。这是第二道保险, 第一道是只有一个 TUN。
-- 启动时检测外来 TUN (Verge, 其他 VPN): 有就拒绝开自己的 TUN 并在两个前端提示, 而不是两个 TUN 抢路由。
+- 启动时检测接管默认路由的外来 TUN (Verge, 全量 VPN, Tailscale exit node): 有就拒绝开自己的 TUN 并在两个前端提示, 而不是两个 TUN 抢路由; 只路由部分网段的 TUN (Tailscale, 分流 VPN) 共存, 其网段留在系统路由。
 - 本机虚拟机独立出网: 客户端 TUN 配置带 `exclude-interface: virbr0-3` 与 `exclude-uid: 65534`。libvirt NAT 网桥转发的
   客户机流量不进 TUN, 直接经物理网卡出去; libvirt 的 dnsmasq (以 nobody 运行) 替客户机解析时也不被 DNS 劫持,
   客户机拿到真实 IP 而不是它到不了的 fake-ip。没有这两条时, 客户机流量被 `iif != lo -> table 2022` 吸进 TUN,
