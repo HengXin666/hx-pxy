@@ -125,7 +125,7 @@ linuxdeploy, linuxdeploy-plugin-qt, appimagetool 与 Mihomo 都按 `bundle.lock`
 安装:
 
 ```sh
-client/qt/packaging/install-local.sh dist/HX-Pxy-0.3.6-x86_64.AppImage   # --apps-dir 或 HX_APPS_DIR, 默认 ~/Apps
+client/qt/packaging/install-local.sh dist/HX-Pxy-0.3.7-x86_64.AppImage   # --apps-dir 或 HX_APPS_DIR, 默认 ~/Apps
 ```
 
 它把文件放进 `~/Apps`, 建稳定入口 `~/Apps/HX-Pxy.AppImage` (软链), 写 `~/.local/share/applications/hx-pxy.desktop`
