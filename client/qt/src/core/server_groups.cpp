@@ -26,10 +26,7 @@ ServerGroups::ServerGroups(ApiClient *main, const GroupModel *running, QObject *
     m_api->setPrefix(QStringLiteral("/api/v1"));
 }
 
-void ServerGroups::sync() {
-    m_api->setBaseUrl(m_main->baseUrl());
-    m_api->setToken(m_main->token());
-}
+void ServerGroups::sync() { m_api->followServer(*m_main); }
 
 void ServerGroups::setError(const QString &e) {
     if (e == m_error) return;
@@ -192,7 +189,8 @@ void ServerGroups::remove(const QString &id) {
 }
 
 bool ServerGroups::profileClash(const QString &name) const {
-    if (!m_running) return false;
+    // the running profile is this machine's; a remote server has no client layer to clash with
+    if (!m_running || m_main->serverRemote()) return false;
     QStringList running;
     for (const auto &g : m_running->all()) {
         running << g.name;

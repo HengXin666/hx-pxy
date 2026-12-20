@@ -257,3 +257,39 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
 - GNOME: `gsettings set org.gnome.system.proxy mode manual` 及 http/https/socks 子键
 - 全部桌面: `~/.config/environment.d/90-hx-pxy.conf` 写 `http_proxy` 等 (新登录生效)
 - 守护进程启动时若存在 restore.json 而系统代理开关为关, 先按它还原 (上次崩溃)
+
+## 7. 远程服务器 `/api/v1/remotes` (U5)
+
+两种形态都有 (`system/info.features` 含 `remotes`), 鉴权同任一 `/api/v1/*`。本机守护进程登记远程 hx-pxyd 并转发管理请求,
+不转用户流量; 远程的 API Key 用主密钥封存, 读出只有 `api_key_masked` (`hxk_****9f2c`)。
+
+- `GET /remotes` → `{"items":[{"id":"remote-…","name":"东京 VPS","transport":"https","url":"https://…","api_key_masked":"hxk_****9f2c","created_at":"…","updated_at":"…","last_test":{…}}]}`;
+  `last_test` 是本次守护进程运行里最近一次 `test` 的结果 (见下), 没测过时不出现
+- `POST /remotes` → 201 条目。`https`: `{"name","transport":"https","url","api_key"}`, 明文 `http://` 只允许环回主机;
+  `ssh`: `{"name","transport":"ssh","api_key","ssh":{"host","port":22,"user","identity_file","remote_port":19090}}`,
+  用系统 OpenSSH 开 `-L` 隧道 (读 `~/.ssh/config` 与 agent), 闲置 10 分钟关闭; ssh 字段不能以 `-` 开头
+- `GET/PUT/DELETE /remotes/{id}`: PUT 不带 `api_key` 保留原 Key, `""` 清空; DELETE → 204 并关掉它的隧道
+- `POST /remotes/{id}/test` → 已知远程总是 200, 失败也是结果:
+  `{"ok":true,"latency_ms":48,"version":"1.9.0","profile":"server","features":[…],"dataplane":{"state":"running","running":true,"version":"v1.19.29"},"today":{"upload_bytes":…,"download_bytes":…},"tested_at":"…"}`;
+  失败时 `ok:false` 与 `code`: `unreachable` (ssh 的报错尾部在 `message`), `tls_error`, `unauthorized` (远程不认 Key),
+  `version_skew` (远程没有 `features`, 即 U1 之前或不是 hx-pxyd)。结果留在内存, 列表以 `last_test` 带出, 状态灯读它
+- `ANY /remotes/{id}/api/{path...}` 透传到远程 `/api/v1/{path...}`, 查询串原样; 出站去掉本机的 `Authorization`, `Cookie`,
+  `X-CSRF-Token`, `X-API-Key` 与转发头, 只带远程 Key, 回来的 `Set-Cookie` 丢掉; `text/event-stream` 逐事件流式, 不经本机 gzip;
+  透传写不改本机 `revision` (远程的事件流经透传读 `events`); 请求体 ≤ 4 MiB, 普通应答 30 s
+
+错误体 (`{"error":{"code","message","request_id"}}`):
+
+| 状态 | `code` | 何时 |
+| --- | --- | --- |
+| 404 | `not_found` | 未知远程 |
+| 409 | `conflict` | 重名 |
+| 422 | `validation_failed` | 登记字段不合法 |
+| 400 | `invalid_remote_path` | 透传路径含编码的点段或 `%2F` |
+| 403 | `remote_auth_write_denied` | 透传 `auth/*` 的写 |
+| 413 | `body_too_large` | 请求体超过 4 MiB |
+| 501 | `remote_upgrade_unsupported` | WebSocket 升级 (远程终端留给 U6) |
+| 502 | `remote_unreachable`, `remote_tls_error`, `remote_unauthorized` | 连不上远程; 远程回 401 也改写为 502 `remote_unauthorized` |
+| 504 | `remote_timeout` | 远程 30 s 内没应答 |
+
+本机的 401 只表示调用者自己的本机凭据错了: 客户端不能因为远程 Key 被拒就丢掉本机令牌, 所以连接类 code 一律带 `remote_` 前缀;
+`test` 结果里的 `code` 是结果字段, 用不带前缀的原名。远程自己的其他错误 (4xx/5xx) 原样透过。

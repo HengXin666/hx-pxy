@@ -26,6 +26,22 @@ void ApiClient::setBaseUrl(const QString &url) {
     while (m_base.endsWith('/')) m_base.chop(1);
 }
 
+void ApiClient::setServerTarget(const QString &remoteId, const QString &publicBase) {
+    m_remoteId = remoteId;
+    m_remotePublic = publicBase;
+    while (m_remotePublic.endsWith('/')) m_remotePublic.chop(1);
+}
+
+QString ApiClient::serverPrefix() const {
+    return m_remoteId.isEmpty() ? QStringLiteral("/api/v1") : QStringLiteral("/api/v1/remotes/") + seg(m_remoteId) + QStringLiteral("/api");
+}
+
+void ApiClient::followServer(const ApiClient &main) {
+    setBaseUrl(main.baseUrl());
+    setToken(main.token());
+    setPrefix(main.serverPrefix());
+}
+
 void ApiClient::setRevision(quint64 r) {
     if (r == m_revision) return;
     m_revision = r;

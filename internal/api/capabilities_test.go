@@ -273,6 +273,7 @@ var optionalAdminRoutes = []string{
 	"/api/v1/docker-access",
 	"/api/v1/entry", "/api/v1/entry/nodes", "/api/v1/entry/tenants", "/api/v1/entry/tenants/",
 	"/api/v1/entry/slots",
+	"/api/v1/remotes", "/api/v1/remotes/",
 }
 
 // observedOnlyRoutes are registered management routes the catalog deliberately

@@ -37,6 +37,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/proxylog"
 	"github.com/HengXin666/hx-pxy/internal/proxyservice"
 	"github.com/HengXin666/hx-pxy/internal/quickstart"
+	"github.com/HengXin666/hx-pxy/internal/remote"
 	"github.com/HengXin666/hx-pxy/internal/residential"
 	"github.com/HengXin666/hx-pxy/internal/routingrules"
 	"github.com/HengXin666/hx-pxy/internal/scheduler"
@@ -485,7 +486,15 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// Remote hx-pxyd servers managed from this daemon; Close stops their ssh
+	// tunnels on exit (docs/CLIENT_UNIFY.md §6.3).
+	remoteService, err := remote.NewService(database, secretBox, logger)
+	if err != nil {
+		return err
+	}
+	defer remoteService.Close()
 	apiOptions := []api.Option{
+		api.WithRemotes(remoteService),
 		api.WithSubscriptions(subscriptionService),
 		api.WithNodes(nodeService),
 		api.WithProxyGroups(proxyGroupService),
