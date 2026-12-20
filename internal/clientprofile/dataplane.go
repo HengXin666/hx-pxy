@@ -50,12 +50,35 @@ type DataplaneStatus struct {
 	Running        bool   `json:"running"`
 	Version        string `json:"version"`
 	LastApplyError string `json:"lastApplyError"`
+	// TUN is the client TUN as the data plane runs it (R13); the status
+	// turns it into tun.active / tun.activeReason. Not part of the JSON.
+	TUN DataplaneTUN `json:"-"`
+}
+
+// DataplaneTUN is what the running data plane does with the client TUN.
+type DataplaneTUN struct {
+	// InDocument: the accepted document turns the managed TUN on.
+	InDocument bool
+	// Withheld: the profile turns the TUN on but the document leaves it
+	// off (a foreign TUN was up when it compiled).
+	Withheld bool
+	// DeviceUp: the managed TUN device exists and is up.
+	DeviceUp bool
 }
 
 // TUN unavailability reasons (CLIENT_API §3.1).
 const (
 	TUNReasonNoCapability = "no_capability"
 	TUNReasonForeignTUN   = "foreign_tun"
+)
+
+// tun.activeReason codes (CLIENT_API §3.1): why a switched-on TUN is not
+// active. Each is a whole code, never a prefix to parse: for "withheld" the
+// cause, when known, is tun.reason (foreign_tun / no_capability).
+const (
+	TUNActiveDataplaneNotRunning = "dataplane_not_running"
+	TUNActiveWithheld            = "withheld"
+	TUNActiveDeviceDown          = "device_down"
 )
 
 type TUNAvailability struct {

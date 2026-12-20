@@ -369,6 +369,9 @@ type Server struct {
 	quickstart        QuickstartService
 	dockerAccess      DockerAccessService
 	entry             EntryService
+	// dataplaneReady is the optional data plane check of /health/ready
+	// (ready.go); nil keeps the startup flag alone.
+	dataplaneReady DataplaneReadiness
 	// client, clientToken and clientLogs serve /api/v1/client/* in the
 	// client profile only; see client.go.
 	client      ClientService
@@ -605,28 +608,12 @@ func (s *Server) routes() *http.ServeMux {
 	return mux
 }
 
-func (s *Server) SetReady(ready bool) {
-	s.ready.Store(ready)
-}
-
 func (s *Server) handleLive(writer http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodGet {
 		methodNotAllowed(writer, request, http.MethodGet)
 		return
 	}
 	writeJSON(writer, http.StatusOK, map[string]string{"status": "live"})
-}
-
-func (s *Server) handleReady(writer http.ResponseWriter, request *http.Request) {
-	if request.Method != http.MethodGet {
-		methodNotAllowed(writer, request, http.MethodGet)
-		return
-	}
-	if !s.ready.Load() {
-		writeJSON(writer, http.StatusServiceUnavailable, map[string]string{"status": "not_ready"})
-		return
-	}
-	writeJSON(writer, http.StatusOK, map[string]string{"status": "ready"})
 }
 
 func (s *Server) handleCollection(writer http.ResponseWriter, request *http.Request, kind artifact.Kind) {
