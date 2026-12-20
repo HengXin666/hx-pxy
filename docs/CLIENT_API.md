@@ -60,12 +60,19 @@
   "activeProfile": "p_良心云",
   "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": ""},
   "foreignTun": [],
+  "foreignProxy": {"processes": [], "tun": []},
   "closeOnSwitch": true,
   "schemaNewer": false
 }
 ```
 - `mode`: `rule` | `global` | `direct`
 - `tun.available=false` 时 `reason` 为 code: `no_capability` (Mihomo 没有 CAP_NET_ADMIN) | `foreign_tun` (发现别的 TUN, 名字在 `foreignTun`)
+- `foreignProxy`: Clash Verge 的残留, 只读检测, 不改系统 (#51 R3)。`processes` 与 `tun` 恒为数组, 什么都没有时两者为空且没有 `service`
+  - `service` (只在 `clash-verge-service.service` 这个 system unit 存在时出现): `{"name":"clash-verge-service.service","enabled":true,"active":true,"unitFileState":"enabled","activeState":"active"}`;
+    `enabled` = `systemctl is-enabled` 为 `enabled` / `enabled-runtime` / `alias` / `indirect` / `generated` (开机自启), `active` = `is-active` 为 `active` / `activating` / `reloading`; 没有 systemctl 时不出现
+  - `processes`: `[{"pid":812,"comm":"verge-mihomo"}]`, 扫 `/proc/*/comm` 里的 `verge-mihomo` / `verge-mihomo-alpha` / `clash-verge` / `clash-verge-service`; `comm` 是内核截断到 15 字符的名字 (如 `clash-verge-ser`)
+  - `tun`: `foreignTun` 中算作 Verge 的那些: 名为 `Meta` (Verge Mihomo 默认 TUN 名) 的, 或已发现 Verge unit / 进程时全部外来 TUN
+  - unit 与进程的结果缓存 10 秒, 轮询 `/status` 不会每次都跑 systemctl; 守护进程启动时发现残留会打一条 warn 日志
 - `systemProxy.desktop`: `kde` | `gnome` | `env` (都不是时只写环境文件)
 - `enabled` 是开关 (设置里存的意图), 下面两个是事实 (R13, `RELIABILITY.md` §12.3):
   - `tun.active`: 数据面在跑, 它接受的文档打开了 TUN, 且受管设备 `hx-pxy-tun` 是 up; `tun.activeReason` 只在

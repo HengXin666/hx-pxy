@@ -62,6 +62,7 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 		clientprofile.WithLogger(logger),
 		clientprofile.WithStaticPorts(staticPorts(cfg, database)),
 		clientprofile.WithGeoDataDirectory(filepath.Dir(cfg.RuntimeConfigPath)),
+		clientprofile.WithVergeDetector(clientprofile.NewVergeDetector()),
 	}
 	if proxyConfig, err := sysproxy.DefaultConfig(); err != nil {
 		logger.Warn("system proxy unavailable", "component", "sysproxy", "error", err)
