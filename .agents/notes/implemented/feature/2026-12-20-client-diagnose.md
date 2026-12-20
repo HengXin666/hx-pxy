@@ -38,6 +38,8 @@ Mihomo) 慢。现有工具只有 URL 测试与真延迟, 都只量节点, 不量
   「诊断这个主机」, 设置页「切换后断开旧连接」(`Backend::setCloseOnSwitch`, `api::Status::closeOnSwitch`); `client/qt/mock/diagnose.go`
 - 文档: `docs/CLIENT.md` §13, `docs/CLIENT_API.md` §3.1, §3.3, §3.7, §5
 
+- 规则与链路在 TLS 握手完成时就从 `/connections` 查 (隧道一定还开着; 返回后立刻关连接的站点如 Google 的 302 在读完正文时已不在表里), 查表时间从首字节与总时长里扣掉; 命令行 `hx-pxyd diagnose` 在打进程日志之前分流, 输出只有诊断表
+
 ## Decision
 
 - 断连放在用户可见的 `SelectGroup` 里, 只在成员变化时做: 重复点同一个节点不打断任何东西, 应用配置后的恢复不算切换
