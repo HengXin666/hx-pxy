@@ -23,6 +23,9 @@ type requestTrace struct {
 	status                               int
 	bytes                                int64
 	err                                  error
+	// source is the local end of the dial to the listener, the source the
+	// data plane sees; empty when that dial failed.
+	source string
 }
 
 // proxiedGet sends one GET through the HTTP proxy at proxyAddress and calls
@@ -104,16 +107,13 @@ func proxiedGet(ctx context.Context, proxyAddress, target string, whileOpen func
 		result.status = response.StatusCode
 		result.bytes, err = io.Copy(io.Discard, io.LimitReader(response.Body, diagnoseBodyLimit))
 		result.total = time.Since(started)
-		mu.Lock()
-		local := source
-		mu.Unlock()
-		_ = local
 		lookup()
 		_ = response.Body.Close()
 	}
 	result.err = err
 	mu.Lock()
 	defer mu.Unlock()
+	result.source = source
 	between := func(from, to time.Time) time.Duration {
 		if from.IsZero() || to.IsZero() || to.Before(from) {
 			return 0

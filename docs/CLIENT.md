@@ -209,10 +209,12 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 | `blocked_by_rule` | 出口是 REJECT, 规则把它拒绝了, 不是网络问题 | — |
 | `local_slow` | hx-pxy / Mihomo 本机慢: 控制器无应答或 > 300 ms, 混合端口连不上或 > 50 ms, CONNECT > 100 ms | 50 / 100 / 300 ms |
 | `dns_slow` | Mihomo 解析失败或 > 400 ms | 400 ms |
-| `node_down` | 节点连 generate_204 都超时 | — |
+| `node_down` | 节点连 generate_204 都超时; 或请求失败且 Mihomo 日志里出口 (非 DIRECT) 拨号失败 (这一条排在 DNS 之前, 摘要带拨号错误) | — |
 | `node_slow` | 节点测 204 > 1000 ms, 或经节点访问目标比直连慢 2 倍且多 500 ms 以上 | 1000 ms, 2×, +500 ms |
 | `target_slow` | 节点正常, 但经节点与直连访问目标都慢 (> 1500 ms) 或失败; 走直连的地址直连就慢; 请求失败或首字节 > 3000 ms | 1500 / 3000 ms |
 | `ok` | 各段都没有明显变慢 | — |
+
+拨号失败的连接不进 `/connections`, 所以诊断在发请求前订阅 Mihomo 日志 (`/logs?level=info`), 按本次请求的源端口找出 `match ... using` 或 `dial ... error:` 行, 补上规则, 出口与拨号错误; 出口是 DIRECT 时拨号失败判 `target_slow` (目标不可达)。
 
 国内访问被墙的目标时「直连 → 目标」失败是正常的, 结论不会因此判成节点或目标慢。阈值写在
 `internal/clientprofile/diagnose_verdict.go`。

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -56,6 +57,9 @@ func (d *clientDataplane) DNSQuery(context.Context, string) ([]string, error) {
 	return []string{"192.0.2.1"}, nil
 }
 func (d *clientDataplane) ControllerPing(context.Context) (string, error) { return "test", nil }
+func (d *clientDataplane) OpenConnectionLog(context.Context) (clientprofile.ConnectionLogReader, error) {
+	return nil, errors.New("no log stream")
+}
 func (d *clientDataplane) ClientRules(context.Context) ([]clientprofile.Rule, error) {
 	return []clientprofile.Rule{
 		{Type: "DomainSuffix", Payload: "bilibili.com", Proxy: "DIRECT", Source: "profile"},

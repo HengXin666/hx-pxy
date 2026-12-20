@@ -239,6 +239,17 @@ func TestDiagnoseVerdict(t *testing.T) {
 		{"direct exit, target slow", with(func(f *diagnoseFacts) { f.Exit, f.NodeTested, f.DirectMs = "DIRECT", false, 2000 }), VerdictTargetSlow},
 		{"direct exit, fine", with(func(f *diagnoseFacts) { f.Exit, f.NodeTested = "DIRECT", false }), VerdictOK},
 		{"request failed", with(func(f *diagnoseFacts) { f.RequestOK = false }), VerdictTargetSlow},
+		{"exit dial failed", with(func(f *diagnoseFacts) { f.RequestOK, f.DialError = false, "EOF" }), VerdictNodeDown},
+		{"exit dial failed, dns too", with(func(f *diagnoseFacts) { f.RequestOK, f.DialError, f.DNSOK = false, "EOF", false }), VerdictNodeDown},
+		{"exit dial failed, retried fine", with(func(f *diagnoseFacts) { f.DialError = "EOF" }), VerdictOK},
+		{"node 204 failed, request failed", with(func(f *diagnoseFacts) { f.RequestOK, f.Node204Ms, f.NodeTargetMs = false, 0, 0 }), VerdictNodeDown},
+		{"direct dial failed", with(func(f *diagnoseFacts) {
+			f.Exit, f.NodeTested, f.RequestOK, f.DialError = "DIRECT", false, false, "connection refused"
+		}), VerdictTargetSlow},
+		{"direct dial failed, dns failed", with(func(f *diagnoseFacts) {
+			f.Exit, f.NodeTested, f.RequestOK, f.DialError, f.DNSOK = "DIRECT", false, false, "no such host", false
+		}), VerdictDNSSlow},
+		{"reject beats a dial error", with(func(f *diagnoseFacts) { f.Exit, f.RequestOK, f.DialError = "REJECT", false, "x" }), VerdictBlockedByRule},
 		{"slow first byte", with(func(f *diagnoseFacts) { f.TTFBMs = TTFBSlowMs + 1 }), VerdictTargetSlow},
 	}
 	for _, test := range cases {
