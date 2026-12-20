@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Profiles select the shape of one hx-pxyd: a server control plane, or the
@@ -45,6 +46,9 @@ type Config struct {
 	MihomoMaxProcs        int
 	MihomoLogMaxBytes     int64
 	MihomoLogBackups      int
+	// MihomoDrainTimeout bounds how long an adopted Mihomo on an outdated
+	// binary keeps its connections before it is restarted on the new one.
+	MihomoDrainTimeout time.Duration
 	// TerminalEnabled gates the v2 in-browser terminal. It is enabled by
 	// default and requires administrator login plus TOTP step-up verification.
 	TerminalEnabled bool
@@ -97,6 +101,7 @@ func Default() Config {
 		MihomoMaxProcs:           envIntOrDefault("HX_PXY_MIHOMO_MAX_PROCS", min(runtime.NumCPU(), 4)),
 		MihomoLogMaxBytes:        int64(envIntOrDefault("HX_PXY_MIHOMO_LOG_MAX_BYTES", 8<<20)),
 		MihomoLogBackups:         envIntOrDefault("HX_PXY_MIHOMO_LOG_BACKUPS", 2),
+		MihomoDrainTimeout:       envDurationOrDefault("HX_PXY_MIHOMO_DRAIN_TIMEOUT", 10*time.Minute),
 		TerminalEnabled:          envOrDefault("HX_PXY_TERMINAL", "1") != "0",
 		TerminalShell:            envOrDefault("HX_PXY_TERMINAL_SHELL", ""),
 		TerminalPrivilegedSocket: envOrDefault("HX_PXY_TERMINAL_SOCKET", ""),
@@ -151,6 +156,9 @@ func (config Config) Validate() error {
 	if config.MihomoLogBackups < 0 || config.MihomoLogBackups > 10 {
 		return errors.New("mihomo log backups must be between 0 and 10")
 	}
+	if config.MihomoDrainTimeout < 0 || config.MihomoDrainTimeout > 24*time.Hour {
+		return errors.New("mihomo drain timeout must be between 0 and 24h")
+	}
 	return nil
 }
 
@@ -201,6 +209,24 @@ func envIntOrDefault(name string, fallback int) int {
 	parsed, err := strconv.Atoi(value)
 	if err != nil {
 		return 0
+	}
+	return parsed
+}
+
+// envDurationOrDefault parses a Go duration ("10m"); an invalid value is
+// negative so Validate rejects it.
+/*
+无损更新: 换了 Mihomo 二进制时旧进程排空的上限 (HX_PXY_MIHOMO_DRAIN_TIMEOUT)
+.agents/notes/implemented/feature/2026-12-20-lossless-update-adopt-dataplane.md
+*/
+func envDurationOrDefault(name string, fallback time.Duration) time.Duration {
+	value := strings.TrimSpace(os.Getenv(name))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil {
+		return -1
 	}
 	return parsed
 }
