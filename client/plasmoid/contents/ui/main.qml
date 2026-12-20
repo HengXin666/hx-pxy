@@ -1,8 +1,10 @@
 // HX-Pxy 网速: a KDE Plasma 6 panel widget showing ↑/↓ as text. Polls GET /api/v1/client/traffic
 // (docs/CLIENT_API.md §3.4) once a second with the client token. Without settings it tries the merged hx-pxyd on
 // 127.0.0.1:19090 with ~/.local/share/hx-pxy/client-token, then the client's bundled one on 127.0.0.1:19390 with
-// ~/.local/share/hx-pxy-client/client-token. The token files are read through the executable data engine (QML
-// cannot read local files), once at start and again whenever a request is refused.
+// ~/.local/share/hx-pxy-client/client-token. Before reading, it asks both ports for GET /api/v1/system/info and also
+// reads the client_token_file each daemon advertises (tried first for that daemon's URL), so a daemon started with
+// another data dir still connects. The token files are read through the executable data engine (QML cannot read
+// local files), once at start and again whenever a request is refused or a full round fails.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
@@ -37,12 +39,57 @@ PlasmoidItem {
         return (i === 0 ? Math.round(v) : v.toFixed(v >= 100 ? 0 : 1)) + " " + u[i];
     }
 
+    // Ports probed without settings; each daemon advertises its own token file in GET /api/v1/system/info
+    // (unauthenticated from loopback), so a hx-pxyd started with another data dir (run.sh) is still found.
+    readonly property var localUrls: ["http://127.0.0.1:19090", "http://127.0.0.1:19390"]
+    property var advertised: ({})   // url -> absolute client_token_file from system/info
+    property int probeGen: 0
+    property int probePending: 0
+
     function readTokens() {
+        const gen = ++probeGen;
+        advertised = ({});
+        probePending = localUrls.length;
+        probeDeadline.restart();
+        for (const url of localUrls) probeInfo(url, gen);
+    }
+
+    function probeInfo(url, gen) {
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", url + "/api/v1/system/info");
+        xhr.timeout = 800;
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE || gen !== probeGen) return;
+            if (xhr.status === 200) {
+                try {
+                    const j = JSON.parse(xhr.responseText);
+                    const info = (j && j.data && typeof j.data === "object") ? j.data : j;
+                    const f = info ? info.client_token_file : "";
+                    if (typeof f === "string" && f.startsWith("/")) {
+                        const a = Object.assign({}, advertised);
+                        a[url] = f;
+                        advertised = a;
+                    }
+                } catch (e) { /* not a hx-pxyd; fall back to the fixed paths */ }
+            }
+            if (--probePending <= 0) runTokenRead(gen);
+        };
+        xhr.send();
+    }
+
+    // Reads the fixed paths, the custom file and every advertised file in one executable-engine call. Paths are
+    // passed as positional arguments quoted with q(), never spliced into the script; tokens are never logged.
+    function runTokenRead(gen) {
+        if (gen !== probeGen || probePending < 0) return;
+        probePending = -1;   // done for this generation (the deadline timer and late replies become no-ops)
+        probeDeadline.stop();
         const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
         const d = "${XDG_DATA_HOME:-$HOME/.local/share}";
+        const rd = (label, arg) => " if [ -n \"" + arg + "\" ]; then printf \"" + label + ":\"; cat \"" + arg + "\" 2>/dev/null; echo; fi;";
         const cmd = "sh -c 'printf \"merged:\"; cat \"" + d + "/hx-pxy/client-token\" 2>/dev/null; echo;"
                   + " printf \"bundled:\"; cat \"" + d + "/hx-pxy-client/client-token\" 2>/dev/null; echo;"
-                  + " if [ -n \"$1\" ]; then printf \"custom:\"; cat \"$1\" 2>/dev/null; echo; fi' _ " + q(cfgToken);
+                  + rd("custom", "$1") + rd("adv0", "$2") + rd("adv1", "$3") + "' _ "
+                  + q(cfgToken) + " " + q(advertised[localUrls[0]] || "") + " " + q(advertised[localUrls[1]] || "");
         exec.connectSource(cmd);
     }
 
@@ -52,15 +99,30 @@ PlasmoidItem {
             const i = line.indexOf(":");
             if (i > 0) tok[line.slice(0, i)] = line.slice(i + 1).trim();
         }
+        const adv = {};
+        if (tok.adv0) adv[localUrls[0]] = tok.adv0;
+        if (tok.adv1) adv[localUrls[1]] = tok.adv1;
         const list = [];
+        const seen = {};
+        const add = (url, t) => {
+            if (!t || seen[url + "\n" + t]) return;
+            seen[url + "\n" + t] = true;
+            list.push({ url: url, token: t });
+        };
         if (cfgUrl.length > 0) {
             const url = cfgUrl.replace(/\/+$/, "");
-            for (const t of [tok.custom, tok.merged, tok.bundled])
-                if (t) list.push({ url: url, token: t });
+            add(url, tok.custom);
+            add(url, adv[url]);   // only when the custom URL is one of the probed local ports
+            add(url, tok.merged);
+            add(url, tok.bundled);
         } else {
-            if (tok.custom) list.push({ url: "http://127.0.0.1:19090", token: tok.custom }, { url: "http://127.0.0.1:19390", token: tok.custom });
-            if (tok.merged) list.push({ url: "http://127.0.0.1:19090", token: tok.merged });
-            if (tok.bundled) list.push({ url: "http://127.0.0.1:19390", token: tok.bundled });
+            add(localUrls[0], tok.custom);
+            add(localUrls[1], tok.custom);
+            // the token a daemon advertises goes first for that daemon's URL, then the fixed path
+            add(localUrls[0], adv[localUrls[0]]);
+            add(localUrls[0], tok.merged);
+            add(localUrls[1], adv[localUrls[1]]);
+            add(localUrls[1], tok.bundled);
         }
         candidates = list;
         current = 0;
@@ -104,6 +166,14 @@ PlasmoidItem {
     onCfgUrlChanged: readTokens()
     onCfgTokenChanged: readTokens()
     Component.onCompleted: readTokens()
+
+    // system/info replies that never finish must not block the token read
+    Timer {
+        id: probeDeadline
+        interval: 1500
+        repeat: false
+        onTriggered: root.runTokenRead(root.probeGen)
+    }
 
     P5Support.DataSource {
         id: exec
