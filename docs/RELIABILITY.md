@@ -371,7 +371,7 @@ readiness 和失败回滚仍全部由安装器执行。非 systemd 本地开发�
 
 ### 8.5 数据面回环与资源边界
 
-- 宿主机存在 TUN 设备时，受管 Mihomo 默认读取 Linux 主路由表的默认出口 (含 Wi-Fi)，并通过全局 `interface-name` 绑定真实网卡，避免上游拨号重新进入 Clash / Mihomo TUN；没有 TUN 时不绑定。
+- 宿主机存在外来 TUN 设备时，受管 Mihomo 默认读取 Linux 主路由表的默认出口 (含 Wi-Fi)，并通过全局 `interface-name` 绑定真实网卡，避免上游拨号重新进入 Clash / Mihomo TUN；没有外来 TUN 时不绑定。hx-pxy 自己的 `hx-pxy-tun` 不算外来：它的 `auto-detect-interface` 即时跟随默认网卡，钉死网卡反而让切换网络后最多 10 秒出站失败并触发一次整份 Apply (#51 R10)。
 - `HX_PXY_MIHOMO_EGRESS_INTERFACE` 可指定网卡；有 TUN 时只有显式设置 `off` 才允许数据面跟随宿主机策略路由。
 - 编译候选配置时拒绝上游节点直接指向同地址、同端口的受管 Listener。
 - Mihomo 默认 `GOMAXPROCS` 不超过 4，可通过 `HX_PXY_MIHOMO_MAX_PROCS` 调整，避免异常连接风暴占满全部 CPU 核。

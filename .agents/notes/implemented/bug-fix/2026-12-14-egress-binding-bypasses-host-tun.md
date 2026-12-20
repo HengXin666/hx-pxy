@@ -25,6 +25,9 @@ Decision-ID: egress-binding-bypasses-host-tun
 - `auto` 只在宿主机存在已启用的三层 TUN 设备 (`/sys/class/net/<name>/tun_flags` 含 IFF_TUN `0x0001`) 时绑定;
   虚拟机的 TAP 端口 (如 libvirt `vnet0`, `0x5002`) 只承载来宾流量, 不算; tun_flags 读不出或解析不了时按 TUN 算, 绑定是安全的一侧;
   没有 TUN 时不绑定, 数据面跟随系统路由, 与改动前的无 TUN 主机行为一致。
+- hx-pxy 自己的 TUN (`hx-pxy-tun`) 不算 (2026-12-20, #51 R10): 它的 `auto-detect-interface` 靠 netlink 即时跟随默认网卡,
+  而 mihomo 拨号时 `interface-name` 优先于它; 把出口钉在物理网卡上, 切 Wi-Fi / 插拔网线 / 唤醒后要等
+  后台跟随 (10 秒一次) 整份 Apply 才恢复。只有我们的 TUN 时 `auto` 返回空, 不写 `interface-name`。
 - 健康检查和延迟测试由同一个 Mihomo 进程拨号, 全局 `interface-name` 同样覆盖它们。
 
 用 `interface-name` 而不是 `routing-mark`: Verge 的策略路由规则 (`ip rule` 9000-9010) 不含 fwmark 例外,
@@ -53,6 +56,10 @@ routing-mark 无处匹配; 而绑定网卡的套接字查路由时带 oif, 表 2
   `.agents/notes/implemented/bug-fix/2026-12-18-egress-follows-host-after-startup.md`
 
 ## Testing
+
+`TestResolveEgressAutoIgnoresTheManagedTUN` 用注入的网卡列表, sysfs 夹具和主路由表覆盖:
+只有 `hx-pxy-tun` up 时 `auto` 返回空; 再有外来 TUN (`Meta`) 时绑定 `wlo1`; 没有 TUN 时返回空。
+本机待验: 开着自己的 TUN 从 Wi-Fi 切有线, 经代理的 `curl` 2 秒内恢复, 日志里没有 "egress interface changed"。
 
 `internal/dataplane/mihomo/egress_test.go` 的 `TestTunDevicePresentNeedsAnUpTunDevice` 覆盖:
 只有物理网卡, 有启用的 TUN, TUN 未启用, 只有虚拟机 TAP, TAP 与 TUN 并存, tun_flags 无法解析, 没有网卡七种情况。

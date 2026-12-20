@@ -1,6 +1,7 @@
 package mihomo
 
 import (
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -77,5 +78,60 @@ func TestTunDevicePresentNeedsAnUpTunDevice(t *testing.T) {
 		if got := tunDevicePresent(root, testCase.devices); got != testCase.want {
 			t.Errorf("%s: tunDevicePresent() = %v, want %v", testCase.name, got, testCase.want)
 		}
+	}
+}
+
+// fakeEgressHost is a host with the given up interfaces, a sysfs tree that
+// marks tuns as TUN devices, and a main table whose default route leaves by
+// wlo1
+func fakeEgressHost(t *testing.T, devices []net.Interface, tuns ...string) egressHost {
+	t.Helper()
+	root := t.TempDir()
+	for _, name := range tuns {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name, "tun_flags"), []byte("0x1001\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	routes := "Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT\n" +
+		"wlo1 00000000 0105A8C0 0003 0 0 600 00000000 0 0 0\n"
+	return egressHost{
+		interfaces: func() ([]net.Interface, error) { return devices, nil },
+		interfaceByName: func(name string) (*net.Interface, error) {
+			for _, device := range devices {
+				if device.Name == name {
+					return &device, nil
+				}
+			}
+			return nil, os.ErrNotExist
+		},
+		sysClassNet: root,
+		mainRoutes:  func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(routes)), nil },
+	}
+}
+
+// hx-pxy's own TUN must not pin the egress: Mihomo's auto-detect-interface
+// follows a Wi-Fi switch at once, a pinned interface-name breaks dials until
+// the next watch step re-applies the whole document (#51 R10).
+func TestResolveEgressAutoIgnoresTheManagedTUN(t *testing.T) {
+	t.Parallel()
+	up := net.FlagUp | net.FlagRunning
+	wireless := net.Interface{Name: "wlo1", Flags: up}
+	own := net.Interface{Name: managedTUNDevice, Flags: up}
+	foreign := net.Interface{Name: "Meta", Flags: up}
+
+	got, err := fakeEgressHost(t, []net.Interface{wireless, own}, managedTUNDevice).resolve("auto")
+	if err != nil || got != "" {
+		t.Fatalf("only hx-pxy-tun up: resolve(auto) = %q, %v; want empty", got, err)
+	}
+	got, err = fakeEgressHost(t, []net.Interface{wireless, own, foreign}, managedTUNDevice, "Meta").resolve("auto")
+	if err != nil || got != "wlo1" {
+		t.Fatalf("foreign TUN up: resolve(auto) = %q, %v; want wlo1", got, err)
+	}
+	got, err = fakeEgressHost(t, []net.Interface{wireless}).resolve("auto")
+	if err != nil || got != "" {
+		t.Fatalf("no TUN: resolve(auto) = %q, %v; want empty", got, err)
 	}
 }
