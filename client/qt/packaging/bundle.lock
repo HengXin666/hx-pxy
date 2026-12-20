@@ -19,3 +19,15 @@ LINUXDEPLOY_QT_SHA256_aarch64=bf1c24aff6d749b5cf423afad6f15abd4440f81dec1aab9570
 APPIMAGETOOL_VERSION=1.9.1
 APPIMAGETOOL_SHA256_x86_64=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
 APPIMAGETOOL_SHA256_aarch64=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+
+# Geo databases seeded into the Mihomo runtime directory on first start (hx-pxyd SeedBundledGeoData), so
+# `mihomo -t` never downloads them through a proxy that is not up yet. MetaCubeX/meta-rules-dat publishes only a
+# moving "latest" release (the source of geox-url / geo-auto-update, which keeps them fresh afterwards); the same
+# files are pinned here by the release-branch commit that held them. Bump: take the head of the release branch,
+# download the four files from raw.githubusercontent.com/MetaCubeX/meta-rules-dat/<commit>/ and record their sha256.
+GEODATA_COMMIT=1e3306cd6e737c7c35c48d8c8297f9cb79d1fb8c
+# <file in the AppImage>=<file upstream>:<sha256>
+GEODATA_FILES="Country.mmdb=country.mmdb:5f1f154a7e42033876932006ecec6439569d021de000c7e00a6d32a7b7514cd9
+geoip.dat=geoip.dat:ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef
+geosite.dat=geosite.dat:9a8ec164b9b9f15636d2f8c10ebb3340d39e9d54dd2a541e368aa55fd76b12ca
+ASN.mmdb=GeoLite2-ASN.mmdb:f539e23a2dfedeecfafe85b188fe22e647352dd3760f469d709f3ce2e7f2ea8e"
