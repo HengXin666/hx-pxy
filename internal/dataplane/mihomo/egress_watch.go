@@ -91,12 +91,12 @@ func (m *Manager) followEgress(ctx context.Context) {
 	m.mu.Lock()
 	current := m.egressInterface
 	if want == current {
-		m.mu.Unlock()
+		m.unlock()
 		return
 	}
 	m.egressInterface = want
 	m.compiler.setEgressInterface(want)
-	m.mu.Unlock()
+	m.unlock()
 
 	apply := m.egress.apply
 	if apply == nil {
@@ -108,7 +108,7 @@ func (m *Manager) followEgress(ctx context.Context) {
 			m.egressInterface = current
 			m.compiler.setEgressInterface(current)
 		}
-		m.mu.Unlock()
+		m.unlock()
 		m.logger.Warn("re-apply after egress change failed; will retry", "component", "dataplane", "from", current, "to", want, "error", err)
 		return
 	}

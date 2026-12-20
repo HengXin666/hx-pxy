@@ -65,13 +65,13 @@ func (m *Manager) StartSupervisor(ctx context.Context, interval time.Duration) {
 	}
 	m.mu.Lock()
 	if m.sup != nil {
-		m.mu.Unlock()
+		m.unlock()
 		return
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	m.sup = &supervisor{interval: interval, cancel: cancel}
 	m.sup.done = make(chan struct{})
-	m.mu.Unlock()
+	m.unlock()
 
 	go func() {
 		defer close(m.sup.done)
@@ -93,7 +93,7 @@ func (m *Manager) StartSupervisor(ctx context.Context, interval time.Duration) {
 func (m *Manager) superviseOnce(ctx context.Context) {
 	m.mu.Lock()
 	m.superviseLocked(ctx)
-	m.mu.Unlock()
+	m.unlock()
 	m.notifyServing()
 }
 
@@ -324,7 +324,7 @@ func (m *Manager) StopSupervisor() {
 	m.mu.Lock()
 	sup := m.sup
 	m.sup = nil
-	m.mu.Unlock()
+	m.unlock()
 	if sup == nil {
 		return
 	}
