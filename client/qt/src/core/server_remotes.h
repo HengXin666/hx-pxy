@@ -54,6 +54,11 @@ public:
     // Tests the remote and, when it answers, makes it the target of every server page.
     Q_INVOKABLE void switchTo(const QString &id);
     Q_INVOKABLE void switchLocal();
+    // 系统更新 of a remote (docs/CLIENT_UNIFY.md §8 U6): POST .../api/system/update, then test the remote every
+    // updatePollMs until its version differs from the one before (the installer restarts the daemon), for at most
+    // updateTimeoutMs. The row shows updating and updateText ("1.9.0 → 1.9.1").
+    Q_INVOKABLE void update(const QString &id);
+    void setUpdateTiming(int pollMs, int timeoutMs) { m_updatePollMs = pollMs; m_updateTimeoutMs = timeoutMs; }
 
     // Reply bodies -> state; public so tests drive them without a daemon.
     void applyRemotes(const QJsonArray &items);
@@ -76,6 +81,8 @@ private:
     void setError(const QString &e);
     void rebuild();
     void testThen(const QString &id, std::function<void(bool)> then);
+    void pollUpdate(const QString &id);
+    void endUpdate(const QString &id, const QString &text, bool error);
 
     api::ApiClient *m_main;
     api::ApiClient *m_api;  // the registry: always this daemon's /api/v1
@@ -90,4 +97,13 @@ private:
     QStringList m_targetFeatures;
     int m_pending = 0;
     QString m_error;
+    struct Update {
+        QString before;
+        qint64 deadline = 0;  // ms since epoch
+        bool running = true;
+        QString text;
+    };
+    QHash<QString, Update> m_updates;
+    int m_updatePollMs = 3000;
+    int m_updateTimeoutMs = 5 * 60 * 1000;
 };

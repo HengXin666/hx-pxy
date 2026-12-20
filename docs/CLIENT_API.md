@@ -274,7 +274,7 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
   失败时 `ok:false` 与 `code`: `unreachable` (ssh 的报错尾部在 `message`), `tls_error`, `unauthorized` (远程不认 Key),
   `version_skew` (远程没有 `features`, 即 U1 之前或不是 hx-pxyd)。结果留在内存, 列表以 `last_test` 带出, 状态灯读它
 - `ANY /remotes/{id}/api/{path...}` 透传到远程 `/api/v1/{path...}`, 查询串原样; 出站去掉本机的 `Authorization`, `Cookie`,
-  `X-CSRF-Token`, `X-API-Key` 与转发头, 只带远程 Key, 回来的 `Set-Cookie` 丢掉; `text/event-stream` 逐事件流式, 不经本机 gzip;
+  `X-CSRF-Token`, `X-API-Key`, `Origin` 与转发头, 只带远程 Key (`terminal/*` 改带 2FA 会话, 见 §7.4), 回来的 `Set-Cookie` 丢掉; `text/event-stream` 逐事件流式, 不经本机 gzip;
   透传写不改本机 `revision` (远程的事件流经透传读 `events`); 请求体 ≤ 4 MiB, 普通应答 30 s
 
 错误体 (`{"error":{"code","message","request_id"}}`):
@@ -287,9 +287,38 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
 | 400 | `invalid_remote_path` | 透传路径含编码的点段或 `%2F` |
 | 403 | `remote_auth_write_denied` | 透传 `auth/*` 的写 |
 | 413 | `body_too_large` | 请求体超过 4 MiB |
-| 501 | `remote_upgrade_unsupported` | WebSocket 升级 (远程终端留给 U6) |
+| 501 | `remote_upgrade_unsupported` | `terminal/ws` 以外的 WebSocket 升级 (终端见 §7.4) |
 | 502 | `remote_unreachable`, `remote_tls_error`, `remote_unauthorized` | 连不上远程; 远程回 401 也改写为 502 `remote_unauthorized` |
 | 504 | `remote_timeout` | 远程 30 s 内没应答 |
 
 本机的 401 只表示调用者自己的本机凭据错了: 客户端不能因为远程 Key 被拒就丢掉本机令牌, 所以连接类 code 一律带 `remote_` 前缀;
 `test` 结果里的 `code` 是结果字段, 用不带前缀的原名。远程自己的其他错误 (4xx/5xx) 原样透过。
+
+### 7.4 远程终端与系统更新 (U6)
+
+远程的终端路由只认通过了远程自己 2FA 的会话, 不认 API Key。本机守护进程用 API Key + 用户输入的验证码向远程换一个会话,
+留在内存 (重启即失效, 远程改动或删除时丢弃), 只用于透传 `terminal/*`; 会话与 Key 都不回给客户端。
+
+- `POST /remotes/{id}/terminal/session {"code":"123456"}` → 200 `{"status":"verified","expires_at":"…"}`。码交给远程的
+  `POST /api/v1/auth/2fa/session` (只收 API Key 调用者, 回 201 `{"token","csrf_token","expires_at"}`, 会话绝对上限 12 h,
+  2FA 窗口按远程设置过期, 打开的终端续期); 重复验证时注销旧会话
+- `DELETE /remotes/{id}/terminal/session` → 204, 忘掉会话并尽力在远程 `auth/logout`; 下次打开要求新码
+- 透传 `remotes/{id}/api/terminal/*` (如 `terminal/status`) 带持有的会话 (写请求加它的 `X-CSRF-Token`), 不带 API Key; 没有会话或
+  远程回 401 (会话过期, 随即丢弃) 都回本机 403 `remote_terminal_requires_two_factor_verification`
+- `GET remotes/{id}/api/terminal/ws` (WebSocket): 唯一放行的升级; `Origin` 缺省 (桌面客户端) 或等于本机守护进程, 否则 403
+  `origin_mismatch`; 出站去掉 `Origin`; 101 后双向转发, 不受 30 s 应答计时。帧沿用远程终端协议: 二进制帧是 PTY 输出,
+  文本帧是 JSON (`input`, `resize`, `ping` / `pong`, `cwd`, `mode`); 客户端把远程报来的 `cwd` 回送, 重连回到原目录
+- 系统更新没有新路由: `POST remotes/{id}/api/system/update` 经透传到远程 (API Key 不要 2FA step-up), 202 `{"accepted":true}`;
+  远程安装后重启, 客户端轮询 `POST remotes/{id}/test` 直到 `version` 变化。远程不能自动更新时回 503 `update_unavailable`
+
+| 状态 | `code` | 何时 |
+| --- | --- | --- |
+| 422 | `invalid_two_factor_code` | 远程不认这个码 (远程原样回) |
+| 409 | `two_factor_not_enabled` | 远程没开 2FA; 终端在远程开启 2FA 前不开 |
+| 429 | `two_factor_locked_out` | 错码过多, 稍后再试 |
+| 403 | `remote_terminal_requires_two_factor_verification` | `terminal/*` 没有持有的会话, 或远程结束了它 |
+| 403 | `origin_mismatch` | WebSocket 的 `Origin` 不是本机守护进程 |
+| 502 | `remote_terminal_unsupported` | 远程版本没有 `auth/2fa/session`; 先系统更新 |
+| 502 | `remote_bad_reply` | 远程回了 201 却没有会话 |
+
+连接类错误同 §7 (`remote_unreachable`, `remote_tls_error`, `remote_unauthorized`, `remote_timeout`)。

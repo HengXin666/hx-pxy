@@ -13,8 +13,9 @@ HX-UI-Qt 再用, 不在这里拷贝 (`.agents/notes/implemented/feature/2026-12-
 - 页面: 概览 (速率图, 当前节点, 出口 IP, 接管开关, 配置, 数据面, 端口) / 代理 / 测试 / 配置 (订阅卡片, 增强层编辑, 从 Clash Verge 导入, 拖入文件或订阅链接) / 连接 / 拓扑 / 规则 /
   日志 / 设置 / 节点 (节点池与住宅渠道, 供应商) / 出口 (代理组, 出站网卡, 站点别名) / 中转 (代理服务的局域网开关与复制, 共享入口, 统一入口租户与槽位) / 服务器 (远程 hx-pxyd 的状态灯, 版本,
   数据面, 今日流量; HTTPS + API Key 或 SSH 隧道登记; 「切换到此服务器」把节点, 出口, 中转页换到远程, 顶部横幅「返回本机」,
-  远程时隐藏代理与流量两组); 页面第一次打开时才加载, 切换时淡入
-  (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8, 节点 9, 出口 10, 中转 11, 服务器 12)
+  远程时隐藏代理与流量两组; 每台远程可「系统更新」(确认后让它自装新版本, 轮询到版本号变化) 与「打开终端」) / 终端 (只在管理远程时出现:
+  远程的 shell, 先输入远程自己的 2FA 验证码, 断线自动重连回原目录, 见下文「远程终端」); 页面第一次打开时才加载, 切换时淡入
+  (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8, 节点 9, 出口 10, 中转 11, 服务器 12, 终端 13)
 - 关闭主窗口只是藏到托盘; 再次启动程序会唤起已有窗口 (单实例)
 
 ## 依赖
@@ -22,12 +23,13 @@ HX-UI-Qt 再用, 不在这里拷贝 (`.agents/notes/implemented/feature/2026-12-
 Arch Linux:
 
 ```sh
-sudo pacman -S --needed qt6-base qt6-declarative qt6-svg cmake ninja
+sudo pacman -S --needed qt6-base qt6-declarative qt6-svg qt6-websockets cmake ninja
 # CJK 与 emoji 节点名: noto-fonts-cjk noto-fonts-emoji
 ```
 
 Qt ≥ 6.8 (Arch 当前 6.12; CI / 本仓库开发容器是 Debian 的 6.8.2)。Debian/Ubuntu:
-`qt6-base-dev qt6-declarative-dev qml6-module-qtquick{,-controls,-layouts,-shapes,-window} qml6-module-qtqml-workerscript`。
+`qt6-base-dev qt6-declarative-dev qt6-websockets-dev qml6-module-qtquick{,-controls,-layouts,-shapes,-window} qml6-module-qtqml-workerscript`。
+Qt WebSockets 只给远程终端用 (守护进程唯一的双向流); CI 的 `install-qt-action` 里它是附加模块 `qtwebsockets`。
 
 ## 构建与运行
 
@@ -67,7 +69,10 @@ HX_PXY_URL=http://127.0.0.1:19190 HX_PXY_CLIENT_TOKEN_FILE=/tmp/hx-pxy-mock/clie
 `routing-rules`, `residential/*`); 新建与配置里的组同名的代理组回 422 `name_conflict`。`mock/relay.go` 模仿中转页的
 `listeners` (含共享入口成员与 Docker 入口), `settings`, `docker-access`, `/sub/<token>` 与 `entry/*`; 无认证的监听器开到局域网回 422。`mock/remotes.go` 模仿 `/api/v1/remotes`
 (三台远程: 在线, SSH 隧道, 版本过旧) 与它们的 `test`; 在线的远程把透传 `/remotes/{id}/api/...` 交给 mock 自己的服务端路由,
-其余回 502 `remote_unreachable`。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
+其余回 502 `remote_unreachable`。`mock/terminal.go` 模仿远程终端与系统更新: `remotes/{id}/terminal/session` 只认验证码
+`123456`, `terminal/ws` 是最小 RFC 6455 实现的假 shell (`pwd`, `cd`, `ls`, `echo`, `whoami`, `uname`, `clear`, 目录按远程保留),
+`POST /mock/terminal/drop` 断开所有终端连接, `POST /mock/terminal/reset` 忘掉会话, 目录与版本; 经透传 `POST system/update` 一秒后
+远程版本加一个补丁号。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
 
 ## 测试
 
@@ -95,7 +100,17 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `exit_page` | 出口页: 代理组的来源 / 串联 / 并联 / 检测文案, 成员换成节点名且刷新不丢, 新建与启停的请求体, 与配置重名本地拒绝, 站点别名与只改一项的请求体, 出站网卡; 住宅供应商与渠道的文案 |
 | `relay_page` | 中转页: 服务行 (组或钉死节点, 地址, 局域网开关为何锁定), 只改绑定地址的请求体, 无认证时本地拒绝且不发请求, 带分享凭据的 `export` / Docker / Clash 复制, 共享入口的用户名与只改绑定的设置体; 统一入口租户, 槽位, 新密码示例, 未启用 (404); 设了 mock 环境变量时对 mock 跑一遍局域网开关, Docker, 令牌重置, 换槽位 |
 | `remotes_page` | 服务器页: 远程行 (状态灯, 地址, 数据面, 今日流量, 掩码 Key, 行里不带 Key), 各失败 code 的文案, 添加表单的校验与请求体, 目标切换只把服务端页挪到 `/api/v1/remotes/{id}/api` 而登记留在本机, 本机令牌不发给远程; 设了 mock 环境变量时对 mock 跑测试, 切换, 经透传读中转页, 添加与删除; 设了 `HXPXY_REMOTES_URL` / `HXPXY_REMOTES_TOKEN_FILE` (真实 hx-pxyd 与它的 API Key, 已登记至少一台可达远程) 时切到真实远程并经守护进程列出节点 |
+| `remote_terminal` | 终端页: 行式渲染 (退格, `ESC[K` / `P` / `@` 等行编辑序列, Tab 只移光标, 颜色与 OSC 丢弃, 跨块的 UTF-8 与转义, 清屏, 通知行, 行数上限), WebSocket 地址, 状态与验证应答 → 输入验证码 / 失败 / 连接; 设了 mock 环境变量时对 mock 跑 错码 → 正确码, 命令与目录回报, 断线自动重连回原目录, 忘记会话后重新要码, 远程系统更新后版本 1.9.0 → 1.9.1 |
 | `backend_live` | 模式往返, 过期 revision 被拒并刷新, 选节点, 422 内联且不保存, 连接只在需要时订阅, 整组测速, 导入, 删除使用中配置被拒 |
+
+## 远程终端
+
+终端页是**行式**的, 不是终端仿真器 (`src/models/terminal_buffer.h`): 只把 shell 行编辑用到的 `\r`, 退格, Tab 与 `ESC[` C D G K P @,
+2J 作用在最后一行, 颜色, 标题, 光标寻址等转义一律丢弃, 所以 vim, top, less 这类全屏程序不显示 (用 SSH)。输入行按 Enter 整行发送;
+Tab 把已输入的部分连同制表符发给远程, 由远程 shell 补全并回显; Ctrl+C 发 `^C`, 空行时 Ctrl+D 发 EOF, ↑ ↓ 翻远程 shell 的历史;
+远程关闭回显 (密码提示) 时输入框变成密码框。验证码交给本机守护进程, 它向远程换会话并只在内存保管, 客户端始终只用本机令牌;
+断线后按 1 s 起翻倍到 15 s 退避重连, 每次先查状态, 会话过期就回到输入验证码。协议见 `docs/CLIENT_API.md` §7.4,
+取舍见 `.agents/notes/implemented/feature/2026-12-20-remote-terminal.md`。
 
 ## 截图 (界面检查)
 
@@ -104,7 +119,8 @@ HX_PXY_URL=... HX_PXY_CLIENT_TOKEN_FILE=... xvfb-run -a ./build/qt/hx-pxy-client
     --screenshot-dir shots --screenshot-all   # 可选 --screenshot-pages overview,proxies --screenshot-themes dark --screenshot-prefix x-
 ```
 
-`overview-hover` 把速率图的悬停提示钉住。
+`overview-hover` 把速率图的悬停提示钉住; `terminal-code` 与 `terminal` 先切换到第一台远程, 前者让守护进程忘掉 2FA 会话停在验证码,
+后者用 mock 的验证码 `123456` 打开并执行几条命令 (所以这两张只在 mock 上有意义)。
 用 `xvfb-run` (xcb + OpenGL, 无 GPU 时 Mesa llvmpipe), 别用 `QT_QPA_PLATFORM=offscreen`: 后者是软件场景图, 它画
 `Shape` (HX-UI-Qt 的每个 Icon) 时不按 Flickable / ListView 裁剪且留下残影, 截图底边会多出几个图标 (运行时会警告)。
 

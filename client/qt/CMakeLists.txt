@@ -11,7 +11,8 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # Qt 6.8 is the floor (Debian CI); the user's Arch desktop runs 6.12.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Qml Quick QuickControls2)
+# WebSockets: the remote terminal (docs/CLIENT_UNIFY.md §8 U6) is the daemon's only bidirectional stream.
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent WebSockets Qml Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.8)
 
 # HX-UI-Qt: the shared HX component library (AppWindow, Sidebar, Card, DataTable, HxUpdater, ...). Every
@@ -72,6 +73,8 @@ add_library(hxpxy_core STATIC
     src/core/server_entry.cpp src/core/server_entry.h
     src/models/remote_rows.cpp src/models/remote_rows.h
     src/core/server_remotes.cpp src/core/server_remotes.h
+    src/models/terminal_buffer.cpp src/models/terminal_buffer.h
+    src/core/remote_terminal.cpp src/core/remote_terminal.h
     src/core/exit_ip.cpp src/core/exit_ip.h
     src/tray/tray_icon_renderer.cpp src/tray/tray_icon_renderer.h
     src/desktop/plasmoid_installer.cpp src/desktop/plasmoid_installer.h
@@ -79,7 +82,7 @@ add_library(hxpxy_core STATIC
     src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h
 )
 target_include_directories(hxpxy_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(hxpxy_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent)
+target_link_libraries(hxpxy_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::WebSockets)
 target_compile_options(hxpxy_core PRIVATE -Wall -Wextra)
 # source builds find the KDE panel widget in the checkout; installs and the AppImage use share/hx-pxy-client/plasmoid
 target_compile_definitions(hxpxy_core PRIVATE HXPXY_SOURCE_PLASMOID="${CMAKE_CURRENT_SOURCE_DIR}/../plasmoid")
@@ -125,7 +128,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

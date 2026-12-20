@@ -88,6 +88,16 @@ type remoteHarness struct {
 
 func newRemoteHarness(t *testing.T) remoteHarness {
 	t.Helper()
+	double := &remoteDouble{release: make(chan struct{})}
+	h := newRemoteHarnessFor(t, double, 0)
+	h.double = double
+	return h
+}
+
+// newRemoteHarnessFor registers upstream as remote "tokyo" of a local daemon
+// whose server cuts ordinary requests after readTimeout (0: never).
+func newRemoteHarnessFor(t *testing.T, upstreamHandler http.Handler, readTimeout time.Duration) remoteHarness {
+	t.Helper()
 	database, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "hx.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -108,15 +118,16 @@ func newRemoteHarness(t *testing.T) remoteHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	local := httptest.NewServer(server.Handler())
+	local := httptest.NewUnstartedServer(server.Handler())
+	local.Config.ReadTimeout = readTimeout
+	local.Start()
 	t.Cleanup(local.Close)
-	double := &remoteDouble{release: make(chan struct{})}
-	upstream := httptest.NewServer(double)
+	upstream := httptest.NewServer(upstreamHandler)
 	t.Cleanup(upstream.Close)
 
 	created := doJSON(t, http.MethodPost, local.URL+RemotesPath,
 		fmt.Sprintf(`{"name":"tokyo","transport":"https","url":%q,"api_key":%q}`, upstream.URL, remoteTestKey), http.StatusCreated)
-	return remoteHarness{local: local, logs: logs, double: double, id: created["id"].(string)}
+	return remoteHarness{local: local, logs: logs, id: created["id"].(string)}
 }
 
 type lockedWriter struct {

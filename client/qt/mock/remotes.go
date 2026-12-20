@@ -137,6 +137,9 @@ func (s *server) remoteRoutes(m *http.ServeMux) {
 			writeErr(w, 502, "remote_unreachable", "remote is not reachable")
 			return
 		}
+		if s.remotePassthrough(w, q, q.PathValue("id"), q.PathValue("path")) {
+			return
+		}
 		forwarded := q.Clone(q.Context())
 		forwarded.URL.Path = serverPrefix + "/" + q.PathValue("path")
 		forwarded.URL.RawPath = ""

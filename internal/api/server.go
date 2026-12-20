@@ -378,6 +378,9 @@ type Server struct {
 	events *eventHub
 	// remotes registers remote daemons and forwards to them (remotes.go).
 	remotes RemoteService
+	// remoteSessions holds each remote's 2FA session for its terminal
+	// (remote_terminal.go).
+	remoteSessions remoteTerminalSessions
 }
 
 type errorResponse struct {
