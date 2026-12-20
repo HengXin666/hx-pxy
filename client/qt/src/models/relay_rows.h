@@ -60,4 +60,13 @@ QVariantMap slotRow(const QJsonObject &s, const Names &tenants);
 // Connection strings shown once after a tenant's secret is created or rotated.
 QStringList tenantExamples(const QString &tenant, const QString &secret, const QString &listen, const QJsonArray &pools);
 
+// The 新建 / 编辑租户 form of GET /api/v1/entry/tenants item `t` (empty: a new tenant on sub + subresi): id, version,
+// name, note, quota (GB, empty = unlimited), pools (of resi / subresi / sub / direct), groups ("a, b" or "*").
+// The secret is never part of it: the daemon returns it once on create and on rotate.
+QVariantMap tenantForm(const QJsonObject &t = {});
+// Why the form cannot be sent (the Web console's name pattern and pool rule), or empty.
+QString tenantProblem(const QVariantMap &form);
+// POST body for a new tenant; PUT body (version, pools, note, quota; the name is fixed) for an edit.
+QJsonObject tenantBody(const QVariantMap &form);
+
 }  // namespace relayrows

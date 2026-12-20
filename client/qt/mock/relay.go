@@ -145,6 +145,7 @@ func (s *server) relayRoutes(m *http.ServeMux, locked func(func(http.ResponseWri
 		writeJSON(w, r.settings)
 	}))
 	s.entryRoutes(m, locked)
+	s.relayEditRoutes(m, locked)
 }
 
 func (r *relay) dockerAccess(id string) obj {
@@ -201,6 +202,20 @@ func (s *server) entryRoutes(m *http.ServeMux, locked func(func(http.ResponseWri
 		}
 		if on, ok := body["enabled"].(bool); ok {
 			t["enabled"] = on
+		}
+		if body["pools"] != nil {
+			pools, msg := tenantPools(body["pools"])
+			if msg != "" {
+				writeErr(w, 422, "invalid_tenant", msg)
+				return
+			}
+			t["pools"] = pools
+		}
+		if note, ok := body["note"].(string); ok {
+			t["note"] = strings.TrimSpace(note)
+		}
+		if quota, ok := body["resi_quota_bytes"].(float64); ok {
+			t["resi_quota_bytes"] = max(int64(quota), 0)
 		}
 		t["version"] = t["version"].(int) + 1
 		out := obj{}

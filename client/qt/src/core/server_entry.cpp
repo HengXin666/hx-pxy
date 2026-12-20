@@ -174,3 +174,28 @@ void ServerEntry::switchSlot(const QString &slotId) {
                },
                false);
 }
+
+QVariantMap ServerEntry::tenantForm(const QString &tenantId) const {
+    return relayrows::tenantForm(tenantId.isEmpty() ? QJsonObject{} : m_raw.value(tenantId));
+}
+
+QString ServerEntry::tenantProblem(const QVariantMap &form) const { return relayrows::tenantProblem(form); }
+
+void ServerEntry::saveTenant(const QVariantMap &form) {
+    const QString problem = tenantProblem(form);
+    if (!problem.isEmpty()) return emit tenantSaved(false, problem);
+    const QString id = form.value("id").toString();
+    sync();
+    m_api->sendJson(id.isEmpty() ? "POST" : "PUT",
+                    id.isEmpty() ? QStringLiteral("/entry/tenants") : QStringLiteral("/entry/tenants/%1").arg(ApiClient::seg(id)),
+                    QJsonDocument(relayrows::tenantBody(form)), this,
+                    [this, id](const Reply &r) {
+                        emit tenantSaved(r.ok(), r.ok() ? QString() : errtext::forCode(r.code, r.message));
+                        if (!r.ok()) return;
+                        emit result(id.isEmpty() ? QStringLiteral("租户已创建") : QStringLiteral("租户已保存"), false);
+                        // a new tenant's secret comes back once, like a reset
+                        if (r.json().object().contains("secret")) applyRotated(r.json().object());
+                        refresh();
+                    },
+                    false);
+}
