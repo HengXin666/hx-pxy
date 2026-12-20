@@ -66,7 +66,7 @@ QStringList ScreenshotRunner::allShots() {
             "proxies-refused", "proxies-hidden", "profiles", "profiles-editor",
             "profiles-import", "connections", "rules", "rules-expanded", "logs", "settings", "settings-mid", "settings-about",
             "overview-hover", "topology", "tests", "tests-dialog",
-            "tests-menu", "proxies-testing", "proxies-groups", "connections-detail", "nodes"};
+            "tests-menu", "proxies-testing", "proxies-groups", "connections-detail", "nodes", "nodes-residential", "exit", "exit-dialog"};
 }
 
 void ScreenshotRunner::start() {

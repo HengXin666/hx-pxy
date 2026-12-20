@@ -11,7 +11,8 @@ HX-UI-Qt 再用, 不在这里拷贝 (`.agents/notes/implemented/feature/2026-12-
 - 托盘: 图标上每秒画上下行速率; 菜单切模式, 系统代理, TUN (不可用时写明原因), 每个手动组的节点,
   复制 `export http_proxy=...`, 「退出 (还原代理)」与「关闭界面」
 - 页面: 概览 (速率图, 当前节点, 出口 IP, 接管开关, 配置, 数据面, 端口) / 代理 / 测试 / 配置 (订阅卡片, 增强层编辑, 从 Clash Verge 导入, 拖入文件或订阅链接) / 连接 / 拓扑 / 规则 /
-  日志 / 设置; 页面第一次打开时才加载, 切换时淡入 (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8)
+  日志 / 设置 / 节点 (节点池与住宅渠道, 供应商) / 出口 (代理组, 出站网卡, 站点别名); 页面第一次打开时才加载, 切换时淡入
+  (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8, 节点 9, 出口 10)
 - 关闭主窗口只是藏到托盘; 再次启动程序会唤起已有窗口 (单实例)
 
 ## 依赖
@@ -50,16 +51,18 @@ cmake --build build/qt
 
 ## 对着 mock 开发
 
-`mock/mockserver.go` 是契约的内存实现 (只用标准库): 中文组与节点, 2000 条滚动的连接, 每秒流量, revision 与
+`mock/` 是契约的内存实现 (只用标准库): 中文组与节点, 2000 条滚动的连接, 每秒流量, revision 与
 409, 增强文本含 `INVALID` 时 422, 令牌鉴权。
 
 ```sh
-go run client/qt/mock/mockserver.go -addr 127.0.0.1:19190 -token-file /tmp/hx-pxy-mock/client-token &
+go run ./client/qt/mock -addr 127.0.0.1:19190 -token-file /tmp/hx-pxy-mock/client-token &
 HX_PXY_URL=http://127.0.0.1:19190 HX_PXY_CLIENT_TOKEN_FILE=/tmp/hx-pxy-mock/client-token ./build/qt/hx-pxy-client
 ```
 
 连接带 `inbound*` (TUN / 混合端口 / 共享入口) 与规则集; `/mock/geoip` (免令牌) 模仿 ip.sb, 用
-`HX_PXY_EXIT_IP_URL=http://127.0.0.1:19190/mock/geoip` 让概览的出口 IP 卡查它。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
+`HX_PXY_EXIT_IP_URL=http://127.0.0.1:19190/mock/geoip` 让概览的出口 IP 卡查它。 `mock/pool.go` 与 `pool_misc.go` 模仿
+节点页与出口页用的服务端路由 (`/api/v1/subscriptions`, `nodes`, `proxy-groups`, `dataplane/status`, `system/network/inspect`,
+`routing-rules`, `residential/*`); 新建与配置里的组同名的代理组回 422 `name_conflict`。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
 
 ## 测试
 
@@ -83,6 +86,8 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `topology` | 连接折成 入口 → 规则 → 代理组 → 出口, 连线求和, 入口按 TUN / 端口 / 监听器 / 进程命名, 三种度量, 只在可见且有变化时重建, 2000 条的耗时 |
 | `exit_ip` | 出口 IP 经混合端口 (本地 QTcpServer 作 HTTP 代理) 查询, ip.sb 与 ip-api 两种返回, 错误与超时, 打码 |
 | `site_test` | 测试页: 本地 QTcpServer 扮演服务器 / HTTP 代理 —— 可达, 拒绝, 超时, HEAD 405 退回 GET, 经代理, 无代理端口, 并发上限, 取消保留旧结果, 测试项的增删改排序与持久化 |
+| `server_nodes` | 节点池的行与原地刷新, SSH 表单生成的 inline 源 |
+| `exit_page` | 出口页: 代理组的来源 / 串联 / 并联 / 检测文案, 成员换成节点名且刷新不丢, 新建与启停的请求体, 与配置重名本地拒绝, 站点别名与只改一项的请求体, 出站网卡; 住宅供应商与渠道的文案 |
 | `backend_live` | 模式往返, 过期 revision 被拒并刷新, 选节点, 422 内联且不保存, 连接只在需要时订阅, 整组测速, 导入, 删除使用中配置被拒 |
 
 ## 截图 (界面检查)
@@ -176,6 +181,6 @@ src/daemon/   选后端与内置守护进程 (systemd --user / 脱离进程, 启
 packaging/    AppImage 构建脚本, AppRun, .desktop, bundle.lock, install-local.sh
 assets/icons/ 应用图标 (窗口, 托盘离线时, .desktop, .DirIcon)
 qml/          页面与组合视图 (通用组件来自 HX-UI-Qt)
-mock/         mockserver.go
+mock/         契约的内存实现 (go run ./client/qt/mock)
 tests/        Qt Test
 ```
