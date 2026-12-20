@@ -71,8 +71,10 @@ func (s *Service) SetSystemProxy(ctx context.Context, enabled bool, expected *ui
 
 // Startup reconciles the system proxy with the stored switch: a restore
 // record left behind while the switch is off is the trace of a crash and is
-// restored; a switch that is on is written again.
+// restored; a switch that is on is written again. It first warns once when
+// Clash Verge is still installed or running.
 func (s *Service) Startup(ctx context.Context) error {
+	s.warnForeignProxy(ctx)
 	if s.systemProxy == nil {
 		return nil
 	}
