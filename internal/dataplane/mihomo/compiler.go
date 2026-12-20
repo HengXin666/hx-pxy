@@ -44,7 +44,11 @@ type Endpoint struct {
 }
 
 type Compiled struct {
-	TUNDevice        string
+	TUNDevice string
+	// TUNWithheld is a client TUN the profile turns on but this document
+	// leaves off because a foreign TUN was up; the supervisor applies again
+	// once it is gone. See compiler_client.go.
+	TUNWithheld      bool
 	YAML             []byte
 	Endpoints        []Endpoint
 	ProxyCount       int
@@ -95,6 +99,15 @@ type Compiler struct {
 	// clientOptional keeps the server document running when the client
 	// layer cannot merge (server profile + HX_PXY_CLIENT_LAYER=1).
 	clientOptional bool
+	// foreignTUNs lists the up TUN devices that are not hx-pxy's own; the
+	// Manager sets it, nil skips the check. See compiler_client.go.
+	foreignTUNs func() []string
+}
+
+// idle reports a document that serves nothing: no listener, proxy or TUN.
+// The Manager runs no Mihomo for it.
+func (c Compiled) idle() bool {
+	return len(c.Endpoints) == 0 && c.ProxyCount == 0 && c.TUNDevice == ""
 }
 
 func NewCompiler(repository Repository, cipher Cipher) (*Compiler, error) {
@@ -127,7 +140,7 @@ func (c *Compiler) compile(ctx context.Context, hub EntryHub) (Compiled, error) 
 // source's document, which is how a client change is validated before it
 // is saved.
 func (c *Compiler) compileWith(ctx context.Context, hub EntryHub, clientOverride *clientprofile.Document) (Compiled, error) {
-	clientDocument, err := c.loadClientDocument(ctx, clientOverride)
+	clientDocument, _, err := c.loadClientDocument(ctx, clientOverride)
 	if err != nil {
 		return Compiled{}, err
 	}
