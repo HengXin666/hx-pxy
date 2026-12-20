@@ -50,6 +50,9 @@ type Status struct {
 	// PendingRestart names why the running Mihomo is replaced once its
 	// connections drain ("binary_updated"); empty otherwise. See drain.go.
 	PendingRestart string `json:"pending_restart,omitempty"`
+	// Conflicts are the ports another process held at the last Apply; the
+	// data plane serves without them (or on a moved client port). See ports.go.
+	Conflicts []PortConflict `json:"conflicts,omitempty"`
 }
 
 type Manager struct {
@@ -302,7 +305,25 @@ func (m *Manager) applyLocked(ctx context.Context) error {
 	return nil
 }
 
+// applyCompiledLocked first takes the ports other processes hold out of the
+// document, so one taken port never keeps the rest (TUN included) down and
+// the equal-document shortcut compares what is actually published.
 func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) error {
+	var conflicts []PortConflict
+	if m.available {
+		var err error
+		if compiled, conflicts, err = m.degradeTakenPortsLocked(compiled); err != nil {
+			return m.failLocked(err)
+		}
+	}
+	if err := m.publishCompiledLocked(ctx, compiled); err != nil {
+		return err
+	}
+	m.status.Conflicts = conflicts
+	return nil
+}
+
+func (m *Manager) publishCompiledLocked(ctx context.Context, compiled Compiled) error {
 	if m.status.Running && bytes.Equal(compiled.YAML, m.lastCompiled.YAML) {
 		m.status.ListenerCount = len(compiled.Endpoints)
 		m.status.ProxyCount = compiled.ProxyCount
@@ -331,9 +352,6 @@ func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) er
 		err := fmt.Errorf("%w: configure --mihomo or install mihomo", ErrUnavailable)
 		m.recordFailureLocked(err)
 		return err
-	}
-	if err := m.validateEndpointAvailabilityLocked(compiled.Endpoints); err != nil {
-		return m.failLocked(err)
 	}
 	if err := os.MkdirAll(m.runtimeDir, 0o700); err != nil {
 		return m.failLocked(fmt.Errorf("create mihomo runtime directory: %w", err))
@@ -426,6 +444,7 @@ func (m *Manager) Status() Status {
 	m.refreshProcessLocked()
 	result := m.status
 	result.ActiveListeners = append([]Endpoint(nil), m.status.ActiveListeners...)
+	result.Conflicts = append([]PortConflict(nil), m.status.Conflicts...)
 	return result
 }
 
@@ -577,13 +596,10 @@ func (m *Manager) waitReadyLocked(ctx context.Context, endpoints []Endpoint, pro
 			allReady = up == (tunDevice[0] != "")
 		}
 		for _, endpoint := range endpoints {
-			address := probeAddress(endpoint.BindAddress, endpoint.Port)
-			connection, err := net.DialTimeout("tcp", address, 250*time.Millisecond)
-			if err != nil {
+			if !m.endpointServedLocked(endpoint.BindAddress, endpoint.Port) {
 				allReady = false
 				break
 			}
-			_ = connection.Close()
 		}
 		if allReady && proxyCount > 0 {
 			connection, err := net.DialTimeout("unix", m.controllerSocket, 250*time.Millisecond)
@@ -605,41 +621,12 @@ func (m *Manager) waitReadyLocked(ctx context.Context, endpoints []Endpoint, pro
 	return errors.New("mihomo listeners or managed TUN did not become ready (TUN requires /dev/net/tun and CAP_NET_ADMIN)")
 }
 
-// validateEndpointAvailabilityLocked catches a port owned by another process
-// before publishing a configuration that Mihomo cannot fully bind. Existing
-// endpoints from the currently managed configuration are exempt so a normal
-// reload can keep them in place, and ports already owned by OUR managed
-// config at any bind address are exempt too: changing a listener from
-// 127.0.0.1:32822 to 0.0.0.0:32822 releases the old address during the
-// upcoming reload, so probing the new address while the old listener is still
-// bound would spuriously fail. The reload itself still enforces the bind and
-// rolls back on failure.
-func (m *Manager) validateEndpointAvailabilityLocked(endpoints []Endpoint) error {
-	reserved := m.currentEndpointKeysLocked()
-	managedPorts := m.currentManagedPortsLocked()
-	for _, endpoint := range endpoints {
-		key := endpointKey(endpoint.BindAddress, endpoint.Port)
-		if _, alreadyManaged := reserved[key]; alreadyManaged {
-			continue
-		}
-		if _, ours := managedPorts[endpoint.Port]; ours {
-			continue
-		}
-		address := net.JoinHostPort(strings.TrimSpace(endpoint.BindAddress), strconv.Itoa(endpoint.Port))
-		probe, err := net.Listen("tcp", address)
-		if err != nil {
-			return fmt.Errorf("Mihomo listener %s is unavailable: %w", address, err)
-		}
-		_ = probe.Close()
-	}
-	return nil
-}
-
 // currentManagedPortsLocked returns the ports currently expected to be owned
 // by our own data plane: the last compiled config and, for a Mihomo this
 // Manager did not start, the last active file. Used by
-// validateEndpointAvailabilityLocked to allow same-port bind-address
-// transitions.
+// degradeTakenPortsLocked to allow same-port bind-address transitions:
+// changing 127.0.0.1:32822 to 0.0.0.0:32822 releases the old address during
+// the reload, which itself still enforces the bind and rolls back on failure.
 func (m *Manager) currentManagedPortsLocked() map[int]struct{} {
 	ports := make(map[int]struct{})
 	for _, endpoint := range m.currentEndpointsLocked() {
