@@ -216,12 +216,13 @@ func TestSupervisorReappliesWhenTheForeignTUNGoesAway(t *testing.T) {
 	}})
 	foreign := []string{"Mihomo"}
 	manager.compiler.foreignTUNs = func() []string { return foreign }
+	manager.compiler.tunCapable = func() bool { return true }
 	ctx := context.Background()
 	if err := manager.Apply(ctx); err != nil {
 		t.Fatalf("Apply() with a foreign TUN up = %v", err)
 	}
-	if status := manager.Status(); !status.Running {
-		t.Fatalf("status = %+v, want running without the TUN", status)
+	if status := manager.Status(); !status.Running || status.TUNWithheld != clientprofile.TUNReasonForeignTUN {
+		t.Fatalf("status = %+v, want running without the TUN, withheld foreign_tun", status)
 	}
 
 	applied := reads
