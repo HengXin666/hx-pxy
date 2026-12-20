@@ -9,7 +9,7 @@
         "License": "MIT",
         "Name": "HX-Pxy Speed",
         "Name[zh_CN]": "HX-Pxy 网速",
-        "Version": "0.3.10",
+        "Version": "0.3.11",
         "Website": "https://github.com/HengXin666/hx-pxy"
     },
     "KPackageStructure": "Plasma/Applet",

@@ -50,7 +50,9 @@ func TestFreshRulesGoLastBeforeMatch(t *testing.T) {
 			fastest = entry.(map[string]any)
 		}
 	}
-	if fastest == nil || fastest["type"] != "url-test" || fastest["hidden"] != true || fastest["include-all"] != true {
+	if fastest == nil || fastest["type"] != "url-test" || fastest["hidden"] != true ||
+		fastest["include-all"] != nil || fastest["include-all-providers"] != true ||
+		strings.Join(toStringList(fastest["proxies"]), "|") != "香港01" {
 		t.Fatalf("fetch group = %v", fastest)
 	}
 	if got["geo-auto-update"] != true || got["geox-url"] == nil {
