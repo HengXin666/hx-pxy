@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"net"
 	"os"
-	"sort"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 )
@@ -16,8 +14,10 @@ const capNetAdmin = 12
 
 // TUNAvailability answers whether the client TUN can be turned on: Mihomo
 // must hold CAP_NET_ADMIN (file capability, or the daemon runs as root and
-// so does its child), and no other TUN device may be up, since two TUNs
-// fighting over routes is the loop docs/CLIENT.md exists to remove.
+// so does its child), and no other TUN device may take over the default
+// route, since two TUNs fighting over routes is the loop docs/CLIENT.md
+// exists to remove. A TUN that routes only some networks (Tailscale without
+// an exit node, a split OpenVPN) coexists.
 func (m *Manager) TUNAvailability(ctx context.Context) clientprofile.TUNAvailability {
 	availability := m.tunAvailability(ctx)
 	availability.BypassReason = m.bypass.currentReason()
@@ -25,7 +25,11 @@ func (m *Manager) TUNAvailability(ctx context.Context) clientprofile.TUNAvailabi
 }
 
 func (m *Manager) tunAvailability(_ context.Context) clientprofile.TUNAvailability {
-	if foreign := liveForeignTUNs(); len(foreign) > 0 {
+	foreignTUNs := m.compiler.foreignTUNs
+	if foreignTUNs == nil {
+		foreignTUNs = liveForeignTUNs
+	}
+	if foreign := foreignTUNs(); len(foreign) > 0 {
 		return clientprofile.TUNAvailability{Reason: clientprofile.TUNReasonForeignTUN, Foreign: foreign}
 	}
 	// mihomoCanCreateTUN reads only fields fixed by NewManager: no m.mu,
@@ -49,29 +53,11 @@ func (m *Manager) mihomoCanCreateTUN() bool {
 	return m.available && binaryHasCapability(m.binary, capNetAdmin)
 }
 
-// liveForeignTUNs lists the foreign TUN devices up on this host now.
+// liveForeignTUNs lists the TUN devices up on this host now that take over
+// the default route; a TUN that only routes some networks (tailscale0)
+// coexists with ours and is not listed.
 func liveForeignTUNs() []string {
-	devices, err := net.Interfaces()
-	if err != nil {
-		return nil
-	}
-	return foreignTUNDevices(linuxSysClassNet, devices)
-}
-
-// foreignTUNDevices lists the up TUN devices other than hx-pxy's own, by the
-// same sysfs test tunDevicePresent uses.
-func foreignTUNDevices(sysClassNet string, devices []net.Interface) []string {
-	names := make([]string, 0)
-	for _, device := range devices {
-		if device.Name == managedTUNDevice {
-			continue
-		}
-		if tunDevicePresent(sysClassNet, []net.Interface{device}) {
-			names = append(names, device.Name)
-		}
-	}
-	sort.Strings(names)
-	return names
+	return liveHostTUNs().conflicting()
 }
 
 // binaryHasCapability reads the security.capability extended attribute,

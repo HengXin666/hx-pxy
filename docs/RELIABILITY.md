@@ -420,7 +420,9 @@ readiness 和失败回滚仍全部由安装器执行。非 systemd 本地开发�
 
 ### 8.5 数据面回环与资源边界
 
-- 宿主机存在 TUN 设备时，受管 Mihomo 默认读取 Linux 主路由表的默认出口 (含 Wi-Fi)，并通过全局 `interface-name` 绑定真实网卡，避免上游拨号重新进入 Clash / Mihomo TUN；没有 TUN 时不绑定。
+- 宿主机存在外来 TUN 设备时，受管 Mihomo 默认读取 Linux 主路由表的默认出口 (含 Wi-Fi)，并通过全局 `interface-name` 绑定真实网卡，避免上游拨号重新进入 Clash / Mihomo TUN；没有外来 TUN 时不绑定。hx-pxy 自己的 `hx-pxy-tun` 不算外来：它的 `auto-detect-interface` 即时跟随默认网卡，钉死网卡反而让切换网络后最多 10 秒出站失败并触发一次整份 Apply (#51 R10)。
+- 外来 TUN 只指接管默认路由的 TUN：它出口的路由在 main 或某条 `ip rule` 查询的表里覆盖 IPv4 或 IPv6 全球单播空间至少一半 (0/0、OpenVPN def1、Mihomo/Verge、Tailscale exit node)。只路由部分网段的 TUN (Tailscale 无 exit node、分流 VPN) 与客户端 TUN 共存，其网段并入 `route-exclude-address`，出口 `auto` 也不因它绑定网卡；路由读不到时一律按冲突处理 (#51 R12)。
+- 客户端 TUN 不整块替换 profile 的 `tun`：只覆盖 hx-pxy 必须拥有的键 (`enable`、`device`、`auto-route`、`auto-detect-interface`、`iproute2-*`)，`exclude-*` 与 `route-exclude-address` 取并集，其余 (`mtu`、`stack`、`inet6-address` 等) 沿用 profile；profile 没写 MTU 时用 1500，不落到 sing-tun 的 9000 (#51 R18)。
 - `HX_PXY_MIHOMO_EGRESS_INTERFACE` 可指定网卡；有 TUN 时只有显式设置 `off` 才允许数据面跟随宿主机策略路由。
 - 编译候选配置时拒绝上游节点直接指向同地址、同端口的受管 Listener。
 - Mihomo 默认 `GOMAXPROCS` 不超过 4，可通过 `HX_PXY_MIHOMO_MAX_PROCS` 调整，避免异常连接风暴占满全部 CPU 核。

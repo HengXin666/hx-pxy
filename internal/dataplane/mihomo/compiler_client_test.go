@@ -5,9 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"net"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -211,25 +208,6 @@ func TestCapabilityPermitted(t *testing.T) {
 	binary.LittleEndian.PutUint32(raw[4:8], 1<<13)
 	if capabilityPermitted(raw, capNetAdmin) || capabilityPermitted(raw[:8], capNetAdmin) {
 		t.Fatal("capability reported without the bit")
-	}
-}
-
-func TestForeignTUNDevicesExcludesOwnDevice(t *testing.T) {
-	root := t.TempDir()
-	for _, name := range []string{"Meta", managedTUNDevice, "wlo1"} {
-		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if name != "wlo1" {
-			if err := os.WriteFile(filepath.Join(root, name, "tun_flags"), []byte("0x1001\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	up := net.FlagUp
-	foreign := foreignTUNDevices(root, []net.Interface{{Name: "wlo1", Flags: up}, {Name: managedTUNDevice, Flags: up}, {Name: "Meta", Flags: up}})
-	if strings.Join(foreign, ",") != "Meta" {
-		t.Fatalf("foreign = %v", foreign)
 	}
 }
 
