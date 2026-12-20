@@ -45,9 +45,17 @@ kill -9 后       7890=0        <- 端口真的没了
    进程在但端口没起 (配置错误/端口占用) 同样是故障 —— `listenersReadyLocked`
    逐个拨 active 监听端口。只判句柄会漏掉这类半死状态。
 
-2. **没有 active config 时不拉起**
-   `status.ActiveConfig == ""` 时直接返回: 首次 Apply 前没有可用配置,
-   强行拉起只会起一个空壳。交给正常 Apply 流程。
+2. **没有被 Apply 接受过的配置时不拉起, 而是重做 Apply**
+   判据是 `lastCompiled.YAML == nil` (原来的 `status.ActiveConfig == ""` 恒为假,
+   NewManager 就填了路径)。此时磁盘上的 active.yaml 是上一次运行留下的,
+   拉起它等于跑旧配置。上次 Apply 失败 (`State == "failed"`) 就由看护重做完整
+   Apply (重新编译, 客户端层, entry, 成员记录都走一遍), 计入熔断窗口。
+
+4. **在跑且端口在听就记为 running**
+   拉起后 `waitReadyLocked` 通过, 或某次检查发现进程在且端口在听而
+   `status.Running` 为假, 就置 `Running=true, State="running"`, 清 `LastError`。
+   控制器调用 (`controllerCall`, `TrafficSnapshot`, `ReadGroup` ...) 都先看
+   `status.Running`, 不置它数据面就永远被当成没运行。
 
 3. **熔断: 10 分钟内 5 次放弃**
    崩溃循环必须停 —— 达上限后写 `status.LastError` 交给人看, 不做无界重试
@@ -60,11 +68,21 @@ kill -9 后       7890=0        <- 端口真的没了
   **配置没加载完、端口根本没起** —— 7890 变 0。
   修法: 只记 `status.PID`, 运行状态一律以端口拨号为准。
 
+- **看护拉起后忘了置 `Running=true`** (2026-12-20, #48 修): `startLocked` 不置 Running
+  是对的, 但看护随后只在 "进程在且端口在听" 时 return, 没有任何地方再置它。
+  实机: hx-pxyd 启动时 Clash 占着 12333, 首次 Apply 失败; 15s 后看护用旧
+  active.yaml 拉起 mihomo, 端口全起, 但 `dataplane.running=false` 永不自愈,
+  每分钟 "collect Mihomo traffic snapshot: mihomo is not running"。
+  回归测试: `supervisor_test.go`。
+- **熔断覆盖原因**: 熔断时的 LastError 保留最后一次失败原因, 只在刚熔断时写一次。
+
 ## Consequences
 
 - 数据面进程退出/端口消失后最长 15s 自动恢复, 不再需要人工发现与重启。
 - 外部托管的 mihomo (`WithExternalProcess`) 不归本进程管, 看护直接跳过。
-- 看护只复用 active 配置, **不会**自行改配置 —— 配置正确性仍由 Apply 负责。
+- 已有被接受的配置时, 看护只复用 active 配置, 不自行改配置; 还没有时它重做的是
+  Apply 本身, 配置正确性仍由 Apply 负责。
+- 端口冲突一直不消失时, 10 分钟内最多重做 5 次 Apply, 之后等窗口滑出再试。
 
 ## Alternatives considered
 

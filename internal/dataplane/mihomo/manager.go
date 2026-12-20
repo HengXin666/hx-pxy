@@ -250,6 +250,12 @@ func NewManager(
 func (m *Manager) Apply(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.applyLocked(ctx)
+}
+
+// applyLocked compiles the desired state and publishes it; the supervisor
+// calls it too, to retry an Apply that never got a configuration accepted.
+func (m *Manager) applyLocked(ctx context.Context) error {
 	m.refreshProcessLocked()
 
 	compiled, err := m.compiler.Compile(ctx)
@@ -478,8 +484,9 @@ func (m *Manager) startLocked(configPath string) error {
 	m.process = item
 	// 立刻记 PID, 别等 refreshProcessLocked —— 否则拉起后的日志/状态里 PID 恒为 0,
 	// 排障时看不出"换了哪个进程"。
-	// 只记 PID, 不动 Running/State: 那两者的判据是"端口真的在听", 由看护的
-	// listenersReadyLocked 判定; 这里提前置 true 会让看护误以为已恢复而不再处理。
+	// 只记 PID, 不动 Running/State: 那两者的判据是"端口真的在听", 由调用方
+	// (Apply 的 waitReadyLocked, 看护的 markServingLocked) 判定; 这里提前置 true
+	// 会让看护误以为已恢复而不再处理。
 	m.status.PID = command.Process.Pid
 	go func() {
 		err := command.Wait()
