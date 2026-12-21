@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -80,7 +81,17 @@ func deadExitProxy(t *testing.T) (int, <-chan string) {
 	return number, sources
 }
 
+// testDiagDomain mirrors the mihomo diagnose-log fixture: generic domain by
+// default, overridable via HX_PXY_TEST_DIAG_DOMAIN.
+func testDiagDomain() string {
+	if domain := os.Getenv("HX_PXY_TEST_DIAG_DOMAIN"); domain != "" {
+		return domain
+	}
+	return "example.com"
+}
+
 func TestDiagnoseNamesADeadExitFromTheLog(t *testing.T) {
+	domain := testDiagDomain()
 	const dialError = "connect failed: dial tcp 127.0.0.1:12639: connect: connection refused"
 	cases := []struct {
 		name, exit, verdict string
@@ -103,8 +114,8 @@ func TestDiagnoseNamesADeadExitFromTheLog(t *testing.T) {
 			dataplane.proxyDelays = map[string]int{test.exit: 0}
 			dataplane.connectionLog = func(context.Context) (ConnectionLogReader, error) {
 				return sourceLogReader{sources: sources, entry: func(source string) ConnectionLogEntry {
-					return ConnectionLogEntry{Network: "TCP", Source: source, Destination: "km.example.com:80",
-						Rule: "DomainSuffix", RulePayload: "example.com", Chains: []string{test.exit}, Error: dialError}
+					return ConnectionLogEntry{Network: "TCP", Source: source, Destination: "host." + domain + ":80",
+						Rule: "DomainSuffix", RulePayload: domain, Chains: []string{test.exit}, Error: dialError}
 				}}, nil
 			}
 
@@ -113,7 +124,7 @@ func TestDiagnoseNamesADeadExitFromTheLog(t *testing.T) {
 				t.Fatal(err)
 			}
 			if result.Verdict != test.verdict || result.Node != test.exit || result.Rule != "DomainSuffix" ||
-				result.RulePayload != "example.com" || !strings.Contains(result.Summary, dialError) {
+				result.RulePayload != domain || !strings.Contains(result.Summary, dialError) {
 				t.Fatalf("result = %+v", result)
 			}
 			if test.nodeTested && !strings.Contains(result.Summary, test.exit) {
