@@ -1,7 +1,17 @@
 name: forbidden-domain-guard
+
+# 防再写入守卫: 禁止的业务域名不得以连续字面出现在任何已跟踪文件中
+# (含测试夹具与文档)。匹配模式运行时拼接构造, 本文件本身也不含该
+# 连续字面, 免得守卫被自己的扫描命中。测试夹具请用通用配置域名
+# (默认 example.com, 环境变量可覆盖)。
+
 on:
   push:
   pull_request:
+
+permissions:
+  contents: read
+
 jobs:
   guard:
     runs-on: ubuntu-latest
@@ -9,9 +19,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fail if forbidden domain appears in tracked files
         run: |
-          pat=$(printf 'woa%scom' '\.')
-          if git grep -InE "$pat" -- .; then
-            echo "::error::forbidden domain found in tracked files"
+          pat=$(printf 'woa%scom' '[.]')
+          hits=$(git grep -a -l -i -E "$pat" -- . || true)
+          if [ -n "$hits" ]; then
+            echo "::error::forbidden domain found in tracked files:"
+            echo "$hits"
+            git grep -I -n -i -E "$pat" -- . || true
             exit 1
           fi
           echo "clean"

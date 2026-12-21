@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -14,16 +15,28 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 )
 
+// testDiagDomain is the fixture domain for the diagnose-log cases: generic
+// by default, overridable via HX_PXY_TEST_DIAG_DOMAIN so tests never
+// hard-code a business domain.
+func testDiagDomain() string {
+	if domain := os.Getenv("HX_PXY_TEST_DIAG_DOMAIN"); domain != "" {
+		return domain
+	}
+	return "example.com"
+}
+
 // The fixtures are Mihomo's own formats (tunnel/tunnel.go logMetadata and
 // logMetadataErr, Metadata.SourceDetail, Chain.String).
 func TestParseConnectionLogLine(t *testing.T) {
+	domain := testDiagDomain()
+	host := "host." + domain
 	cases := []struct {
 		line string
 		want clientprofile.ConnectionLogEntry
 	}{
-		{"[TCP] 127.0.0.1:54321(hx-pxyd) --> km.example.com:443 match DomainSuffix(example.com) using IOA-VM",
-			clientprofile.ConnectionLogEntry{Network: "TCP", Source: "127.0.0.1:54321", Destination: "km.example.com:443",
-				Rule: "DomainSuffix", RulePayload: "example.com", Chains: []string{"IOA-VM"}}},
+		{"[TCP] 127.0.0.1:54321(hx-pxyd) --> " + host + ":443 match DomainSuffix(" + domain + ") using IOA-VM",
+			clientprofile.ConnectionLogEntry{Network: "TCP", Source: "127.0.0.1:54321", Destination: host + ":443",
+				Rule: "DomainSuffix", RulePayload: domain, Chains: []string{"IOA-VM"}}},
 		{"[TCP] 127.0.0.1:54321(Google Chrome, uid=1000) --> a.example:443 match RuleSet(proxy) using 节点选择[[HK] 香港 01]",
 			clientprofile.ConnectionLogEntry{Network: "TCP", Source: "127.0.0.1:54321", Destination: "a.example:443",
 				Rule: "RuleSet", RulePayload: "proxy", Chains: []string{"[HK] 香港 01", "节点选择"}}},
@@ -37,9 +50,9 @@ func TestParseConnectionLogLine(t *testing.T) {
 			clientprofile.ConnectionLogEntry{Network: "TCP", Source: "127.0.0.1:1", Destination: "a.example:443", Chains: []string{"GLOBAL"}}},
 		{"[TCP] 127.0.0.1:1 --> a.example:443 doesn't match any rule using DIRECT",
 			clientprofile.ConnectionLogEntry{Network: "TCP", Source: "127.0.0.1:1", Destination: "a.example:443", Chains: []string{"DIRECT"}}},
-		{"[TCP] dial IOA-VM (match DomainSuffix/example.com) 127.0.0.1:54321(hx-pxyd) --> km.example.com:443 error: EOF",
-			clientprofile.ConnectionLogEntry{Network: "TCP", Source: "127.0.0.1:54321", Destination: "km.example.com:443",
-				Rule: "DomainSuffix", RulePayload: "example.com", Chains: []string{"IOA-VM"}, Error: "EOF"}},
+		{"[TCP] dial IOA-VM (match DomainSuffix/" + domain + ") 127.0.0.1:54321(hx-pxyd) --> " + host + ":443 error: EOF",
+			clientprofile.ConnectionLogEntry{Network: "TCP", Source: "127.0.0.1:54321", Destination: host + ":443",
+				Rule: "DomainSuffix", RulePayload: domain, Chains: []string{"IOA-VM"}, Error: "EOF"}},
 		{"[TCP] dial 节点 选择 (match IPCIDR/10.0.0.0/8) 127.0.0.1:2(hx-pxyd, uid=1000) --> 10.1.2.3:443 error: dial tcp 1.2.3.4:443: i/o timeout",
 			clientprofile.ConnectionLogEntry{Network: "TCP", Source: "127.0.0.1:2", Destination: "10.1.2.3:443",
 				Rule: "IPCIDR", RulePayload: "10.0.0.0/8", Chains: []string{"节点 选择"}, Error: "dial tcp 1.2.3.4:443: i/o timeout"}},
@@ -58,7 +71,7 @@ func TestParseConnectionLogLine(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		"[DNS] km.example.com --> 10.0.0.1",
+		"[DNS] " + host + " --> 10.0.0.1",
 		"[Metadata] parse failed: proxy x not found",
 		"[TCP] 127.0.0.1:1 --> a.example:443",
 		"[TCP] dial IOA-VM 127.0.0.1:1 --> a.example:443",
@@ -71,6 +84,8 @@ func TestParseConnectionLogLine(t *testing.T) {
 }
 
 func TestOpenConnectionLogReadsConnectionLinesAtInfo(t *testing.T) {
+	domain := testDiagDomain()
+	host := "host." + domain
 	socketPath := filepath.Join(t.TempDir(), "controller.sock")
 	listener, err := net.Listen("unix", socketPath)
 	if err != nil {
@@ -87,8 +102,8 @@ func TestOpenConnectionLogReadsConnectionLinesAtInfo(t *testing.T) {
 		}
 		defer connection.CloseNow()
 		for _, frame := range []string{
-			`{"type":"info","payload":"[DNS] km.example.com --> 10.0.0.1"}`,
-			`{"type":"warning","payload":"[TCP] dial IOA-VM (match DomainSuffix/example.com) 127.0.0.1:54321(hx-pxyd) --> km.example.com:443 error: EOF"}`,
+			`{"type":"info","payload":"[DNS] ` + host + ` --> 10.0.0.1"}`,
+			`{"type":"warning","payload":"[TCP] dial IOA-VM (match DomainSuffix/` + domain + `) 127.0.0.1:54321(hx-pxyd) --> ` + host + `:443 error: EOF"}`,
 		} {
 			_ = connection.Write(request.Context(), websocket.MessageText, []byte(frame))
 		}

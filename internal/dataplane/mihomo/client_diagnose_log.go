@@ -18,11 +18,11 @@ import (
 // diagnose_log.go). Mihomo's tunnel (tunnel/tunnel.go, logMetadata and
 // logMetadataErr) writes one of these per connection:
 //
-//	[TCP] 127.0.0.1:54321(hx-pxyd) --> km.example.com:443 match DomainSuffix(example.com) using IOA-VM
+//	[TCP] 127.0.0.1:54321(hx-pxyd) --> host.example.com:443 match DomainSuffix(example.com) using IOA-VM
 //	[TCP] 127.0.0.1:54321 --> a.example:443 match RuleSet(proxy) using 节点选择[hk01]
 //	[TCP] 127.0.0.1:54321 --> a.example:443 using GLOBAL
 //	[TCP] 127.0.0.1:54321 --> a.example:443 doesn't match any rule using DIRECT
-//	[TCP] dial IOA-VM (match DomainSuffix/example.com) 127.0.0.1:54321(hx-pxyd) --> km.example.com:443 error: EOF
+//	[TCP] dial IOA-VM (match DomainSuffix/example.com) 127.0.0.1:54321(hx-pxyd) --> host.example.com:443 error: EOF
 //	[TCP] dial DIRECT 127.0.0.1:54321 --> a.example:443 error: connect: connection refused
 //
 // The match line comes only after the dial succeeded, so a dead exit leaves
