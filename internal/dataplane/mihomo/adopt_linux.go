@@ -18,21 +18,47 @@ import (
 
 // processStartTime reads field 22 (starttime) of /proc/<pid>/stat.
 func processStartTime(pid int) (uint64, error) {
+	_, startTime, err := processStat(pid)
+	return startTime, err
+}
+
+// processStat reads state (field 3) and starttime (field 22) of
+// /proc/<pid>/stat. Both stay readable for a non-dumpable process.
+func processStat(pid int) (byte, uint64, error) {
 	content, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	// comm (field 2) may hold spaces and parentheses; fields resume after the last ')'.
 	end := bytes.LastIndexByte(content, ')')
 	if end < 0 {
-		return 0, errors.New("malformed /proc stat")
+		return 0, 0, errors.New("malformed /proc stat")
 	}
 	fields := strings.Fields(string(content[end+1:]))
 	// fields[0] is field 3 (state), so field 22 is fields[19].
-	if len(fields) < 20 {
-		return 0, errors.New("short /proc stat")
+	if len(fields) < 20 || fields[0] == "" {
+		return 0, 0, errors.New("short /proc stat")
 	}
-	return strconv.ParseUint(fields[19], 10, 64)
+	startTime, err := strconv.ParseUint(fields[19], 10, 64)
+	return fields[0][0], startTime, err
+}
+
+// processLive reports whether pid is still the process that started at
+// startTime and has not exited: a zombie waiting for its parent's wait no
+// longer serves anything and must not be signalled or waited for.
+func processLive(pid int, startTime uint64) bool {
+	state, current, err := processStat(pid)
+	return err == nil && current == startTime && state != 'Z' && state != 'X'
+}
+
+// processCommandLine is /proc/<pid>/cmdline split on NUL; it stays readable
+// for a non-dumpable process, unlike /proc/<pid>/exe.
+func processCommandLine(pid int) ([]string, error) {
+	content, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(strings.TrimRight(string(content), "\x00"), "\x00"), nil
 }
 
 // processExecutable resolves /proc/<pid>/exe; deleted is true when the file
@@ -46,49 +72,51 @@ func processExecutable(pid int) (string, bool, error) {
 	return trimmed, deleted, nil
 }
 
-// findMihomoServing scans /proc for a Mihomo started as
+// findMihomosServing scans /proc for every Mihomo started as
 // `mihomo -d <runtimeDir> -f <activePath>`; validation runs (-t) and other
-// configs do not match.
-func findMihomoServing(runtimeDir, activePath string) (processRecord, bool, bool) {
+// configs do not match. A Mihomo with file capabilities (setcap for TUN) is
+// not dumpable, so its /proc/<pid>/exe is unreadable: it is then known by its
+// comm and argv[0], and deleted is reported false.
+func findMihomosServing(runtimeDir, activePath string) []servingProcess {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
-		return processRecord{}, false, false
+		return nil
 	}
+	var found []servingProcess
 	for _, entry := range entries {
 		pid, err := strconv.Atoi(entry.Name())
 		if err != nil || pid == os.Getpid() {
 			continue
 		}
-		content, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "cmdline"))
-		if err != nil || !servesRuntime(strings.Split(strings.TrimRight(string(content), "\x00"), "\x00"), runtimeDir, activePath) {
+		args, err := processCommandLine(pid)
+		if err != nil || !servesRuntime(args, runtimeDir, activePath) {
 			continue
 		}
 		exe, deleted, err := processExecutable(pid)
-		if err != nil || !strings.Contains(strings.ToLower(filepath.Base(exe)), "mihomo") {
-			continue
-		}
-		startTime, err := processStartTime(pid)
 		if err != nil {
+			exe, deleted = commandBinary(args), false
+		}
+		if !strings.Contains(strings.ToLower(filepath.Base(exe)), "mihomo") {
 			continue
 		}
-		return processRecord{PID: pid, StartTime: startTime, Binary: exe, Config: activePath}, deleted, true
+		state, startTime, err := processStat(pid)
+		if err != nil || state == 'Z' || state == 'X' {
+			continue
+		}
+		found = append(found, servingProcess{
+			record:  processRecord{PID: pid, StartTime: startTime, Binary: exe, Config: activePath},
+			deleted: deleted,
+		})
 	}
-	return processRecord{}, false, false
+	return found
 }
 
-func servesRuntime(args []string, runtimeDir, activePath string) bool {
-	directory, config := "", ""
-	for index := 1; index+1 < len(args); index++ {
-		switch args[index] {
-		case "-t":
-			return false
-		case "-d":
-			directory = args[index+1]
-		case "-f":
-			config = args[index+1]
-		}
+// commandBinary is argv[0] resolved, which is the binary hx-pxyd started.
+func commandBinary(args []string) string {
+	if len(args) == 0 || args[0] == "" {
+		return ""
 	}
-	return directory == runtimeDir && config == activePath
+	return resolvedExecutable(args[0])
 }
 
 // watchExit feeds done when the process exits. The pidfd works for a process

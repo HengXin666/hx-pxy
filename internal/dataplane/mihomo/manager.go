@@ -51,6 +51,9 @@ type Status struct {
 	// PendingRestart names why the running Mihomo is replaced once its
 	// connections drain ("binary_updated"); empty otherwise. See drain.go.
 	PendingRestart string `json:"pending_restart,omitempty"`
+	// DrainingPIDs are the other Mihomo of this runtime directory still
+	// serving old connections until their deadline; see drain_owner.go.
+	DrainingPIDs []int `json:"draining_pids,omitempty"`
 	// Conflicts are the ports another process held at the last Apply; the
 	// data plane serves without them (or on a moved client port). See ports.go.
 	Conflicts []PortConflict `json:"conflicts,omitempty"`
@@ -93,6 +96,9 @@ type Manager struct {
 	logRotatedAt time.Time
 	// drain is the pending replacement of an adopted Mihomo; see drain.go.
 	drain drainState
+	// draining is every other live Mihomo of this runtime directory, owned
+	// until it exits or its deadline passes; see drain_owner.go.
+	draining []drainingRecord
 	// sup 是数据面看护的运行态; nil 表示未启用。所有者是本 Manager。
 	sup *supervisor
 	// withheld is the Docker companion entries the running document leaves
@@ -309,6 +315,7 @@ func (m *Manager) applyLocked(ctx context.Context) error {
 
 func (m *Manager) applyDesiredLocked(ctx context.Context) error {
 	m.refreshProcessLocked()
+	m.reapDrainingLocked(time.Now(), false)
 	m.rotateLogLocked()
 
 	compiled, err := m.compiler.Compile(ctx)
@@ -477,7 +484,8 @@ func (m *Manager) publishCompiledLocked(ctx context.Context, compiled Compiled) 
 }
 
 // Close stops supervising the data plane. Mihomo keeps running so the next
-// hx-pxyd adopts it with every connection intact; it is stopped only when the
+// hx-pxyd adopts it with every connection intact, and the draining ones stay
+// recorded for it to re-own; all of them are stopped only when the
 // stop-on-exit marker exists (the tray 退出 writes it), which Close
 // then removes.
 func (m *Manager) Close(ctx context.Context) error {
@@ -492,6 +500,7 @@ func (m *Manager) Close(ctx context.Context) error {
 		return nil
 	}
 	err := m.stopLocked(ctx)
+	m.reapDrainingLocked(time.Now(), true)
 	if removeErr := os.Remove(m.stopMarker); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 		err = errors.Join(err, removeErr)
 	}

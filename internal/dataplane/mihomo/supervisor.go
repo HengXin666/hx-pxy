@@ -102,6 +102,8 @@ func (m *Manager) superviseLocked(ctx context.Context) {
 		return // 外部/systemd 管的数据面不由本进程负责
 	}
 	m.refreshProcessLocked()
+	// 排空中的旧 Mihomo (#93): 过了截止时间就停。
+	m.reapDrainingLocked(time.Now(), false)
 	m.rotateLogLocked()
 	// 降级跑着上一次的 active.yaml: 看住它, 并继续重试完整 Apply。
 	// 必须在下面 lastCompiled.YAML == nil 的分支之前, 否则降级的进程没人管。

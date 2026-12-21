@@ -303,6 +303,8 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
   原因在 `/status.dataplane.lastApplyError` 与 `/api/v1/dataplane/status.client_layer_error`; 客户端写操作的预校验仍直接返回 `name_conflict`
 - `/api/v1/dataplane/status.adopted`: 在跑的 Mihomo 是上一个 hx-pxyd 拉起, 本进程接管的; `pending_restart`: 非空
   (`binary_updated`) 表示它跑的是旧二进制, 连接排空后会被重启 (`docs/RELIABILITY.md` §14.3); 两者缺省为 false / 空
+- `/api/v1/dataplane/status.draining_pids`: 同数据目录里除在跑者外仍在排空旧连接的 Mihomo, 到截止时间由本进程停掉
+  (#93, `docs/RELIABILITY.md` §14.3); 缺省省略
 - `/api/v1/dataplane/status.conflicts`: 上次 Apply 时被别的进程占着的端口, 数据面绕开它们照常运行; 每项
   `{endpoint, bind_address, port, pid?, comm?, moved_to?}`: 客户端 mixed / socks / http 端口挪到 `moved_to`,
   其余监听器暂不提供; `pid` / `comm` 是占用进程 (查不到时缺省, 例如 root 的服务)。端口空出后看护自动收回,
