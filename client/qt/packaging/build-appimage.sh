@@ -110,8 +110,9 @@ main() {
     mkdir -p "${BUILD_DIR}" "${DIST_DIR}" "${TOOLS}"
     rm -rf "${APPDIR}"
 
-    log "hx-pxyd (linux/${GOARCH}, CGO_ENABLED=0)"
-    (cd "${ROOT}" && CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" "${GO}" build -trimpath -ldflags "-s -w" \
+    log "hx-pxyd client-v${VERSION} (linux/${GOARCH}, CGO_ENABLED=0)"
+    (cd "${ROOT}" && CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" "${GO}" build -trimpath \
+        -ldflags "-s -w -X main.version=client-v${VERSION}" \
         -o "${BUILD_DIR}/hx-pxyd" ./cmd/hx-pxyd)
 
     log "mihomo ${MIHOMO_VERSION}"
