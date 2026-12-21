@@ -110,7 +110,8 @@ const clientProcessRule = "PROCESS-NAME,hx-pxyd,DIRECT"
 
 // clientManagedKeys are top-level keys the control plane owns in the client
 // profile; a profile's value for them is dropped. The client overrides
-// below set mode, ports, allow-lan and tun.
+// below set mode, ports, allow-lan and tun; log-level comes from system
+// settings performance.log_level (#91).
 var clientManagedKeys = map[string]struct{}{
 	"external-controller": {}, "external-controller-tls": {}, "external-controller-unix": {},
 	"external-controller-pipe": {}, "external-controller-cors": {}, "secret": {},
@@ -119,6 +120,7 @@ var clientManagedKeys = map[string]struct{}{
 	"tproxy-port": {}, "allow-lan": {}, "bind-address": {}, "lan-allowed-ips": {},
 	"lan-disallowed-ips": {}, "authentication": {}, "skip-auth-prefixes": {}, "interface-name": {},
 	"proxies": {}, "proxy-groups": {}, "rules": {}, "sub-rules": {}, "listeners": {},
+	"log-level": {},
 }
 
 // builtinPolicies are names Mihomo defines itself.
