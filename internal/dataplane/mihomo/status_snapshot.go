@@ -38,6 +38,7 @@ func (m *Manager) publishLocked() {
 	}
 	view.status.ActiveListeners = append([]Endpoint(nil), m.status.ActiveListeners...)
 	view.status.Conflicts = append([]PortConflict(nil), m.status.Conflicts...)
+	view.status.DrainingPIDs = append([]int(nil), m.status.DrainingPIDs...)
 	if m.status.LastApplyAt != nil {
 		at := *m.status.LastApplyAt
 		view.status.LastApplyAt = &at
@@ -88,5 +89,6 @@ func (m *Manager) Status() Status {
 	result := view.status
 	result.ActiveListeners = append([]Endpoint(nil), view.status.ActiveListeners...)
 	result.Conflicts = append([]PortConflict(nil), view.status.Conflicts...)
+	result.DrainingPIDs = append([]int(nil), view.status.DrainingPIDs...)
 	return result
 }

@@ -633,6 +633,18 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
   (`HX_PXY_MIHOMO_DRAIN_TIMEOUT`, 默认 10m, 0 到 24h) 后才用新二进制重启。Mihomo 不能把监听 fd (SCM_RIGHTS /
   SO_REUSEPORT) 或 TUN 交给另一个进程, 而 AGENTS.md §1 不允许自己写数据转发, 所以这是在不改上游时的诚实做法:
   排空超时后仍开着的连接会断, TUN 会重建。
+- 排空的所有权 (#93): 从这个数据目录拉起的每个 Mihomo 任何时刻都有所有者, 不因 hx-pxyd 重启而孤儿化。
+  - 带 setcap 能力 (TUN) 的 Mihomo 不可 dump, 同用户也读不了 `/proc/<pid>/exe`; 此时改用 pid + start_time +
+    命令行 (`-d <runtimeDir> -f <active.yaml>`) 认它, 不再删记录另起一个。#93 之前正是这样每次重启多留一个旧 Mihomo。
+  - 排空开始时间写进 `mihomo.pid` (`drain_reason`, `drain_since`): 排空中重启 hx-pxyd, 下一个按剩余时间继续,
+    反复重启不会把截止时间无限推后。
+  - 除接管的那一个外, 仍活着的同数据目录 Mihomo 都是"排空中", 记在 `<runtimeDir>/mihomo.draining.json`
+    (`pid`, `start_time` 防 pid 复用, `deadline`)。它们的控制 socket 已被后来者占用, 数不了连接, 只能服务到截止时间。
+    下一个 hx-pxyd 启动时重新接管记录里的 (保留原截止时间, 已过期的立即停), 扫描到无人认领的 (旧版本留下的)
+    给一个完整排空超时并记入; 看护每个 tick 与每次 Apply 停掉过期的 (SIGTERM, 5s 后 SIGKILL), 只在 pid 与
+    start_time 仍匹配且非僵尸时发信号。`/api/v1/dataplane/status.draining_pids` 列出它们。
+  - 不允许"忘掉"一个还活着的 Mihomo: 拉起新进程时旧的仍在, 或退出监视出错, 都转入排空集合而不是丢弃。
+  - 带停止标记的退出连排空中的一起停; 不带标记的退出保留记录给下一个 hx-pxyd。全程不新增 goroutine, 存活靠读 `/proc`。
 - 只在 Linux 上接管 (`/proc`, pidfd); 其他平台不接管。
 
 ---

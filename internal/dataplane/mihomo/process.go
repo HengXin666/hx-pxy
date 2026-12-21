@@ -23,8 +23,10 @@ const (
 // process is the running Mihomo. Either way it lives in its own session with
 // its output on a file, so it outlives the hx-pxyd that started it.
 type process struct {
-	pid    int
-	origin processOrigin
+	pid int
+	// startTime is field 22 of /proc/<pid>/stat, against pid reuse.
+	startTime uint64
+	origin    processOrigin
 	// done receives the exit once and is then closed.
 	done chan error
 	// stopWatch ends an adopted process's exit watcher; nil for an owned child.
@@ -34,6 +36,14 @@ type process struct {
 func (p *process) isAdopted() bool { return p != nil && p.origin == adopted }
 
 func (m *Manager) startLocked(configPath string) error {
+	// Callers stop the running Mihomo first. Should one still be ours, it is
+	// drained, never forgotten: mihomo.pid can name only one (#93).
+	if m.process != nil {
+		m.retireLocked(time.Now().Add(m.drain.timeout), "replaced while running")
+		m.detachLocked()
+		m.drain = drainState{timeout: m.drain.timeout}
+		m.status.PendingRestart = ""
+	}
 	if err := os.Remove(m.controllerSocket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove stale Mihomo controller socket: %w", err)
 	}
@@ -56,6 +66,7 @@ func (m *Manager) startLocked(configPath string) error {
 		return fmt.Errorf("start mihomo: %w", err)
 	}
 	item := &process{pid: command.Process.Pid, origin: ownedChild, done: make(chan error, 1)}
+	item.startTime, _ = processStartTime(item.pid)
 	m.logger.Info("Mihomo process started", "pid", item.pid, "config", configPath)
 	m.process = item
 	// 立刻记 PID, 别等 refreshProcessLocked —— 否则拉起后的日志/状态里 PID 恒为 0,
@@ -69,7 +80,7 @@ func (m *Manager) startLocked(configPath string) error {
 		item.done <- command.Wait()
 		close(item.done)
 	}()
-	if err := m.writeRecordLocked(item.pid, configPath); err != nil {
+	if err := m.writeRecordLocked(item.pid, item.startTime, configPath); err != nil {
 		m.logger.Warn("record Mihomo process for adoption failed", "pid", item.pid, "error", err)
 	}
 	return nil
@@ -115,8 +126,10 @@ func (m *Manager) detachLocked() {
 	m.process = nil
 }
 
-// forgetProcessLocked records that no Mihomo of ours runs any more.
+// forgetProcessLocked records that no Mihomo of ours runs any more. One
+// still alive (its exit watch failed) is drained instead of orphaned.
 func (m *Manager) forgetProcessLocked() {
+	m.retireLocked(time.Now(), "forgotten while alive")
 	if m.process != nil && m.process.stopWatch != nil {
 		m.process.stopWatch()
 	}
