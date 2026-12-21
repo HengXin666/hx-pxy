@@ -120,3 +120,7 @@ bool AppSettings::applyAutostartDefault() {
 bool AppSettings::trayHintShown() const { return m_s.value("ui/trayHintShown", false).toBool(); }
 
 void AppSettings::setTrayHintShown(bool shown) { m_s.setValue("ui/trayHintShown", shown); }
+
+QString AppSettings::tunCapNoticeKey() const { return m_s.value("ui/tunCapNoticeKey").toString(); }
+
+void AppSettings::setTunCapNoticeKey(const QString &key) { m_s.setValue("ui/tunCapNoticeKey", key); }

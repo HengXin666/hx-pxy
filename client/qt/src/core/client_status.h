@@ -15,6 +15,7 @@ class ClientStatus : public QObject {
     Q_PROPERTY(bool tunAvailable READ tunAvailable NOTIFY changed)
     Q_PROPERTY(QString tunReason READ tunReason NOTIFY changed)
     Q_PROPERTY(QString tunReasonText READ tunReasonText NOTIFY changed)
+    Q_PROPERTY(QString tunBypassReason READ tunBypassReason NOTIFY changed)
     Q_PROPERTY(bool systemProxyEnabled READ systemProxyEnabled NOTIFY changed)
     Q_PROPERTY(QString desktop READ desktop NOTIFY changed)
     Q_PROPERTY(QString desktopText READ desktopText NOTIFY changed)
@@ -44,6 +45,7 @@ public:
     bool tunAvailable() const { return m_s.tunAvailable; }
     QString tunReason() const { return m_s.tunReason; }
     QString tunReasonText() const { return reasonText(m_s.tunReason, m_s.foreignTun); }
+    QString tunBypassReason() const { return m_s.tunBypassReason; }
     bool systemProxyEnabled() const { return m_s.systemProxyEnabled; }
     QString desktop() const { return m_s.desktop; }
     QString desktopText() const;

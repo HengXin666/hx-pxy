@@ -169,6 +169,8 @@ Web 控制台 ──────┤                                             
 - `uids`: 加进 TUN 的 `exclude-uid` (在 65534 之后)
 - 写 ip rule 需要 CAP_NET_ADMIN: Qt 客户端"开启 TUN"的一次性 pkexec 授权同时给 Mihomo 和数据目录里的 hx-pxyd 加能力。
   没有能力时 `/status` 的 `tun.bypassReason` 为 `no_capability`, 每 15 秒重试一次, 不空转
+  (AppImage 自更新换掉 `dataDir/bin/hx-pxyd` 后能力会丢): 客户端在概览页显示「TUN 权限缺失」横幅 (「重新授权」走同一个
+  pkexec 授权并重启守护进程), 托盘出现「启用 TUN 权限…」, 并对每个新的 hx-pxyd 文件 (大小+修改时间) 提醒一次
 
 限制:
 

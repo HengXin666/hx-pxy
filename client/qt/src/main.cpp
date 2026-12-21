@@ -1,6 +1,7 @@
 // hx-pxy-client: Qt Quick frontend for hx-pxyd's client profile (docs/CLIENT.md §6.2, docs/CLIENT_API.md).
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -44,6 +45,7 @@
 #include "models/traffic_history.h"
 #include "tray/tray_controller.h"
 #include "tray/tray_icon_renderer.h"
+#include "tray/tun_cap_notice.h"
 #include "tray/window_close.h"
 
 #include <HxUi/HxUi.h>
@@ -266,6 +268,16 @@ int main(int argc, char *argv[]) {
                          &hxpxy::daemon::DaemonLauncher::enableTun);
         QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::changed, tray,
                          [tray, &launcher] { tray->setDaemonManaged(launcher.managed()); });
+        // Our hx-pxyd lost CAP_NET_ADMIN (an update replaced it): say so once per binary (tray/tun_cap_notice.h).
+        QObject::connect(backend.status(), &ClientStatus::changed, tray, [tray, &backend, &launcher, &settings] {
+            const QString reason = backend.status()->value().tunBypassReason;
+            const QString key = launcher.managed() && !reason.isEmpty()
+                                    ? tray::daemonBinaryKey(QDir(launcher.plan().binDir).filePath(QStringLiteral("hx-pxyd")))
+                                    : QString();
+            if (!tray::shouldNotifyTunCap(launcher.managed(), reason, key, settings.tunCapNoticeKey())) return;
+            tray->showMessage(tray::tunCapNoticeTitle(), tray::tunCapNoticeText());
+            settings.setTunCapNoticeKey(key);
+        });
         QObject::connect(&single, &SingleInstance::messageReceived, window, [window] { raise(window); });
     }
 

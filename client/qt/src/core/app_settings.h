@@ -52,6 +52,9 @@ public:
     // The one-time "仍在托盘运行" notification after the first close-to-tray has been shown (tray/window_close.h).
     bool trayHintShown() const;
     void setTrayHintShown(bool shown);
+    // The daemon binary key (tray/tun_cap_notice.h) the "TUN 权限缺失" notification was last shown for.
+    QString tunCapNoticeKey() const;
+    void setTunCapNoticeKey(const QString &key);
 
     // Session override (--theme on the command line, screenshot mode); not persisted.
     void overrideTheme(const QString &t);

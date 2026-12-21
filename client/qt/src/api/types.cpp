@@ -33,6 +33,7 @@ Status Status::fromJson(const QJsonObject &o) {
     s.tunEnabled = tun.value("enabled").toBool();
     s.tunAvailable = tun.value("available").toBool();
     s.tunReason = tun.value("reason").toString();
+    s.tunBypassReason = tun.value("bypassReason").toString();  // absent on older daemons
     const auto sp = o.value("systemProxy").toObject();
     s.systemProxyEnabled = sp.value("enabled").toBool();
     s.desktop = sp.value("desktop").toString();
