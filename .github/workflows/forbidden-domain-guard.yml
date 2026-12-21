@@ -1,0 +1,17 @@
+name: forbidden-domain-guard
+on:
+  push:
+  pull_request:
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail if forbidden domain appears in tracked files
+        run: |
+          pat=$(printf 'woa%scom' '\.')
+          if git grep -InE "$pat" -- .; then
+            echo "::error::forbidden domain found in tracked files"
+            exit 1
+          fi
+          echo "clean"
