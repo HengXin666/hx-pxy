@@ -142,6 +142,12 @@ int main(int argc, char *argv[]) {
                          settings.setSessionConnection(plan.baseUrl, plan.tokenFile);
                          backend.start();
                      });
+    // 立即重试 on the banner: start our unit again when it is down, then reconnect (an external one: reconnect only)
+    QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::ensured, &backend,
+                     [&backend](bool ok, const QString &message) {
+                         if (!ok) emit backend.toast(message, true);
+                         backend.reconnect();
+                     });
     QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::tunSetupFinished, &backend,
                      [&backend](bool ok, const QString &message) {
                          emit backend.toast(message, !ok);

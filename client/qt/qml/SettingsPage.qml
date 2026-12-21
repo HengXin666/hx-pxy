@@ -35,7 +35,8 @@ Page {
             text: page.cfg.urlFromEnv ? "由启动环境指定" : ""
             InfoTip {
                 text: (page.cfg.urlFromEnv ? "HX_PXY_URL=" + page.cfg.effectiveBaseUrl + "\n" : "")
-                      + "默认 http://127.0.0.1:19090; 无响应时启动内置守护进程"
+                      + "默认 http://127.0.0.1:19090, 由客户端自己的守护进程监听 (由客户端托管);"
+                      + " 填别的地址则连接外部实例 (不受客户端管理), 客户端不会启动或停止它"
             }
             TextField {
                 id: urlField
@@ -75,6 +76,12 @@ Page {
                 text: backend.connected ? "已连接" : "未连接"
                 tone: backend.connected ? "success" : "danger"
                 dot: true
+            }
+            // whose daemon this is: our unit (退出 stops it) or an external one we never start or stop
+            Badge {
+                visible: daemon.ownership !== "none"
+                text: daemon.ownershipText
+                tone: daemon.ownership === "managed" ? "info" : "warning"
             }
             Text {
                 Layout.fillWidth: true

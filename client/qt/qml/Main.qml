@@ -368,10 +368,11 @@ AppWindow {
             Layout.topMargin: Theme.space3
             shown: !backend.connected
             tone: "error"
-            title: "未连接 hx-pxyd"
+            title: "未连接 hx-pxyd · " + daemon.ownershipText
             text: backend.settings.effectiveBaseUrl + (backend.connectionError.length > 0 ? " · " + backend.connectionError : " · 正在重试…")
-            actionText: "立即重试"
-            onAction: backend.reconnect()
+            actionText: daemon.ensuring ? "正在启动…" : daemon.managed ? "启动并重试" : "立即重试"
+            // ours: start the unit again when it is down, then reconnect (DaemonLauncher::ensureRunning)
+            onAction: if (!daemon.ensuring) daemon.ensureRunning()
         }
         Banner {
             Layout.fillWidth: true
