@@ -117,6 +117,34 @@ private slots:
         QCOMPARE(env(daemonEnvironment(p), "HX_PXY_LISTEN"), QString("127.0.0.1:19090"));
     }
 
+    // Logout / shutdown stop Mihomo and restore the network; a restart (lossless update) does not (issue #87 c3).
+    void unitWritesStopMarkerOnlyOnManagerShutdown() {
+        Inputs in = inputs();
+        in.xdgDataHome = "/home/h x/.data";
+        const QString unit = unitText(decide(in, {}));
+        const QString execStop =
+            "ExecStop=-/bin/sh -c 'case \"$$(systemctl --user is-system-running 2>/dev/null)\" in stopping) "
+            ": > \"$$1\";; esac' sh \"/home/h x/.data/hx-pxy-client/dataplane.stop-on-exit\"\n";
+        QVERIFY2(unit.contains(execStop), qPrintable(unit));
+        // ExecStop runs first, then KillMode=process still signals hx-pxyd alone
+        QVERIFY(unit.contains("KillMode=process\n"));
+        QVERIFY(unit.indexOf("ExecStop=") > unit.indexOf("ExecStart="));
+        // the script never writes the marker unconditionally (a restart must keep Mihomo)
+        QCOMPARE(unit.count("dataplane.stop-on-exit"), 1);
+        QVERIFY(!unit.contains("ExecStopPost="));
+    }
+
+    // ExecStart= / ExecStop= expand $VAR: a $ in the data dir is written as $$; % is a specifier everywhere.
+    void unitEscapesDollarAndPercent() {
+        Inputs in = inputs();
+        in.xdgDataHome = "/d/a$b%c";
+        const QString unit = unitText(decide(in, {}));
+        QVERIFY2(unit.contains("ExecStart=\"/d/a$$b%%c/hx-pxy-client/bin/hx-pxyd\"\n"), qPrintable(unit));
+        QVERIFY(unit.contains("sh \"/d/a$$b%%c/hx-pxy-client/dataplane.stop-on-exit\"\n"));
+        // Environment= takes no $ expansion
+        QVERIFY(unit.contains("Environment=\"HX_PXY_DATA_DIR=/d/a$b%%c/hx-pxy-client\"\n"));
+    }
+
     void portTakenLaunchesOnFallback() {
         FakeRunner runner;
         runner.defaultFree = false;

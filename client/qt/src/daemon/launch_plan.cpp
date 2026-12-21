@@ -146,10 +146,21 @@ QString quoted(const QString &s) {
     return QLatin1Char('"') + v + QLatin1Char('"');
 }
 
+// ExecStart= / ExecStop= arguments also expand $VAR and ${VAR}: a literal $ is $$
+QString quotedArg(const QString &s) { return quoted(s).replace(QLatin1Char('$'), QStringLiteral("$$")); }
+
+// Run by ExecStop= before KillMode=process signals hx-pxyd. It writes the stop marker only while the user
+// manager itself is stopping (logout, shutdown), so that exit also stops Mihomo; on a plain restart or stop the
+// manager is "running" and Mihomo is left for the next hx-pxyd. The marker path is $1, never part of the script.
+// $$ is systemd's literal $ (the shell sees $(...) and $1); unitText wraps it in '...' (no ' or backslash inside).
+constexpr char kStopOnShutdownScript[] =
+    "case \"$$(systemctl --user is-system-running 2>/dev/null)\" in stopping) : > \"$$1\";; esac";
+
 } // namespace
 
 /**
- * 无损更新: 单元重启只换 hx-pxyd, Mihomo 留给新的 hx-pxyd 接管; 退出时的停止标记见 stopMarkerPath
+ * 无损更新: 单元重启只换 hx-pxyd, Mihomo 留给新的 hx-pxyd 接管; 退出时的停止标记见 stopMarkerPath,
+ * 注销 / 关机时由 ExecStop 写 (issue #87)
  * .agents/notes/implemented/feature/2026-12-20-lossless-update-adopt-dataplane.md
  */
 QString unitText(const Plan &plan) {
@@ -166,11 +177,15 @@ QString unitText(const Plan &plan) {
                           "WorkingDirectory=%1\n"
                           "%2"
                           "ExecStart=%3\n"
+                          // logout / shutdown: stop Mihomo too, restoring the network (issue #87)
+                          "ExecStop=-/bin/sh -c %4 sh %5\n"
                           "Restart=on-failure\n"
                           "RestartSec=3\n"
                           "TimeoutStopSec=15\n"
                           "KillMode=process\n")
-        .arg(QString(plan.dataDir).replace(QLatin1Char('%'), QStringLiteral("%%")), env, quoted(QDir(plan.binDir).filePath(QStringLiteral("hx-pxyd"))));
+        .arg(QString(plan.dataDir).replace(QLatin1Char('%'), QStringLiteral("%%")), env,
+             quotedArg(QDir(plan.binDir).filePath(QStringLiteral("hx-pxyd"))),
+             QLatin1Char('\'') + QLatin1String(kStopOnShutdownScript) + QLatin1Char('\''), quotedArg(stopMarkerPath(plan)));
 }
 
 QString stopMarkerPath(const Plan &plan) { return QDir(plan.dataDir).filePath(QLatin1String(kStopMarkerName)); }

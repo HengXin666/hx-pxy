@@ -99,7 +99,9 @@ Plan decide(const Inputs &in, const Probes &probes);
 // Environment for the bundled hx-pxyd (also written into the systemd unit), sorted by key.
 QList<QPair<QString, QString>> daemonEnvironment(const Plan &plan);
 // The systemd --user unit for the bundled daemon. KillMode=process: a restart or stop signals hx-pxyd only, so
-// Mihomo (its own session) keeps serving until hx-pxyd decides otherwise.
+// Mihomo (its own session) keeps serving until hx-pxyd decides otherwise. ExecStop writes the stop marker only
+// while the user manager itself is stopping (logout, shutdown), so that exit also stops Mihomo and hx-pxyd
+// restores the system proxy; a plain `systemctl --user restart` (lossless update) leaves Mihomo running.
 QString unitText(const Plan &plan);
 // plan.dataDir/kStopMarkerName
 QString stopMarkerPath(const Plan &plan);

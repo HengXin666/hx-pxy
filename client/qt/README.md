@@ -92,7 +92,7 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `models_misc` | 代理组原地更新, 日志环形缓冲与批量, 配置角色, 流量窗口, autostart 条目 |
 | `daemon_launcher` | 选后端 (地址覆盖不启动, 服务端形态不误用), 启动环境与 systemd 单元, systemd / 脱离进程两条路径, 退出时停止, pkexec setcap |
 | `window_close` | 关窗口: 有托盘藏到托盘 (第一次带通知, 记在设置里), 没托盘等于退出 |
-| `daemon_ownership` | 客户端托管 (#87): 19090 空闲时占用它, 从 19390 迁回, 被占用才退到 19390, 托管 / 外部实例的标注, 横幅重试重新拉起单元 |
+| `daemon_ownership` | 客户端托管 (#87): 19090 空闲时占用它, 从 19390 迁回, 被占用才退到 19390, 托管 / 外部实例的标注, 横幅重试重新拉起单元, 单元的 ExecStop 只在注销 / 关机时写停止标记, `$` 与 `%` 的转义 |
 | `round2` | 节点排序与隐藏超时节点, 折叠的规则表 (保留展开组, 丢弃过期应答, 搜索展开命中), 网速测试事件, KDE 小部件安装器的升级 → 安装 |
 | `client021` | 流式真延迟 (并发上限, 边测边出, 取消, 致命应答), 流量拆分 (直连 / 代理 / 拒绝的序列与合计), 连接分类与筛选, 隐藏的代理组 |
 | `c4_brands_filter` | 节点筛选语法 (文本, 或, 正则, 延迟上下限与状态, 类型, udp, 取反), 主机 / 规则 / 名称的品牌匹配与缓存, 节点标记, 单节点转圈, 跨组共享的测速预算 |
@@ -181,6 +181,8 @@ client/qt/packaging/install-local.sh dist/HX-Pxy-0.3.11-x86_64.AppImage   # --ap
 `bin/mihomo` 是从 AppImage 复制出来的稳定副本, `client-token` 是令牌。有 systemd --user 时它是
 `hx-pxy-client-daemon.service` (`journalctl --user -u hx-pxy-client-daemon` 看日志), 否则是脱离的进程
 (日志 `hx-pxyd.log`)。关掉窗口只是藏到托盘, 它继续跑; 托盘「退出」会关掉系统代理与 TUN 并停止它。
+注销或关机时 (用户的 systemd 管理器进入 `stopping`), 单元的 `ExecStop` 写停止标记, hx-pxyd 退出时连 Mihomo 一起停,
+系统代理与 TUN 随之还原; 普通的 `systemctl --user restart` (无损更新) 不写, Mihomo 继续服务。
 `HX_PXY_BUNDLE_DIR=<含 hx-pxyd 与 mihomo 的目录>` 可在源码构建里试这条路径。
 
 TUN 需要 Mihomo 有 CAP_NET_ADMIN: TUN 显示「没有 CAP_NET_ADMIN」时, 托盘或设置页底部点「启用 TUN 权限」,
