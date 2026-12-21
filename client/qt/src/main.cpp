@@ -128,6 +128,8 @@ int main(int argc, char *argv[]) {
 
     AppSettings settings;
     if (cli.isSet(theme)) settings.overrideTheme(cli.value(theme));
+    // the client is the one entry: it starts with the session unless the user turned that off (issue #87)
+    if (!screenshot && settings.applyAutostartDefault()) qInfo("[autostart] 已默认开启登录时启动");
     Backend backend(&settings);
     // 测试 page: site tiles go through the client's own inbound (mixed, else HTTP, else SOCKS5 port)
     SiteTester siteTester(&settings);

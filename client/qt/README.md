@@ -52,7 +52,7 @@ cmake --build build/qt
 | 令牌 | `HX_PXY_CLIENT_TOKEN_FILE` > 设置页 > `~/.local/share/hx-pxy/client-token` > `$HX_PXY_DATA_DIR/client-token` |
 
 界面偏好存在 `~/.config/HX/hx-pxy-client.conf`; 「登录时启动」写 `~/.config/autostart/hx-pxy-client.desktop`
-(以 `--hidden` 启动)。没有设置地址时, 还可能连到内置守护进程, 见「内置守护进程」。
+(以 `--hidden` 启动), 默认开启: 第一次运行 (配置里没有 `autostart/decided`) 时打开并记下, 之后在设置页关掉就一直关着。没有设置地址时, 还可能连到内置守护进程, 见「内置守护进程」。
 
 ## 对着 mock 开发
 
@@ -91,6 +91,7 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `tray_icon` | 各尺寸非空, 文字不出界, 深浅面板的明暗, HiDPI, 速率格式 |
 | `models_misc` | 代理组原地更新, 日志环形缓冲与批量, 配置角色, 流量窗口, autostart 条目 |
 | `daemon_launcher` | 选后端 (地址覆盖不启动, 服务端形态不误用), 启动环境与 systemd 单元, systemd / 脱离进程两条路径, 退出时停止, pkexec setcap |
+| `autostart_default` | 登录时启动默认开启只做一次, 设置页关掉后重启仍关 |
 | `window_close` | 关窗口: 有托盘藏到托盘 (第一次带通知, 记在设置里), 没托盘等于退出 |
 | `daemon_ownership` | 客户端托管 (#87): 19090 空闲时占用它, 从 19390 迁回, 被占用才退到 19390, 托管 / 外部实例的标注, 横幅重试重新拉起单元, 单元的 ExecStop 只在注销 / 关机时写停止标记, `$` 与 `%` 的转义 |
 | `round2` | 节点排序与隐藏超时节点, 折叠的规则表 (保留展开组, 丢弃过期应答, 搜索展开命中), 网速测试事件, KDE 小部件安装器的升级 → 安装 |

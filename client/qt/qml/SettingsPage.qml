@@ -108,7 +108,7 @@ Page {
             divider: true
             title: "登录时启动"
             text: "启动后只在托盘"
-            InfoTip { text: "写入 ~/.config/autostart/hx-pxy-client.desktop" }
+            InfoTip { text: "默认开启 (首次运行时打开, 关掉后不再自动打开); 写入 ~/.config/autostart/hx-pxy-client.desktop" }
             ToggleSwitch {
                 checked: page.cfg.autostart
                 onToggled: {

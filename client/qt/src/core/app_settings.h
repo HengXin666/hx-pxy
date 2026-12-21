@@ -43,7 +43,11 @@ public:
     void setSiteTestTimeoutMs(int ms);
 
     bool autostart() const;
+    // The 设置 toggle; either answer is remembered as the user's decision.
     void setAutostart(bool on);
+    // Login autostart is on by default (issue #87): the first run with no decision on record turns it on and
+    // records that, so a later 关 from the toggle sticks. True when it turned it on now.
+    bool applyAutostartDefault();
 
     // The one-time "仍在托盘运行" notification after the first close-to-tray has been shown (tray/window_close.h).
     bool trayHintShown() const;

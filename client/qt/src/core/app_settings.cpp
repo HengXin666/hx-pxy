@@ -3,6 +3,8 @@
 #include "api/token_source.h"
 #include "core/autostart.h"
 
+#include <QtGlobal>
+
 namespace {
 constexpr auto kDefaultLatencyUrl = "https://www.gstatic.com/generate_204";
 }
@@ -98,7 +100,21 @@ bool AppSettings::autostart() const { return autostart::enabled(); }
 void AppSettings::setAutostart(bool on) {
     QString err;
     if (!autostart::setEnabled(on, &err)) emit error(err);
+    else m_s.setValue("autostart/decided", true);
     emit autostartChanged();
+}
+
+bool AppSettings::applyAutostartDefault() {
+    if (m_s.value("autostart/decided", false).toBool()) return false;
+    QString err;
+    if (!autostart::setEnabled(true, &err)) {
+        // left undecided: the next start tries again
+        qWarning("[autostart] %s", qPrintable(err));
+        return false;
+    }
+    m_s.setValue("autostart/decided", true);
+    emit autostartChanged();
+    return true;
 }
 
 bool AppSettings::trayHintShown() const { return m_s.value("ui/trayHintShown", false).toBool(); }
