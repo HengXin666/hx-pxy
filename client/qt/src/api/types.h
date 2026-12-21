@@ -18,6 +18,7 @@ struct Status {
     bool tunEnabled = false;
     bool tunAvailable = false;
     QString tunReason;  // no_capability | foreign_tun
+    QString tunBypassReason;  // no_capability: hx-pxyd lacks CAP_NET_ADMIN, the bypass ip rules are not in place
     bool systemProxyEnabled = false;
     QString desktop;  // kde | gnome | env
     QStringList bypass;

@@ -38,6 +38,18 @@ Page {
         title: "外来 TUN: " + page.st.foreignTun.join(", ")
         text: "两个 TUN 会抢路由, hx-pxy 的 TUN 已停用; 关掉它后自动恢复。"
     }
+    // hx-pxyd lost CAP_NET_ADMIN (an update replaced dataDir/bin/hx-pxyd): the bypass ip rules are not written.
+    // 重新授权 = the one-time pkexec setcap, which restarts the daemon (DaemonLauncher::enableTun, tray/tun_cap_notice.h)
+    Banner {
+        Layout.fillWidth: true
+        shown: page.live && page.st.tunBypassReason === "no_capability"
+        tone: "warning"
+        title: "TUN 权限缺失"
+        text: daemon.managed ? "服务端多半刚更新过, 局域网与直连绕行规则没有生效"
+                             : "服务端多半刚更新过, 局域网与直连绕行规则没有生效; 外部实例请给它的 hx-pxyd 执行 setcap cap_net_admin=+ep"
+        actionText: !daemon.managed ? "" : daemon.tunBusy ? "正在授权…" : "重新授权"
+        onAction: if (!daemon.tunBusy) daemon.enableTun()
+    }
 
     OverviewSpeedCard { id: speed; onOpenConnections: page.navigate(3) }
 

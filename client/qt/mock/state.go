@@ -101,7 +101,7 @@ func (s *server) status() obj {
 		activeReason = "withheld"
 	}
 	return obj{"revision": s.revision, "mode": s.mode,
-		"tun":           obj{"enabled": s.tun, "available": reason == "", "reason": reason, "active": tunActive, "activeReason": activeReason},
+		"tun":           obj{"enabled": s.tun, "available": reason == "", "reason": reason, "bypassReason": "", "active": tunActive, "activeReason": activeReason},
 		"systemProxy":   obj{"enabled": s.sysProxy, "applied": s.sysProxy, "desktop": "kde", "bypass": []string{"localhost", "127.0.0.0/8", "::1"}},
 		"ports":         obj{"mixed": 7897, "socks": 0, "http": 0, "probe": 41871, "sharedInbound": 7890, "entry": 7880},
 		"activeProfile": s.active, "dataplane": obj{"running": true, "version": "v1.19.29", "lastApplyError": ""}, "foreignTun": foreign,

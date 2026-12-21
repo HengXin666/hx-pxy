@@ -12,6 +12,7 @@
 #include "models/group_model.h"
 #include "models/traffic_history.h"
 #include "tray/tray_icon_renderer.h"
+#include "tray/tun_cap_notice.h"
 
 #include <QLocale>
 #include <desktop/trayindicator.h>
@@ -110,8 +111,9 @@ void TrayController::syncState() {
                        ? QStringLiteral("TUN 模式 (%1)").arg(ClientStatus::reasonText(s.tunReason, s.foreignTun))
                        : QStringLiteral("TUN 模式"));
     m_copyCmd->setEnabled(s.mixedPort > 0);
-    // One-time pkexec setcap, offered only when the missing capability is what blocks TUN on our own mihomo.
-    m_tunSetup->setVisible(m_daemonManaged && live && s.tunReason == QLatin1String("no_capability"));
+    // One-time pkexec setcap, offered when the missing capability blocks TUN on our own mihomo, or when our hx-pxyd
+    // lost it (an update replaced the stable copy) and cannot write the bypass ip rules.
+    m_tunSetup->setVisible(m_daemonManaged && live && tray::tunCapMissing(s));
     if (!live) rebuildGroups();
     redraw();
 }
