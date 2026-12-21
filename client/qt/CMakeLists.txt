@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hx-pxy-client VERSION 0.3.11 LANGUAGES CXX)
+project(hx-pxy-client VERSION 0.3.12 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
