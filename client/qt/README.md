@@ -9,14 +9,15 @@ Linux 桌面客户端, 取代 Clash Verge Rev。它只是 hx-pxyd (`HX_PXY_PROFI
 HX-UI-Qt 再用, 不在这里拷贝 (`.agents/notes/implemented/feature/2026-12-19-client-ui-hx-ui-qt.md`)。
 
 - 托盘: 图标上每秒画上下行速率; 菜单切模式, 系统代理, TUN (不可用时写明原因), 每个手动组的节点,
-  复制 `export http_proxy=...`, 「退出 (还原代理)」与「关闭界面」
+  复制 `export http_proxy=...`, 「退出」(关掉系统代理与 TUN, 停止客户端托管的守护进程, 再退出)
 - 页面: 概览 (速率图, 当前节点, 出口 IP, 接管开关, 配置, 数据面, 端口) / 代理 / 测试 / 配置 (订阅卡片, 增强层编辑, 从 Clash Verge 导入, 拖入文件或订阅链接) / 连接 / 拓扑 / 规则 /
   日志 / 设置 / 节点 (节点池与住宅渠道, 供应商) / 出口 (代理组, 出站网卡, 站点别名) / 中转 (代理服务的局域网开关与复制, 共享入口, 统一入口租户与槽位) / 服务器 (远程 hx-pxyd 的状态灯, 版本,
   数据面, 今日流量; HTTPS + API Key 或 SSH 隧道登记; 「切换到此服务器」把节点, 出口, 中转页换到远程, 顶部横幅「返回本机」,
   远程时隐藏代理与流量两组; 每台远程可「系统更新」(确认后让它自装新版本, 轮询到版本号变化) 与「打开终端」) / 终端 (只在管理远程时出现:
   远程的 shell, 先输入远程自己的 2FA 验证码, 断线自动重连回原目录, 见下文「远程终端」); 页面第一次打开时才加载, 切换时淡入
   (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8, 节点 9, 出口 10, 中转 11, 服务器 12, 终端 13)
-- 关闭主窗口只是藏到托盘; 再次启动程序会唤起已有窗口 (单实例)
+- 关闭主窗口 (X, Alt+F4, Ctrl+W) 只是藏到托盘, 第一次会弹一次通知「HX-Pxy 仍在托盘运行, 右键「退出」可停止代理并恢复网络」;
+  没有系统托盘时关窗口就等于「退出」。再次启动程序会唤起已有窗口 (单实例)
 
 ## 依赖
 
@@ -51,7 +52,7 @@ cmake --build build/qt
 | 令牌 | `HX_PXY_CLIENT_TOKEN_FILE` > 设置页 > `~/.local/share/hx-pxy/client-token` > `$HX_PXY_DATA_DIR/client-token` |
 
 界面偏好存在 `~/.config/HX/hx-pxy-client.conf`; 「登录时启动」写 `~/.config/autostart/hx-pxy-client.desktop`
-(以 `--hidden` 启动)。没有设置地址时, 还可能连到内置守护进程, 见「内置守护进程」。
+(以 `--hidden` 启动), 默认开启: 第一次运行 (配置里没有 `autostart/decided`) 时打开并记下, 之后在设置页关掉就一直关着。没有设置地址时, 还可能连到内置守护进程, 见「内置守护进程」。
 
 ## 对着 mock 开发
 
@@ -90,6 +91,9 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `tray_icon` | 各尺寸非空, 文字不出界, 深浅面板的明暗, HiDPI, 速率格式 |
 | `models_misc` | 代理组原地更新, 日志环形缓冲与批量, 配置角色, 流量窗口, autostart 条目 |
 | `daemon_launcher` | 选后端 (地址覆盖不启动, 服务端形态不误用), 启动环境与 systemd 单元, systemd / 脱离进程两条路径, 退出时停止, pkexec setcap |
+| `autostart_default` | 登录时启动默认开启只做一次, 设置页关掉后重启仍关 |
+| `window_close` | 关窗口: 有托盘藏到托盘 (第一次带通知, 记在设置里), 没托盘等于退出 |
+| `daemon_ownership` | 客户端托管 (#87): 19090 空闲时占用它, 从 19390 迁回, 被占用才退到 19390, 托管 / 外部实例的标注, 横幅重试重新拉起单元, 单元的 ExecStop 只在注销 / 关机时写停止标记, `$` 与 `%` 的转义 |
 | `round2` | 节点排序与隐藏超时节点, 折叠的规则表 (保留展开组, 丢弃过期应答, 搜索展开命中), 网速测试事件, KDE 小部件安装器的升级 → 安装 |
 | `client021` | 流式真延迟 (并发上限, 边测边出, 取消, 致命应答), 流量拆分 (直连 / 代理 / 拒绝的序列与合计), 连接分类与筛选, 隐藏的代理组 |
 | `c4_brands_filter` | 节点筛选语法 (文本, 或, 正则, 延迟上下限与状态, 类型, udp, 取反), 主机 / 规则 / 名称的品牌匹配与缓存, 节点标记, 单节点转圈, 跨组共享的测速预算 |
@@ -165,14 +169,21 @@ client/qt/packaging/install-local.sh dist/HX-Pxy-0.3.11-x86_64.AppImage   # --ap
 
 | 情况 | 结果 |
 |---|---|
-| 设了 `HX_PXY_URL`, 或设置页填了地址 | 只用它, 不启动任何东西 |
-| `127.0.0.1:19090` 是 client 形态的 hx-pxyd | 用它 |
-| 19090 没有响应, 或是服务端形态 (`/api/v1/client/*` 404) | 启动内置守护进程于 `127.0.0.1:19390` |
+| 设了 `HX_PXY_URL`, 或设置页填了别的地址 | 只用它, 不启动任何东西 (外部实例, 不受客户端管理) |
+| `127.0.0.1:19090` 是客户端自己的守护进程 (`client_token_file` 在下面的数据目录里) | 用它 (由客户端托管) |
+| `127.0.0.1:19090` 是别的含客户端层的 hx-pxyd | 用它 (外部实例, 不受客户端管理) |
+| 19090 空闲 | 启动内置守护进程于 `127.0.0.1:19090`; 上次还在 19390 的会改写单元并无损重启到 19090 |
+| 19090 被服务端形态的 hx-pxyd 或别的程序占用 | 退到 `127.0.0.1:19390` |
+
+设置页的连接行与未连接横幅写明是「由客户端托管」还是「外部实例 (不受客户端管理)」; 托管时横幅的「启动并重试」
+会在单元没在跑时重新启动它 (`reset-failed` + `restart`), 再重连。
 
 内置守护进程的数据在 `$XDG_DATA_HOME/hx-pxy-client` (默认 `~/.local/share/hx-pxy-client`): `bin/hx-pxyd` 与
 `bin/mihomo` 是从 AppImage 复制出来的稳定副本, `client-token` 是令牌。有 systemd --user 时它是
 `hx-pxy-client-daemon.service` (`journalctl --user -u hx-pxy-client-daemon` 看日志), 否则是脱离的进程
-(日志 `hx-pxyd.log`)。关掉界面它继续跑; 托盘「退出 (还原代理)」会关掉系统代理与 TUN 并停止它。
+(日志 `hx-pxyd.log`)。关掉窗口只是藏到托盘, 它继续跑; 托盘「退出」会关掉系统代理与 TUN 并停止它。
+注销或关机时 (用户的 systemd 管理器进入 `stopping`), 单元的 `ExecStop` 写停止标记, hx-pxyd 退出时连 Mihomo 一起停,
+系统代理与 TUN 随之还原; 普通的 `systemctl --user restart` (无损更新) 不写, Mihomo 继续服务。
 `HX_PXY_BUNDLE_DIR=<含 hx-pxyd 与 mihomo 的目录>` 可在源码构建里试这条路径。
 
 TUN 需要 Mihomo 有 CAP_NET_ADMIN: TUN 显示「没有 CAP_NET_ADMIN」时, 托盘或设置页底部点「启用 TUN 权限」,

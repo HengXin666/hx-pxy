@@ -11,6 +11,7 @@
 #include <QNetworkReply>
 #include <QProcess>
 #include <QSaveFile>
+#include <QTcpServer>
 #include <QThread>
 #include <QTimer>
 #include <QUrl>
@@ -76,6 +77,14 @@ bool ProcessRunner::startDetached(const QString &program, const QList<QPair<QStr
     p.setStandardOutputFile(logFile, QIODevice::Append);
     p.setStandardErrorFile(logFile, QIODevice::Append);
     return p.startDetached(pid);
+}
+
+bool ProcessRunner::canListen(const QString &hostPort) {
+    const QUrl u(QStringLiteral("tcp://") + hostPort);
+    QTcpServer s;
+    const bool ok = s.listen(QHostAddress(u.host()), quint16(u.port()));
+    s.close();
+    return ok;
 }
 
 DaemonLauncher::DaemonLauncher(Inputs in, ProcessRunner *runner, Prober prober, QObject *parent)
@@ -183,6 +192,7 @@ void DaemonLauncher::start() {
     setState(QStringLiteral("probing"), QStringLiteral("正在寻找 hx-pxyd…"));
     // Both probes at once: the bundled port is only consulted when the default is not a client.
     auto probes = std::make_shared<Probes>();
+    probes->defaultPortFree = m_runner->canListen(QLatin1String(kDefaultListen));
     auto pending = std::make_shared<int>(2);
     const auto arrived = [this, probes, pending] {
         if (--*pending == 0) decideAndRun(*probes);
@@ -213,7 +223,13 @@ void DaemonLauncher::decideAndRun(const Probes &probes) {
                         return finish();
                     }
                     if (running) return finish();
-                    waitHealthy(kHealthAttempts);
+                    waitHealthy(kHealthAttempts, [this](bool ok) {
+                        if (!ok) {
+                            m_plan.reason = notReadyMessage();
+                            qWarning("[daemon] %s", qPrintable(m_plan.reason));
+                        }
+                        finish();
+                    });
                 });
 }
 
@@ -268,14 +284,13 @@ QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart) {
     m_viaSystemd = systemdAvailable();
     if (m_viaSystemd) {
         const bool active = unitActive();
-        if (alreadyRunning && !active) {
+        if (alreadyRunning && !active && !restart) {
             // An earlier session started it detached; leave it unless it must restart.
-            if (!restart) {
-                m_viaSystemd = false;
-                return {};
-            }
-            stopDetached();
+            m_viaSystemd = false;
+            return {};
         }
+        // A detached daemon from an earlier session would hold the port and the data plane next to the unit.
+        if (!active) stopDetached();
         const QString unit = unitText(m_plan);
         QFile old(unitPath());
         const bool same = old.open(QIODevice::ReadOnly) && QString::fromUtf8(old.readAll()) == unit;
@@ -290,8 +305,13 @@ QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart) {
                               15000, &out) != 0)
                 return systemctlError(QStringLiteral("daemon-reload"), out);
         }
-        if (restart || !active) {
+        // A changed unit (another listen port, ...) only applies after a restart.
+        if (restart || !active || !same) {
             QString out;
+            // a unit that crashed past its start limit refuses a plain restart
+            if (!active)
+                m_runner->run(QStringLiteral("systemctl"),
+                              {QStringLiteral("--user"), QStringLiteral("reset-failed"), QLatin1String(kUnitName)}, 5000);
             if (m_runner->run(QStringLiteral("systemctl"),
                               {QStringLiteral("--user"), QStringLiteral("restart"), QLatin1String(kUnitName)}, 30000,
                               &out) != 0)
@@ -310,33 +330,63 @@ QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart) {
     return {};
 }
 
-void DaemonLauncher::stopDetached() {
+qint64 DaemonLauncher::detachedPid() const {
     QFile f(pidFile());
-    if (!f.open(QIODevice::ReadOnly)) return;
+    if (!f.open(QIODevice::ReadOnly)) return 0;
     const qint64 pid = f.readAll().trimmed().toLongLong();
-    f.close();
-    QFile::remove(pidFile());
-    if (pid <= 1) return;
-    // Only signal the process if it still is our copy of hx-pxyd (pids get reused).
+    if (pid <= 1) return 0;
+    // Only our copy of hx-pxyd counts (pids get reused).
     const QString exe = QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(pid));
     const QString ours = QDir(m_plan.binDir).filePath(QStringLiteral("hx-pxyd"));
-    if (exe != ours && exe != ours + QStringLiteral(" (deleted)")) return;
+    return exe == ours || exe == ours + QStringLiteral(" (deleted)") ? pid : 0;
+}
+
+void DaemonLauncher::stopDetached() {
+    const qint64 pid = detachedPid();
+    QFile::remove(pidFile());
+    if (pid <= 1) return;
     ::kill(pid_t(pid), SIGTERM);
     for (int i = 0; i < 100 && QFileInfo::exists(QStringLiteral("/proc/%1").arg(pid)); ++i) QThread::msleep(100);
 }
 
-void DaemonLauncher::waitHealthy(int attemptsLeft) {
-    m_prober(m_plan.baseUrl, this, [this, attemptsLeft](Probe p) {
-        if (p.backend == Backend::Client) return finish();
-        if (attemptsLeft <= 1) {
-            m_plan.reason = QStringLiteral("内置守护进程 15 秒内没有就绪; 日志: %1")
-                                .arg(m_viaSystemd ? QStringLiteral("journalctl --user -u ") + QLatin1String(kUnitName)
-                                                  : QDir(m_plan.dataDir).filePath(QStringLiteral("hx-pxyd.log")));
-            qWarning("[daemon] %s", qPrintable(m_plan.reason));
-            return finish();
-        }
-        QTimer::singleShot(500, this, [this, attemptsLeft] { waitHealthy(attemptsLeft - 1); });
+void DaemonLauncher::waitHealthy(int attemptsLeft, std::function<void(bool)> done) {
+    m_prober(m_plan.baseUrl, this, [this, attemptsLeft, done](Probe p) {
+        if (p.backend == Backend::Client) return done(true);
+        if (attemptsLeft <= 1) return done(false);
+        QTimer::singleShot(500, this, [this, attemptsLeft, done] { waitHealthy(attemptsLeft - 1, done); });
     });
+}
+
+QString DaemonLauncher::notReadyMessage() const {
+    return QStringLiteral("内置守护进程 15 秒内没有就绪; 日志: %1")
+        .arg(m_viaSystemd ? QStringLiteral("journalctl --user -u ") + QLatin1String(kUnitName)
+                          : QDir(m_plan.dataDir).filePath(QStringLiteral("hx-pxyd.log")));
+}
+
+void DaemonLauncher::ensureRunning() {
+    if (!m_plan.managed() || m_ensuring || m_tunBusy || m_state != QLatin1String("ready")) {
+        if (!m_plan.managed()) emit ensured(true, {});
+        return;
+    }
+    m_ensuring = true;
+    setState(QStringLiteral("launching"), QStringLiteral("正在启动客户端托管的守护进程…"));
+    runInWorker(
+        [this] {
+            const bool running = systemdAvailable() ? unitActive() : detachedPid() > 0;
+            return launchBlocking(running, false);
+        },
+        [this](const QString &error) {
+            const auto done = [this](bool ok, const QString &message) {
+                m_ensuring = false;
+                setState(QStringLiteral("ready"), ok ? m_plan.reason : message);
+                emit ensured(ok, message);
+            };
+            if (!error.isEmpty()) {
+                qWarning("[daemon] %s", qPrintable(error));
+                return done(false, error);
+            }
+            waitHealthy(kHealthAttempts, [this, done](bool ok) { done(ok, ok ? QString() : notReadyMessage()); });
+        });
 }
 
 void DaemonLauncher::finish() {

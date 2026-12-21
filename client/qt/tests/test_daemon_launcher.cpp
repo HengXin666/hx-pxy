@@ -5,7 +5,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QMutex>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTcpServer>
@@ -16,73 +15,13 @@
 
 #include "daemon/daemon_launcher.h"
 #include "daemon/launch_plan.h"
+#include "daemon_fakes.h"
 
 using namespace hxpxy::daemon;
 
+using namespace hxpxy::daemon::testing;
+
 namespace {
-
-class FakeRunner : public ProcessRunner {
-public:
-    mutable QMutex mu;
-    QStringList log;          // "program arg arg"
-    bool systemd = true;      // systemctl --user show-environment
-    bool active = false;      // is-active, flips true on restart
-    int pkexecCode = 0;
-    QList<QPair<QString, QString>> detachedEnv;
-    QString detachedProgram, detachedWorkdir;
-
-    int run(const QString &program, const QStringList &args, int, QString *output) override {
-        QMutexLocker l(&mu);
-        log << (program + ' ' + args.join(' '));
-        if (output) output->clear();
-        if (program == "pkexec") return pkexecCode;
-        if (args.contains("show-environment")) return systemd ? 0 : 1;
-        if (args.contains("is-active")) return active ? 0 : 3;
-        if (args.contains("restart")) active = true;
-        if (args.contains("stop")) active = false;
-        return 0;
-    }
-    bool startDetached(const QString &program, const QList<QPair<QString, QString>> &env, const QString &workdir,
-                       const QString &, qint64 *pid) override {
-        QMutexLocker l(&mu);
-        log << ("detached " + program);
-        detachedProgram = program;
-        detachedEnv = env;
-        detachedWorkdir = workdir;
-        *pid = 4242424;
-        return true;
-    }
-    bool saw(const QString &needle) const {
-        QMutexLocker l(&mu);
-        for (const QString &c : log)
-            if (c.contains(needle)) return true;
-        return false;
-    }
-};
-
-// Probes answer from a table; the bundled port turns into a client once the fake "started" it.
-struct FakeProbes {
-    Backend atDefault = Backend::None;
-    Backend atBundled = Backend::None;
-    FakeRunner *runner = nullptr;
-    QString defaultToken; // readable token file advertised on 19090
-    int calls = 0;
-    Prober prober() {
-        return [this](const QString &url, QObject *, std::function<void(Probe)> done) {
-            ++calls;
-            if (url == QLatin1String(kDefaultUrl)) return done(Probe(atDefault, defaultToken, !defaultToken.isEmpty()));
-            const bool started = runner && (runner->saw("restart") || runner->saw("detached"));
-            done(started ? Backend::Client : atBundled);
-        };
-    }
-};
-
-QString env(const QList<QPair<QString, QString>> &list, const QString &key) {
-    for (const auto &[k, v] : list)
-        if (k == key) return v;
-    return {};
-}
-
 
 // A pre-`features` server-profile hx-pxyd (e.g. the HX-webx managed one): /health/live 200, no
 // /api/v1/system/info, and its global auth answers every /api/v1/* (client routes too) with 401.
@@ -178,7 +117,12 @@ private slots:
         QCOMPARE(launch.dataDir, m_tmp.filePath("data/hx-pxy-client"));
         QCOMPARE(launch.tokenFile, m_tmp.filePath("data/hx-pxy-client/client-token"));
         QCOMPARE(decide(in, {Backend::None, Backend::None}).action, Action::LaunchBundled);
-        QCOMPARE(decide(in, {Backend::None, Backend::Client}).action, Action::UseBundled);
+        QCOMPARE(decide(in, {Backend::None, Backend::None}).baseUrl, QString("http://127.0.0.1:19090"));
+        // ours on the fallback port stays there only while 19090 is taken
+        Probes fallback{Backend::None, Backend::Client};
+        fallback.defaultPortFree = false;
+        QCOMPARE(decide(in, fallback).action, Action::UseBundled);
+        QCOMPARE(decide(in, fallback).baseUrl, QString("http://127.0.0.1:19390"));
         Inputs noBundle = in;
         noBundle.bundleHasDaemon = false;
         QCOMPARE(decide(noBundle, {Backend::None, Backend::None}).action, Action::Unavailable);
@@ -247,13 +191,13 @@ private slots:
         const auto e = daemonEnvironment(p);
         QCOMPARE(env(e, "HX_PXY_PROFILE"), QString("client"));
         QCOMPARE(env(e, "HX_PXY_DATA_DIR"), QString("/home/h x/.data/hx-pxy-client"));
-        QCOMPARE(env(e, "HX_PXY_LISTEN"), QString("127.0.0.1:19390"));
+        QCOMPARE(env(e, "HX_PXY_LISTEN"), QString("127.0.0.1:19090"));
         QCOMPARE(env(e, "HX_PXY_MIHOMO"), QString("/home/h x/.data/hx-pxy-client/bin/mihomo"));
         QCOMPARE(env(e, "HX_PXY_CONFIG"), QString("/home/h x/.data/hx-pxy-client/config.yaml"));
         const QString unit = unitText(p);
         QVERIFY(unit.contains("ExecStart=\"/home/h x/.data/hx-pxy-client/bin/hx-pxyd\"\n"));
         QVERIFY(unit.contains("Environment=\"HX_PXY_PROFILE=client\"\n"));
-        QVERIFY(unit.contains("Environment=\"HX_PXY_LISTEN=127.0.0.1:19390\"\n"));
+        QVERIFY(unit.contains("Environment=\"HX_PXY_LISTEN=127.0.0.1:19090\"\n"));
         QVERIFY(unit.contains("WorkingDirectory=/home/h x/.data/hx-pxy-client\n"));
         QVERIFY(unit.contains("Restart=on-failure"));
         // a restart or stop signals hx-pxyd only; Mihomo keeps its connections until hx-pxyd stops it
@@ -283,7 +227,7 @@ private slots:
 
         // a start or restart leaves Mihomo to be adopted
         QVERIFY(!QFile::exists(stopMarkerPath(p)));
-        // 退出 (还原代理) stops the unit we manage, and asks it to stop Mihomo too
+        // 退出 stops the unit we manage, and asks it to stop Mihomo too
         l.stopIfManaged();
         QVERIFY(runner.saw("systemctl --user stop hx-pxy-client-daemon.service"));
         QVERIFY(QFile::exists(stopMarkerPath(p)));
@@ -297,15 +241,16 @@ private slots:
         l1.start();
         QTRY_COMPARE(r1.size(), 1);
 
-        // next session: the unit is active and the bundle did not change
+        // next session: our unit is active on 19090 (it advertises our token) and the bundle did not change
         FakeRunner again;
         again.active = true;
-        FakeProbes p2{Backend::None, Backend::Client, nullptr};
+        FakeProbes p2{Backend::Client, Backend::None, nullptr, m_tmp.filePath("data/hx-pxy-client/client-token")};
         DaemonLauncher l2(inputs(), &again, p2.prober());
         QSignalSpy r2(&l2, &DaemonLauncher::ready);
         l2.start();
         QTRY_COMPARE(r2.size(), 1);
         QCOMPARE(l2.plan().action, Action::UseBundled);
+        QCOMPARE(l2.plan().baseUrl, QString("http://127.0.0.1:19090"));
         QVERIFY(l2.managed());
         QVERIFY(!again.saw("restart"));
         QVERIFY(!again.saw("daemon-reload"));
@@ -325,7 +270,7 @@ private slots:
         QCOMPARE(runner.detachedWorkdir, data);
         QCOMPARE(env(runner.detachedEnv, "HX_PXY_PROFILE"), QString("client"));
         QCOMPARE(env(runner.detachedEnv, "HX_PXY_DATA_DIR"), data);
-        QCOMPARE(env(runner.detachedEnv, "HX_PXY_LISTEN"), QString("127.0.0.1:19390"));
+        QCOMPARE(env(runner.detachedEnv, "HX_PXY_LISTEN"), QString("127.0.0.1:19090"));
         QCOMPARE(env(runner.detachedEnv, "HX_PXY_MIHOMO"), data + "/bin/mihomo");
         QFile pid(data + "/hx-pxyd.pid");
         QVERIFY(pid.open(QIODevice::ReadOnly));

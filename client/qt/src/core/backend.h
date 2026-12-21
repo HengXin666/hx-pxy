@@ -140,7 +140,7 @@ public:
     Q_INVOKABLE void reconnect();
     Q_INVOKABLE QString formatBytes(qint64 n) const;
 
-    // Tray "退出 (还原代理)": turn off system proxy and TUN (each bounded by a short timeout), then call done.
+    // Tray 退出: turn off system proxy and TUN (each bounded by a short timeout), then call done.
     void restoreNetwork(std::function<void()> done);
 
 signals:

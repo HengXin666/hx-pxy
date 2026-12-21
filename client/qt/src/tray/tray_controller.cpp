@@ -44,6 +44,10 @@ void TrayController::setDaemonManaged(bool managed) {
     syncState();
 }
 
+void TrayController::showMessage(const QString &title, const QString &text) {
+    m_tray->showMessage(title, text, QSystemTrayIcon::Information, 8000);
+}
+
 bool TrayController::available() const { return QSystemTrayIcon::isSystemTrayAvailable(); }
 
 bool TrayController::darkPanel() const {
@@ -86,8 +90,8 @@ void TrayController::buildMenu() {
         m_backend->copyText(m_backend->proxyCommand(), QStringLiteral("终端代理命令"));
     });
     m_menu->addSeparator();
-    m_menu->addAction(QStringLiteral("退出 (还原代理)"), this, [this] { emit quitRequested(true); });
-    m_menu->addAction(QStringLiteral("关闭界面"), this, [this] { emit quitRequested(false); });
+    // One way out (issue #87): closing the window only hides it; 退出 stops the proxy and restores the network.
+    m_menu->addAction(QStringLiteral("退出"), this, &TrayController::quitRequested);
 }
 
 void TrayController::syncState() {

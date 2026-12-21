@@ -13,10 +13,12 @@
 
 namespace hxpxy::daemon {
 
-// The desktop daemon: the server-profile hx-pxyd with HX_PXY_CLIENT_LAYER=1 (docs/CLIENT_UNIFY.md §4). It
-// stays on 19090 because other local services (HX-BCP, ...) already use that management port.
+// The desktop daemon's management port (docs/CLIENT.md「客户端托管守护进程」): other local services (HX-BCP, ...)
+// use it, so the client's own unit listens here whenever the port is free (issue #87).
 inline constexpr char kDefaultUrl[] = "http://127.0.0.1:19090";
-// Fallback only: started when nothing usable answers on 19090.
+inline constexpr char kDefaultListen[] = "127.0.0.1:19090";
+// Fallback only: where the client's unit listens when 19090 is taken by something that is not a client-layer
+// hx-pxyd (a server-profile daemon, another program).
 inline constexpr char kBundledListen[] = "127.0.0.1:19390";
 inline constexpr char kUnitName[] = "hx-pxy-client-daemon.service";
 // hx-pxyd leaves Mihomo running when it exits, for the next hx-pxyd to adopt with every connection intact; this
@@ -55,13 +57,16 @@ struct Probes {
     Backend atBundled = Backend::None; // http://kBundledListen
     QString defaultTokenFile;          // readable token file advertised by kDefaultUrl
     bool defaultTokenAdvertised = false;
+    // Nothing listens on kDefaultListen (a bind test). Only consulted when atDefault is None: a port that
+    // answers no /health/live but cannot be bound belongs to some other program.
+    bool defaultPortFree = true;
 };
 
 enum class Action {
-    UseOverride,    // HX_PXY_URL or the 设置 address: never start anything
-    UseExisting,    // an hx-pxyd with the client layer already answers on 19090
-    UseBundled,     // our bundled daemon already answers on 19390 (unit from an earlier session)
-    LaunchBundled,  // start it
+    UseOverride,    // HX_PXY_URL or the 设置 address: never start anything (外部实例)
+    UseExisting,    // an hx-pxyd with the client layer that is not ours already answers on 19090 (外部实例)
+    UseBundled,     // our daemon already answers (19090, or the 19390 fallback): unit from an earlier session
+    LaunchBundled,  // start it (or move it to 19090 when it still runs on the fallback port)
     Unavailable,    // nothing answers and there is no bundle (source build): behave as before
 };
 
@@ -71,9 +76,15 @@ struct Plan {
     QString tokenFile; // empty: leave AppSettings' own resolution alone
     QString dataDir;   // bundled daemon's data dir
     QString binDir;    // stable copies: dataDir/bin (survive AppImage remounts and updates)
+    QString listen;    // HX_PXY_LISTEN of our daemon: kDefaultListen, or kBundledListen as the fallback
     QString reason;    // one line for the log and the 设置 page
     bool managed() const { return action == Action::UseBundled || action == Action::LaunchBundled; }
 };
+
+// For the 设置 page and the connection banner: "managed" (由客户端托管), "external" (外部实例, 不受客户端管理),
+// or "none" (nothing usable).
+QString ownership(const Plan &plan);
+QString ownershipText(const Plan &plan);
 
 // Reads a GET /api/v1/system/info body. nullopt when it does not list `features` (a daemon older than the
 // client-unify change): the caller falls back to the client/status probe. "client" in features is a Client
@@ -88,7 +99,9 @@ Plan decide(const Inputs &in, const Probes &probes);
 // Environment for the bundled hx-pxyd (also written into the systemd unit), sorted by key.
 QList<QPair<QString, QString>> daemonEnvironment(const Plan &plan);
 // The systemd --user unit for the bundled daemon. KillMode=process: a restart or stop signals hx-pxyd only, so
-// Mihomo (its own session) keeps serving until hx-pxyd decides otherwise.
+// Mihomo (its own session) keeps serving until hx-pxyd decides otherwise. ExecStop writes the stop marker only
+// while the user manager itself is stopping (logout, shutdown), so that exit also stops Mihomo and hx-pxyd
+// restores the system proxy; a plain `systemctl --user restart` (lossless update) leaves Mihomo running.
 QString unitText(const Plan &plan);
 // plan.dataDir/kStopMarkerName
 QString stopMarkerPath(const Plan &plan);

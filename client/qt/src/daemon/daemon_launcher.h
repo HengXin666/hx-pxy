@@ -1,6 +1,6 @@
 // Carries out launch_plan.h: probes the backends, copies hx-pxyd and mihomo out of the AppImage into the data
 // dir, runs them under a systemd --user unit (or detached when there is no user manager), stops them on
-// 退出 (还原代理), and offers the one-time "启用 TUN 权限" (pkexec setcap). Exposed to QML as `daemon`.
+// 退出, and offers the one-time "启用 TUN 权限" (pkexec setcap). Exposed to QML as `daemon`.
 #pragma once
 
 #include <QObject>
@@ -21,6 +21,8 @@ public:
     // Detached child with the current environment plus env, cwd workdir, output appended to logFile.
     virtual bool startDetached(const QString &program, const QList<QPair<QString, QString>> &env,
                                const QString &workdir, const QString &logFile, qint64 *pid);
+    // Whether "host:port" can be bound right now (bind and release at once; no service is started).
+    virtual bool canListen(const QString &hostPort);
 };
 
 // Probe of one base URL; calls done(result) on the GUI thread.
@@ -32,6 +34,10 @@ class DaemonLauncher : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(bool managed READ managed NOTIFY changed)
     Q_PROPERTY(bool tunBusy READ tunBusy NOTIFY changed)
+    // managed | external | none, and its words: 由客户端托管 / 外部实例 (不受客户端管理)
+    Q_PROPERTY(QString ownership READ ownership NOTIFY changed)
+    Q_PROPERTY(QString ownershipText READ ownershipText NOTIFY changed)
+    Q_PROPERTY(bool ensuring READ ensuring NOTIFY changed)
 public:
     // runner: null uses the real one (owned). prober: empty uses defaultProber().
     DaemonLauncher(Inputs in, ProcessRunner *runner = nullptr, Prober prober = {}, QObject *parent = nullptr);
@@ -54,18 +60,26 @@ public:
     QString message() const { return m_message; }
     bool managed() const { return m_plan.managed(); }
     bool tunBusy() const { return m_tunBusy; }
+    QString ownership() const { return daemon::ownership(m_plan); }
+    QString ownershipText() const { return daemon::ownershipText(m_plan); }
+    bool ensuring() const { return m_ensuring; }
 
-    // 退出 (还原代理): stop the bundled daemon and its Mihomo when they are ours (managed). Blocking, bounded.
+    // 退出: stop the bundled daemon and its Mihomo when they are ours (managed). Blocking, bounded.
     void stopIfManaged();
     // One time, on request: pkexec setcap on the data-dir mihomo, then restart the daemon and its Mihomo so mihomo
     // re-execs with the capability.
     Q_INVOKABLE void enableTun();
+    // The banner's 立即重试 while the daemon is ours: start the unit again when it is not running (refreshing the
+    // copies and the unit file), wait for it, then emit ensured. A running, unchanged daemon is left alone.
+    Q_INVOKABLE void ensureRunning();
 
 signals:
     void ready(const hxpxy::daemon::Plan &plan);
     void changed();
     // Backend should re-read /status (reconnect) after this.
     void tunSetupFinished(bool ok, const QString &message);
+    // After ensureRunning(); Backend should reconnect.
+    void ensured(bool ok, const QString &message);
 
 private:
     void decideAndRun(const Probes &probes);
@@ -78,10 +92,14 @@ private:
     bool systemdAvailable() const;
     bool unitActive() const;
     void stopDetached();
+    // pid of our detached hx-pxyd from the pid file when that process still runs our copy; 0 otherwise.
+    qint64 detachedPid() const;
     // Asks the next hx-pxyd exit to stop Mihomo too; without it a restart keeps Mihomo and its connections.
     void requestDataPlaneStop() const;
     QString pidFile() const;
-    void waitHealthy(int attemptsLeft);
+    // Probes plan.baseUrl every 500 ms until a client answers; done(false) after attemptsLeft tries.
+    void waitHealthy(int attemptsLeft, std::function<void(bool ok)> done);
+    QString notReadyMessage() const;
     void setState(const QString &state, const QString &message);
     void finish();
 
@@ -94,6 +112,7 @@ private:
     QString m_message;
     bool m_viaSystemd = false;
     bool m_tunBusy = false;
+    bool m_ensuring = false;
     bool m_emitted = false;
     QThreadPool m_pool; // worker jobs capture this; the destructor waits for them
 };

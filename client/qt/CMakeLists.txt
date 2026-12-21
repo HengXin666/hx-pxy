@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hx-pxy-client VERSION 0.3.11 LANGUAGES CXX)
+project(hx-pxy-client VERSION 0.3.12 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -81,6 +81,7 @@ add_library(hxpxy_core STATIC
     src/core/remote_terminal.cpp src/core/remote_terminal.h
     src/core/exit_ip.cpp src/core/exit_ip.h
     src/tray/tray_icon_renderer.cpp src/tray/tray_icon_renderer.h
+    src/tray/window_close.cpp src/tray/window_close.h
     src/desktop/plasmoid_installer.cpp src/desktop/plasmoid_installer.h
     src/daemon/launch_plan.cpp src/daemon/launch_plan.h
     src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h
@@ -132,7 +133,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

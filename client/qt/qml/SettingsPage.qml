@@ -35,7 +35,8 @@ Page {
             text: page.cfg.urlFromEnv ? "由启动环境指定" : ""
             InfoTip {
                 text: (page.cfg.urlFromEnv ? "HX_PXY_URL=" + page.cfg.effectiveBaseUrl + "\n" : "")
-                      + "默认 http://127.0.0.1:19090; 无响应时启动内置守护进程"
+                      + "默认 http://127.0.0.1:19090, 由客户端自己的守护进程监听 (由客户端托管);"
+                      + " 填别的地址则连接外部实例 (不受客户端管理), 客户端不会启动或停止它"
             }
             TextField {
                 id: urlField
@@ -76,6 +77,12 @@ Page {
                 tone: backend.connected ? "success" : "danger"
                 dot: true
             }
+            // whose daemon this is: our unit (退出 stops it) or an external one we never start or stop
+            Badge {
+                visible: daemon.ownership !== "none"
+                text: daemon.ownershipText
+                tone: daemon.ownership === "managed" ? "info" : "warning"
+            }
             Text {
                 Layout.fillWidth: true
                 text: backend.connected ? page.hostText : (backend.connectionError || "正在重试…")
@@ -101,7 +108,7 @@ Page {
             divider: true
             title: "登录时启动"
             text: "启动后只在托盘"
-            InfoTip { text: "写入 ~/.config/autostart/hx-pxy-client.desktop" }
+            InfoTip { text: "默认开启 (首次运行时打开, 关掉后不再自动打开); 写入 ~/.config/autostart/hx-pxy-client.desktop" }
             ToggleSwitch {
                 checked: page.cfg.autostart
                 onToggled: {
