@@ -227,7 +227,7 @@ private slots:
 
         // a start or restart leaves Mihomo to be adopted
         QVERIFY(!QFile::exists(stopMarkerPath(p)));
-        // 退出 (还原代理) stops the unit we manage, and asks it to stop Mihomo too
+        // 退出 stops the unit we manage, and asks it to stop Mihomo too
         l.stopIfManaged();
         QVERIFY(runner.saw("systemctl --user stop hx-pxy-client-daemon.service"));
         QVERIFY(QFile::exists(stopMarkerPath(p)));

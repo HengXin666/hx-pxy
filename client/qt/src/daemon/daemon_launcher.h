@@ -1,6 +1,6 @@
 // Carries out launch_plan.h: probes the backends, copies hx-pxyd and mihomo out of the AppImage into the data
 // dir, runs them under a systemd --user unit (or detached when there is no user manager), stops them on
-// 退出 (还原代理), and offers the one-time "启用 TUN 权限" (pkexec setcap). Exposed to QML as `daemon`.
+// 退出, and offers the one-time "启用 TUN 权限" (pkexec setcap). Exposed to QML as `daemon`.
 #pragma once
 
 #include <QObject>
@@ -64,7 +64,7 @@ public:
     QString ownershipText() const { return daemon::ownershipText(m_plan); }
     bool ensuring() const { return m_ensuring; }
 
-    // 退出 (还原代理): stop the bundled daemon and its Mihomo when they are ours (managed). Blocking, bounded.
+    // 退出: stop the bundled daemon and its Mihomo when they are ours (managed). Blocking, bounded.
     void stopIfManaged();
     // One time, on request: pkexec setcap on the data-dir mihomo, then restart the daemon and its Mihomo so mihomo
     // re-execs with the capability.

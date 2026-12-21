@@ -100,3 +100,7 @@ void AppSettings::setAutostart(bool on) {
     if (!autostart::setEnabled(on, &err)) emit error(err);
     emit autostartChanged();
 }
+
+bool AppSettings::trayHintShown() const { return m_s.value("ui/trayHintShown", false).toBool(); }
+
+void AppSettings::setTrayHintShown(bool shown) { m_s.setValue("ui/trayHintShown", shown); }

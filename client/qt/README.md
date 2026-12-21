@@ -9,14 +9,15 @@ Linux 桌面客户端, 取代 Clash Verge Rev。它只是 hx-pxyd (`HX_PXY_PROFI
 HX-UI-Qt 再用, 不在这里拷贝 (`.agents/notes/implemented/feature/2026-12-19-client-ui-hx-ui-qt.md`)。
 
 - 托盘: 图标上每秒画上下行速率; 菜单切模式, 系统代理, TUN (不可用时写明原因), 每个手动组的节点,
-  复制 `export http_proxy=...`, 「退出 (还原代理)」与「关闭界面」
+  复制 `export http_proxy=...`, 「退出」(关掉系统代理与 TUN, 停止客户端托管的守护进程, 再退出)
 - 页面: 概览 (速率图, 当前节点, 出口 IP, 接管开关, 配置, 数据面, 端口) / 代理 / 测试 / 配置 (订阅卡片, 增强层编辑, 从 Clash Verge 导入, 拖入文件或订阅链接) / 连接 / 拓扑 / 规则 /
   日志 / 设置 / 节点 (节点池与住宅渠道, 供应商) / 出口 (代理组, 出站网卡, 站点别名) / 中转 (代理服务的局域网开关与复制, 共享入口, 统一入口租户与槽位) / 服务器 (远程 hx-pxyd 的状态灯, 版本,
   数据面, 今日流量; HTTPS + API Key 或 SSH 隧道登记; 「切换到此服务器」把节点, 出口, 中转页换到远程, 顶部横幅「返回本机」,
   远程时隐藏代理与流量两组; 每台远程可「系统更新」(确认后让它自装新版本, 轮询到版本号变化) 与「打开终端」) / 终端 (只在管理远程时出现:
   远程的 shell, 先输入远程自己的 2FA 验证码, 断线自动重连回原目录, 见下文「远程终端」); 页面第一次打开时才加载, 切换时淡入
   (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8, 节点 9, 出口 10, 中转 11, 服务器 12, 终端 13)
-- 关闭主窗口只是藏到托盘; 再次启动程序会唤起已有窗口 (单实例)
+- 关闭主窗口 (X, Alt+F4, Ctrl+W) 只是藏到托盘, 第一次会弹一次通知「HX-Pxy 仍在托盘运行, 右键「退出」可停止代理并恢复网络」;
+  没有系统托盘时关窗口就等于「退出」。再次启动程序会唤起已有窗口 (单实例)
 
 ## 依赖
 
@@ -90,6 +91,7 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `tray_icon` | 各尺寸非空, 文字不出界, 深浅面板的明暗, HiDPI, 速率格式 |
 | `models_misc` | 代理组原地更新, 日志环形缓冲与批量, 配置角色, 流量窗口, autostart 条目 |
 | `daemon_launcher` | 选后端 (地址覆盖不启动, 服务端形态不误用), 启动环境与 systemd 单元, systemd / 脱离进程两条路径, 退出时停止, pkexec setcap |
+| `window_close` | 关窗口: 有托盘藏到托盘 (第一次带通知, 记在设置里), 没托盘等于退出 |
 | `daemon_ownership` | 客户端托管 (#87): 19090 空闲时占用它, 从 19390 迁回, 被占用才退到 19390, 托管 / 外部实例的标注, 横幅重试重新拉起单元 |
 | `round2` | 节点排序与隐藏超时节点, 折叠的规则表 (保留展开组, 丢弃过期应答, 搜索展开命中), 网速测试事件, KDE 小部件安装器的升级 → 安装 |
 | `client021` | 流式真延迟 (并发上限, 边测边出, 取消, 致命应答), 流量拆分 (直连 / 代理 / 拒绝的序列与合计), 连接分类与筛选, 隐藏的代理组 |
@@ -178,7 +180,7 @@ client/qt/packaging/install-local.sh dist/HX-Pxy-0.3.11-x86_64.AppImage   # --ap
 内置守护进程的数据在 `$XDG_DATA_HOME/hx-pxy-client` (默认 `~/.local/share/hx-pxy-client`): `bin/hx-pxyd` 与
 `bin/mihomo` 是从 AppImage 复制出来的稳定副本, `client-token` 是令牌。有 systemd --user 时它是
 `hx-pxy-client-daemon.service` (`journalctl --user -u hx-pxy-client-daemon` 看日志), 否则是脱离的进程
-(日志 `hx-pxyd.log`)。关掉界面它继续跑; 托盘「退出 (还原代理)」会关掉系统代理与 TUN 并停止它。
+(日志 `hx-pxyd.log`)。关掉窗口只是藏到托盘, 它继续跑; 托盘「退出」会关掉系统代理与 TUN 并停止它。
 `HX_PXY_BUNDLE_DIR=<含 hx-pxyd 与 mihomo 的目录>` 可在源码构建里试这条路径。
 
 TUN 需要 Mihomo 有 CAP_NET_ADMIN: TUN 显示「没有 CAP_NET_ADMIN」时, 托盘或设置页底部点「启用 TUN 权限」,

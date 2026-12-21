@@ -9,6 +9,7 @@
 #include <QtQml/qqml.h>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <memory>
 
 #include "hxpxy_version.h"
 
@@ -43,6 +44,7 @@
 #include "models/traffic_history.h"
 #include "tray/tray_controller.h"
 #include "tray/tray_icon_renderer.h"
+#include "tray/window_close.h"
 
 #include <HxUi/HxUi.h>
 #include <update/updater.h>  // hxui::HxUpdater (HX-UI-Qt)
@@ -93,7 +95,7 @@ int main(int argc, char *argv[]) {
     QApplication::setApplicationDisplayName("HX-Pxy");
     QApplication::setApplicationVersion(HXPXY_VERSION);
     QApplication::setDesktopFileName("hx-pxy");  // packaging/hx-pxy.desktop
-    QApplication::setQuitOnLastWindowClosed(false);  // closing the window hides to the tray
+    QApplication::setQuitOnLastWindowClosed(false);  // closing the window hides to the tray (or is 退出 without one)
 
     QCommandLineParser cli;
     cli.setApplicationDescription("hx-pxy 桌面客户端");
@@ -230,16 +232,33 @@ int main(int argc, char *argv[]) {
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
 
     TrayController *tray = nullptr;
+    // Set once 退出 runs, and after the event loop: tearing the window down must not count as closing it.
+    auto quitting = std::make_shared<bool>(false);
     if (!screenshot) {
         tray = new TrayController(&backend, &app);
-        QObject::connect(tray, &TrayController::showWindowRequested, window, [window] { raise(window); });
-        QObject::connect(tray, &TrayController::quitRequested, &app, [&backend, &launcher](bool restore) {
-            // 退出 (还原代理) also stops the bundled daemon when it is ours; 关闭界面 leaves it running.
-            if (restore) backend.restoreNetwork([&launcher] {
+        // 退出 (tray, or closing the window without a tray): restore the network, stop our daemon, quit. Once.
+        const auto quitAll = [&backend, &launcher, quitting] {
+            if (*quitting) return;
+            *quitting = true;
+            backend.restoreNetwork([&launcher] {
                 launcher.stopIfManaged();
                 QCoreApplication::quit();
             });
-            else QCoreApplication::quit();
+        };
+        QObject::connect(tray, &TrayController::showWindowRequested, window, [window] { raise(window); });
+        QObject::connect(tray, &TrayController::quitRequested, &app, quitAll);
+        // Closing the window (X, Alt+F4, Ctrl+W) hides it while there is a tray (AppWindow.closeHides); the
+        // first time the tray says the proxy keeps running. Without a tray, closing is 退出.
+        QObject::connect(window, &QWindow::visibleChanged, &app, [tray, &settings, quitAll, quitting](bool visible) {
+            if (visible || *quitting) return;
+            switch (tray::onWindowClosed(tray->available(), settings.trayHintShown())) {
+            case tray::CloseAction::Quit: return quitAll();
+            case tray::CloseAction::HideFirstTime:
+                tray->showMessage(tray::hiddenHintTitle(), tray::hiddenHintText());
+                settings.setTrayHintShown(true);
+                return;
+            case tray::CloseAction::Hide: return;
+            }
         });
         QObject::connect(tray, &TrayController::enableTunRequested, &launcher,
                          &hxpxy::daemon::DaemonLauncher::enableTun);
@@ -273,6 +292,7 @@ int main(int argc, char *argv[]) {
         runner->start();
     }
     const int rc = app.exec();
+    *quitting = true;
     delete tray;
     if (!restartPath.isEmpty()) {
         single.close();

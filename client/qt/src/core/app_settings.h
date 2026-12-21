@@ -45,6 +45,10 @@ public:
     bool autostart() const;
     void setAutostart(bool on);
 
+    // The one-time "仍在托盘运行" notification after the first close-to-tray has been shown (tray/window_close.h).
+    bool trayHintShown() const;
+    void setTrayHintShown(bool shown);
+
     // Session override (--theme on the command line, screenshot mode); not persisted.
     void overrideTheme(const QString &t);
     // The bundled daemon's address and token for this session (daemon/launch_plan.h); not persisted.

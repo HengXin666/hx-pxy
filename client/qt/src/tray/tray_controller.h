@@ -1,5 +1,5 @@
 // System tray: live speed icon (托盘样式: HX-UI-Qt TrayIndicator, numbers, or app icon) redrawn each second, tooltip with exact rates, and the menu (mode, system proxy, TUN,
-// one submenu per selector group, open window, copy proxy command, two kinds of quit).
+// one submenu per selector group, open window, copy proxy command, 退出: stop the managed daemon and restore the network).
 #pragma once
 
 #include <QObject>
@@ -21,10 +21,13 @@ public:
     bool available() const;
     // The bundled daemon is ours, so "启用 TUN 权限" can setcap its mihomo (daemon/daemon_launcher.h).
     void setDaemonManaged(bool managed);
+    // A balloon / desktop notification from the tray icon.
+    void showMessage(const QString &title, const QString &text);
 
 signals:
     void showWindowRequested();
-    void quitRequested(bool restoreNetwork);
+    // 退出: restore the network, stop the daemon when it is ours, quit (the only way out, issue #87)
+    void quitRequested();
     void enableTunRequested();
 
 private:
