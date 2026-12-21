@@ -74,11 +74,12 @@ Web 控制台 ──────┤                                             
   Hyprland / 其他走 `~/.config/environment.d/hx-pxy.conf` 与 shell 片段); 写入前记下原值, 恢复时写回原值而不是清空。
 - **退出与崩溃恢复**: 每次改系统代理或路由前写恢复记录 (`$XDG_STATE_HOME/hx-pxy/restore.json`), 正常退出按记录还原;
   进程被杀或断电后, 下次启动先按记录还原再继续, 网络不会停在"代理已关但系统仍指向它"的状态。
-- **退出方式**: 托盘"退出"= 还原系统代理与 TUN, 写停止标记 `dataplane.stop-on-exit` 后停守护进程, 它连数据面一起停;
-  "仅关闭界面"= 守护进程继续, 其他服务的接入不断。
+- **退出方式**: 托盘「退出」是唯一的退出: 还原系统代理与 TUN, 写停止标记 `dataplane.stop-on-exit` 后停守护进程,
+  它连数据面一起停。关窗口只是藏到托盘, 守护进程与其他服务的接入不断; 注销 / 关机等同「退出」。见 §14。
 - **更新不断线**: 客户端 (AppImage) 更新只重启 hx-pxyd (单元 `KillMode=process`), 新 hx-pxyd 接管在跑的 Mihomo,
   TUN 与连接都在; Mihomo 二进制变了则等连接排空 (默认最多 10 分钟) 再换。见 `docs/RELIABILITY.md` §14.3。
-- **开机自启**: systemd 用户服务; 网络未就绪时延迟启动数据面, 而不是启动失败。
+- **开机自启**: 客户端默认登录时启动 (XDG autostart, 只进托盘), 由它拉起自己的 systemd 用户服务; 网络未就绪时延迟启动数据面,
+  而不是启动失败。见 §14。
 
 ## 6. 两个前端
 
@@ -221,3 +222,42 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 
 国内访问被墙的目标时「直连 → 目标」失败是正常的, 结论不会因此判成节点或目标慢。阈值写在
 `internal/clientprofile/diagnose_verdict.go`。
+
+## 14. 客户端托管守护进程 (#87)
+
+桌面上 Qt 客户端是唯一入口, 它拥有本机的 hx-pxyd: 启动, 停止, 端口与生命周期都由它管, 用户不再需要另外装服务或在别处开关。
+
+```text
+登录 ──XDG autostart (--hidden)──▶ Qt 客户端 (托盘) ──systemctl --user──▶ hx-pxy-client-daemon.service
+                                     │  关窗口 = 藏到托盘                     │  hx-pxyd :19090 (KillMode=process)
+                                     │  托盘「退出」= 还原网络 + 停单元        ▼
+                                     └────────── REST + SSE ──────────▶   Mihomo (数据面, 唯一 TUN)
+注销 / 关机 ──用户管理器 stopping──▶ 单元 ExecStop 写停止标记 ──▶ hx-pxyd 退出时还原系统代理并停 Mihomo
+```
+
+- **19090 归客户端的单元**: 内置守护进程 (`hx-pxy-client-daemon.service`, 数据在 `~/.local/share/hx-pxy-client`) 在
+  `127.0.0.1:19090` 空闲时监听在那里, 本机其他服务 (HX-BCP 等) 照旧连 19090。只有 19090 被别的程序或不含客户端层的
+  服务端形态 hx-pxyd 占着时, 才退到 `127.0.0.1:19390`; 19090 空出后下次启动改写单元并无损重启回 19090。
+  19090 上的 hx-pxyd 是不是自己的, 看 `system/info` 公布的 `client_token_file` 是否在上述数据目录里。
+- **不再由 HX-WebX 管理**: 桌面的 hx-pxyd 不再作为 HX-WebX 托管的服务运行; 端口 19090 由客户端的单元持有。旧的由别处启动的
+  含客户端层的 hx-pxyd 仍可连 (见下), 但客户端不会启动, 停止或重启它。
+- **托管与外部实例**: 设置页连接行与未连接横幅写明「由客户端托管」或「外部实例 (不受客户端管理)」。外部实例有三种:
+  `HX_PXY_URL`, 设置页填的非默认地址, 以及 19090 上别人的含客户端层 hx-pxyd。托管时横幅的「启动并重试」在单元没跑时
+  `reset-failed` + `restart` 它再重连; 外部实例只重连。
+- **关窗口 = 藏到托盘**: 主窗口的 X, Alt+F4, Ctrl+W 都只藏窗口, 第一次弹一次通知
+  「HX-Pxy 仍在托盘运行, 右键「退出」可停止代理并恢复网络」(记在 `~/.config/HX/hx-pxy-client.conf` 的 `ui/trayHintShown`)。
+  没有系统托盘时窗口藏起来就回不来, 所以关窗口直接等于「退出」。
+- **退出 / 注销 / 关机 = 停代理并恢复网络**:
+  - 托盘「退出」: 把系统代理与 TUN 开关置关 (`PUT /system-proxy`, `PUT /tun`, 各最多 3 秒), 写停止标记,
+    `systemctl --user stop` 单元, 再退出界面。下次启动这两个开关保持关闭。
+  - 注销 / 关机: 用户的 systemd 管理器进入 `stopping`, 单元的 `ExecStop` 只在这时写停止标记
+    (`systemctl --user is-system-running` 为 `stopping`), 随后 `KillMode=process` 给 hx-pxyd 发 SIGTERM。hx-pxyd 正常退出时总会
+    按恢复记录还原系统代理 (`clientProfile.stop` → `Service.Shutdown`), 有标记时还停 Mihomo (TUN 随 Mihomo 退出而撤掉)。
+    存储的开关不变, 下次登录按开关重新接管。
+  - 普通的 `systemctl --user restart` (客户端自更新, 启用 TUN 权限以外的重启) 时管理器是 `running`, 不写标记, Mihomo 与连接都保留
+    (`docs/RELIABILITY.md` §14.3 无损更新)。
+- **登录时启动默认开启**: 第一次运行 (配置里没有 `autostart/decided`) 写 `~/.config/autostart/hx-pxy-client.desktop`
+  并记下; 设置页「登录时启动」的开或关都记为用户的决定, 关掉后不会再被默认打开。
+
+未自动验证 (需在真机上手动确认): 托盘通知的显示, 无托盘桌面上关窗口即退出, 注销 / 关机时 `ExecStop` 能连上正在停止的用户管理器
+并写出标记, 以及会话结束时桌面环境的代理设置 (KDE / GNOME) 仍可写回。

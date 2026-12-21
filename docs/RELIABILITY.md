@@ -624,7 +624,8 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
   记录丢失时 (旧版本被 kill -9) 只接管命令行正好是 `-d <runtimeDir> -f <active.yaml>` 的 mihomo。记录无效就删掉,
   照旧拉起。
 - hx-pxyd 退出默认留下 Mihomo。只有数据目录里有停止标记 `dataplane.stop-on-exit` 时才连 Mihomo 一起停, 停后删
-  标记与记录; 写标记的是 Qt 托盘「退出 (还原代理)」, 「启用 TUN 权限」, 以及 `run.sh --stop-dataplane`。启动时
+  标记与记录; 写标记的是 Qt 托盘「退出」, 「启用 TUN 权限」, 客户端单元在注销 / 关机时的 `ExecStop`
+  (用户管理器为 `stopping` 时才写, `docs/CLIENT.md` §14), 以及 `run.sh --stop-dataplane`。启动时
   残留的标记作废。
 - 配置变更 (规则, 订阅, 监听, 组) 一律热重载, 已建立的连接留在原进程。
 - 换 Mihomo 二进制: 接管时记录的二进制路径或版本与当前不同, 或可执行文件已被替换, `pending_restart` 记为
