@@ -41,6 +41,32 @@ private slots:
         QCOMPARE(changed.count(), 1);
         QCOMPARE(m.data(m.index(0), ServerNodeModel::LatencyRole).toInt(), 80);
     }
+    void sourceRowsCarryCounts() {
+        const QJsonArray subs = QJsonDocument::fromJson(R"([{"id":"s1","name":"proxyscrape","source_type":"url",
+            "source_class":"pool","enabled":true},{"id":"s2","name":"手动","source_type":"inline","source_class":"pool"}])").array();
+        const QJsonArray counts = QJsonDocument::fromJson(R"([{"source_id":"s1","total":2199,
+            "states":{"healthy":3,"quarantined":2190,"disabled":1}}])").array();
+        const QVariantList rows = ServerNodes::sourceRows(subs, counts);
+        QCOMPARE(rows.size(), 2);
+        const QVariantMap pool = rows.at(0).toMap();
+        QCOMPARE(pool.value("kind").toString(), QString("pool"));
+        QCOMPARE(pool.value("total").toInt(), 2199);
+        QCOMPARE(pool.value("healthy").toInt(), 3);
+        QCOMPARE(pool.value("dead").toInt(), 2191);
+        QCOMPARE(rows.at(1).toMap().value("total").toInt(), 0);  // counted, carries nothing now
+        // an older daemon without /nodes/sources: no counts at all
+        QCOMPARE(ServerNodes::sourceRows(subs, {}).at(0).toMap().value("total").toInt(), -1);
+    }
+    void pagesAppend() {
+        ServerNodeModel m;
+        m.replace(items(120));
+        QSignalSpy inserted(&m, &QAbstractItemModel::rowsInserted);
+        m.append(QJsonDocument::fromJson(R"([{"id":"n3","display_name":"c","lifecycle_state":"quarantined"}])").array());
+        QCOMPARE(inserted.count(), 1);
+        QCOMPARE(m.rowCount(), 3);
+        m.clear();
+        QCOMPARE(m.rowCount(), 0);
+    }
     void sshFormBecomesInlineProxy() {
         const QString text = ServerNodes::sshInline({{"host", " 1.2.3.4 "}, {"port", "2222"}, {"user", "root"},
                                                      {"password", "p@ss: \"x\""}});

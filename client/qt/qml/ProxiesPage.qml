@@ -84,6 +84,15 @@ Page {
         Button { size: "sm"; kind: "ghost"; iconName: "chevrons-down-up"; text: "全部收起"; onClicked: backend.groups.expandAll(false) }
     ]
 
+    Text {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: Theme.mutedForeground
+        font.pixelSize: Theme.fontSmall
+        text: "代理 = 当前配置 (订阅) 里的代理组。本机上网的流量按规则进某个组, 组再选出口节点; 在这里切节点, 测延迟。"
+              + "几百个成员以上的大组默认收起, 展开后边滚边显示; 上方筛选框对所有组生效。"
+    }
+
     // view and test controls; every choice persists in UiPrefs
     Flow {
         Layout.fillWidth: true

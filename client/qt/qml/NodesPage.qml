@@ -1,6 +1,7 @@
 // 节点: the daemon's own node pool (docs/CLIENT_UNIFY.md §7, U3), separate from the Verge-style profiles.
-// Sources as chips (refresh / remove), the pool as a table with state and latency, 全部检测, and 添加节点
-// (share links / YAML, or an SSH server). The 住宅 tab lists residential channels and providers (ResidentialView).
+// One folded row per source (subscription, scraped pool, manual) with its counts; opening a row (or searching)
+// lists its nodes a page at a time as the list scrolls, so a pool of thousands never loads at once. 检测已展开,
+// 添加节点 (share links / YAML, or an SSH server). The 住宅 tab lists residential channels and providers.
 import QtQuick
 import QtQuick.Controls.Basic as B
 import QtQuick.Layouts
@@ -19,7 +20,7 @@ Page {
 
     scrollable: false
     title: "节点"
-    subtitle: pool ? serverNodes.nodes.count + " 个节点 · " + serverNodes.nodes.healthy + " 个可用 · " + serverNodes.sources.length + " 个来源"
+    subtitle: pool ? serverNodes.sources.length + " 个来源" + (serverNodes.inventory >= 0 ? " · 库存 " + serverNodes.inventory + " 个 (含已退役)" : "")
                    : serverResidential.channels.count + " 个住宅渠道 · " + serverResidential.providers.count + " 个供应商"
     actions: [
         Button {
@@ -29,10 +30,11 @@ Page {
         },
         Button {
             visible: page.pool
-            size: "sm"; kind: "secondary"; iconName: "gauge"; text: "全部检测"
+            size: "sm"; kind: "secondary"; iconName: "gauge"
             loading: serverNodes.checking
+            text: "检测已列出"
             enabled: serverNodes.nodes.count > 0 && !serverNodes.checking
-            tip: "经数据面对每个节点做一次真实 HTTP 检测"
+            tip: "经数据面对已展开 (或搜到) 并加载出来的 " + serverNodes.nodes.count + " 个节点各做一次真实 HTTP 检测"
             onClicked: serverNodes.checkAll()
         },
         Button { visible: page.pool; size: "sm"; kind: "secondary"; iconName: "terminal"; text: "SSH"; tip: "把能 SSH 登录的服务器加成节点"; onClicked: addDlg.openAs("ssh") },
@@ -44,10 +46,20 @@ Page {
 
     TabBar {
         Layout.fillWidth: true
-        model: [{ text: "节点池", icon: "server", count: serverNodes.nodes.count },
+        model: [{ text: "节点池", icon: "server", count: serverNodes.sources.length },
                 { text: "住宅", icon: "house", count: serverResidential.channels.count }]
         currentIndex: page.tab
         onActivated: i => page.showTab(i)
+    }
+
+    Text {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: Theme.mutedForeground
+        font.pixelSize: Theme.fontSmall
+        text: page.pool
+              ? "节点 = 守护进程自己收的出口线路, 来自订阅, 节点池 (抓来的公开代理) 和手动添加, 按来源一行收起。中转的代理服务和出口规则从这里挑节点; 本机上网走哪个节点在「代理」页选。"
+              : "住宅 = 住宅代理平台的渠道与供应商, 出口是真实家庭宽带 IP; 中转的统一入口用它们做 resi 出口。"
     }
 
     Banner { Layout.fillWidth: true; shown: page.pool && serverNodes.error.length > 0; tone: "error"; text: serverNodes.error }
@@ -59,34 +71,14 @@ Page {
         visible: !page.pool
     }
 
-    Flow {
+    SearchField {
+        id: searchField
         Layout.fillWidth: true
-        spacing: Theme.space2
-        visible: page.pool && serverNodes.sources.length > 0
-        Repeater {
-            model: serverNodes.sources
-            delegate: Rectangle {
-                id: chip
-                required property var modelData
-                implicitWidth: chipRow.implicitWidth + Theme.space3 * 2
-                implicitHeight: 30
-                radius: Theme.radiusMd
-                color: Theme.muted
-                border.color: modelData.failures > 0 ? Theme.destructive : Theme.border
-                RowLayout {
-                    id: chipRow
-                    anchors.centerIn: parent
-                    spacing: Theme.space2
-                    Icon { name: chip.modelData.type === "inline" ? "file-text" : "cloud"; size: 13; color: Theme.mutedForeground }
-                    Text { text: chip.modelData.name; color: Theme.foreground; font.pixelSize: Theme.fontSmall }
-                    IconButton { iconName: "refresh-cw"; size: 22; iconSize: 12; tip: "重新拉取"; onClicked: serverNodes.refreshSource(chip.modelData.id) }
-                    IconButton {
-                        iconName: "trash-2"; size: 22; iconSize: 12; tip: "删除这个来源"
-                        onClicked: { confirm.sourceId = chip.modelData.id; confirm.text = "删除来源「" + chip.modelData.name + "」及只属于它的节点?"; confirm.open(); }
-                    }
-                }
-            }
-        }
+        visible: page.pool
+        size: "sm"
+        placeholderText: "搜索全部来源的节点 (名称或指纹)"
+        onTextChanged: searchTimer.restart()
+        Timer { id: searchTimer; interval: 300; onTriggered: serverNodes.search = searchField.text }
     }
 
     Card {
@@ -96,69 +88,82 @@ Page {
         fillContent: true
         padding: 0
 
-        ListView {
-            id: list
+        // searching: one flat result list across sources
+        NodeList {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: serverNodes.search.length > 0
+            caption: "搜到 " + serverNodes.listTotal + " 个"
+        }
+
+        // otherwise one folded row per source; the open one lists its nodes underneath
+        ListView {
+            id: sourceList
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: serverNodes.search.length === 0 && count > 0
             clip: true
-            visible: count > 0
             boundsBehavior: Flickable.StopAtBounds
-            model: serverNodes.nodes
+            model: serverNodes.sources
             B.ScrollBar.vertical: ScrollBar {}
-            header: RowLayout {
-                width: list.width
-                height: 34
-                spacing: Theme.space3
-                Item { Layout.preferredWidth: Theme.space2 }
-                Text { Layout.fillWidth: true; text: "名称"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
-                Text { Layout.preferredWidth: 90; text: "协议"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
-                Text { Layout.preferredWidth: 160; text: "来源"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
-                Text { Layout.preferredWidth: 70; text: "状态"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
-                Text { Layout.preferredWidth: 80; text: "延迟"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
-                Item { Layout.preferredWidth: Theme.space2 }
-            }
-            delegate: Rectangle {
-                id: row
-                required property string name
-                required property string protocol
-                required property string sources
-                required property string state
-                required property string stateText
-                required property int latency
-                required property string error
+            delegate: ColumnLayout {
+                id: src
+                required property var modelData
                 required property int index
-                width: list.width
-                height: 40
-                color: hover.hovered ? Theme.muted : "transparent"
-                HoverHandler { id: hover }
-                Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.border; visible: row.index > 0 }
-                RowLayout {
-                    anchors.fill: parent
-                    spacing: Theme.space3
-                    Item { Layout.preferredWidth: Theme.space2 }
-                    Text { Layout.fillWidth: true; text: row.name; color: Theme.foreground; font.pixelSize: Theme.fontBody; elide: Text.ElideRight }
-                    Text { Layout.preferredWidth: 90; text: row.protocol; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall; font.family: Theme.fontMono }
-                    Text { Layout.preferredWidth: 160; text: row.sources; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }
-                    Badge {
-                        Layout.preferredWidth: 70
-                        text: row.stateText
-                        tone: row.state === "healthy" ? "success" : row.state === "degraded" ? "warning"
-                            : row.state === "quarantined" ? "danger" : "neutral"
+                readonly property bool open: serverNodes.openSource === modelData.id
+                readonly property var kinds: ({ pool: "节点池", subscription: "订阅", residential: "住宅" })
+                width: sourceList.width
+                spacing: 0
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; visible: src.index > 0 }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    color: srcHover.hovered ? Theme.muted : "transparent"
+                    HoverHandler { id: srcHover }
+                    TapHandler { onTapped: serverNodes.toggleSource(src.modelData.id) }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.space3
+                        anchors.rightMargin: Theme.space3
+                        spacing: Theme.space3
+                        Icon { name: src.open ? "chevron-down" : "chevron-right"; size: 15; color: Theme.mutedForeground }
+                        Badge { text: src.modelData.type === "inline" ? "手动" : (src.kinds[src.modelData.kind] || "来源") }
+                        Text {
+                            Layout.fillWidth: true
+                            text: src.modelData.name
+                            color: Theme.foreground
+                            font.pixelSize: Theme.fontBody
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            text: src.modelData.total < 0 ? ""
+                                : "共 " + src.modelData.total + " 个 · 可用 " + src.modelData.healthy + " 个"
+                                  + (src.modelData.dead > 0 ? " · 隔离 " + src.modelData.dead + " 个" : "")
+                            color: Theme.mutedForeground
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        Icon { visible: src.modelData.failures > 0; name: "circle-alert"; size: 14; color: Theme.destructive }
+                        IconButton { iconName: "refresh-cw"; size: 24; iconSize: 13; tip: "重新拉取这个来源"; onClicked: serverNodes.refreshSource(src.modelData.id) }
+                        IconButton {
+                            iconName: "trash-2"; size: 24; iconSize: 13; tip: "删除这个来源"
+                            onClicked: { confirm.sourceId = src.modelData.id; confirm.text = "删除来源「" + src.modelData.name + "」及只属于它的节点?"; confirm.open(); }
+                        }
                     }
-                    LatencyPill {
-                        Layout.preferredWidth: 80
-                        size: "sm"
-                        delay: row.latency > 0 ? row.latency : row.state === "quarantined" ? -1 : 0
-                        tip: row.error.length > 0 ? row.error : "全部检测会刷新延迟"
-                    }
-                    Item { Layout.preferredWidth: Theme.space2 }
+                }
+                Loader {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: active ? Math.min(Math.max(serverNodes.nodes.count, 1) * 40 + 34, 440) : 0
+                    active: src.open
+                    sourceComponent: NodeList { caption: "已加载 " + serverNodes.nodes.count + " / " + serverNodes.listTotal }
                 }
             }
         }
+
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: list.count === 0 && !serverNodes.loading
+            visible: serverNodes.search.length === 0 && sourceList.count === 0 && !serverNodes.loading
             EmptyState {
                 anchors.centerIn: parent
                 iconName: "server"
@@ -167,6 +172,64 @@ Page {
                 actionText: "添加节点"
                 actionIcon: "plus"
                 onAction: addDlg.openAs("links")
+            }
+        }
+    }
+
+    // the paged node table: rows of serverNodes.nodes, the next page fetched near the end
+    component NodeList: ListView {
+        id: list
+        property string caption: ""
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        model: serverNodes.nodes
+        B.ScrollBar.vertical: ScrollBar {}
+        onContentYChanged: if (contentHeight - contentY - height < 400) serverNodes.loadMore()
+        header: RowLayout {
+            width: list.width
+            height: 34
+            spacing: Theme.space3
+            Item { Layout.preferredWidth: Theme.space4 }
+            Text { Layout.fillWidth: true; text: "名称  " + list.caption; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            Text { Layout.preferredWidth: 90; text: "协议"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            Text { Layout.preferredWidth: 160; text: "来源"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            Text { Layout.preferredWidth: 70; text: "状态"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            Text { Layout.preferredWidth: 80; text: "延迟"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            Item { Layout.preferredWidth: Theme.space2 }
+        }
+        delegate: Rectangle {
+            id: row
+            required property string name
+            required property string protocol
+            required property string sources
+            required property string state
+            required property string stateText
+            required property int latency
+            required property string error
+            width: list.width
+            height: 40
+            color: hover.hovered ? Theme.muted : "transparent"
+            HoverHandler { id: hover }
+            RowLayout {
+                anchors.fill: parent
+                spacing: Theme.space3
+                Item { Layout.preferredWidth: Theme.space4 }
+                Text { Layout.fillWidth: true; text: row.name; color: Theme.foreground; font.pixelSize: Theme.fontBody; elide: Text.ElideRight }
+                Text { Layout.preferredWidth: 90; text: row.protocol; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall; font.family: Theme.fontMono }
+                Text { Layout.preferredWidth: 160; text: row.sources; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }
+                Badge {
+                    Layout.preferredWidth: 70
+                    text: row.stateText
+                    tone: row.state === "healthy" ? "success" : row.state === "degraded" ? "warning"
+                        : row.state === "quarantined" ? "danger" : "neutral"
+                }
+                LatencyPill {
+                    Layout.preferredWidth: 80
+                    size: "sm"
+                    delay: row.latency > 0 ? row.latency : row.state === "quarantined" ? -1 : 0
+                    tip: row.error.length > 0 ? row.error : "检测会刷新延迟"
+                }
+                Item { Layout.preferredWidth: Theme.space2 }
             }
         }
     }

@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QUrlQuery>
 
 #include "api/api_client.h"
 #include "core/error_text.h"
@@ -28,25 +29,106 @@ void ServerNodes::refresh() {
     m_loading = true;
     emit busyChanged();
     m_api->get(QStringLiteral("/subscriptions?limit=500"), this, [this](const Reply &r) {
-        if (!r.ok()) return setError(errtext::forCode(r.code, r.message));
-        QVariantList list;
-        for (const auto &v : r.json().object().value("items").toArray()) {
-            const QJsonObject o = v.toObject();
-            list << QVariantMap{{"id", o.value("id").toString()},
-                                {"name", o.value("name").toString()},
-                                {"type", o.value("source_type").toString()},
-                                {"enabled", o.value("enabled").toBool()},
-                                {"failures", o.value("consecutive_failures").toInt()}};
-        }
-        m_sources = list;
-        emit sourcesChanged();
-    });
-    m_api->get(QStringLiteral("/nodes?view=summary&limit=1000"), this, [this](const Reply &r) {
         m_loading = false;
         emit busyChanged();
         if (!r.ok()) return setError(errtext::forCode(r.code, r.message));
         setError({});
-        m_nodes->replace(r.json().object().value("items").toArray());
+        m_subscriptions = r.json().object().value("items").toArray();
+        m_sources = sourceRows(m_subscriptions, m_counts);
+        emit sourcesChanged();
+    });
+    loadSources();
+    if (!m_open.isEmpty() || !m_search.isEmpty()) loadPage(true);
+}
+
+void ServerNodes::loadSources() {
+    m_api->get(QStringLiteral("/nodes/sources"), this, [this](const Reply &r) {
+        // an older daemon has no /nodes/sources: the rows stay, without counts
+        const QJsonObject o = r.ok() ? r.json().object() : QJsonObject{};
+        m_counts = o.value("items").toArray();
+        m_inventory = r.ok() ? o.value("total").toInt() : -1;
+        m_sources = sourceRows(m_subscriptions, m_counts);
+        emit sourcesChanged();
+    });
+}
+
+QVariantList ServerNodes::sourceRows(const QJsonArray &subscriptions, const QJsonArray &counts) {
+    QHash<QString, QJsonObject> byId;
+    for (const auto &v : counts) byId.insert(v.toObject().value("source_id").toString(), v.toObject());
+    const bool known = !counts.isEmpty();
+    QVariantList list;
+    for (const auto &v : subscriptions) {
+        const QJsonObject o = v.toObject();
+        const QString id = o.value("id").toString();
+        const QJsonObject c = byId.value(id);
+        const QJsonObject states = c.value("states").toObject();
+        list << QVariantMap{{"id", id},
+                            {"name", o.value("name").toString()},
+                            {"type", o.value("source_type").toString()},
+                            {"kind", o.value("source_class").toString()},
+                            {"enabled", o.value("enabled").toBool()},
+                            {"failures", o.value("consecutive_failures").toInt()},
+                            {"total", known ? c.value("total").toInt() : -1},
+                            {"healthy", states.value("healthy").toInt()},
+                            {"dead", states.value("quarantined").toInt() + states.value("disabled").toInt()}};
+    }
+    return list;
+}
+
+void ServerNodes::toggleSource(const QString &id) {
+    m_open = m_open == id ? QString() : id;
+    if (m_open.isEmpty() && m_search.isEmpty()) {
+        ++m_seq;
+        m_nodes->clear();
+        m_listTotal = 0;
+        emit listChanged();
+        return;
+    }
+    emit listChanged();
+    loadPage(true);
+}
+
+void ServerNodes::setSearch(const QString &text) {
+    const QString t = text.trimmed();
+    if (t == m_search) return;
+    m_search = t;
+    if (m_open.isEmpty() && m_search.isEmpty()) {
+        ++m_seq;
+        m_nodes->clear();
+        m_listTotal = 0;
+        emit listChanged();
+        return;
+    }
+    emit listChanged();
+    loadPage(true);
+}
+
+void ServerNodes::loadMore() {
+    if (m_paging || m_nodes->rowCount() >= m_listTotal) return;
+    loadPage(false);
+}
+
+void ServerNodes::loadPage(bool reset) {
+    sync();
+    const int seq = reset ? ++m_seq : m_seq;
+    const int offset = reset ? 0 : m_nodes->rowCount();
+    QUrlQuery q;
+    q.addQueryItem("view", "summary");
+    q.addQueryItem("with_total", "1");
+    q.addQueryItem("limit", QString::number(kPage));
+    q.addQueryItem("offset", QString::number(offset));
+    if (!m_open.isEmpty()) q.addQueryItem("source_id", m_open);
+    if (!m_search.isEmpty()) q.addQueryItem("search", m_search);
+    m_paging = true;
+    m_api->get("/nodes?" + q.toString(QUrl::FullyEncoded), this, [this, seq, reset](const Reply &r) {
+        if (seq != m_seq) return;
+        m_paging = false;
+        if (!r.ok()) return setError(errtext::forCode(r.code, r.message));
+        const QJsonObject o = r.json().object();
+        if (reset) m_nodes->replace(o.value("items").toArray());
+        else m_nodes->append(o.value("items").toArray());
+        m_listTotal = o.value("total").toInt(m_nodes->rowCount());
+        emit listChanged();
     });
 }
 
@@ -110,8 +192,9 @@ void ServerNodes::refreshSource(const QString &id) {
 
 void ServerNodes::removeSource(const QString &id) {
     sync();
-    m_api->del(QStringLiteral("/subscriptions/%1").arg(ApiClient::seg(id)), this, [this](const Reply &r) {
+    m_api->del(QStringLiteral("/subscriptions/%1").arg(ApiClient::seg(id)), this, [this, id](const Reply &r) {
         if (!r.ok()) setError(errtext::forCode(r.code, r.message));
+        else if (m_open == id) toggleSource(id);
         refresh();
     }, false);
 }

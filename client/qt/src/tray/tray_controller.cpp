@@ -118,6 +118,10 @@ void TrayController::syncState() {
     redraw();
 }
 
+namespace {
+constexpr int kTrayMembers = 50;
+}  // namespace
+
 void TrayController::rebuildGroups() {
     if (m_menu->isVisible()) return;
     const bool live = m_backend->connected();
@@ -143,13 +147,21 @@ void TrayController::rebuildGroups() {
         if (g.type != QLatin1String("select") || g.hidden) continue;
         auto *sub = new QMenu(QStringLiteral("%1  ·  %2").arg(g.name, g.now), m_menu);
         auto *exclusive = new QActionGroup(sub);
+        // a pool of thousands would be a menu of thousands: list the first kTrayMembers and the current one
+        int listed = 0;
         for (const auto &n : g.all) {
+            if (listed >= kTrayMembers && n.name != g.now) continue;
+            ++listed;
             QAction *a = sub->addAction(n.name);
             a->setCheckable(true);
             a->setChecked(n.name == g.now);
             exclusive->addAction(a);
             const QString group = g.name, node = n.name;
             connect(a, &QAction::triggered, this, [this, group, node] { m_backend->selectNode(group, node); });
+        }
+        if (listed < g.all.size()) {
+            sub->addSeparator();
+            sub->addAction(QStringLiteral("共 %1 个, 其余在 代理 页").arg(g.all.size()))->setEnabled(false);
         }
         m_menu->insertMenu(before, sub);
         m_groupMenus << sub;

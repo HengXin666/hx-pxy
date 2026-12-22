@@ -28,6 +28,9 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     void replace(const QJsonArray &items);
+    // the next page of a paged list (节点 page: one source opened, or a search)
+    void append(const QJsonArray &items);
+    void clear();
     QStringList ids() const;
     int healthy() const;
     const ServerNode &at(int row) const { return m_rows.at(row); }

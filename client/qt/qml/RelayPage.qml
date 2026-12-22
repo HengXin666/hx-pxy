@@ -68,6 +68,15 @@ Page {
         Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "新建代理服务"; onClicked: serviceDlg.openNew() }
     ]
 
+    Text {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: Theme.mutedForeground
+        font.pixelSize: Theme.fontSmall
+        text: "中转 = 让别的设备或程序经本机出网的入口, 本机自己上网用不到。分三种: 代理服务 (一个端口对应一个代理组), "
+              + "共享入口 (所有服务共用一个端口, 用户名决定走哪个组), 统一入口 (一个端口, 按租户和槽位选住宅, 订阅或直连出口)。"
+    }
+
     onVisibleChanged: if (visible) refresh()
     Component.onCompleted: refresh()
 

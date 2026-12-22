@@ -37,6 +37,8 @@ public:
     bool applyDelays(const QHash<QString, int> &delays);
 
     const QList<api::ProxyNode> &all() const { return m_all; }
+    // visible row of the member named `name`, -1 when filtered out or absent (定位 scrolls the grid to it)
+    Q_INVOKABLE int rowOf(const QString &name) const;
 
     static QString delayText(int delay, bool tested);
 

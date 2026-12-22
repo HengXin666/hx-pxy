@@ -36,6 +36,12 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const {
     }
 }
 
+int NodeModel::rowOf(const QString &name) const {
+    for (int i = 0; i < m_visible.size(); ++i)
+        if (m_all.at(m_visible.at(i)).name == name) return i;
+    return -1;
+}
+
 QHash<int, QByteArray> NodeModel::roleNames() const {
     return {{NameRole, "name"},   {TypeRole, "type"},          {UdpRole, "udp"},          {DelayRole, "delay"},
             {AliveRole, "alive"}, {DelayTextRole, "delayText"}, {SelectedRole, "selected"}, {TestingRole, "testing"},

@@ -3,8 +3,10 @@
 // 定位 (scroll the current node into view and flash it), test (spinner, "n/m", click again to stop), 优选 and a
 // ⋯ menu; below, a NodeTile grid that opens and closes with a height animation. The header sticks to the top
 // of the page while its grid scrolls under it. Expansion lives in GroupModel, so it survives refreshes; the grid
-// is only built while open (and while it animates closed).
+// is only built while open (and while it animates closed), and it is a GridView: a group of thousands builds only
+// the tiles in view, scrolling inside a capped height.
 import QtQuick
+import QtQuick.Controls.Basic as B
 import QtQuick.Layouts
 import HxUi
 
@@ -158,7 +160,7 @@ Card {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: card.nodeCount + " 节点" + (card.aliveCount > 0 && card.aliveCount < card.nodeCount ? " · " + card.aliveCount + " 可用" : "")
+                    text: "共 " + card.nodeCount + " 个 · 可用 " + card.aliveCount + " 个"
                           + (card.now.length > 0 ? "  ›  " + card.now : "")
                     color: Theme.mutedForeground
                     font.pixelSize: Theme.fontCaption
@@ -243,34 +245,48 @@ Card {
             active: card.gridAlive
             sourceComponent: ColumnLayout {
                 spacing: 0
+                // the tile of member `n`, scrolled into the grid's own view first (only tiles in view exist)
                 function tileFor(n) {
-                    for (let i = 0; i < rep.count; ++i) {
-                        const t = rep.itemAt(i);
-                        if (t && t.name === n) return t;
-                    }
-                    return null;
+                    const row = card.nodes ? card.nodes.rowOf(n) : -1;
+                    if (row < 0) return null;
+                    grid.positionViewAtIndex(row, GridView.Center);
+                    return grid.itemAtIndex(row);
                 }
-                // A positioner with fixed tile sizes: a delay changing on one tile never relayouts the grid, and
-                // reordered rows (sort by latency) glide to their new cells.
-                Grid {
+                // A GridView builds only the tiles in view: a group of thousands costs a screenful of tiles. Up to
+                // kMaxRows rows the grid is as tall as its content and the page scrolls it; past that it keeps that
+                // height and scrolls inside. Fixed cells: a delay changing on one tile never relayouts the grid.
+                GridView {
                     id: grid
+                    readonly property int kMaxRows: 8
                     readonly property real avail: card.width - 2 * card.padding - 2 * Theme.space1
-                    readonly property real tileW: (avail - (columns - 1) * columnSpacing) / columns
+                    readonly property int columns: Math.max(1, Math.floor((avail + Theme.space2) / (220 + Theme.space2)))
+                    readonly property int rows: Math.ceil(count / columns)
                     Layout.fillWidth: true
                     Layout.leftMargin: Theme.space1
                     Layout.rightMargin: Theme.space1
-                    columns: Math.max(1, Math.floor((avail + columnSpacing) / (220 + columnSpacing)))
-                    columnSpacing: Theme.space2
-                    rowSpacing: Theme.space2
+                    implicitHeight: Math.min(rows, kMaxRows) * cellHeight
+                    cellWidth: avail / columns
+                    cellHeight: 56 + Theme.space2
+                    clip: rows > kMaxRows
+                    interactive: rows > kMaxRows
+                    boundsBehavior: Flickable.StopAtBounds
+                    reuseItems: true
+                    model: card.nodes
+                    B.ScrollBar.vertical: ScrollBar {}
                     move: Transition {
                         NumberAnimation { properties: "x,y"; duration: Theme.durBase; easing.type: Easing.OutCubic }
                     }
-                    Repeater {
-                        id: rep
-                        model: card.nodes
-                        delegate: NodeTile {
-                            required property var model // `selected` / `testing` would shadow the tile's own
-                            width: grid.tileW
+                    displaced: Transition {
+                        NumberAnimation { properties: "x,y"; duration: Theme.durBase; easing.type: Easing.OutCubic }
+                    }
+                    delegate: Item {
+                        required property var model // `selected` / `testing` would shadow the tile's own
+                        width: grid.cellWidth
+                        height: grid.cellHeight
+                        function flash() { tile.flash(); }
+                        NodeTile {
+                            id: tile
+                            width: parent.width - Theme.space2
                             name: model.name
                             label: model.label
                             flag: model.flag
