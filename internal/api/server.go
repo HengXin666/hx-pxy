@@ -383,6 +383,8 @@ type Server struct {
 	// forwards and forwardGuard serve /client/forwards (client_forwards.go).
 	forwards     ForwardService
 	forwardGuard RevisionGuard
+	// mcpLastCall is the Unix ms of the last MCP tools/call (system/info).
+	mcpLastCall atomic.Int64
 	// events is the global revision and change feed (events.go).
 	events *eventHub
 	// remotes registers remote daemons and forwards to them (remotes.go).
@@ -561,7 +563,9 @@ func (s *Server) routes() *http.ServeMux {
 	if s.routingRules != nil {
 		mux.HandleFunc("/api/v1/routing-rules", s.handleRoutingRules)
 		mux.HandleFunc("/api/v1/routing-rules/apply", s.handleRoutingRulesApply)
-		mux.HandleFunc("/api/v1/mcp", s.handleRoutingMCP)
+	}
+	if s.routingRules != nil || s.client != nil {
+		mux.HandleFunc(mcpPath, s.handleRoutingMCP)
 	}
 	if s.overview != nil {
 		mux.HandleFunc("/api/v1/overview/stream", s.handleOverviewStream)

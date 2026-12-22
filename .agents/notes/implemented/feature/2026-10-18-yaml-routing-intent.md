@@ -20,7 +20,7 @@ Decision-ID: yaml-routing-intent
 
 `POST /api/v1/routing-rules/apply` 收 YAML 正文 (上限 64KB, 超出 413)。必须是一份文档。`TranslateYAML` 把它翻成完整的 `Config`, 再走 `Service.Update`。`Update` 的锁盖住保存、热更新和回滚。
 
-`POST /api/v1/mcp` 是同一套操作的 MCP JSON-RPC: `apply_rules(yaml)`、`list_groups()`、`get_rules()`。工具调用进的是同一个 `ApplyYAML` / 组列表 / `Get`, 不另做校验。
+`POST /api/v1/mcp` 是同一套操作的 MCP JSON-RPC: `apply_rules(yaml)`、`routing_groups()`、`get_rules()`。工具调用进的是同一个 `ApplyYAML` / 组列表 / `Get`, 不另做校验。没有客户端层时 `list_groups()` 仍是 `routing_groups()` 的旧名; 有客户端层时这个名字归运行中的代理组 (同一端点的客户端工具, 见 `.agents/notes/implemented/feature/2026-12-22-agent-access-mcp.md`), 端点改为工具表 (`mcpTool`), 两组工具共用协议, 鉴权与输出上限。
 
 一条 YAML 规则变成一个规则集, id 从 `yaml-01` 起, 优先级 10、20、30。`match` 恰好一个键。`domain_suffix` 去掉开头的点, `geoip` 大写, `network` 小写。`group` 先按 id 再按唯一的启用名称解析。
 

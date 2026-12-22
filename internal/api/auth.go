@@ -155,6 +155,15 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 		if !configured {
+			// MCP on a daemon with the client layer carries the client
+			// tools (select, set_mode): like /api/v1/client/* it takes the
+			// local token even before setup, so a web page that can reach
+			// loopback cannot switch the machine's network.
+			if s.client != nil && request.URL.Path == mcpPath {
+				s.writeAPIError(writer, request, http.StatusUnauthorized, "unauthorized",
+					"MCP takes the local token (Authorization: Bearer <client token>), see system/info mcp.tokenFile")
+				return
+			}
 			next.ServeHTTP(writer, request)
 			return
 		}
