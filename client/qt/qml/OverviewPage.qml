@@ -15,6 +15,7 @@ Page {
     function portText(p) { return p > 0 ? "127.0.0.1:" + p : "未启用"; }
     // screenshots: pin the chart's tooltip near the right edge, or clear it
     function demoHover(on) { speed.hoverIndex = on ? 52 : -1; }
+    function demoGuide(on) { guide.demo = on; }
 
     title: "概览"
     subtitle: live ? "代理开没开, 走的哪个节点, 网站看到的 IP 是什么, 都在这一页" : "等待 hx-pxyd…"
@@ -55,6 +56,7 @@ Page {
     }
 
     OverviewGuideCard {
+        id: guide
         Layout.fillWidth: true
         exitKnown: exitCard.known
         onOpenProfiles: page.navigate(2)

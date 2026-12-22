@@ -8,6 +8,7 @@ import HxUi
 Card {
     id: card
     property bool exitKnown: false  // the 出口 IP card has an answer through the proxy
+    property bool demo: false       // screenshot overview-guide: a first run with only step 1 done
     signal openProfiles()
     signal checkExit()
 
@@ -15,7 +16,7 @@ Card {
     readonly property bool live: backend.connected && st.valid
     readonly property bool hasProfile: backend.profiles.count > 0 && backend.profiles.activeName.length > 0
     readonly property bool takenOver: st.systemProxyEnabled || st.tunEnabled
-    readonly property var done: [hasProfile, takenOver, takenOver && exitKnown]
+    readonly property var done: demo ? [true, false, false] : [hasProfile, takenOver, takenOver && exitKnown]
     readonly property bool allDone: done[0] && done[1] && done[2]
     property bool settled: false
 
@@ -23,7 +24,7 @@ Card {
     Component.onCompleted: if (live) settleTimer.restart()
     Timer { id: settleTimer; interval: 1500; onTriggered: card.settled = true }
 
-    visible: live && settled && !allDone && !backend.prefs.guideDismissed
+    visible: demo || (live && settled && !allDone && !backend.prefs.guideDismissed)
     variant: "outline"
     title: "开始使用"
     subtitle: "三步让这台电脑走代理; 做完这张卡片会自己消失"

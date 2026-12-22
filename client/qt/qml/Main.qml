@@ -19,27 +19,9 @@ AppWindow {
     readonly property var st: backend.status
     readonly property bool live: backend.connected && st.valid
     readonly property string modeText: st.mode === "global" ? "全局" : st.mode === "direct" ? "直连" : "规则"
-    // The sidebar is this one table, in sidebar order. p is the page index (stable: navigate(int), Ctrl+N, --page,
-    // the tray); g is the group: common (常用, always open) or advanced (高级, folds). local: this machine's own
-    // proxy, hidden while managing a remote. feature: a server page, shown only when the target serves it.
-    // remoteOnly: exists only while managing a remote. A new page = one line here + one PageHost below.
-    readonly property var nav: [
-        { p: 0, t: "概览", i: "layout-dashboard", g: "common", local: true },
-        { p: 1, t: "代理", i: "globe", g: "common", local: true },
-        { p: 2, t: "订阅", i: "file-text", g: "common", local: true },
-        { p: 3, t: "连接", i: "arrow-up-down", g: "common", local: true },
-        { p: 4, t: "规则", i: "list", g: "common", local: true },
-        { p: 8, t: "网站测试", i: "gauge", g: "advanced", local: true },
-        { p: 7, t: "流量拓扑", i: "network", g: "advanced", local: true },
-        { p: 5, t: "日志", i: "terminal", g: "advanced", local: true },
-        { p: 9, t: "节点", i: "server", g: "advanced", feature: "nodes" },
-        { p: 10, t: "出口", i: "route", g: "advanced", feature: "proxy-groups" },
-        { p: 11, t: "中转", i: "send", g: "advanced", feature: "listeners" },
-        { p: 12, t: "远程服务器", i: "hard-drive", g: "advanced" },
-        { p: 13, t: "远程终端", i: "terminal", g: "advanced", feature: "terminal", remoteOnly: true }
-    ]
-    readonly property var settingsNav: ({ p: 6, t: "设置", i: "settings" })
-    function navOf(p) { return p === 6 ? settingsNav : nav.find(e => e.p === p); }
+    // the sidebar's rows and groups (NavTable.qml); a new page is one row there
+    NavTable { id: navTable }
+    function navOf(p) { return navTable.of(p); }
     // Managing a remote hx-pxyd (远程服务器 page): this machine's pages hide; the server pages follow the target
     // and show only when it serves their feature.
     readonly property bool remote: serverRemotes.remote
@@ -144,8 +126,8 @@ AppWindow {
         forwardsHost.item?.closeOverlays();
         win.clearToasts();
         if (win.remote && name !== "servers-remote" && !name.startsWith("terminal")) serverRemotes.switchLocal();
-        const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
-                      "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6, "settings-agent": 6,
+        const map = { overview: 0, "overview-guide": 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
+                      "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6,
                       topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8, nodes: 9, "nodes-residential": 9, "nodes-provider": 9, "nodes-channel": 9,
                       exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11, "relay-service": 11,
                       "relay-service-edit": 11, "relay-tenant": 11,
@@ -171,6 +153,7 @@ AppWindow {
         if (name === "proxies") backend.groups.expandAll(true);
         if (name === "proxies-hidden") backend.groups.expandAll(false); // every header, the hidden one dimmed with its tag
         rulesHost.item?.demo(name === "rules-expanded");
+        overviewHost.item?.demoGuide(name === "overview-guide");
         if (settingsPage) {
             settingsPage.contentY = name === "settings-about" ? Math.max(0, settingsPage.contentHeight - settingsPage.height) : 0;
             if (name === "settings-mid") settingsPage.contentY = Math.max(0, (settingsPage.contentHeight - settingsPage.height) / 2);
@@ -291,7 +274,7 @@ AppWindow {
         NavSection { text: "常用"; visible: !win.remote }
         NavItem {
             id: firstNav
-            entry: win.nav[0]
+            entry: navTable.entries[0]
             visible: win.shown(entry)
             page: win.page; sliding: navPill.sliding
             onPick: p => win.page = p
@@ -325,7 +308,7 @@ AppWindow {
             }
         }
         Repeater {
-            model: win.nav.filter(e => e.g === "common" && e.p !== 0)
+            model: navTable.group("common").filter(e => e.p !== 0)
             delegate: NavItem {
                 required property var modelData
                 entry: modelData
@@ -338,13 +321,14 @@ AppWindow {
         }
         NavSection {
             text: "高级"
-            foldable: !win.remote
+            // it stays open (no chevron) while the page on screen is one of its rows, so a click always does something
+            foldable: !win.remote && win.navOf(win.page)?.g !== "advanced"
             open: win.advancedOpen
-            hint: "网站测试, 流量拓扑, 日志, 节点, 出口, 中转, 远程服务器: 平时用不到, 需要时点这里展开"
+            hint: navTable.group("advanced").filter(e => !e.remoteOnly).map(e => e.t).join(", ") + ": 平时用不到, 点这里" + (open ? "收起" : "展开")
             onToggled: backend.prefs.navAdvancedOpen = !backend.prefs.navAdvancedOpen
         }
         Repeater {
-            model: win.nav.filter(e => e.g === "advanced")
+            model: navTable.group("advanced")
             delegate: NavItem {
                 required property var modelData
                 entry: modelData
@@ -365,8 +349,8 @@ AppWindow {
             },
             SidebarItem {
                 readonly property bool current: win.page === 6
-                text: win.settingsNav.t
-                iconName: win.settingsNav.i
+                text: navTable.settings.t
+                iconName: navTable.settings.i
                 selected: current
                 onClicked: win.page = 6
                 onCurrentChanged: if (current) win.navTarget = null
@@ -431,7 +415,7 @@ AppWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            PageHost { current: win.page === 0; sourceComponent: Component { OverviewPage { onNavigate: p => win.page = p } } }
+            PageHost { id: overviewHost; current: win.page === 0; sourceComponent: Component { OverviewPage { onNavigate: p => win.page = p } } }
             PageHost { id: proxiesHost; current: win.page === 1; sourceComponent: Component { ProxiesPage {} } }
             PageHost { id: profilesHost; current: win.page === 2; sourceComponent: Component { ProfilesPage {} } }
             PageHost { current: win.page === 3; sourceComponent: Component { ConnectionsPage {} } }
