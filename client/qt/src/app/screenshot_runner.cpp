@@ -64,7 +64,7 @@ ScreenshotRunner::ScreenshotRunner(QQuickWindow *window, Backend *backend, QStri
 QStringList ScreenshotRunner::allShots() {
     return {"overview", "proxies", "proxies-menu", "proxies-speedtest", "proxies-streaming", "proxies-groupmenu",
             "proxies-refused", "proxies-hidden", "profiles", "profiles-editor",
-            "profiles-import", "connections", "rules", "rules-expanded", "logs", "settings", "settings-mid", "settings-about",
+            "profiles-import", "connections", "rules", "rules-expanded", "logs", "settings", "settings-mid", "settings-about", "settings-agent",
             "overview-hover", "topology", "tests", "tests-dialog",
             "tests-menu", "proxies-testing", "proxies-groups", "connections-detail", "nodes", "nodes-residential", "nodes-provider", "nodes-channel", "exit", "exit-dialog", "relay", "relay-lan", "relay-secret", "relay-entry",
             "relay-service", "relay-service-edit", "relay-tenant",

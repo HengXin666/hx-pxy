@@ -30,6 +30,7 @@
 #include "core/app_settings.h"
 #include "core/backend.h"
 #include "core/client_status.h"
+#include "core/agent_access.h"
 #include "core/exit_ip.h"
 #include "core/site_test.h"
 #include "daemon/daemon_launcher.h"
@@ -78,6 +79,7 @@ void registerTypes() {
     // created by pages (import HxPxy.Backend): the 拓扑 aggregation and the 概览 出口 IP lookup
     qmlRegisterType<TopologyModel>("HxPxy.Backend", 1, 0, "TopologyModel");
     qmlRegisterType<ExitIpProbe>("HxPxy.Backend", 1, 0, "ExitIpProbe");
+    qmlRegisterType<AgentAccess>("HxPxy.Backend", 1, 0, "AgentAccess");
     qmlRegisterAnonymousType<SiteTester>("HxPxy.Backend", 1);
 }
 
