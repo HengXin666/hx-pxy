@@ -1,7 +1,8 @@
 // mockserver: hx-pxy client profile API (docs/CLIENT_API.md) in memory, for developing and screenshotting the Qt client.
 // Standard library only (the terminal WebSocket is a minimal RFC 6455 server in terminal.go). Run: go run ./client/qt/mock [-addr 127.0.0.1:19390] [-token-file path] [-foreign-tun] [-tun-reason no_capability]
 // Files: main.go (types, seed), state.go (events, views), http.go (plumbing, core routes), profiles.go, groups.go,
-// tests.go (real latency, 优选, speed test), rules.go (grouped rules, providers), group_edit.go (hide / delete groups, traffic split).
+// tests.go (real latency, 优选, speed test), rules.go (grouped rules, providers), group_edit.go (hide / delete groups, traffic split),
+// forwards.go (SSH port forwards and the systemd adoption).
 package main
 
 import (
@@ -101,6 +102,7 @@ type server struct {
 	pool      *pool               // /api/v1 server routes (节点, 出口)
 	relay     *relay              // /api/v1 server routes (中转)
 	remotes   *remotes            // /api/v1/remotes (服务器) and the passthrough
+	forwards  *forwards           // /api/v1/client/forwards (端口映射)
 	// keepOnSwitch is closeOnSwitch off (the zero value is the daemon's default: on)
 	keepOnSwitch bool
 	diag         sync.Mutex // one diagnosis at a time, like hx-pxyd
@@ -119,7 +121,7 @@ func main() {
 	_, _ = rand.Read(b)
 	s := &server{token: hex.EncodeToString(b), mode: "rule", sysProxy: true, enh: map[string]string{},
 		nodes: map[string]*node{}, subs: map[chan [2]string]map[string]bool{},
-		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}, pool: newPool(), relay: newRelay(), remotes: newRemotes(), terminals: newTerminals()}
+		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}, pool: newPool(), relay: newRelay(), remotes: newRemotes(), forwards: newForwards(), terminals: newTerminals()}
 	if *foreign {
 		s.foreign = []string{"Meta"}
 	}

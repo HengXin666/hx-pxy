@@ -185,6 +185,7 @@ Qt 的"连接目标"抽象: `Target { local | remote(id) }`, API 客户端 base 
 | **节点** | 订阅源列表 (刷新, 间隔, 错误); 节点池表 (协议, 地区, 延迟, 可用率, 来源, 筛选/搜索, 上千行用 C++ 模型); 手动添加: 粘贴分享链接 / Clash YAML / **SSH 服务器表单** (host, port, user, 私钥或密码) → 生成 inline 源 "手动节点"; 住宅供应商与渠道 tab | `subscriptions`, `nodes`, `node-settings`, `residential/*` |
 | **中转 / 入口** | 代理服务列表 (组 → 监听器, 协议, 端口, 认证, 绑定环回/局域网开关并显示风险提示); 共享入口 (用户名 → 组, 一条 URL); 统一入口租户与槽位; 每项: 复制 `export http_proxy=…`, Clash 订阅链接, Docker 访问地址, 分享令牌重置 | `proxy-services`, `listeners`, `settings.shared_inbound`, `entry/*`, `docker-access` |
 | **出口** | 代理组 (成员, 类型, 当前选择, 串联/并联, 检测策略); 出口网卡与跟随状态; 站点别名 (仅入站作用域规则, 页面写明); 与 active profile 名字冲突即时提示 | `proxy-groups`, `system/network*`, `routing-rules` |
+| **端口映射** (#100, 只在本机) | SSH 本地转发 (`ssh -N -L`) 列表: 名称, 本机地址 (复制), 远端地址, 经过的 SSH 主机; 状态灯与失败时 ssh 的最后一行错误; 开关, 重启, 新建 / 编辑, 删除; 发现手写的 systemd 用户单元时横幅一键接管 (失败回滚), 已接管的可交还; SSE `forwards` 实时更新 | `/api/v1/client/forwards*` (`docs/CLIENT_API.md` §3.8) |
 | **服务器** | 远程列表 (状态灯, 版本, 数据面, 今日流量); 添加 (HTTPS + API Key / SSH 隧道); "切换到此服务器" 把整个窗口的目标换成远程; 远程专属: 告警, 备份, 系统更新 (U6), 终端 (U6, 独立的终端页), 文件 (后期) | `remotes/*`, 透传后的全部服务端路由 |
 
 约束沿用: 单文件 ≤ 500 行, QML 不拼 JSON, 列表走 `QAbstractListModel` 增量更新, 截图入 `docs/screenshots/`。

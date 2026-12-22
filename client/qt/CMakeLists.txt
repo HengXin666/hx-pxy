@@ -77,6 +77,8 @@ add_library(hxpxy_core STATIC
     src/core/server_entry.cpp src/core/server_entry.h
     src/models/remote_rows.cpp src/models/remote_rows.h
     src/core/server_remotes.cpp src/core/server_remotes.h
+    src/models/forward_rows.cpp src/models/forward_rows.h
+    src/core/client_forwards.cpp src/core/client_forwards.h
     src/models/terminal_buffer.cpp src/models/terminal_buffer.h
     src/core/remote_terminal.cpp src/core/remote_terminal.h
     src/core/exit_ip.cpp src/core/exit_ip.h
@@ -134,7 +136,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose tun_cap_notice)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose tun_cap_notice forwards_page)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

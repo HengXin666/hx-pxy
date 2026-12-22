@@ -33,7 +33,8 @@ AppWindow {
         { t: "出口", i: "route" },
         { t: "中转", i: "send" },
         { t: "服务器", i: "hard-drive" },
-        { t: "终端", i: "terminal" }
+        { t: "终端", i: "terminal" },
+        { t: "端口映射", i: "link" }
     ]
     // sidebar order (page indices stay stable for navigate(int), Ctrl+N and the tray)
     readonly property var proxyNav: [1, 8, 2]
@@ -47,8 +48,9 @@ AppWindow {
         const f = serverRemotes.features;
         return f.length === 0 || f.indexOf(poolFeature[p]) >= 0;
     }
-    // 终端 (13) is the managed remote's shell: it exists only while the target is a remote
-    onRemoteChanged: if (remote && page !== 6 && page < 9) page = 12; else if (!remote && page === 13) page = 12
+    // 终端 (13) is the managed remote's shell: it exists only while the target is a remote; 端口映射 (14) is this
+    // machine's (the client API is never routed to a remote), so it hides like 代理 and 流量
+    onRemoteChanged: if (remote && page !== 6 && (page < 9 || page === 14)) page = 12; else if (!remote && page === 13) page = 12
     property Item navTarget: null // the selected sidebar row (null: 设置 in the footer)
 
     closeHides: trayAvailable
@@ -104,6 +106,10 @@ AppWindow {
         function onCopy(text, what) { backend.copyText(text, what); }
     }
     Connections {
+        target: clientForwards
+        function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
+    }
+    Connections {
         target: serverServices
         function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
     }
@@ -118,6 +124,7 @@ AppWindow {
         exitHost.item?.closeOverlays();
         relayHost.item?.closeOverlays();
         serversHost.item?.closeOverlays();
+        forwardsHost.item?.closeOverlays();
         win.clearToasts();
         if (win.remote && name !== "servers-remote" && !name.startsWith("terminal")) serverRemotes.switchLocal();
         const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
@@ -125,7 +132,8 @@ AppWindow {
                       topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8, nodes: 9, "nodes-residential": 9, "nodes-provider": 9, "nodes-channel": 9,
                       exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11, "relay-service": 11,
                       "relay-service-edit": 11, "relay-tenant": 11,
-                      servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13 };
+                      servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13,
+                      forwards: 14, "forwards-edit": 14 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
@@ -134,6 +142,7 @@ AppWindow {
         if (name.startsWith("relay")) relayHost.item.demo(name);
         if (name.startsWith("servers")) serversHost.item.demo(name);
         if (name.startsWith("terminal")) terminalHost.item.demo(name);
+        if (name.startsWith("forwards")) forwardsHost.item.demo(name);
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
@@ -309,6 +318,17 @@ AppWindow {
             onBecameCurrent: item => win.navTarget = item
             count: serverRemotes.remotes.count > 0 ? serverRemotes.remotes.count : -1
         }
+        // 端口映射: this machine's ssh -L forwards to other machines (local only, hidden while managing a remote)
+        NavItem {
+            visible: !win.remote
+            p: 14
+            page: win.page; pages: win.pages; sliding: navPill.sliding
+            onPick: p => win.page = p
+            onBecameCurrent: item => win.navTarget = item
+            count: clientForwards.forwards.count > 0 ? clientForwards.forwards.count : -1
+            badge: clientForwards.failedCount > 0 ? "!" : ""
+            badgeTone: "danger"
+        }
         NavItem {
             visible: win.remote && win.serves(13)
             p: 13
@@ -406,6 +426,7 @@ AppWindow {
             PageHost { id: relayHost; current: win.page === 11; sourceComponent: Component { RelayPage {} } }
             PageHost { id: serversHost; current: win.page === 12; sourceComponent: Component { ServersPage { onNavigate: p => win.page = p } } }
             PageHost { id: terminalHost; current: win.page === 13; sourceComponent: Component { TerminalPage {} } }
+            PageHost { id: forwardsHost; current: win.page === 14; sourceComponent: Component { ForwardsPage {} } }
         }
     }
 }

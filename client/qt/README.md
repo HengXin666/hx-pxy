@@ -14,8 +14,10 @@ HX-UI-Qt 再用, 不在这里拷贝 (`.agents/notes/implemented/feature/2026-12-
   日志 / 设置 / 节点 (节点池与住宅渠道, 供应商) / 出口 (代理组, 出站网卡, 站点别名) / 中转 (代理服务的局域网开关与复制, 共享入口, 统一入口租户与槽位) / 服务器 (远程 hx-pxyd 的状态灯, 版本,
   数据面, 今日流量; HTTPS + API Key 或 SSH 隧道登记; 「切换到此服务器」把节点, 出口, 中转页换到远程, 顶部横幅「返回本机」,
   远程时隐藏代理与流量两组; 每台远程可「系统更新」(确认后让它自装新版本, 轮询到版本号变化) 与「打开终端」) / 终端 (只在管理远程时出现:
-  远程的 shell, 先输入远程自己的 2FA 验证码, 断线自动重连回原目录, 见下文「远程终端」); 页面第一次打开时才加载, 切换时淡入
-  (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8, 节点 9, 出口 10, 中转 11, 服务器 12, 终端 13)
+  远程的 shell, 先输入远程自己的 2FA 验证码, 断线自动重连回原目录, 见下文「远程终端」) / 端口映射 (本机 hx-pxyd 替你跑的 SSH 本地转发 `ssh -N -L`: 状态灯 (运行中 / 连接中 / 失败带 ssh 最后一行错误与重试时间 / 已关闭),
+  本机地址可复制, 远端地址与经过的 SSH 主机, 开关, 立即重启, 新建 / 编辑, 删除, 已接管的可「交还」给原 systemd 单元; 发现手写的 `ssh -L` systemd 用户单元时
+  顶部横幅「一键接管」, 结果与回滚原因写在横幅里; 状态经 SSE `forwards` 实时更新, 只在本机时出现); 页面第一次打开时才加载, 切换时淡入
+  (`--page n` 的 n 见 `--help`, 拓扑 7, 测试 8, 节点 9, 出口 10, 中转 11, 服务器 12, 终端 13, 端口映射 14)
 - 关闭主窗口 (X, Alt+F4, Ctrl+W) 只是藏到托盘, 第一次会弹一次通知「HX-Pxy 仍在托盘运行, 右键「退出」可停止代理并恢复网络」;
   没有系统托盘时关窗口就等于「退出」。再次启动程序会唤起已有窗口 (单实例)
 
@@ -73,7 +75,8 @@ HX_PXY_URL=http://127.0.0.1:19190 HX_PXY_CLIENT_TOKEN_FILE=/tmp/hx-pxy-mock/clie
 其余回 502 `remote_unreachable`。`mock/terminal.go` 模仿远程终端与系统更新: `remotes/{id}/terminal/session` 只认验证码
 `123456`, `terminal/ws` 是最小 RFC 6455 实现的假 shell (`pwd`, `cd`, `ls`, `echo`, `whoami`, `uname`, `clear`, 目录按远程保留),
 `POST /mock/terminal/drop` 断开所有终端连接, `POST /mock/terminal/reset` 忘掉会话, 目录与版本; 经透传 `POST system/update` 一秒后
-远程版本加一个补丁号。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
+远程版本加一个补丁号。`mock/forwards.go` 模仿端口映射 (`/api/v1/client/forwards` 与 SSE `forwards`): 三条 (运行中, `*.internal` 目标总是失败, 关着),
+打开后 1.2 秒到运行中; `import-systemd` 列出两个可接管单元与一个不支持的 (`-D`), 接管时 `pg-tunnel.service` 失败并回滚。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
 
 ## 测试
 
@@ -104,6 +107,7 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `exit_page` | 出口页: 代理组的来源 / 串联 / 并联 / 检测文案, 成员换成节点名且刷新不丢, 新建与启停的请求体, 与配置重名本地拒绝, 站点别名与只改一项的请求体, 出站网卡; 住宅供应商与渠道的文案 |
 | `relay_page` | 中转页: 服务行 (组或钉死节点, 地址, 局域网开关为何锁定), 只改绑定地址的请求体, 无认证时本地拒绝且不发请求, 带分享凭据的 `export` / Docker / Clash 复制, 共享入口的用户名与只改绑定的设置体; 统一入口租户, 槽位, 新密码示例, 未启用 (404); 设了 mock 环境变量时对 mock 跑一遍局域网开关, Docker, 令牌重置, 换槽位 |
 | `remotes_page` | 服务器页: 远程行 (状态灯, 地址, 数据面, 今日流量, 掩码 Key, 行里不带 Key), 各失败 code 的文案, 添加表单的校验与请求体, 目标切换只把服务端页挪到 `/api/v1/remotes/{id}/api` 而登记留在本机, 本机令牌不发给远程; 设了 mock 环境变量时对 mock 跑测试, 切换, 经透传读中转页, 添加与删除; 设了 `HXPXY_REMOTES_URL` / `HXPXY_REMOTES_TOKEN_FILE` (真实 hx-pxyd 与它的 API Key, 已登记至少一台可达远程) 时切到真实远程并经守护进程列出节点 |
+| `forwards_page` | 端口映射页: 行 (状态与文案, ssh 错误行与纳秒时间的重试时刻, IPv6 地址), 表单校验与请求体, 开关的 PUT 带全部字段, 错误 code 的文案, 可接管单元的筛选与接管结果 (回滚), 原地更新与 SSE 事件 (`state` 只把 revision 往前推); 对本地 QTcpServer: 写带 If-Match, 409 后 revision 前移并重新拉取, 开关停在守护进程的值, 重启与扫描不带 If-Match; 设了 mock 环境变量时对 mock 跑 实时流, 新建到运行中, 本机端口冲突, 接管 (一条回滚) |
 | `remote_terminal` | 终端页: 行式渲染 (退格, `ESC[K` / `P` / `@` 等行编辑序列, Tab 只移光标, 颜色与 OSC 丢弃, 跨块的 UTF-8 与转义, 清屏, 通知行, 行数上限), WebSocket 地址, 状态与验证应答 → 输入验证码 / 失败 / 连接; 设了 mock 环境变量时对 mock 跑 错码 → 正确码, 命令与目录回报, 断线自动重连回原目录, 忘记会话后重新要码, 远程系统更新后版本 1.9.0 → 1.9.1 |
 | `backend_live` | 模式往返, 过期 revision 被拒并刷新, 选节点, 422 内联且不保存, 连接只在需要时订阅, 整组测速, 导入, 删除使用中配置被拒 |
 
