@@ -284,6 +284,7 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 | 高级 | 出口 (10) | hx-pxyd 自己的代理组, 出站网卡, 站点别名。给别的设备做中转出口时用; 只在本机上网用不到 |
 | 高级 | 中转 (11) | 把代理开放给局域网 / 别的设备: 代理服务, 共享入口, 统一入口 |
 | 高级 | 远程服务器 (12) | 登记自己 VPS 上的服务器版 hx-pxyd, 切过去管理它的节点, 出口, 中转 |
+| 高级 | 端口映射 (14) | 把别的机器的端口经 SSH 映射到本机 (`ssh -L`), 守护进程看护, 断了自动重连; 可一键接管手写的 systemd 单元 |
 | 高级 | 远程终端 (13) | 管理远程服务器时才出现: 那台服务器的命令行 |
 | 底部 | 设置 (6) | 客户端自己的偏好: 守护进程地址, 测速参数, TUN 授权, 外观与托盘 |
 
@@ -311,8 +312,8 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 **加一个侧栏入口**: `client/qt/qml/NavTable.qml` 的 `entries` 加一行 `{ p: <页序号>, t: "名字", i: "<lucide 图标>", g: "common" | "advanced" }`
 (本机代理的页加 `local: true`, 服务端功能的页加 `feature: "<system/info 的 feature>"`, 只在管理远程时存在的加 `remoteOnly: true`),
 再在 `Main.qml` 加一个 `PageHost`; 计数徽标在 `Main.qml` 的 `countOf(p)` 里加一个 `case`。页序号只追加, 不改已有的
-(`--page`, Ctrl+N, 托盘与截图都按序号)。例: 端口映射页 (#100) 是 `{ p: 14, t: "端口映射", ..., g: "advanced", feature: ... }`,
-放在「中转」之后 (表里留有注释占位)。
+(`--page`, Ctrl+N, 托盘与截图都按序号)。例: 端口映射页 (#100) 是 `{ p: 14, t: "端口映射", i: "link", g: "advanced", local: true }`,
+放在「中转」之后; 失败时的红色 `!` 来自 `badgeOf(p)`。
 
 截图: `--screenshot-pages overview-guide` 拍首次使用清单 (只勾第一步的样子); `overview` 是收起高级组的侧栏,
 任何高级页 (如 `tests`, `exit`) 是展开的侧栏。

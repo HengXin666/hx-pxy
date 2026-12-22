@@ -36,6 +36,8 @@ AppWindow {
     // of 常用 is left then). The choice is kept in the UI prefs.
     readonly property bool advancedOpen: backend.prefs.navAdvancedOpen || remote || navOf(page)?.g === "advanced"
     onPageChanged: if (!screenshotMode && navOf(page)?.g === "advanced") backend.prefs.navAdvancedOpen = true
+    // a red ! on a row whose page has something broken (端口映射: a forward failed)
+    function badgeOf(p) { return p === 14 && clientForwards.failedCount > 0 ? "!" : ""; }
     function countOf(p) {
         switch (p) {
         case 1: return backend.groups.count > 0 ? backend.groups.count : -1;
@@ -45,11 +47,13 @@ AppWindow {
         case 10: return serverGroups.groups.count > 0 ? serverGroups.groups.count : -1;
         case 11: return serverRelay.services.count > 0 ? serverRelay.services.count : -1;
         case 12: return serverRemotes.remotes.count > 0 ? serverRemotes.remotes.count : -1;
+        case 14: return clientForwards.forwards.count > 0 ? clientForwards.forwards.count : -1;
         }
         return -1;
     }
-    // 远程终端 (13) is the managed remote's shell: it exists only while the target is a remote
-    onRemoteChanged: if (remote && page !== 6 && page < 9) page = 12; else if (!remote && page === 13) page = 12
+    // 远程终端 (13) is the managed remote's shell: it exists only while the target is a remote; 端口映射 (14) is this
+    // machine's (the client API is never routed to a remote), so it hides like the other local pages
+    onRemoteChanged: if (remote && page !== 6 && (page < 9 || page === 14)) page = 12; else if (!remote && page === 13) page = 12
     property Item navTarget: null // the selected sidebar row (null: 设置 in the footer)
 
     closeHides: trayAvailable
@@ -317,6 +321,7 @@ AppWindow {
                 onPick: p => win.page = p
                 onBecameCurrent: item => win.navTarget = item
                 count: win.countOf(p)
+                badge: win.badgeOf(p); badgeTone: "danger"
             }
         }
         NavSection {
@@ -337,6 +342,7 @@ AppWindow {
                 onPick: p => win.page = p
                 onBecameCurrent: item => win.navTarget = item
                 count: win.countOf(p)
+                badge: win.badgeOf(p); badgeTone: "danger"
             }
         }
         footer: [

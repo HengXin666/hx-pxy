@@ -19,8 +19,7 @@ QtObject {
         { p: 9, t: "节点", i: "server", g: "advanced", feature: "nodes" },
         { p: 10, t: "出口", i: "route", g: "advanced", feature: "proxy-groups" },
         { p: 11, t: "中转", i: "send", g: "advanced", feature: "listeners" },
-        // 端口映射 (#100) lands here as one row, e.g.
-        // { p: 14, t: "端口映射", i: "<lucide icon>", g: "advanced", feature: "<its system/info feature>" },
+        { p: 14, t: "端口映射", i: "link", g: "advanced", local: true },
         { p: 12, t: "远程服务器", i: "hard-drive", g: "advanced" },
         { p: 13, t: "远程终端", i: "terminal", g: "advanced", feature: "terminal", remoteOnly: true }
     ]
