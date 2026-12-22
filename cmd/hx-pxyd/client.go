@@ -13,6 +13,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	"github.com/HengXin666/hx-pxy/internal/config"
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
+	"github.com/HengXin666/hx-pxy/internal/portforward"
 	"github.com/HengXin666/hx-pxy/internal/proxylog"
 	"github.com/HengXin666/hx-pxy/internal/secret"
 	"github.com/HengXin666/hx-pxy/internal/store"
@@ -32,6 +33,8 @@ type clientProfile struct {
 	tokenFile string
 	optional  bool
 	follower  *servingFollower
+	// forwards supervises the SSH port forwards (CLIENT_API §3.8).
+	forwards *portforward.Service
 }
 
 /*
@@ -79,10 +82,20 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 	if err != nil {
 		return nil, err
 	}
+	forwardOptions := []portforward.Option{portforward.WithLogger(logger)}
+	if units, err := portforward.DefaultUnits(); err != nil {
+		logger.Warn("systemd port forward import unavailable", "component", "portforward", "error", err)
+	} else {
+		forwardOptions = append(forwardOptions, portforward.WithUnits(units))
+	}
+	forwards, err := portforward.NewService(database, forwardOptions...)
+	if err != nil {
+		return nil, err
+	}
 	logger.Info("client layer enabled", "component", "clientprofile", "profile", cfg.ProfileName())
 	return &clientProfile{
 		service: service, token: token, tokenFile: tokenFile, optional: !cfg.IsClient(),
-		follower: newServingFollower(service, logger),
+		follower: newServingFollower(service, logger), forwards: forwards,
 	}, nil
 }
 
@@ -149,7 +162,7 @@ func (c *clientProfile) apiOptions(logs *proxylog.Service) []api.Option {
 	if c == nil {
 		return nil
 	}
-	return []api.Option{api.WithClient(c.service, c.token), api.WithClientLogs(logs)}
+	return []api.Option{api.WithClient(c.service, c.token), api.WithClientLogs(logs), api.WithForwards(c.forwards, c.service)}
 }
 
 // backgroundTask is the remote profile auto update; nil in the server profile.
@@ -158,6 +171,14 @@ func (c *clientProfile) backgroundTask() func(context.Context) error {
 		return nil
 	}
 	return c.service.RunAutoUpdate
+}
+
+// forwardsTask supervises the SSH port forwards; nil without the client layer.
+func (c *clientProfile) forwardsTask() func(context.Context) error {
+	if c == nil {
+		return nil
+	}
+	return c.forwards.Run
 }
 
 // staticPorts reports the shared inbound and unified entry ports for

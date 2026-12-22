@@ -380,6 +380,9 @@ type Server struct {
 	client      ClientService
 	clientToken string
 	clientLogs  ProxyLogService
+	// forwards and forwardGuard serve /client/forwards (client_forwards.go).
+	forwards     ForwardService
+	forwardGuard RevisionGuard
 	// events is the global revision and change feed (events.go).
 	events *eventHub
 	// remotes registers remote daemons and forwards to them (remotes.go).

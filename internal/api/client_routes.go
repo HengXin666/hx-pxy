@@ -52,6 +52,7 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("POST "+p+"/fetch-proxy", s.handleClientFetchProxy)
 	mux.HandleFunc("GET "+p+"/traffic", s.handleClientTraffic)
 	mux.HandleFunc("GET "+p+"/events", s.handleClientEvents)
+	s.forwardRoutes(mux)
 	mux.HandleFunc(ClientPrefix, func(w http.ResponseWriter, r *http.Request) {
 		s.writeClientError(w, r, clientprofile.ErrNotFound)
 	})
