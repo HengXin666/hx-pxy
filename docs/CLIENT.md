@@ -267,7 +267,7 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 ## 15. 界面: 页面清单与术语 (#99)
 
 第一次打开的人要能看懂每页干什么, 先做哪一步。侧栏分两组: **常用** 一直展开, **高级** 默认收起 (点「高级」展开, 记在
-`~/.config/HX/hx-pxy-client.conf` 的 `ui2/navAdvancedOpen`; 打开高级里的页面时自动展开; 管理远程服务器时总是展开)。
+`~/.config/HX/hx-pxy-client.ini` 的 `ui2/navAdvancedOpen` (客户端的 QSettings 是 IniFormat, 落在 `.ini`); 打开高级里的页面时自动展开; 管理远程服务器时总是展开)。
 「设置」固定在侧栏底部。每页标题下第一行是「这是什么 / 什么时候用」, 第二行才是计数; 较长的解释在页头的「了解更多」提示里。
 
 | 组 | 页 (`--page n`) | 这是什么 / 什么时候用 |
@@ -308,6 +308,11 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 
 节点 / 代理 / 中转页 (含住宅渠道, 槽位) 的文案由各自的页面负责。
 
-**加一个侧栏入口**: `Main.qml` 的 `nav` 表加一行 `{ p: <页序号>, t: "名字", i: "<lucide 图标>", g: "common" | "advanced" }`
-(本机代理的页加 `local: true`, 服务端功能的页加 `feature: "<system/info 的 feature>"`), 再加一个 `PageHost`; 计数徽标在
-`countOf(p)` 里加一个 `case`。页序号只追加, 不改已有的 (`--page`, Ctrl+N, 托盘与截图都按序号)。
+**加一个侧栏入口**: `client/qt/qml/NavTable.qml` 的 `entries` 加一行 `{ p: <页序号>, t: "名字", i: "<lucide 图标>", g: "common" | "advanced" }`
+(本机代理的页加 `local: true`, 服务端功能的页加 `feature: "<system/info 的 feature>"`, 只在管理远程时存在的加 `remoteOnly: true`),
+再在 `Main.qml` 加一个 `PageHost`; 计数徽标在 `Main.qml` 的 `countOf(p)` 里加一个 `case`。页序号只追加, 不改已有的
+(`--page`, Ctrl+N, 托盘与截图都按序号)。例: 端口映射页 (#100) 是 `{ p: 14, t: "端口映射", ..., g: "advanced", feature: ... }`,
+放在「中转」之后 (表里留有注释占位)。
+
+截图: `--screenshot-pages overview-guide` 拍首次使用清单 (只勾第一步的样子); `overview` 是收起高级组的侧栏,
+任何高级页 (如 `tests`, `exit`) 是展开的侧栏。

@@ -127,7 +127,7 @@ HX_PXY_URL=... HX_PXY_CLIENT_TOKEN_FILE=... xvfb-run -a ./build/qt/hx-pxy-client
     --screenshot-dir shots --screenshot-all   # 可选 --screenshot-pages overview,proxies --screenshot-themes dark --screenshot-prefix x-
 ```
 
-`overview-hover` 把速率图的悬停提示钉住; `terminal-code` 与 `terminal` 先切换到第一台远程, 前者让守护进程忘掉 2FA 会话停在验证码,
+`overview-guide` 显示概览的首次使用清单 (只勾第一步); `overview-hover` 把速率图的悬停提示钉住; `terminal-code` 与 `terminal` 先切换到第一台远程, 前者让守护进程忘掉 2FA 会话停在验证码,
 后者用 mock 的验证码 `123456` 打开并执行几条命令 (所以这两张只在 mock 上有意义)。
 用 `xvfb-run` (xcb + OpenGL, 无 GPU 时 Mesa llvmpipe), 别用 `QT_QPA_PLATFORM=offscreen`: 后者是软件场景图, 它画
 `Shape` (HX-UI-Qt 的每个 Icon) 时不按 Flickable / ListView 裁剪且留下残影, 截图底边会多出几个图标 (运行时会警告)。
