@@ -44,6 +44,10 @@ func scanPortForward(scanner interface{ Scan(...any) error }) (PortForwardRecord
 }
 
 // ListPortForwards returns every forward ordered by local port, then id.
+/*
+端口映射由守护进程托管 ssh -N -L, 可接管 systemd 用户单元
+.agents/notes/implemented/feature/2026-12-22-port-forwards-backend.md
+*/
 func (s *Store) ListPortForwards(ctx context.Context) ([]PortForwardRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+portForwardColumns+` FROM port_forwards ORDER BY local_port ASC, id ASC`)
 	if err != nil {

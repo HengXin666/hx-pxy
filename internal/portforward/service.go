@@ -61,6 +61,10 @@ func WithUnits(units *Units) Option { return func(c *config) { c.units = units }
 // WithAdoptTimeout bounds the wait for an adopted forward to run.
 func WithAdoptTimeout(timeout time.Duration) Option { return func(c *config) { c.ready = timeout } }
 
+/*
+端口映射由守护进程托管 ssh -N -L, 可接管 systemd 用户单元
+.agents/notes/implemented/feature/2026-12-22-port-forwards-backend.md
+*/
 func NewService(repository Repository, options ...Option) (*Service, error) {
 	if repository == nil {
 		return nil, errors.New("port forward repository is required")

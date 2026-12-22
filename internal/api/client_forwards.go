@@ -32,6 +32,10 @@ type RevisionGuard interface {
 
 // WithForwards registers /api/v1/client/forwards (CLIENT_API §3.8); it
 // needs WithClient, whose revision the writes move.
+/*
+端口映射由守护进程托管 ssh -N -L, 可接管 systemd 用户单元
+.agents/notes/implemented/feature/2026-12-22-port-forwards-backend.md
+*/
 func WithForwards(service ForwardService, guard RevisionGuard) Option {
 	return func(server *Server) error {
 		if service == nil || guard == nil {
