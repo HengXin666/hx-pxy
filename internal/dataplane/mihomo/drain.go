@@ -65,7 +65,7 @@ func (m *Manager) activeConnectionCount(ctx context.Context) (int, error) {
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if err := controllerGet(callCtx, m.controllerSocket, "/connections", &body); err != nil {
+	if err := controllerGet(callCtx, m.controllerClient(m.controllerSocket, 5*time.Second), "/connections", &body); err != nil {
 		return 0, err
 	}
 	return len(body.Connections), nil

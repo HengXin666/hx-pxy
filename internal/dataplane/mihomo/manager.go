@@ -94,6 +94,9 @@ type Manager struct {
 	stopMarker string
 	// logRotatedAt is when mihomo.log was last rotated; see logwriter.go.
 	logRotatedAt time.Time
+	// controllerHTTP is the transport shared by calls to controllerSocket;
+	// see controller_pool.go.
+	controllerHTTP controllerPool
 	// drain is the pending replacement of an adopted Mihomo; see drain.go.
 	drain drainState
 	// draining is every other live Mihomo of this runtime directory, owned
@@ -548,12 +551,7 @@ func (m *Manager) validateLocked(ctx context.Context, path string) error {
 
 func (m *Manager) reloadExternalLocked(ctx context.Context) error {
 	payload := []byte(fmt.Sprintf(`{"path":%q}`, m.activePath))
-	transport := &http.Transport{Proxy: nil, DialContext: func(dialContext context.Context, _, _ string) (net.Conn, error) {
-		var dialer net.Dialer
-		return dialer.DialContext(dialContext, "unix", m.controllerSocket)
-	}}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: 8 * time.Second}
+	client := m.controllerClient(m.controllerSocket, 8*time.Second)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://unix/configs?force=true", bytes.NewReader(payload))
 	if err != nil {
 		return fmt.Errorf("create Mihomo reload request: %w", err)
