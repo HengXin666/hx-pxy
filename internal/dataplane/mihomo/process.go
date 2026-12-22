@@ -47,6 +47,8 @@ func (m *Manager) startLocked(configPath string) error {
 	if err := os.Remove(m.controllerSocket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove stale Mihomo controller socket: %w", err)
 	}
+	// A retired Mihomo still serves the kept-alive controller connections.
+	m.controllerHTTP.reset()
 	m.rotateLogLocked()
 	// A file, not a pipe: Mihomo must keep logging after hx-pxyd exits, and a
 	// pipe with no reader would kill it with SIGPIPE on the next line.
