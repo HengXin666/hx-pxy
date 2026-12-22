@@ -171,7 +171,9 @@ func (d *fakeDataDir) answers(pid int) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	socket := filepath.Join(filepath.Dir(d.active), "mihomo.sock")
-	if controllerGet(ctx, socket, "/version", nil) != nil {
+	transport := newControllerTransport(socket)
+	defer transport.CloseIdleConnections()
+	if controllerGet(ctx, &http.Client{Transport: transport}, "/version", nil) != nil {
 		return false
 	}
 	// The socket path is shared; it is pid's once pid has (re)bound it,

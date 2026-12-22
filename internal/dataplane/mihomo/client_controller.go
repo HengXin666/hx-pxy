@@ -155,8 +155,7 @@ func (m *Manager) controllerCall(ctx context.Context, method, path string, query
 	if socketErr != nil {
 		return 0, socketErr
 	}
-	client, transport := controllerClient(socketPath, timeout)
-	defer transport.CloseIdleConnections()
+	client := m.controllerClient(socketPath, timeout)
 	target := "http://unix" + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()

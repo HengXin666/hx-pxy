@@ -217,14 +217,12 @@ func (m *Manager) binaryChanged(record processRecord, deleted bool) bool {
 func (m *Manager) controllerAnswers() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	return controllerGet(ctx, m.controllerSocket, "/version", nil) == nil
+	return controllerGet(ctx, m.controllerClient(m.controllerSocket, 5*time.Second), "/version", nil) == nil
 }
 
-// controllerGet is a GET on the controller socket that needs no Manager lock,
-// for callers that already hold it.
-func controllerGet(ctx context.Context, socketPath, path string, out any) error {
-	client, transport := controllerClient(socketPath, 5*time.Second)
-	defer transport.CloseIdleConnections()
+// controllerGet is a GET on the controller socket through client; it needs no
+// Manager lock, for callers that already hold it.
+func controllerGet(ctx context.Context, client *http.Client, path string, out any) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://unix"+path, nil)
 	if err != nil {
 		return err

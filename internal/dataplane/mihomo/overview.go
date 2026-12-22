@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -29,15 +28,7 @@ func (m *Manager) OverviewSnapshot(ctx context.Context) (overview.Snapshot, erro
 		return overview.Snapshot{}, socketErr
 	}
 
-	transport := &http.Transport{
-		Proxy: nil,
-		DialContext: func(dialContext context.Context, _, _ string) (net.Conn, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(dialContext, "unix", socketPath)
-		},
-	}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: 4 * time.Second}
+	client := m.controllerClient(socketPath, 4*time.Second)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://unix/connections", nil)
 	if err != nil {
 		return overview.Snapshot{}, fmt.Errorf("create Mihomo overview request: %w", err)
