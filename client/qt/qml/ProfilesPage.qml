@@ -1,4 +1,4 @@
-// 配置: subscription cards on the left, the enhancement editor beside them. Dropping a YAML file adds it as a
+// 订阅 (配置): subscription cards on the left, the enhancement editor beside them. Dropping a YAML file adds it as a
 // local profile; dropping a link opens 添加订阅 with it filled in.
 import QtQuick
 import QtQuick.Controls.Basic as B
@@ -32,9 +32,14 @@ Page {
     }
 
     scrollable: false
-    title: "配置"
-    subtitle: backend.profiles.count + " 个配置 · 当前 " + backend.profiles.activeName
+    title: "订阅"
+    subtitle: "节点和分流规则都从订阅来: 导入机场给的 Clash 订阅链接或本地 YAML, 点一下卡片切换使用哪份\n"
+              + backend.profiles.count + " 份" + (backend.profiles.activeName.length > 0 ? " · 正在使用 " + backend.profiles.activeName : " · 还没有启用")
     actions: [
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "订阅 (配置, profile) = 一份 Clash / Mihomo 配置: 节点 + 代理组 + 规则。\n"
+                + "「订阅」: 粘贴机场给的链接, 按间隔自动更新; 「本地」: 粘贴或拖入 YAML 文件; 「导入」: 从 Clash Verge Rev 搬过来。\n"
+                + "「增强」(增强层, merge / script) 是叠加在订阅上的自定义改动: 加规则, 加节点, 改组; 订阅更新后仍然保留。"
+                + " 每份订阅可以有自己的增强, 「全局增强」作用于所有订阅。" },
         Button { size: "sm"; kind: "ghost"; iconName: "download"; text: "导入"; tip: "从 Clash Verge Rev 导入订阅与增强"; onClicked: { importDlg.reset(); importDlg.open(); } },
         Button { size: "sm"; kind: "secondary"; iconName: "file-text"; text: "本地"; tip: "粘贴一份 Clash / Mihomo YAML (也可以直接把文件拖进来)"; onClicked: addDlg.openAs("local") },
         Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "订阅"; tip: "添加远程订阅 (也可以把链接拖进来)"; onClicked: addDlg.openAs("remote") }
@@ -63,7 +68,7 @@ Page {
                 onEditRequested: { page.editScope = profileId; editor.open(profileId, name); }
                 onDeleteRequested: {
                     confirm.profileId = profileId;
-                    confirm.text = "删除「" + name + "」及其增强层?";
+                    confirm.text = "删除「" + name + "」和它的增强 (自定义改动)?";
                     confirm.open();
                 }
             }
@@ -72,8 +77,8 @@ Page {
                 width: parent.width
                 visible: list.count === 0
                 iconName: "file-text"
-                title: "还没有配置"
-                text: "添加订阅, 或把配置文件拖到这里"
+                title: "还没有订阅"
+                text: "点「+ 订阅」粘贴机场给的 Clash 订阅链接, 或把配置文件拖到这里; 从 Clash Verge Rev 迁移点「导入」"
                 actionText: "添加订阅"
                 actionIcon: "plus"
                 onAction: addDlg.openAs("remote")
@@ -120,7 +125,7 @@ Page {
     ConfirmDialog {
         id: confirm
         property string profileId
-        title: "删除配置"
+        title: "删除订阅"
         confirmText: "删除"
         danger: true
         onAccepted: backend.deleteProfile(profileId)

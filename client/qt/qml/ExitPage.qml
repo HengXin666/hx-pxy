@@ -22,8 +22,12 @@ Page {
     }
 
     title: "出口"
-    subtitle: serverGroups.groups.count + " 个代理组 · " + (serverEgress.bound.length > 0 ? "出站网卡 " + serverEgress.bound : "未绑定出站网卡")
+    subtitle: "给别的设备用的出口: 中转端口和共享入口的流量在这里选组出网; 只在这台电脑上网走「代理」页, 用不到这页\n"
+              + serverGroups.groups.count + " 个代理组 · " + (serverEgress.bound.length > 0 ? "出站网卡 " + serverEgress.bound : "未绑定出站网卡")
     actions: [
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "这里是 hx-pxyd 自己建的代理组 (和订阅里的代理组分开), 成员来自「节点」页的节点池。\n"
+                + "谁用它们: 「中转」页的代理服务 (监听器) 和共享入口 (一个端口按用户名分到不同组)。\n"
+                + "管理远程服务器时, 这页读写的是那台服务器。" },
         Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"; loading: serverGroups.loading || serverEgress.loading; onClicked: page.refresh() },
         Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "新建代理组"; onClicked: groupDlg.openNew() }
     ]
@@ -37,7 +41,7 @@ Page {
     Card {
         Layout.fillWidth: true
         title: "代理组"
-        subtitle: "中转监听器与站点别名用这些组出网; 名字不能和当前配置里的组或节点相同"
+        subtitle: "中转的代理服务 (监听器) 与站点别名用这些组出网; 名字不能和当前订阅里的组或节点相同"
 
         Repeater {
             model: serverGroups.groups
@@ -120,7 +124,7 @@ Page {
             visible: serverGroups.groups.count === 0 && !serverGroups.loading
             iconName: "layers"
             title: "还没有代理组"
-            text: "从节点池的订阅或其他组建一个组, 再给中转监听器用"
+            text: "用「节点」页节点池里的节点或别的组建一个组, 再到「中转」页给代理服务用"
             actionText: "新建代理组"
             actionIcon: "plus"
             onAction: groupDlg.openNew()
@@ -130,12 +134,12 @@ Page {
     Card {
         Layout.fillWidth: true
         title: "出站网卡"
-        subtitle: "宿主机开着 TUN 时, Mihomo 绑定默认路由的物理网卡出网, 绕开 TUN; 守护进程每 10 秒跟随一次"
+        subtitle: "代理流量从哪块物理网卡出去; 这台机器开着 TUN 时, 代理内核 (Mihomo) 绑到默认路由的网卡上绕开 TUN, 每 10 秒跟随一次"
         KeyValueRow {
             Layout.fillWidth: true
             key: "当前绑定"
             mono: serverEgress.bound.length > 0
-            value: !serverEgress.dataplaneRunning ? "数据面未运行"
+            value: !serverEgress.dataplaneRunning ? "代理内核 (数据面) 未运行"
                  : serverEgress.bound.length > 0 ? serverEgress.bound : "未绑定 (宿主机没有 TUN, 按系统路由出网)"
         }
         Repeater {
@@ -161,11 +165,11 @@ Page {
     Card {
         Layout.fillWidth: true
         title: "站点别名"
-        subtitle: "可复用的网站集合; 每个代理组在 Web 控制台里选择命中后直连, 阻断或转到别的组"
+        subtitle: "一组网站的名字 (如「AI 站点」), 代理组可以在 Web 控制台里设置命中后直连, 阻断或转到别的组"
         Banner {
             Layout.fillWidth: true
             tone: "info"
-            text: "只作用于绑定到代理组的入站流量 (中转监听器, 共享入口); TUN 与系统代理的流量按当前配置的规则走, 不受站点别名影响"
+            text: "只作用于经中转进来的流量 (代理服务, 共享入口); 这台电脑经 TUN 与系统代理的流量按当前订阅的规则走, 不受站点别名影响"
         }
         Repeater {
             model: serverEgress.aliases

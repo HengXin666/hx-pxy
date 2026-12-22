@@ -33,8 +33,9 @@ Page {
     }
 
     scrollable: false
-    title: "拓扑"
-    subtitle: !backend.connected ? "未连接" : topo.connections + " 条连接 · " + page.valueText(topo.total)
+    title: "流量拓扑"
+    subtitle: "把当前连接画成 入口 → 规则 → 代理组 → 出口 的流向图, 一眼看出流量都去了哪\n"
+              + (!backend.connected ? "未连接" : topo.connections + " 条连接 · " + page.valueText(topo.total))
     actions: [
         SegmentedControl {
             size: "sm"

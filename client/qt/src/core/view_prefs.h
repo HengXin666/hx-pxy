@@ -1,5 +1,6 @@
 // UI preferences of round 2 (QSettings [ui2] in ~/.config/HX/hx-pxy-client.conf): tray style, the floating speed
-// bar, the 代理 page's node order and filter, speed test limits, the 规则 page's grouping. Presentation only;
+// bar, the 代理 page's node order and filter, speed test limits, the 规则 page's grouping, the sidebar's
+// folded 高级 group and 概览's first-run checklist. Presentation only;
 // nothing here changes proxy state, which lives in hx-pxyd.
 #pragma once
 
@@ -37,6 +38,9 @@ class UiPrefs : public QObject {
     HXPXY_PREF(int, speedTestMaxMB, setSpeedTestMaxMB, 25)
     // 规则 page: segment | source | proxy | type
     HXPXY_PREF(QString, ruleGroupBy, setRuleGroupBy, QStringLiteral("segment"))
+    // sidebar: the 高级 group unfolded; 概览's first-run checklist closed with 不再显示
+    HXPXY_PREF(bool, navAdvancedOpen, setNavAdvancedOpen, false)
+    HXPXY_PREF(bool, guideDismissed, setGuideDismissed, false)
 public:
     explicit UiPrefs(QObject *parent = nullptr)
         : QObject(parent), m_s(QSettings::IniFormat, QSettings::UserScope, "HX", "hx-pxy-client") {}

@@ -51,16 +51,23 @@ Card {
         Tooltip { text: row.hint; shown: hover.hovered && row.hint !== "" }
     }
 
-    title: "接管"
+    title: "代理开关"
     // header as tall as the cards beside it that carry icon buttons
-    actions: [ Item { implicitWidth: 1; implicitHeight: 32 } ]
+    actions: [
+        InfoTip {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "决定这台电脑的哪些流量交给代理 (接管)。开一个就够:\n系统代理: 改桌面的代理设置, 浏览器等认它的程序走代理, 不需要权限\n"
+                  + "TUN: 建一块虚拟网卡接管所有程序, 包括终端, 游戏等不认系统代理的; 第一次要授权"
+        },
+        Item { implicitWidth: 1; implicitHeight: 32 }
+    ]
 
     SwitchRow {
         iconName: "monitor"
         label: "系统代理"
         tone: card.st.systemProxyEnabled ? "success" : "neutral"
         statusText: card.st.systemProxyEnabled ? "已开启 · :" + card.st.mixedPort : "已关闭"
-        hint: card.live ? "写入 " + card.st.desktopText + ", 关闭时还原" : ""
+        hint: card.live ? "浏览器等认系统代理的程序走代理; 写入 " + card.st.desktopText + ", 关闭时还原" : ""
         toggle.enabled: card.live
         toggle.checked: card.st.systemProxyEnabled
         onToggled: on => {
@@ -71,11 +78,11 @@ Card {
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
     SwitchRow {
         iconName: "shield"
-        label: "TUN"
+        label: "TUN 全局接管"
         tone: card.st.tunEnabled ? "success" : card.live && !card.st.tunAvailable ? "warning" : "neutral"
         statusText: card.st.tunEnabled ? "已开启" : !card.live || card.st.tunAvailable ? "已关闭"
              : card.st.tunReasonText || "不可用"
-        hint: "接管全部流量, 包括不认系统代理的程序"
+        hint: "TUN (虚拟网卡): 接管全部流量, 包括不认系统代理的程序"
         // turning off stays possible even when unavailable
         toggle.enabled: card.live && (card.st.tunAvailable || card.st.tunEnabled)
         toggle.checked: card.st.tunEnabled

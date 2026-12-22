@@ -1,4 +1,4 @@
-// 概览: live speed chart, then cards: 当前节点, 出口 IP, 接管 (system proxy / TUN), 当前配置, 数据面, 端口.
+// 概览: the first-run checklist (OverviewGuideCard) until it is done, the live speed chart, then cards: 当前节点, 出口 IP, 接管 (system proxy / TUN), 当前配置, 数据面, 端口.
 // Each card is its own file (Overview*Card.qml); explanations live in tooltips, the cards carry labels and values.
 import QtQuick
 import QtQuick.Layouts
@@ -17,8 +17,11 @@ Page {
     function demoHover(on) { speed.hoverIndex = on ? 52 : -1; }
 
     title: "概览"
-    subtitle: live ? "" : "等待 hx-pxyd…"
+    subtitle: live ? "代理开没开, 走的哪个节点, 网站看到的 IP 是什么, 都在这一页" : "等待 hx-pxyd…"
     actions: [
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "右边三个按钮是代理模式:\n规则: 按订阅里的规则分流, 国内直连, 国外走代理 (平时用这个)\n"
+                + "全局: 所有流量都走当前节点\n直连: 所有流量都不走代理, 相当于临时关掉\n\n"
+                + "模式只决定「怎么分流」; 程序的流量要先进来: 打开下面「代理开关」里的系统代理或 TUN。" },
         SegmentedControl {
             enabled: page.live
             model: [{ text: "规则", icon: "route" }, { text: "全局", icon: "globe" }, { text: "直连", icon: "arrow-right" }]
@@ -51,6 +54,13 @@ Page {
         onAction: if (!daemon.tunBusy) daemon.enableTun()
     }
 
+    OverviewGuideCard {
+        Layout.fillWidth: true
+        exitKnown: exitCard.known
+        onOpenProfiles: page.navigate(2)
+        onCheckExit: exitCard.lookup()
+    }
+
     OverviewSpeedCard { id: speed; onOpenConnections: page.navigate(3) }
 
     GridLayout {
@@ -65,6 +75,7 @@ Page {
             onOpenProxies: page.navigate(1)
         }
         OverviewExitIpCard {
+            id: exitCard
             Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 100
             nodeKey: nodeCard.now
         }
@@ -72,8 +83,8 @@ Page {
 
         Card {
             Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 100
-            title: "当前配置"
-            actions: [ IconButton { iconName: "pencil"; tip: "管理配置"; onClicked: page.navigate(2) } ]
+            title: "当前订阅"
+            actions: [ IconButton { iconName: "pencil"; tip: "管理订阅"; onClicked: page.navigate(2) } ]
             Repeater {
                 model: backend.profiles
                 delegate: ColumnLayout {
@@ -133,8 +144,9 @@ Page {
                 visible: backend.profiles.count === 0
                 Layout.fillWidth: true
                 iconName: "file-text"
-                title: "还没有配置"
-                actionText: "添加"
+                title: "还没有订阅"
+                text: "导入机场给的 Clash 订阅链接, 节点和规则都从订阅来"
+                actionText: "导入订阅"
                 onAction: page.navigate(2)
             }
         }
@@ -143,9 +155,16 @@ Page {
 
         Card {
             Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 100
-            title: "端口"
+            title: "本机代理端口"
             spacing: Theme.space1
             actions: [
+                InfoTip {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "程序手动填代理时用这些地址。\n混合端口 (mixed): HTTP 与 SOCKS5 共用一个端口, 系统代理也指向它\n"
+                          + "共享入口: 给别的设备用的一个端口, 按用户名分到不同代理组 (「中转」页设置)\n"
+                          + "统一入口: 一个端口聚合住宅代理, 订阅节点与直连, 按用户名里的参数挑出口 (「中转」页设置)\n"
+                          + "右边的终端按钮复制 export http_proxy=... 命令。"
+                },
                 IconButton {
                     iconName: "terminal"
                     tip: "复制终端代理命令\n" + backend.proxyCommand
@@ -156,7 +175,7 @@ Page {
             // only the ports in use; 未启用 ones add nothing at a glance
             Repeater {
                 model: [
-                    { k: "混合端口", p: page.st.mixedPort },
+                    { k: "混合 (HTTP+SOCKS5)", p: page.st.mixedPort },
                     { k: "SOCKS5", p: page.st.socksPort },
                     { k: "HTTP", p: page.st.httpPort },
                     { k: "共享入口", p: page.st.sharedInboundPort },

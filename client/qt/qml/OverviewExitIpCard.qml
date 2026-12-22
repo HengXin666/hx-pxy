@@ -13,6 +13,7 @@ Card {
     readonly property var st: backend.status
     readonly property bool usable: backend.connected && st.valid && st.mixedPort > 0
     readonly property bool shown: visible && usable
+    readonly property bool known: probe.valid  // 概览's checklist ticks 看出口 IP on it
 
     function lookup() { stale = false; probe.refresh(); }
     function hostOf(url) {
@@ -33,6 +34,10 @@ Card {
 
     title: "出口 IP"
     actions: [
+        InfoTip {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "网站看到的你的 IP: 经本机混合端口去查, 所以显示的是当前节点的出口。显示成节点所在地说明代理通了; 换节点后自动重查。"
+        },
         IconButton {
             iconName: card.reveal ? "eye-off" : "eye"
             tip: card.reveal ? "隐藏" : "显示完整 IP"
@@ -73,7 +78,7 @@ Card {
             }
             Text {
                 Layout.fillWidth: true
-                text: [probe.city, probe.country].filter(s => s).join(", ") || (card.usable ? "" : "混合端口未启用")
+                text: [probe.city, probe.country].filter(s => s).join(", ") || (card.usable ? "" : "本机混合端口未启用, 查不了")
                 color: Theme.mutedForeground
                 font.pixelSize: Theme.fontSmall
                 elide: Text.ElideRight
