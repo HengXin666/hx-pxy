@@ -49,7 +49,7 @@ func egressSpecFollowed(spec string) bool {
 // host TUN that comes up after the control plane (the boot race), a TUN that
 // goes away, and a default route that moves to another interface; it blocks
 // until ctx ends even when there is nothing to follow, because the caller
-// treats an early return of a background task as a shutdown request
+// treats an early return of a background task as a crash and restarts it
 func (m *Manager) RunEgressWatch(ctx context.Context) error {
 	if !egressSpecFollowed(m.egress.spec) {
 		<-ctx.Done()
