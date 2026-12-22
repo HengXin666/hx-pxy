@@ -30,6 +30,7 @@ constexpr Extra kExtras[] = {
     {"proxies-testing", "proxies", "ProxiesPage", "demoTesting"},
     {"proxies-groups", "proxies", "ProxiesPage", "demoGroups"},
     {"connections-detail", "connections", "ConnectionsPage", "demoDetail"},
+    {"nodes-open", "nodes", "NodesPage", "demoOpen"},
 };
 
 const Extra *extraFor(const QString &shot) {
@@ -47,6 +48,13 @@ QQuickItem *findPage(QQuickItem *item, const char *type) {
         if (QQuickItem *hit = findPage(child, type)) return hit;
     return nullptr;
 }
+// How many items of a QML type exist under `item`: the delegate count a page pays for (NodeTile on 代理).
+int countType(QQuickItem *item, const char *type) {
+    if (!item) return 0;
+    int n = QString::fromLatin1(item->metaObject()->className()).startsWith(QLatin1String(type) + QLatin1Char('_'));
+    for (QQuickItem *child : item->childItems()) n += countType(child, type);
+    return n;
+}
 }  // namespace
 
 ScreenshotRunner::ScreenshotRunner(QQuickWindow *window, Backend *backend, QString dir, QStringList shots,
@@ -62,11 +70,11 @@ ScreenshotRunner::ScreenshotRunner(QQuickWindow *window, Backend *backend, QStri
 }
 
 QStringList ScreenshotRunner::allShots() {
-    return {"overview", "overview-guide", "proxies", "proxies-menu", "proxies-speedtest", "proxies-streaming", "proxies-groupmenu",
+    return {"overview", "overview-guide", "proxies", "proxies-folded", "proxies-big", "proxies-menu", "proxies-speedtest", "proxies-streaming", "proxies-groupmenu",
             "proxies-refused", "proxies-hidden", "profiles", "profiles-editor",
             "profiles-import", "connections", "rules", "rules-expanded", "logs", "settings", "settings-mid", "settings-about", "settings-agent",
             "overview-hover", "topology", "tests", "tests-dialog",
-            "tests-menu", "proxies-testing", "proxies-groups", "connections-detail", "nodes", "nodes-residential", "nodes-provider", "nodes-channel", "exit", "exit-dialog", "relay", "relay-lan", "relay-secret", "relay-entry",
+            "tests-menu", "proxies-testing", "proxies-groups", "connections-detail", "nodes", "nodes-open", "nodes-residential", "nodes-provider", "nodes-channel", "exit", "exit-dialog", "relay", "relay-lan", "relay-secret", "relay-entry",
             "relay-service", "relay-service-edit", "relay-tenant",
             "servers", "servers-add", "servers-remote", "terminal-code", "terminal", "forwards", "forwards-edit"};
 }
@@ -119,7 +127,17 @@ void ScreenshotRunner::next() {
     const Extra *extra = extraFor(shot);
     if (QQuickItem *conns = findPage(m_window->contentItem(), "ConnectionsPage"))
         QMetaObject::invokeMethod(conns, "closeOverlays");  // the detail drawer must not leak into later shots
-    QMetaObject::invokeMethod(root, "prepareShot", Q_ARG(QVariant, extra ? QString::fromLatin1(extra->base) : shot));
+    m_switch.start();
+    disconnect(m_frame);
+    m_frame = connect(m_window, &QQuickWindow::frameSwapped, this, [this, shot] {
+        disconnect(m_frame);
+        std::fprintf(stderr, "screenshot: %s firstFrame=%lld ms\n", qPrintable(shot), m_switch.elapsed());
+    });
+    // proxies-folded: 代理 with every group folded (headers: 共 N 个 · 可用 M 个); proxies-big: only its largest
+    // group opened (the GridView's bounded tile count, #102). Plain "proxies" opens every group.
+    const bool big = shot == QLatin1String("proxies-big") || shot == QLatin1String("proxies-folded");
+    const QString base = extra ? QString::fromLatin1(extra->base) : big ? QStringLiteral("proxies-hidden") : shot;
+    QMetaObject::invokeMethod(root, "prepareShot", Q_ARG(QVariant, base));
     if (extra) {
         if (QQuickItem *page = findPage(m_window->contentItem(), extra->page))
             QMetaObject::invokeMethod(page, extra->method);
@@ -140,11 +158,27 @@ void ScreenshotRunner::grab() {
                              .arg(m_shots.at(m_shot));
     if (img.isNull() || !img.save(name)) std::fprintf(stderr, "screenshot: failed to save %s\n", qPrintable(name));
     else std::printf("%s\n", qPrintable(name));
+    if (m_shots.at(m_shot).startsWith(QLatin1String("proxies")))
+        std::fprintf(stderr, "screenshot: %s NodeTile=%d\n", qPrintable(m_shots.at(m_shot)),
+                     countType(m_window->contentItem(), "NodeTile"));
     std::fflush(stdout);
     next();
 }
 
 void ScreenshotRunner::prepareExtra(const QString &name) {
+    GroupModel *groups = m_backend->groups();
+    if (name == QLatin1String("proxies-big") || name == QLatin1String("proxies-folded")) {
+        groups->setShowHidden(false);
+        groups->expandAll(false);
+    }
+    if (name == QLatin1String("proxies-big")) {
+        int biggest = -1, size = 0;
+        for (int i = 0; i < groups->rowCount(); ++i) {
+            const int n = groups->index(i).data(GroupModel::NodeCountRole).toInt();
+            if (n > size) biggest = i, size = n;
+        }
+        if (biggest >= 0) groups->setExpanded(groups->index(biggest).data(GroupModel::NameRole).toString(), true);
+    }
     // the overview's speed chart pins its tooltip for overview-hover and releases it for every other shot
     if (QQuickItem *overview = findPage(m_window->contentItem(), "OverviewPage"))
         QMetaObject::invokeMethod(overview, "demoHover", Q_ARG(QVariant, name == QLatin1String("overview-hover")));
