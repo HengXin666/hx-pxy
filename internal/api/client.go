@@ -32,6 +32,7 @@ type ClientService interface {
 	SetSystemProxy(context.Context, bool, *uint64) error
 	SetCloseOnSwitch(context.Context, bool, *uint64) error
 	Diagnose(context.Context, clientprofile.DiagnoseRequest) (clientprofile.DiagnoseResult, error)
+	ExplainRoute(context.Context, clientprofile.ExplainRequest) (clientprofile.RouteExplanation, error)
 	ListProfiles(context.Context) (clientprofile.ProfileList, error)
 	CreateProfile(context.Context, clientprofile.CreateProfileRequest, *uint64) (clientprofile.ProfileView, error)
 	UpdateProfile(context.Context, string, clientprofile.UpdateProfileRequest, *uint64) (clientprofile.ProfileView, error)
