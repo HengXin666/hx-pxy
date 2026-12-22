@@ -1306,6 +1306,31 @@ CREATE TABLE remotes (
 ) STRICT;
 `,
 	},
+	{
+		version: 46,
+		name:    "port_forwards",
+		// SSH 本地端口映射 (docs/CLIENT_API.md §3.8): hx-pxyd 看护的
+		// ssh -N -L 进程的期望状态. adopted_unit 是接管来的 systemd 用户单元名,
+		// 留着才能把接管撤回去; 同一本地地址只能映射一次.
+		sql: `
+CREATE TABLE port_forwards (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    target TEXT NOT NULL,
+    identity TEXT NOT NULL DEFAULT '',
+    local_host TEXT NOT NULL,
+    local_port INTEGER NOT NULL CHECK (local_port BETWEEN 1 AND 65535),
+    remote_host TEXT NOT NULL,
+    remote_port INTEGER NOT NULL CHECK (remote_port BETWEEN 1 AND 65535),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    note TEXT NOT NULL DEFAULT '',
+    adopted_unit TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (local_host, local_port)
+) STRICT;
+`,
+	},
 }
 
 /*

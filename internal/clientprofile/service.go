@@ -124,6 +124,22 @@ func (s *Service) bump() {
 	s.events.notifyState()
 }
 
+// Revise runs a change to a resource another service owns (port forwards,
+// CLIENT_API §3.8) under the client revision: it checks If-Match, runs
+// change, and bumps the revision when change succeeds, all under mu.
+func (s *Service) Revise(expected *uint64, change func() error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.checkRevision(expected); err != nil {
+		return err
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	s.bump()
+	return nil
+}
+
 // checkRevision compares an If-Match value; nil means the caller sent none.
 func (s *Service) checkRevision(expected *uint64) error {
 	if expected != nil && *expected != s.revision.Load() {

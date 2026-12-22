@@ -623,10 +623,14 @@ func run(logger *slog.Logger) error {
 	}()
 
 	// 6 个 scheduler/service 后台任务 + 日志保留清理 + Docker 入口网桥观察 + 出口网卡跟随
-	// + TUN 绕过路由 = 10; 客户端形态再加订阅自动更新。
+	// + TUN 绕过路由 = 10; 客户端形态再加订阅自动更新与端口映射看护。
 	backgroundTasks := 10
 	clientTask := client.backgroundTask()
 	if clientTask != nil {
+		backgroundTasks++
+	}
+	forwardsTask := client.forwardsTask()
+	if forwardsTask != nil {
 		backgroundTasks++
 	}
 	backgroundErrors := make(chan error, backgroundTasks)
@@ -662,6 +666,9 @@ func run(logger *slog.Logger) error {
 	runBackground("tun_bypass_routes", mihomoManager.RunTUNBypassRoutes)
 	if clientTask != nil {
 		runBackground("client_profile_auto_update", clientTask)
+	}
+	if forwardsTask != nil {
+		runBackground("port_forwards", forwardsTask)
 	}
 	drainBackground := func(alreadyRead int) error {
 		var joined error

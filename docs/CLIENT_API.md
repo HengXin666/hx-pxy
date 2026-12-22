@@ -260,9 +260,59 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
 另外默认 `geo-auto-update: true`, `geo-update-interval: 24`, `geox-url` 指向同一仓库的 release, 订阅里的 GEOSITE / GEOIP
 规则也每天更新; 订阅自己写了这些键时以订阅为准。订阅里的组, 监听器或规则集与上述名字重名时编译失败 `name_conflict`。
 
+### 3.8 端口映射 (SSH 本地转发) `/forwards`
+
+守护进程替用户跑 `ssh -N -L`: 每条启用的映射一个 OpenSSH 进程, 由 hx-pxyd 看护; 数据只经 ssh, 控制面不进转发路径。
+ssh 用守护进程所属用户的 `~/.ssh/config`, known_hosts 与 agent, 固定参数
+`-N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3`;
+ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记 `forwards/<id>.pid`; hx-pxyd 重启或更新时不动它,
+新守护进程按 pid, 启动时刻与完整命令行认出并接管, 映射不断 (#100, 同 #61 接管 Mihomo)。停用, 删除, 改了命令行与重启才停 ssh;
+托盘「退出」写的停止标记 (`dataplane.stop-on-exit`) 在时随守护进程一起停; 非 Linux 无接管, 守护进程退出即停。
+退出后按 1 秒起翻倍到 60 秒退避重启, 连续跑满 30 秒后退避归零; 最多 64 条。
+
+`GET /forwards` → `{"forwards":[…]}`, 每项:
+```json
+{"id":"pf_3f2a…","name":"开发机 8787","target":"loli@192.0.2.10","identity":"",
+ "localHost":"127.0.0.1","localPort":18787,"remoteHost":"127.0.0.1","remotePort":8787,
+ "enabled":true,"note":"","adoptedUnit":"vm-fwd-18787.service",
+ "createdAt":"…","updatedAt":"…","localAddress":"127.0.0.1:18787",
+ "status":{"state":"running","healthy":true,"lastError":"","since":"…","restarts":0}}
+```
+- `target`: `host`, `user@host`, `user@host:port` 或 `~/.ssh/config` 里的别名; IPv6 写 `[::1]`。`identity` 可空, 否则绝对路径或 `~/` 开头
+- `localHost` 默认 `127.0.0.1`, 只接受环回地址 (新监听默认只听环回); `remoteHost` 默认 `127.0.0.1` (开发机自己的端口)
+- `status.state`: `stopped` (关着) / `starting` (ssh 在跑, 本地端口还没应答) / `running` (本地端口接受了 TCP 连接) /
+  `failed` (ssh 退出了, `lastError` 是 ssh stderr 最后一行, `nextRetryAt` 是下次重试时间);
+  `healthy` 是最近一次 (每 10 秒) TCP 连本地端口的结果; `restarts` 是这次守护进程启动以来的重启次数
+
+| 写 | 体 | 回答 | revision |
+|---|---|---|---|
+| `POST /forwards` | 上面的字段 (`enabled` 省略 = true) | 201 + 一项 | If-Match, ++ |
+| `PUT /forwards/{id}` | 全量字段 (`enabled` 省略 = 不变); 命令行变了 ssh 重启 | 200 + 一项 | If-Match, ++ |
+| `DELETE /forwards/{id}` | | 204 | If-Match, ++ |
+| `POST /forwards/{id}/restart` | 立即重启 ssh, 跳过退避 | 200 + 一项 | 不校验, 不变 |
+
+错误: 同一本地地址已被另一条占用 409 `forward_port_taken`; 超过 64 条 409 `too_many_forwards`; 字段不合法 400 `invalid_request`;
+重启关着的映射 400 `invalid_request`。
+
+**接管 systemd 用户单元**:
+
+- `POST /forwards/import-systemd` (不改状态, 不带 If-Match) 扫描 `$XDG_CONFIG_HOME/systemd/user/*.service`
+  (默认 `~/.config/systemd/user`), 找 `[Service]` 里 `ExecStart` 为 `ssh … -N … -L …` 的单元, 已被接管的不列:
+  `{"actionable":2,"candidates":[{"unit":"vm-fwd-18787.service","path":"…","name":"vm-fwd-18787","target":"loli@192.0.2.10",
+  "identity":"","localHost":"127.0.0.1","localPort":18787,"remoteHost":"127.0.0.1","remotePort":8787,
+  "active":true,"unitEnabled":true,"supported":true}]}`。`supported: false` 时 `reason` 说明原因 (`-R`/`-D`/`-J`, 多个 `-L`,
+  改变去向的 `-o`, 远程命令, 本地地址已有映射, 非环回监听); `actionable` = 支持且 (`active` 或 `unitEnabled`) 的条数
+- `POST /forwards/adopt-systemd` `{"units":["vm-fwd-18787.service"]}` (If-Match 先校验; 有一条成功则 revision++) 逐个接管:
+  1. 建一条关着的映射占住本地地址 (`adoptedUnit` = 单元名), 2. 单元在跑则 `systemctl --user stop`,
+  3. 打开映射, 等 hx-pxyd 报 `running` (最多 20 秒), 4. `systemctl --user disable --now`。
+  任一步失败: 删掉这条映射, 单元原来在跑就 `systemctl --user start` 回去。单元文件从不改动。
+  回答 `{"results":[{"unit":"…","ok":true,"forwardId":"pf_…"}]}`, 失败项 `{"ok":false,"error":"…","rolledBack":true}`
+- `POST /forwards/{id}/release-systemd` (If-Match, revision++) 撤销接管: 关映射, 等端口空出来,
+  `systemctl --user enable --now <adoptedUnit>`, 单元起来后删掉映射; 单元起不来则映射恢复原状并返回错误。没有 `adoptedUnit` 时 400
+
 ## 4. 事件流
 
-`GET /events?topics=state,traffic,connections,logs` (SSE, 默认 `state,traffic`), 15 秒心跳注释行
+`GET /events?topics=state,traffic,connections,logs,forwards` (SSE, 默认 `state,traffic`), 15 秒心跳注释行
 
 | event | data | 频率 |
 |---|---|---|
@@ -271,6 +321,7 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
 | `connections` | 同 `GET /connections` | 每秒, 只在订阅了该 topic 时 |
 | `groups` | `GET /groups` | 选择或延迟变化时 |
 | `log` | `{"time":"…","level":"info","source":"dataplane","message":"…"}` | 实时, 只在订阅时 |
+| `forwards` | 同 `GET /forwards` (§3.8, 含每条 `status`) | 连接建立时一次, 之后映射或其状态变化时, 只在订阅时 |
 
 前端收到 `state` 时用 `revision` 判断本地缓存是否过期; 收到 `groups` 直接替换。
 

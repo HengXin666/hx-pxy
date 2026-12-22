@@ -93,10 +93,14 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.subs[ch] = topics
 	first, _ := json.Marshal(s.status())
+	fwd, _ := json.Marshal(s.forwards.list())
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); delete(s.subs, ch); s.mu.Unlock() }()
 	if topics["state"] {
 		fmt.Fprintf(w, "event: state\ndata: %s\n\n", first)
+	}
+	if topics["forwards"] { // like hx-pxyd: the list once on connect, then on every change
+		fmt.Fprintf(w, "event: forwards\ndata: %s\n\n", fwd)
 	}
 	fl.Flush()
 	hb := time.NewTicker(15 * time.Second)

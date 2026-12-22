@@ -25,7 +25,7 @@ func WithClientLogs(logs ProxyLogService) Option {
 	}
 }
 
-type clientTopics struct{ state, traffic, connections, groups, logs bool }
+type clientTopics struct{ state, traffic, connections, groups, logs, forwards bool }
 
 func parseClientTopics(raw string) (clientTopics, error) {
 	if strings.TrimSpace(raw) == "" {
@@ -44,6 +44,8 @@ func parseClientTopics(raw string) (clientTopics, error) {
 			topics.groups = true
 		case "log", "logs":
 			topics.logs = true
+		case "forwards":
+			topics.forwards = true
 		case "":
 		default:
 			return clientTopics{}, errors.New("unknown topic " + strings.TrimSpace(topic))
@@ -88,6 +90,16 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 			logs = channel
 		}
 	}
+	var forwards <-chan struct{}
+	if topics.forwards && s.forwards != nil {
+		forwardSubscription, err := s.forwards.Subscribe()
+		if err != nil {
+			s.writeForwardError(writer, request, err)
+			return
+		}
+		defer forwardSubscription.Close()
+		forwards = forwardSubscription.C
+	}
 	writer.Header().Set("Content-Type", "text/event-stream")
 	writer.Header().Set("Cache-Control", "no-cache, no-store")
 	writer.Header().Set("Connection", "keep-alive")
@@ -122,8 +134,18 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 		}
 		return emit("groups", groups)
 	}
+	sendForwards := func() bool {
+		list, err := s.forwardList(ctx)
+		if err != nil {
+			return ctx.Err() == nil
+		}
+		return emit("forwards", list)
+	}
 	// The first state event always goes out, whatever the topics.
 	if !sendState() {
+		return
+	}
+	if forwards != nil && !sendForwards() {
 		return
 	}
 	var samples <-chan time.Time
@@ -144,6 +166,10 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 			}
 		case <-subscription.Groups:
 			if topics.groups && !sendGroups() {
+				return
+			}
+		case <-forwards:
+			if !sendForwards() {
 				return
 			}
 		case <-samples:
