@@ -44,6 +44,8 @@ type config struct {
 	units   *Units
 	now     func() time.Time
 	ready   time.Duration
+	state   string
+	marker  string
 }
 
 type Option func(*config)
@@ -57,6 +59,15 @@ func WithClock(now func() time.Time) Option { return func(c *config) { c.now = n
 // WithUnits turns on the systemd user unit import; without it the scan
 // finds nothing.
 func WithUnits(units *Units) Option { return func(c *config) { c.units = units } }
+
+// WithStateDirectory keeps a record and the stderr of each ssh in dir, so
+// ssh outlives a daemon restart or update and the next daemon adopts it
+// (Linux only; elsewhere ssh stops with the daemon as before).
+func WithStateDirectory(dir string) Option { return func(c *config) { c.state = dir } }
+
+// WithStopOnExitMarker names the file whose presence at shutdown stops every
+// ssh instead of leaving it for the next daemon (the tray's quit).
+func WithStopOnExitMarker(path string) Option { return func(c *config) { c.marker = path } }
 
 // WithAdoptTimeout bounds the wait for an adopted forward to run.
 func WithAdoptTimeout(timeout time.Duration) Option { return func(c *config) { c.ready = timeout } }
@@ -78,6 +89,7 @@ func NewService(repository Repository, options ...Option) (*Service, error) {
 		logger: cfg.logger, now: cfg.now, adoptReady: cfg.ready,
 	}
 	service.supervisor = NewSupervisor(cfg.command, cfg.backoff, cfg.logger, service.events.notify)
+	service.supervisor.persistIn(cfg.state, cfg.marker)
 	return service, nil
 }
 

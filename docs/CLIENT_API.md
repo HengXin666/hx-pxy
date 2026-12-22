@@ -265,7 +265,10 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
 守护进程替用户跑 `ssh -N -L`: 每条启用的映射一个 OpenSSH 进程, 由 hx-pxyd 看护; 数据只经 ssh, 控制面不进转发路径。
 ssh 用守护进程所属用户的 `~/.ssh/config`, known_hosts 与 agent, 固定参数
 `-N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3`;
-进程设 Pdeathsig, 守护进程死了 ssh 跟着退出。退出后按 1 秒起翻倍到 60 秒退避重启, 连续跑满 30 秒后退避归零; 最多 64 条。
+ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记 `forwards/<id>.pid`; hx-pxyd 重启或更新时不动它,
+新守护进程按 pid, 启动时刻与完整命令行认出并接管, 映射不断 (#100, 同 #61 接管 Mihomo)。停用, 删除, 改了命令行与重启才停 ssh;
+托盘「退出」写的停止标记 (`dataplane.stop-on-exit`) 在时随守护进程一起停; 非 Linux 无接管, 守护进程退出即停。
+退出后按 1 秒起翻倍到 60 秒退避重启, 连续跑满 30 秒后退避归零; 最多 64 条。
 
 `GET /forwards` → `{"forwards":[…]}`, 每项:
 ```json

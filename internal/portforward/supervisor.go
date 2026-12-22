@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,13 +29,20 @@ const (
 // Supervisor runs one ssh process per enabled forward. Run owns it: every
 // runner goroutine is started under its lock with the Run context and is
 // waited for before Run returns. Each runner owns its process and the one
-// goroutine that waits on it.
+// goroutine that watches it; a runner replacing another for the same
+// forward starts only after the old one stopped its ssh.
+//
+// With a state directory (persistIn) ssh outlives the daemon: Run's end
+// leaves every ssh running and recorded, and the next Supervisor adopts it.
 type Supervisor struct {
 	command  string
 	logger   *slog.Logger
 	onChange func()
 	backoff  Backoff
 	now      func() time.Time
+	records  records
+	// stopMarker, when the file exists at shutdown, stops ssh instead.
+	stopMarker string
 
 	mu       sync.Mutex
 	ctx      context.Context // nil until Run starts, and again after it stops
@@ -44,11 +50,18 @@ type Supervisor struct {
 	runners  map[string]*runner
 	statuses map[string]Status
 	wg       sync.WaitGroup
+	// synced: Sync ran, so desired is the stored set; swept: the records
+	// of forwards outside it were stopped once.
+	synced, swept bool
 }
 
 type runner struct {
 	spec   spec
 	cancel context.CancelFunc
+	// parent is the Run context: its end means shutdown, not a stop.
+	parent context.Context
+	// done closes when the runner and its ssh are gone.
+	done chan struct{}
 }
 
 // NewSupervisor runs `command` (the ssh client). onChange is called, without
@@ -66,8 +79,18 @@ func NewSupervisor(command string, backoff Backoff, logger *slog.Logger, onChang
 	}
 }
 
-// Run starts the desired forwards and keeps them running until ctx ends,
-// then stops every ssh process and returns once all runners exited.
+// persistIn records each ssh in dir and leaves it running when Run ends
+// (Linux only); markerPath, when it exists at that moment, stops them
+// instead. Call it before Run.
+func (s *Supervisor) persistIn(dir, markerPath string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.records, s.stopMarker = records{dir: dir}, markerPath
+}
+
+// Run starts the desired forwards (adopting the ssh a previous daemon left)
+// and keeps them running until ctx ends, then stops every ssh process, or
+// leaves it running when persisting, and returns once all runners exited.
 func (s *Supervisor) Run(ctx context.Context) error {
 	s.mu.Lock()
 	s.ctx = ctx
@@ -89,6 +112,7 @@ func (s *Supervisor) Run(ctx context.Context) error {
 // removed or disabled ones stop, and a changed command line restarts.
 func (s *Supervisor) Sync(forwards []Forward) {
 	s.mu.Lock()
+	s.synced = true
 	s.desired = make(map[string]spec, len(forwards))
 	for _, forward := range forwards {
 		if forward.Enabled {
@@ -113,15 +137,17 @@ func (s *Supervisor) Restart(id string) bool {
 		s.mu.Unlock()
 		return false
 	}
+	var previous <-chan struct{}
 	if r := s.runners[id]; r != nil {
 		r.cancel()
 		delete(s.runners, id)
+		previous = r.done
 	}
 	status := s.statuses[id]
 	status.Restarts++
 	s.statuses[id] = status
 	if s.ctx != nil {
-		s.startLocked(id, desired)
+		s.startLocked(id, desired, previous)
 	}
 	s.mu.Unlock()
 	s.onChange()
@@ -146,27 +172,43 @@ func (s *Supervisor) reconcileLocked() {
 	if s.ctx == nil {
 		return
 	}
+	if s.synced && !s.swept && s.records.enabled() {
+		s.swept = true
+		s.sweepLocked()
+	}
+	previous := make(map[string]<-chan struct{})
 	for id, r := range s.runners {
 		if desired, ok := s.desired[id]; !ok || desired != r.spec {
 			r.cancel()
 			delete(s.runners, id)
+			previous[id] = r.done
 		}
 	}
 	for id, desired := range s.desired {
 		if s.runners[id] == nil {
-			s.startLocked(id, desired)
+			s.startLocked(id, desired, previous[id])
 		}
 	}
 }
 
-func (s *Supervisor) startLocked(id string, desired spec) {
+// startLocked starts a runner; after, when set, is the done of the runner
+// it replaces, so two ssh never race for the same port or record.
+func (s *Supervisor) startLocked(id string, desired spec, after <-chan struct{}) {
 	ctx, cancel := context.WithCancel(s.ctx)
-	r := &runner{spec: desired, cancel: cancel}
+	r := &runner{spec: desired, cancel: cancel, parent: s.ctx, done: make(chan struct{})}
 	s.runners[id] = r
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
+		defer close(r.done)
 		defer cancel()
+		if after != nil {
+			select {
+			case <-after:
+			case <-ctx.Done():
+				return
+			}
+		}
 		s.loop(ctx, id, r)
 	}()
 }
@@ -225,29 +267,18 @@ func (s *Supervisor) loop(ctx context.Context, id string, r *runner) {
 	}
 }
 
-// runOnce runs one ssh process until it exits or ctx ends, and returns the
-// last line ssh wrote to stderr.
+// runOnce adopts the recorded ssh or starts one, watches it until it exits
+// or ctx ends, and returns the last line ssh wrote to stderr.
 func (s *Supervisor) runOnce(ctx context.Context, id string, r *runner) string {
-	cmd := exec.Command(s.command, r.spec.sshArguments()...)
-	stderr := &tailBuffer{limit: stderrTail}
-	cmd.Stderr = stderr
-	configureProcess(cmd)
-	if err := cmd.Start(); err != nil {
-		return "start ssh: " + err.Error()
-	}
-	exited := make(chan struct{})
-	go func() {
-		_ = cmd.Wait()
-		close(exited)
-	}()
-	defer func() {
-		select {
-		case <-exited:
-		default:
-			_ = cmd.Process.Kill()
-			<-exited
+	process := s.adoptRecorded(id, r.spec)
+	if process == nil {
+		started, err := s.spawn(id, r.spec)
+		if err != nil {
+			return "start ssh: " + err.Error()
 		}
-	}()
+		process = started
+	}
+	defer s.finish(id, r, process)
 	s.update(id, r, func(status *Status) {
 		*status = Status{State: StateStarting, Since: s.now(), Restarts: status.Restarts, LastError: status.LastError}
 	})
@@ -259,8 +290,8 @@ func (s *Supervisor) runOnce(ctx context.Context, id string, r *runner) string {
 		select {
 		case <-ctx.Done():
 			return ""
-		case <-exited:
-			return exitLine(stderr, cmd)
+		case <-process.done:
+			return process.exitLine()
 		case <-ticker.C:
 			healthy := dialable(address)
 			if !running && healthy {
@@ -286,16 +317,6 @@ func dialable(address string) bool {
 	}
 	_ = connection.Close()
 	return true
-}
-
-func exitLine(stderr *tailBuffer, cmd *exec.Cmd) string {
-	if line := stderr.lastLine(); line != "" {
-		return line
-	}
-	if cmd.ProcessState != nil {
-		return "ssh exited: " + cmd.ProcessState.String()
-	}
-	return "ssh exited"
 }
 
 // tailBuffer keeps the last limit bytes ssh wrote to stderr.

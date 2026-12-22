@@ -82,7 +82,13 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 	if err != nil {
 		return nil, err
 	}
-	forwardOptions := []portforward.Option{portforward.WithLogger(logger)}
+	// ssh outlives an hx-pxyd restart or update (#100, as #61 for Mihomo);
+	// the tray's quit marker stops it with the daemon.
+	forwardOptions := []portforward.Option{
+		portforward.WithLogger(logger),
+		portforward.WithStateDirectory(filepath.Join(cfg.DataDirectory, "forwards")),
+		portforward.WithStopOnExitMarker(filepath.Join(cfg.DataDirectory, mihomo.StopOnExitMarkerName)),
+	}
 	if units, err := portforward.DefaultUnits(); err != nil {
 		logger.Warn("systemd port forward import unavailable", "component", "portforward", "error", err)
 	} else {
