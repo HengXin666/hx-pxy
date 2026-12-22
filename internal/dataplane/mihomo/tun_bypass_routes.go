@@ -130,7 +130,7 @@ func (s *tunBypassShared) currentReason() string {
 
 // RunTUNBypassRoutes keeps the bypass rules until ctx ends: after each apply
 // and every TUNBypassInterval. Without a client layer or off Linux it only
-// waits, because the caller treats an early return as a shutdown request.
+// waits, because the caller restarts a background task that returns early.
 /*
 客户端 TUN 按域名 / 网段 / UID 真正绕过
 .agents/notes/implemented/feature/2026-12-20-client-tun-bypass.md

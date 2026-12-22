@@ -640,22 +640,7 @@ func run(logger *slog.Logger) error {
 	backgroundErrors := make(chan error, backgroundTasks)
 	runBackground := func(name string, task func(context.Context) error) {
 		go func() {
-			var taskErr error
-			func() {
-				defer func() {
-					if recovered := recover(); recovered != nil {
-						taskErr = fmt.Errorf("background task %s panicked", name)
-						logger.Error("background task panicked", "task", name, "panic_type", fmt.Sprintf("%T", recovered), "stack", string(debug.Stack()))
-					}
-				}()
-				taskErr = task(ctx)
-			}()
-			if taskErr != nil {
-				logger.Error("background task exited", "task", name, "error", taskErr)
-			} else {
-				logger.Info("background task exited", "task", name, "status", "ok")
-			}
-			backgroundErrors <- taskErr
+			backgroundErrors <- superviseBackground(ctx, logger, name, task, defaultBackgroundRestart)
 		}()
 	}
 	runBackground("subscription_scheduler", subscriptionScheduler.Run)
@@ -674,9 +659,9 @@ func run(logger *slog.Logger) error {
 	if forwardsTask != nil {
 		runBackground("port_forwards", forwardsTask)
 	}
-	drainBackground := func(alreadyRead int) error {
+	drainBackground := func() error {
 		var joined error
-		for index := alreadyRead; index < backgroundTasks; index++ {
+		for index := 0; index < backgroundTasks; index++ {
 			joined = errors.Join(joined, <-backgroundErrors)
 		}
 		return joined
@@ -698,20 +683,11 @@ func run(logger *slog.Logger) error {
 		} else {
 			logger.Info("management API exited", "status", "ok")
 		}
-		return errors.Join(serverErr, drainBackground(0))
-	case firstBackgroundErr := <-backgroundErrors:
-		if firstBackgroundErr != nil {
-			logger.Error("background task requested process shutdown", "error", firstBackgroundErr)
-		} else {
-			logger.Warn("background task exited; shutting down")
-		}
-		stop()
-		shutdownErr := shutdownHTTP()
-		return errors.Join(firstBackgroundErr, drainBackground(1), shutdownErr)
+		return errors.Join(serverErr, drainBackground())
 	case <-ctx.Done():
 		logger.Info("shutdown requested")
 		shutdownErr := shutdownHTTP()
-		return errors.Join(shutdownErr, drainBackground(0))
+		return errors.Join(shutdownErr, drainBackground())
 	}
 }
 
