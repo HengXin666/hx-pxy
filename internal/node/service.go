@@ -25,6 +25,7 @@ const (
 type Repository interface {
 	ListNodes(context.Context, store.NodeFilter) ([]store.NodeRecord, error)
 	CountNodes(context.Context, store.NodeFilter) (int, error)
+	CountNodesBySource(context.Context) ([]store.NodeSourceCount, error)
 	ListActiveNodeSources(context.Context, []string) ([]store.NodeSourceRecord, error)
 	GetNode(context.Context, string) (store.NodeRecord, error)
 	GetNodeConfig(context.Context, string) (store.NodeConfigRecord, error)
@@ -118,6 +119,7 @@ type Filter struct {
 	Search   string
 	Protocol string
 	State    string
+	SourceID string
 	Limit    int
 	Offset   int
 	// SkipHealthChecks drops the per-node health-target samples from the
@@ -158,6 +160,7 @@ func (s *Service) List(ctx context.Context, filter Filter) ([]Node, error) {
 		Search:   strings.TrimSpace(filter.Search),
 		Protocol: strings.ToLower(strings.TrimSpace(filter.Protocol)),
 		State:    strings.ToLower(strings.TrimSpace(filter.State)),
+		SourceID: strings.TrimSpace(filter.SourceID),
 		Limit:    filter.Limit,
 		Offset:   filter.Offset,
 	})
@@ -213,6 +216,7 @@ func (s *Service) Count(ctx context.Context, filter Filter) (int, error) {
 		Search:   strings.TrimSpace(filter.Search),
 		Protocol: strings.ToLower(strings.TrimSpace(filter.Protocol)),
 		State:    strings.ToLower(strings.TrimSpace(filter.State)),
+		SourceID: strings.TrimSpace(filter.SourceID),
 	})
 }
 

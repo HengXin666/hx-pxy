@@ -54,6 +54,8 @@ type NodeFilter struct {
 	Search   string
 	Protocol string
 	State    string
+	// SourceID keeps nodes an active snapshot of this subscription carries.
+	SourceID string
 	Limit    int
 	Offset   int
 }
@@ -484,6 +486,12 @@ func nodeFilterWhere(filter NodeFilter) (string, []any) {
 	if state := strings.TrimSpace(filter.State); state != "" {
 		conditions = append(conditions, "n.lifecycle_state = ?")
 		arguments = append(arguments, state)
+	}
+	if source := strings.TrimSpace(filter.SourceID); source != "" {
+		conditions = append(conditions, `EXISTS (SELECT 1 FROM subscription_nodes fsn
+    JOIN subscription_snapshots fss ON fss.id = fsn.snapshot_id
+    WHERE fsn.node_id = n.id AND fsn.subscription_id = ? AND fss.status = 'active')`)
+		arguments = append(arguments, source)
 	}
 	return strings.Join(conditions, " AND "), arguments
 }

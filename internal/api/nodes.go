@@ -60,6 +60,7 @@ func (s *Server) handleNodes(writer http.ResponseWriter, request *http.Request) 
 		Search:           request.URL.Query().Get("search"),
 		Protocol:         request.URL.Query().Get("protocol"),
 		State:            request.URL.Query().Get("state"),
+		SourceID:         request.URL.Query().Get("source_id"),
 		Limit:            limit,
 		Offset:           offset,
 		SkipHealthChecks: view == "summary",
@@ -147,6 +148,10 @@ func (s *Server) handleNode(writer http.ResponseWriter, request *http.Request) {
 		http.NotFound(writer, request)
 		return
 	}
+	if path == "sources" {
+		s.handleNodeSources(writer, request)
+		return
+	}
 	parts := strings.Split(path, "/")
 	if len(parts) == 2 && parts[1] == "check" {
 		if request.Method != http.MethodPost {
@@ -200,4 +205,24 @@ func (s *Server) handleNode(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	writeJSON(writer, http.StatusOK, item)
+}
+
+// handleNodeSources is GET /api/v1/nodes/sources: each subscription's node
+// count by lifecycle state plus the inventory total.
+func (s *Server) handleNodeSources(writer http.ResponseWriter, request *http.Request) {
+	if request.Method != http.MethodGet {
+		methodNotAllowed(writer, request, http.MethodGet)
+		return
+	}
+	items, err := s.nodes.CountBySource(request.Context())
+	if err != nil {
+		s.handleError(writer, request, err)
+		return
+	}
+	total, err := s.nodes.Count(request.Context(), node.Filter{})
+	if err != nil {
+		s.handleError(writer, request, err)
+		return
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"items": items, "total": total})
 }

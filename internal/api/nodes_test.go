@@ -76,6 +76,22 @@ func (service *fakeNodeService) Count(_ context.Context, filter node.Filter) (in
 	return len(items), nil
 }
 
+func (service *fakeNodeService) CountBySource(context.Context) ([]node.SourceCount, error) {
+	counts := map[string]*node.SourceCount{}
+	out := []node.SourceCount{}
+	for _, item := range service.items {
+		for _, source := range item.Sources {
+			if counts[source.SubscriptionID] == nil {
+				out = append(out, node.SourceCount{SourceID: source.SubscriptionID, States: map[string]int{}})
+				counts[source.SubscriptionID] = &out[len(out)-1]
+			}
+			counts[source.SubscriptionID].Total++
+			counts[source.SubscriptionID].States[item.LifecycleState]++
+		}
+	}
+	return out, nil
+}
+
 func (service *fakeNodeService) Get(_ context.Context, id string) (node.Node, error) {
 	for _, item := range service.items {
 		if item.ID == id {
@@ -353,4 +369,42 @@ func jsonContainsString(payload []byte, value string) bool {
 		}
 	}
 	return false
+}
+
+func TestNodeAPISourceCounts(t *testing.T) {
+	t.Parallel()
+	nodes := &fakeNodeService{items: []node.Node{
+		{ID: "a", LifecycleState: "healthy", Sources: []node.Source{{SubscriptionID: "pool"}}},
+		{ID: "b", LifecycleState: "quarantined", Sources: []node.Source{{SubscriptionID: "pool"}}},
+	}}
+	server, err := NewServer(&stubBundleService{}, slog.New(slog.NewTextHandler(io.Discard, nil)), WithNodes(nodes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	testServer := httptest.NewServer(server.Handler())
+	defer testServer.Close()
+	response, err := http.Get(testServer.URL + "/api/v1/nodes/sources")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var payload struct {
+		Items []node.SourceCount `json:"items"`
+		Total int                `json:"total"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK || payload.Total != 2 || len(payload.Items) != 1 ||
+		payload.Items[0].Total != 2 || payload.Items[0].States["healthy"] != 1 {
+		t.Fatalf("sources = %d %+v", response.StatusCode, payload)
+	}
+	filtered, err := http.Get(testServer.URL + "/api/v1/nodes?source_id=pool&view=summary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	filtered.Body.Close()
+	if nodes.lastFilter.SourceID != "pool" {
+		t.Fatalf("source_id did not reach the service: %+v", nodes.lastFilter)
+	}
 }
