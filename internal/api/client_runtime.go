@@ -20,7 +20,46 @@ func (s *Server) handleClientGroups(writer http.ResponseWriter, request *http.Re
 	if groups == nil {
 		groups = []clientprofile.Group{}
 	}
-	s.writeClientJSON(writer, http.StatusOK, groups)
+	// view=summary: counts instead of members, for groups of thousands (CLIENT_API §3.3.2)
+	switch request.URL.Query().Get("view") {
+	case "", "full":
+		s.writeClientJSON(writer, http.StatusOK, groups)
+	case "summary":
+		s.writeClientJSON(writer, http.StatusOK, clientprofile.SummarizeGroups(groups))
+	default:
+		s.writeClientError(writer, request, invalidRequest(errors.New("view must be full or summary")))
+	}
+}
+
+// handleClientGroupMembers is GET /groups/{name}/members?q=&state=&offset=&limit= (CLIENT_API §3.3.2).
+func (s *Server) handleClientGroupMembers(writer http.ResponseWriter, request *http.Request) {
+	query := clientprofile.MemberQuery{Search: request.URL.Query().Get("q"), State: request.URL.Query().Get("state")}
+	if query.State != "" && query.State != "alive" && query.State != "dead" {
+		s.writeClientError(writer, request, invalidRequest(errors.New("state must be alive or dead")))
+		return
+	}
+	var err error
+	if query.Limit, err = parseIntegerQuery(request, "limit", 200, 1, 1000); err != nil {
+		s.writeClientError(writer, request, invalidRequest(err))
+		return
+	}
+	if query.Offset, err = parseIntegerQuery(request, "offset", 0, 0, 10_000_000); err != nil {
+		s.writeClientError(writer, request, invalidRequest(err))
+		return
+	}
+	groups, err := s.client.Groups(request.Context())
+	if err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	name := request.PathValue("name")
+	for _, group := range groups {
+		if group.Name == name {
+			s.writeClientJSON(writer, http.StatusOK, clientprofile.PageMembers(group, query))
+			return
+		}
+	}
+	s.writeClientError(writer, request, clientprofile.ErrNotFound)
 }
 
 func (s *Server) handleClientSelectGroup(writer http.ResponseWriter, request *http.Request) {

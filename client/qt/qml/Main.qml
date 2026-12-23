@@ -43,7 +43,7 @@ AppWindow {
         case 1: return backend.groups.count > 0 ? backend.groups.count : -1;
         case 3: return backend.wantConnections && backend.connectionModel.count > 0 ? backend.connectionModel.count : -1;
         case 4: return backend.ruleGroups.total > 0 ? backend.ruleGroups.total : -1;
-        case 9: return serverNodes.nodes.count > 0 ? serverNodes.nodes.count : -1;
+        case 9: return serverNodes.sources.length > 0 ? serverNodes.sources.length : -1;  // sources: the pool is folded by source
         case 10: return serverGroups.groups.count > 0 ? serverGroups.groups.count : -1;
         case 11: return serverRelay.services.count > 0 ? serverRelay.services.count : -1;
         case 12: return serverRemotes.remotes.count > 0 ? serverRemotes.remotes.count : -1;

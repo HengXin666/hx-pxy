@@ -36,6 +36,7 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("GET "+p+"/groups", s.handleClientGroups)
 	mux.HandleFunc("PUT "+p+"/groups/{name}", s.handleClientSelectGroup)
 	mux.HandleFunc("GET "+p+"/groups/hidden", s.handleClientHiddenGroups)
+	mux.HandleFunc("GET "+p+"/groups/{name}/members", s.handleClientGroupMembers)
 	mux.HandleFunc("PUT "+p+"/groups/{name}/hidden", s.handleClientSetGroupHidden)
 	mux.HandleFunc("DELETE "+p+"/groups/{name}", s.handleClientDeleteGroup)
 	mux.HandleFunc("POST "+p+"/groups/{name}/delay", s.handleClientGroupDelay)

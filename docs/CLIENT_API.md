@@ -297,6 +297,26 @@ mrs 格式, `interval: 86400`, 经 `hx-fastest` 下载:
 另外默认 `geo-auto-update: true`, `geo-update-interval: 24`, `geox-url` 指向同一仓库的 release, 订阅里的 GEOSITE / GEOIP
 规则也每天更新; 订阅自己写了这些键时以订阅为准。订阅里的组, 监听器或规则集与上述名字重名时编译失败 `name_conflict`。
 
+#### 3.3.2 大组: 摘要与成员分页
+
+一个组可以有几千个成员 (节点池, GLOBAL)。只要概况或只看一部分时不必取整组:
+
+- `GET /groups?view=summary` → 每组不带 `all`, 改带计数与当前成员; `view=full` 或不带同 `GET /groups`
+  ```json
+  [{"name":"hx-probe","type":"select","now":"a","hidden":false,"userHidden":false,"icon":"",
+    "size":6217,"alive":1830,"dead":4100,"current":{"name":"a","type":"socks5","udp":false,"delay":96,"alive":true}}]
+  ```
+  `alive` = 测过且通 (`alive` 且 `delay>0`), `dead` = `alive:false`, 其余为未测
+- `GET /groups/{name}/members?q=<搜索>&state=alive|dead&offset=0&limit=200` → `{"items":[…],"total":6217,"offset":0,"limit":200}`:
+  成员按配置顺序, `q` 不分大小写匹配名称或协议, `total` 是过滤后的总数; `limit` 1-1000 (默认 200); 未知组 404
+- 事件流 topic `groups.summary` (§4) 推同样的摘要
+
+节点库存 (`/api/v1/nodes`, 服务端路由) 也按来源分页:
+
+- `GET /api/v1/nodes/sources` → `{"items":[{"source_id":"sub_1","total":2199,"states":{"healthy":3,"quarantined":2196}}],"total":75062}`:
+  每个订阅 (来源) 当前快照里的节点数, 按 `lifecycle_state` 分; 一个节点属于两个来源时两边都计。`total` 是整个库存 (含已退役)
+- `GET /api/v1/nodes?source_id=sub_1&view=summary&limit=200&offset=0&with_total=1` 只列这个来源的节点
+
 ### 3.8 端口映射 (SSH 本地转发) `/forwards`
 
 守护进程替用户跑 `ssh -N -L`: 每条启用的映射一个 OpenSSH 进程, 由 hx-pxyd 看护; 数据只经 ssh, 控制面不进转发路径。
@@ -357,6 +377,7 @@ ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记
 | `traffic` | 同 `GET /traffic` (§3.4.1, 含 `direct` `proxy` `reject` `top`) | 每秒 |
 | `connections` | 同 `GET /connections` | 每秒, 只在订阅了该 topic 时 |
 | `groups` | `GET /groups` | 选择或延迟变化时 |
+| `groups.summary` | `GET /groups?view=summary` (§3.3.2) | 同 `groups`, 只在订阅了该 topic 时 |
 | `log` | `{"time":"…","level":"info","source":"dataplane","message":"…"}` | 实时, 只在订阅时 |
 | `forwards` | 同 `GET /forwards` (§3.8, 含每条 `status`) | 连接建立时一次, 之后映射或其状态变化时, 只在订阅时 |
 

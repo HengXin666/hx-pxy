@@ -38,6 +38,10 @@ public:
         UserHiddenRole,
     };
 
+    // A group bigger than this never opens by itself (the page would build a tile per member on open); the
+    // user opens it, and the grid then builds only the tiles in view.
+    static constexpr int kAutoExpandLimit = 300;
+
     explicit GroupModel(QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = {}) const override;

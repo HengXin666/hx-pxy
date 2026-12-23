@@ -25,7 +25,7 @@ func WithClientLogs(logs ProxyLogService) Option {
 	}
 }
 
-type clientTopics struct{ state, traffic, connections, groups, logs, forwards bool }
+type clientTopics struct{ state, traffic, connections, groups, groupsSummary, logs, forwards bool }
 
 func parseClientTopics(raw string) (clientTopics, error) {
 	if strings.TrimSpace(raw) == "" {
@@ -42,6 +42,8 @@ func parseClientTopics(raw string) (clientTopics, error) {
 			topics.connections = true
 		case "groups":
 			topics.groups = true
+		case "groups.summary":
+			topics.groupsSummary = true
 		case "log", "logs":
 			topics.logs = true
 		case "forwards":
@@ -132,7 +134,10 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 		if err != nil {
 			return ctx.Err() == nil
 		}
-		return emit("groups", groups)
+		if topics.groups && !emit("groups", groups) {
+			return false
+		}
+		return !topics.groupsSummary || emit("groups.summary", clientprofile.SummarizeGroups(groups))
 	}
 	sendForwards := func() bool {
 		list, err := s.forwardList(ctx)
@@ -165,7 +170,7 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 				return
 			}
 		case <-subscription.Groups:
-			if topics.groups && !sendGroups() {
+			if (topics.groups || topics.groupsSummary) && !sendGroups() {
 				return
 			}
 		case <-forwards:

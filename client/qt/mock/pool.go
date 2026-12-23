@@ -130,6 +130,88 @@ func decode(r *http.Request) obj {
 	return body
 }
 
+// addPool adds n mostly dead scraped nodes split over three pool sources (-pool N): the 节点 page shows each
+// source as one row and lists its nodes only when opened.
+func (p *pool) addPool(n int) {
+	sources := []struct {
+		id, name string
+		share    int // percent of n
+	}{{"sub_pool", "proxyscrape", 50}, {"sub_nm", "nm-datacenter", 35}, {"sub_sm", "shadowmere", 15}}
+	i := 0
+	for k, src := range sources {
+		p.subs = append(p.subs, obj{"id": src.id, "name": src.name, "source_type": "remote", "source_class": "pool", "enabled": true, "consecutive_failures": 0})
+		end := i + n*src.share/100
+		if k == len(sources)-1 {
+			end = n
+		}
+		for ; i < end; i++ {
+			state, latency := "quarantined", 0
+			if i%40 == 0 {
+				state, latency = "healthy", 120+i%600
+			}
+			p.nodes = append(p.nodes, obj{"id": fmt.Sprintf("p%d", i), "display_name": fmt.Sprintf("socks5 198.51.%d.%d:%d", i/250%250, i%250, 1080+i%900),
+				"protocol": "socks5", "lifecycle_state": state, "last_latency_ms": latency,
+				"sources": []obj{{"subscription_id": src.id, "subscription_name": src.name}}})
+		}
+	}
+}
+
+func nodeIn(n obj, source string) bool {
+	for _, s := range n["sources"].([]obj) {
+		if s["subscription_id"] == source {
+			return true
+		}
+	}
+	return false
+}
+
+// nodePage answers GET /nodes with source_id, search, offset, limit and with_total like hx-pxyd.
+func (p *pool) nodePage(r *http.Request) obj {
+	q := r.URL.Query()
+	matched := []obj{}
+	for _, n := range p.nodes {
+		if src := q.Get("source_id"); src != "" && !nodeIn(n, src) {
+			continue
+		}
+		if s := q.Get("search"); s != "" && !strings.Contains(strings.ToLower(fmt.Sprint(n["display_name"])), strings.ToLower(s)) {
+			continue
+		}
+		matched = append(matched, n)
+	}
+	offset, limit := 0, 200
+	fmt.Sscan(q.Get("offset"), &offset)
+	fmt.Sscan(q.Get("limit"), &limit)
+	page := []obj{}
+	if offset < len(matched) {
+		page = matched[offset:min(len(matched), offset+limit)]
+	}
+	out := obj{"items": page, "offset": offset, "limit": limit}
+	if q.Get("with_total") == "1" {
+		out["total"] = len(matched)
+	}
+	return out
+}
+
+func (p *pool) sourceCounts() obj {
+	items := []obj{}
+	for _, sub := range p.subs {
+		id := fmt.Sprint(sub["id"])
+		states, total := obj{}, 0
+		for _, n := range p.nodes {
+			if nodeIn(n, id) {
+				total++
+				k := fmt.Sprint(n["lifecycle_state"])
+				c, _ := states[k].(int)
+				states[k] = c + 1
+			}
+		}
+		if total > 0 {
+			items = append(items, obj{"source_id": id, "total": total, "states": states})
+		}
+	}
+	return obj{"items": items, "total": len(p.nodes)}
+}
+
 func (s *server) poolRoutes(m *http.ServeMux) {
 	p := s.pool
 	locked := func(fn func(w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
@@ -140,7 +222,8 @@ func (s *server) poolRoutes(m *http.ServeMux) {
 		}
 	}
 	m.HandleFunc("GET "+serverPrefix+"/subscriptions", locked(func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, obj{"items": p.subs}) }))
-	m.HandleFunc("GET "+serverPrefix+"/nodes", locked(func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, obj{"items": p.nodes}) }))
+	m.HandleFunc("GET "+serverPrefix+"/nodes", locked(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, p.nodePage(r)) }))
+	m.HandleFunc("GET "+serverPrefix+"/nodes/sources", locked(func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, p.sourceCounts()) }))
 	m.HandleFunc("GET "+serverPrefix+"/proxy-groups", locked(func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, obj{"items": p.groups}) }))
 	m.HandleFunc("POST "+serverPrefix+"/proxy-groups", func(w http.ResponseWriter, r *http.Request) {
 		body := decode(r)

@@ -58,6 +58,9 @@ type NodeService interface {
 	// Count answers the size of a filtered node set so a paging client can fetch
 	// the remaining pages concurrently (see handleNodes' with_total).
 	Count(context.Context, node.Filter) (int, error)
+	// CountBySource backs GET /api/v1/nodes/sources: per-source counts so a
+	// pool of thousands is one row until opened.
+	CountBySource(context.Context) ([]node.SourceCount, error)
 	Get(context.Context, string) (node.Node, error)
 	Check(context.Context, string) (node.CheckResult, error)
 	CheckMany(context.Context, []string) ([]node.CheckResult, error)

@@ -76,7 +76,9 @@ HX_PXY_URL=http://127.0.0.1:19190 HX_PXY_CLIENT_TOKEN_FILE=/tmp/hx-pxy-mock/clie
 `123456`, `terminal/ws` 是最小 RFC 6455 实现的假 shell (`pwd`, `cd`, `ls`, `echo`, `whoami`, `uname`, `clear`, 目录按远程保留),
 `POST /mock/terminal/drop` 断开所有终端连接, `POST /mock/terminal/reset` 忘掉会话, 目录与版本; 经透传 `POST system/update` 一秒后
 远程版本加一个补丁号。`mock/forwards.go` 模仿端口映射 (`/api/v1/client/forwards` 与 SSE `forwards`): 三条 (运行中, `*.internal` 目标总是失败, 关着),
-打开后 1.2 秒到运行中; `import-systemd` 列出两个可接管单元与一个不支持的 (`-D`), 接管时 `pg-tunnel.service` 失败并回滚。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数。
+打开后 1.2 秒到运行中; `import-systemd` 列出两个可接管单元与一个不支持的 (`-D`), 接管时 `pg-tunnel.service` 失败并回滚。`-foreign-tun` 模拟 Verge 的 TUN 还开着 (TUN 不可用 + 概览横幅), `-connections N` 改连接数;
+大数据量: `-big-group 6000` 在最前加一个 6000 成员的选择组 `hx-probe` (三分之二不通, 也进 GLOBAL), `-pool 75000` 加三个节点池来源
+共 75000 个节点 (大多隔离), 用来量 代理 / 节点 页的切换耗时与委托数, 截图时 stderr 打印每张的 `firstFrame` 与代理页的 `NodeTile` 数。
 
 ## 测试
 
@@ -103,7 +105,8 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `topology` | 连接折成 入口 → 规则 → 代理组 → 出口, 连线求和, 入口按 TUN / 端口 / 监听器 / 进程命名, 三种度量, 只在可见且有变化时重建, 2000 条的耗时 |
 | `exit_ip` | 出口 IP 经混合端口 (本地 QTcpServer 作 HTTP 代理) 查询, ip.sb 与 ip-api 两种返回, 错误与超时, 打码 |
 | `site_test` | 测试页: 本地 QTcpServer 扮演服务器 / HTTP 代理 —— 可达, 拒绝, 超时, HEAD 405 退回 GET, 经代理, 无代理端口, 并发上限, 取消保留旧结果, 测试项的增删改排序与持久化 |
-| `server_nodes` | 节点池的行与原地刷新, SSH 表单生成的 inline 源 |
+| `server_nodes` | 节点池的行与原地刷新, 来源行带总数 / 可用 / 隔离 (旧守护进程无计数时为 -1), 分页追加, SSH 表单生成的 inline 源 |
+| `big_groups` | 机主规模的组 (6235 / 6217 / 2199 / 1537 …): 解析, 首次建模, 原地更新的耗时 (只打印), 大组不自动展开, `rowOf` 供 定位 滚到当前节点 |
 | `exit_page` | 出口页: 代理组的来源 / 串联 / 并联 / 检测文案, 成员换成节点名且刷新不丢, 新建与启停的请求体, 与配置重名本地拒绝, 站点别名与只改一项的请求体, 出站网卡; 住宅供应商与渠道的文案 |
 | `relay_page` | 中转页: 服务行 (组或钉死节点, 地址, 局域网开关为何锁定), 只改绑定地址的请求体, 无认证时本地拒绝且不发请求, 带分享凭据的 `export` / Docker / Clash 复制, 共享入口的用户名与只改绑定的设置体; 统一入口租户, 槽位, 新密码示例, 未启用 (404); 设了 mock 环境变量时对 mock 跑一遍局域网开关, Docker, 令牌重置, 换槽位 |
 | `remotes_page` | 服务器页: 远程行 (状态灯, 地址, 数据面, 今日流量, 掩码 Key, 行里不带 Key), 各失败 code 的文案, 添加表单的校验与请求体, 目标切换只把服务端页挪到 `/api/v1/remotes/{id}/api` 而登记留在本机, 本机令牌不发给远程; 设了 mock 环境变量时对 mock 跑测试, 切换, 经透传读中转页, 添加与删除; 设了 `HXPXY_REMOTES_URL` / `HXPXY_REMOTES_TOKEN_FILE` (真实 hx-pxyd 与它的 API Key, 已登记至少一台可达远程) 时切到真实远程并经守护进程列出节点 |
@@ -127,6 +130,7 @@ HX_PXY_URL=... HX_PXY_CLIENT_TOKEN_FILE=... xvfb-run -a ./build/qt/hx-pxy-client
     --screenshot-dir shots --screenshot-all   # 可选 --screenshot-pages overview,proxies --screenshot-themes dark --screenshot-prefix x-
 ```
 
+`proxies` 展开所有组, `proxies-folded` 全部收起, `proxies-big` 只展开最大的组, `nodes-open` 展开最大的来源 (配 mock 的 `-big-group` / `-pool` 量大组);
 `overview-guide` 显示概览的首次使用清单 (只勾第一步); `overview-hover` 把速率图的悬停提示钉住; `terminal-code` 与 `terminal` 先切换到第一台远程, 前者让守护进程忘掉 2FA 会话停在验证码,
 后者用 mock 的验证码 `123456` 打开并执行几条命令 (所以这两张只在 mock 上有意义)。
 用 `xvfb-run` (xcb + OpenGL, 无 GPU 时 Mesa llvmpipe), 别用 `QT_QPA_PLATFORM=offscreen`: 后者是软件场景图, 它画

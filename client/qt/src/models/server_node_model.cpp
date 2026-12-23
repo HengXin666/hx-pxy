@@ -73,6 +73,22 @@ void ServerNodeModel::replace(const QJsonArray &items) {
     emit countChanged();
 }
 
+void ServerNodeModel::append(const QJsonArray &items) {
+    if (items.isEmpty()) return;
+    beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + items.size() - 1));
+    for (const auto &v : items) m_rows << ServerNode::fromJson(v.toObject());
+    endInsertRows();
+    emit countChanged();
+}
+
+void ServerNodeModel::clear() {
+    if (m_rows.isEmpty()) return;
+    beginResetModel();
+    m_rows.clear();
+    endResetModel();
+    emit countChanged();
+}
+
 QStringList ServerNodeModel::ids() const {
     QStringList out;
     for (const auto &n : m_rows) out << n.id;

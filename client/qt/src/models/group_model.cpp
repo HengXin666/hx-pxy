@@ -229,7 +229,7 @@ bool GroupModel::expandedOf(int row) const {
     const QString &name = m_rows.at(row).group.name;
     if (m_opened.contains(name)) return true;
     if (m_collapsed.contains(name)) return false;
-    return row == primaryRow();
+    return row == primaryRow() && m_rows.at(row).group.all.size() <= kAutoExpandLimit;
 }
 
 void GroupModel::setExpanded(const QString &group, bool on) {

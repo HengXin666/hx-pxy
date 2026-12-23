@@ -2,6 +2,7 @@
 // window to PNG, writes tray icon samples, then quits. Used for visual review under Xvfb.
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
@@ -39,5 +40,8 @@ private:
     QString m_prefix;
     int m_theme = 0, m_shot = -1, m_waited = 0;
     QTimer m_timer;
+    // page switch → first frame drawn after it, printed per shot (what a stutter costs, #102)
+    QElapsedTimer m_switch;
+    QMetaObject::Connection m_frame;
     SiteTester *m_siteTester = nullptr;
 };

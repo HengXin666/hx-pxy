@@ -130,7 +130,8 @@ GET    /api/v1/subscriptions/{id}
 PUT    /api/v1/subscriptions/{id}
 DELETE /api/v1/subscriptions/{id}?version={version}
 POST   /api/v1/subscriptions/{id}/refresh
-GET    /api/v1/nodes?search=&protocol=&state=&limit=&offset=
+GET    /api/v1/nodes?search=&protocol=&state=&source_id=&limit=&offset=
+GET    /api/v1/nodes/sources
 GET    /api/v1/nodes/{id}
 ```
 

@@ -117,6 +117,8 @@ func main() {
 	foreign := flag.Bool("foreign-tun", false, "pretend a foreign TUN (Clash Verge) is present")
 	tunReason := flag.String("tun-reason", "", "pretend the TUN is unavailable for this reason (no_capability)")
 	nconn := flag.Int("connections", 2000, "number of fake live connections")
+	poolSize := flag.Int("pool", 0, "add this many (mostly dead) scraped nodes, split over three pool sources (-pool 75000, the owner's inventory)")
+	bigGroup := flag.Int("big-group", 0, "put a select group with this many members first (a scraped pool in the profile)")
 	flag.Parse()
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
@@ -133,11 +135,35 @@ func main() {
 		log.Fatal(err)
 	}
 	s.seed(*nconn)
+	if *poolSize > 0 {
+		s.pool.addPool(*poolSize)
+	}
+	if *bigGroup > 0 {
+		s.addBigGroup(*bigGroup)
+	}
 	go s.tick()
 	mux := http.NewServeMux()
 	s.routes(mux)
 	log.Printf("mock hx-pxyd on http://%s%s, token in %s", *addr, prefix, *tokenFile)
 	log.Fatal(http.ListenAndServe(*addr, s.auth(mux)))
+}
+
+// addBigGroup puts "hx-probe" with n members (two thirds dead) first and adds them to GLOBAL, the shape that made
+// 代理 build a tile per member (-big-group 6000, the owner's GLOBAL has 6291).
+func (s *server) addBigGroup(n int) {
+	members := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		name := fmt.Sprintf("probe-%04d 198.51.100.%d:%d", i, i%250, 1080+i%900)
+		s.nodes[name] = &node{Name: name, Type: "socks5", Delay: 90 + i%300, Alive: i%3 == 0}
+		if i%3 != 0 {
+			s.nodes[name].Delay = 0
+		}
+		members = append(members, name)
+	}
+	if global := s.find("GLOBAL"); global != nil {
+		global.All = append(global.All, members...)
+	}
+	s.groups = append([]*group{{Name: "hx-probe", Type: "select", Now: members[0], All: members}}, s.groups...)
 }
 
 func (s *server) seed(nconn int) {
