@@ -602,6 +602,14 @@ func run(logger *slog.Logger) error {
 	defer stop()
 	if entryService != nil {
 		entryService.Start(ctx)
+		// Registered after database.Close, so it runs before it: the entry's
+		// relays end and their last usage is flushed while the store is open.
+		defer func() {
+			stop()
+			if !entryService.Wait(15 * time.Second) {
+				logger.Warn("unified entry did not stop in time; its last usage may be lost", "component", "entry")
+			}
+		}()
 	}
 
 	management.ready(apiServer.Handler())

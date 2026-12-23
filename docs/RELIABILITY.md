@@ -664,6 +664,11 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
   (标准库实现, 无新依赖; 启动时从环境里取走, 子进程不继承)。客户端 systemd 用户单元为 `Type=notify`, 所以
   `systemctl --user restart` 返回时 API 已可用; 初始化失败的进程照旧退出, 由 `Restart=on-failure` 处理。服务端
   `hx-pxy.service` 仍是 `Type=simple` (通知被忽略)。
+- 统一入口的用量不丢: 以前 `Serve` 里的 `group.Wait` 在 goroutine 里, main 不等它; relay 只随空闲超时结束,
+  最后一次 `Flush` 与 `database.Close` 赛跑, 而进程退出时还开着的 relay 未满 256 KiB 的那段字节根本没记。现在
+  Start 的 context 结束时关闭全部客户端与上游连接 (`context.AfterFunc`), 每个 pump 返回时记账; `Service.Wait`
+  等 Serve 返回与在跑的出口探测 (各有 5 s 上限), 再 Flush 一次 (5 s 上限)。cmd/hx-pxyd 在 `database.Close` 之后
+  注册调用 Wait 的 defer, 所以它先于关库执行。已建立的 relay 仍会断, 跨重启存活要 1.5 的监听交接与排空。
 
 ---
 

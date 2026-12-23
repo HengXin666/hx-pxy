@@ -56,7 +56,17 @@ type Service struct {
 	// an older catalog never overwrites a newer snapshot.
 	rebuildMutex sync.Mutex
 	probing      atomic.Bool
+	// probes is the exit probe running off the loop, waited for at stop.
+	probes sync.WaitGroup
+	// stopped closes once the service finished after its Start context
+	// ended (Wait); boundAddress is where Start listens.
+	stopped      chan struct{}
+	boundAddress string
 }
+
+// stopTimeout bounds each step of the stop: relays ending, the probe
+// ending, the last usage flush.
+const stopTimeout = 5 * time.Second
 
 // NewService builds the entry service. Nothing listens until Start.
 func NewService(ctx context.Context, config Config, entryStore Store, cipher Cipher, gateways GatewaySource, logger *slog.Logger) (*Service, error) {
@@ -119,31 +129,93 @@ func (s *Service) rebuild(ctx context.Context) error {
 
 // Start listens and runs the background loops until ctx ends. A port that is
 // taken is logged and reported in Status, the control plane keeps running.
+// When ctx ends every relay is closed, and Wait reports when the last usage
+// is in the store.
 func (s *Service) Start(ctx context.Context) {
-	if strings.TrimSpace(s.config.Listen) != "" {
-		listener, err := net.Listen("tcp", s.config.Listen)
-		if err != nil {
-			s.mutex.Lock()
-			s.listenErr = err.Error()
-			s.mutex.Unlock()
-			s.logger.Error("entry listen failed", "component", "entry", "address", s.config.Listen, "error", err)
-		} else {
-			s.logger.Info("entry listening", "component", "entry", "address", listener.Addr().String())
-			go func() {
-				<-ctx.Done()
-				_ = listener.Close()
-			}()
-			go func() {
-				if err := s.server.Serve(ctx, listener); err != nil {
-					s.logger.Error("entry stopped", "component", "entry", "error", err)
-				}
-			}()
-		}
+	s.stopped = make(chan struct{})
+	serving := make(chan struct{})
+	if strings.TrimSpace(s.config.Listen) == "" {
+		close(serving)
+	} else if listener, err := net.Listen("tcp", s.config.Listen); err != nil {
+		close(serving)
+		s.mutex.Lock()
+		s.listenErr = err.Error()
+		s.mutex.Unlock()
+		s.logger.Error("entry listen failed", "component", "entry", "address", s.config.Listen, "error", err)
+	} else {
+		s.mutex.Lock()
+		s.boundAddress = listener.Addr().String()
+		s.mutex.Unlock()
+		s.logger.Info("entry listening", "component", "entry", "address", listener.Addr().String())
+		go func() {
+			<-ctx.Done()
+			_ = listener.Close()
+		}()
+		go func() {
+			defer close(serving)
+			if err := s.server.Serve(ctx, listener); err != nil {
+				s.logger.Error("entry stopped", "component", "entry", "error", err)
+			}
+		}()
 	}
-	go s.loop(ctx)
+	go func() {
+		defer close(s.stopped)
+		s.loop(ctx, serving)
+	}()
 }
 
-func (s *Service) loop(ctx context.Context) {
+/*
+Wait blocks until the service stopped after its Start context ended: relays
+are closed and their bytes, with every other pending usage, are flushed. The
+caller closes the database only after it, so the last bytes are never lost to
+the close. False when timeout passed first. A service never started returns
+at once.
+.agents/notes/implemented/feature/2026-12-23-invisible-daemon-restart.md
+*/
+func (s *Service) Wait(timeout time.Duration) bool {
+	if s.stopped == nil {
+		return true
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-s.stopped:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+// finish runs once the Start context ended: the context closed every relay
+// (Server.handle), so wait for them and a running probe, each bounded, then
+// flush the last usage.
+func (s *Service) finish(serving <-chan struct{}) {
+	waiting, stopWaiting := context.WithTimeout(context.Background(), stopTimeout)
+	defer stopWaiting()
+	select {
+	case <-serving:
+	case <-waiting.Done():
+		s.logger.Warn("entry relays still open at stop; flushing what they booked", "component", "entry")
+	}
+	// The probe runs on the cancelled context, so it ends soon; this waiter
+	// ends with it.
+	probed := make(chan struct{})
+	go func() {
+		defer close(probed)
+		s.probes.Wait()
+	}()
+	select {
+	case <-probed:
+	case <-waiting.Done():
+	}
+	flushing, stopFlushing := context.WithTimeout(context.Background(), stopTimeout)
+	defer stopFlushing()
+	if err := s.tenants.Flush(flushing); err != nil {
+		s.logger.Warn("entry usage flush at stop failed", "component", "entry", "error", err)
+	}
+}
+
+func (s *Service) loop(ctx context.Context, serving <-chan struct{}) {
 	flush := time.NewTicker(15 * time.Second)
 	probe := time.NewTicker(time.Minute)
 	defer flush.Stop()
@@ -151,7 +223,7 @@ func (s *Service) loop(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			_ = s.tenants.Flush(context.Background())
+			s.finish(serving)
 			return
 		case <-flush.C:
 			if err := s.tenants.Flush(ctx); err != nil {
@@ -160,7 +232,11 @@ func (s *Service) loop(ctx context.Context) {
 			s.router.Sweep()
 		case <-probe.C:
 			if s.config.ExitProbe && s.probing.CompareAndSwap(false, true) {
-				go s.probeOnce(ctx)
+				s.probes.Add(1)
+				go func() {
+					defer s.probes.Done()
+					s.probeOnce(ctx)
+				}()
 			}
 		}
 	}
