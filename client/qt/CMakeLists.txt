@@ -88,6 +88,7 @@ add_library(hxpxy_core STATIC
     src/tray/tun_cap_notice.cpp src/tray/tun_cap_notice.h
     src/desktop/plasmoid_installer.cpp src/desktop/plasmoid_installer.h
     src/daemon/launch_plan.cpp src/daemon/launch_plan.h
+    src/app/handover_state.cpp src/app/handover_state.h
     src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h src/daemon/daemon_tun.cpp
 )
 target_include_directories(hxpxy_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
@@ -137,7 +138,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose tun_cap_notice forwards_page agent_access big_groups)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose tun_cap_notice forwards_page agent_access big_groups handover)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

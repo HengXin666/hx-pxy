@@ -1,6 +1,7 @@
 // hx-pxy-client: Qt Quick frontend for hx-pxyd's client profile (docs/CLIENT.md §6.2, docs/CLIENT_API.md).
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDateTime>
 #include <QDir>
 #include <QIcon>
 #include <QJsonDocument>
@@ -10,13 +11,16 @@
 #include <QtQml/qqml.h>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <functional>
 #include <memory>
+#include <optional>
 
 #include "hxpxy_version.h"
 
 #include "app/screenshot_runner.h"
 #include "api/api_client.h"
 #include "app/single_instance.h"
+#include "app/handover_state.h"
 #include "core/server_nodes.h"
 #include "core/server_egress.h"
 #include "core/server_entry.h"
@@ -189,8 +193,11 @@ int main(int argc, char *argv[]) {
             false);
     });
     QString restartPath;
-    QObject::connect(&updater, &hxui::HxUpdater::restartRequested, &app, [&restartPath](const QString &path) {
+    // what the next process restores (window, page, remote target); set once the window exists
+    std::function<void()> saveHandover = [] {};
+    QObject::connect(&updater, &hxui::HxUpdater::restartRequested, &app, [&restartPath, &saveHandover](const QString &path) {
         restartPath = path;
+        saveHandover();
         QCoreApplication::quit();
     });
 
@@ -239,6 +246,20 @@ int main(int argc, char *argv[]) {
     engine.loadFromModule("HxPxy", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+
+    saveHandover = [window, &serverRemotes] {
+        HandoverState h;
+        h.page = window->property("page").toInt();
+        h.hidden = !window->isVisible() || window->visibility() == QWindow::Minimized;
+        if (window->visibility() == QWindow::Windowed) h.geometry = window->geometry();
+        h.remoteTarget = serverRemotes.targetId();
+        h.fromVersion = QStringLiteral(HXPXY_VERSION);
+        h.writtenAtMs = QDateTime::currentMSecsSinceEpoch();
+        if (!h.save(HandoverState::defaultPath())) qWarning("[handover] cannot write %s", qPrintable(HandoverState::defaultPath()));
+    };
+    // Left by the previous process (self-update restart, or an older build handing over): restore it once.
+    const std::optional<HandoverState> handed =
+        screenshot ? std::nullopt : HandoverState::take(HandoverState::defaultPath(), QDateTime::currentMSecsSinceEpoch());
 
     TrayController *tray = nullptr;
     // Set once 退出 runs, and after the event loop: tearing the window down must not count as closing it.
@@ -291,10 +312,25 @@ int main(int argc, char *argv[]) {
     else launcher.start();
     if (!screenshot) updater.checkOnStartup();
 
+    if (handed && handed->geometry.isValid()) window->setGeometry(handed->geometry);
     // Without a tray there is no way back to a hidden window, so show it regardless of --hidden.
-    if (screenshot || !cli.isSet(hidden) || !tray || !tray->available()) raise(window);
+    const bool startHidden = handed ? handed->hidden : cli.isSet(hidden);
+    if (screenshot || !startHidden || !tray || !tray->available()) raise(window);
     window->setProperty("trayAvailable", tray && tray->available());
+    if (handed) window->setProperty("page", qBound(0, handed->page, 14));
     if (cli.isSet(page)) window->setProperty("page", qBound(0, cli.value(page).toInt(), 14));
+    if (handed && !handed->remoteTarget.isEmpty()) {
+        // the remote being managed comes back once this daemon answers (it relays the remote)
+        auto conn = std::make_shared<QMetaObject::Connection>();
+        *conn = QObject::connect(&backend, &Backend::connectedChanged, &serverRemotes,
+                                 [conn, &backend, &serverRemotes, id = handed->remoteTarget] {
+                                     if (!backend.connected()) return;
+                                     QObject::disconnect(*conn);
+                                     serverRemotes.switchTo(id);
+                                 });
+    }
+    if (handed && handed->fromVersion != QLatin1String(HXPXY_VERSION))
+        emit backend.toast(QStringLiteral("已更新到 v%1, 后台继续运行").arg(QStringLiteral(HXPXY_VERSION)), false);
 
     ScreenshotRunner *runner = nullptr;
     if (screenshot) {
@@ -315,7 +351,8 @@ int main(int argc, char *argv[]) {
     delete tray;
     if (!restartPath.isEmpty()) {
         single.close();
-        hxui::HxUpdater::startDetachedClean(restartPath);
+        // the original arguments (--hidden, --theme) minus --page: the handover file carries the page now
+        hxui::HxUpdater::startDetachedClean(restartPath, restartArguments(QCoreApplication::arguments().mid(1)));
     }
     return rc;
 }
