@@ -36,6 +36,9 @@ class DaemonLauncher : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(bool managed READ managed NOTIFY changed)
     Q_PROPERTY(bool tunBusy READ tunBusy NOTIFY changed)
+    // Set when pkexec found no polkit agent to ask with (none running, e.g. plasma-polkit-agent masked): the same
+    // setcap to run in a terminal with sudo, then the restart that applies it. Empty otherwise.
+    Q_PROPERTY(QString tunManualCommand READ tunManualCommand NOTIFY changed)
     // managed | external | none, and its words: 由客户端托管 / 外部实例 (不受客户端管理)
     Q_PROPERTY(QString ownership READ ownership NOTIFY changed)
     Q_PROPERTY(QString ownershipText READ ownershipText NOTIFY changed)
@@ -62,6 +65,7 @@ public:
     QString message() const { return m_message; }
     bool managed() const { return m_plan.managed(); }
     bool tunBusy() const { return m_tunBusy; }
+    QString tunManualCommand() const { return m_tunManualCommand; }
     QString ownership() const { return daemon::ownership(m_plan); }
     QString ownershipText() const { return daemon::ownershipText(m_plan); }
     bool ensuring() const { return m_ensuring; }
@@ -117,6 +121,7 @@ private:
     QString m_message;
     bool m_viaSystemd = false;
     bool m_tunBusy = false;
+    QString m_tunManualCommand;
     bool m_ensuring = false;
     bool m_emitted = false;
     QThreadPool m_pool; // worker jobs capture this; the destructor waits for them

@@ -51,9 +51,27 @@ Page {
         title: "TUN 权限缺失"
         text: daemon.managed ? "服务端多半刚更新过, 局域网与直连绕行规则没有生效"
                              : "服务端多半刚更新过, 局域网与直连绕行规则没有生效; 外部实例请给它的 hx-pxyd 执行 setcap cap_net_admin=+ep"
-        actionText: !daemon.managed ? "" : daemon.tunBusy ? "正在授权…" : "重新授权"
-        onAction: if (!daemon.tunBusy) daemon.enableTun()
+        actionText: !daemon.managed ? "" : daemon.tunBusy ? "正在授权…" : daemon.tunManualCommand.length > 0 ? "复制命令" : "重新授权"
+        onAction: {
+            if (daemon.tunBusy) return
+            if (daemon.tunManualCommand.length === 0) return daemon.enableTun()
+            clip.text = daemon.tunManualCommand
+            clip.selectAll()
+            clip.copy()
+            backend.toast("已复制, 粘到终端执行", false)
+        }
     }
+    // no polkit agent to prompt with: the banner offers the same setcap as a sudo command instead
+    Text {
+        Layout.fillWidth: true
+        visible: page.live && page.st.tunBypassReason === "no_capability" && daemon.tunManualCommand.length > 0
+        text: daemon.tunManualCommand
+        font.family: "monospace"
+        color: Theme.textFaint
+        wrapMode: Text.WrapAnywhere
+        textFormat: Text.PlainText
+    }
+    TextEdit { id: clip; visible: false }
 
     OverviewGuideCard {
         id: guide
