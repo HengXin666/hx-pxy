@@ -17,6 +17,7 @@
 #include <QUrl>
 #include <QtConcurrent/QtConcurrentRun>
 #include <csignal>
+#include <memory>
 #include <cstdio>
 #include <sys/types.h>
 
@@ -227,14 +228,18 @@ void DaemonLauncher::decideAndRun(const Probes &probes) {
     if (!m_plan.managed()) return finish();
     const bool running = m_plan.action == Action::UseBundled;
     setState(QStringLiteral("launching"), running ? m_plan.reason : QStringLiteral("正在启动内置守护进程…"));
-    runInWorker([this, running] { return launchBlocking(running, false); },
-                [this, running](const QString &error) {
+    auto restarted = std::make_shared<bool>(false);
+    runInWorker([this, running, restarted] { return launchBlocking(running, false, restarted.get()); },
+                [this, running, restarted](const QString &error) {
                     if (!error.isEmpty()) {
                         m_plan.reason = error;
                         qWarning("[daemon] %s", qPrintable(error));
                         return finish();
                     }
-                    if (running) return finish();
+                    // Running and left alone: ready now. Restarted (a new bundle) or started: only once it answers,
+                    // so Backend's first stream does not land in the restart gap (#109).
+                    if (running && !*restarted) return finish();
+                    if (running) setState(QStringLiteral("launching"), QStringLiteral("正在等待更新后的守护进程就绪…"));
                     waitHealthy(kHealthAttempts, [this](bool ok) {
                         if (!ok) {
                             m_plan.reason = notReadyMessage();
@@ -283,7 +288,7 @@ bool DaemonLauncher::unitActive() const {
                          5000) == 0;
 }
 
-QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart) {
+QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart, bool *restarted) {
     if (!QDir().mkpath(m_plan.binDir)) return QStringLiteral("无法创建 ") + m_plan.binDir;
     QFile::setPermissions(m_plan.dataDir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     bool changed = false;
@@ -324,6 +329,7 @@ QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart) {
             if (!active)
                 m_runner->run(QStringLiteral("systemctl"),
                               {QStringLiteral("--user"), QStringLiteral("reset-failed"), QLatin1String(kUnitName)}, 5000);
+            if (restarted) *restarted = true;
             if (m_runner->run(QStringLiteral("systemctl"),
                               {QStringLiteral("--user"), QStringLiteral("restart"), QLatin1String(kUnitName)}, 30000,
                               &out) != 0)
@@ -332,6 +338,7 @@ QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart) {
         return {};
     }
     if (!restart) return {};
+    if (restarted) *restarted = true;
     stopDetached();
     qint64 pid = 0;
     if (!m_runner->startDetached(QDir(m_plan.binDir).filePath(QStringLiteral("hx-pxyd")), daemonEnvironment(m_plan),

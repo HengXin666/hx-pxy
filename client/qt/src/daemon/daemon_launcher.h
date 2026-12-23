@@ -84,8 +84,8 @@ signals:
 private:
     void decideAndRun(const Probes &probes);
     // Worker thread: refresh the stable copies, then start the daemon unless it already runs unchanged.
-    // Returns an error message; empty on success.
-    QString launchBlocking(bool alreadyRunning, bool forceRestart);
+    // Returns an error message; empty on success. *restarted (optional) is set when it (re)started the daemon.
+    QString launchBlocking(bool alreadyRunning, bool forceRestart, bool *restarted = nullptr);
     void runInWorker(std::function<QString()> work, std::function<void(const QString &error)> then);
     // Copies src to dst atomically when the content differs; true when it changed dst.
     static bool refreshCopy(const QString &src, const QString &dst, QString *error);

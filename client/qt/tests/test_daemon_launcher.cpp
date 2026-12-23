@@ -257,6 +257,30 @@ private slots:
         QVERIFY(!again.saw("daemon-reload"));
     }
 
+    // #109 2.3: our daemon runs, but the bundle changed: the restart is only ready once the new daemon answers.
+    void bundleChangeRestartWaitsHealthy() {
+        FakeRunner runner;
+        runner.active = true;
+        const QString token = m_tmp.filePath("data/hx-pxy-client/client-token");
+        int afterRestart = 0;
+        Prober prober = [&](const QString &url, QObject *, std::function<void(Probe)> done) {
+            if (!runner.saw("restart")) {
+                if (url == QLatin1String(kDefaultUrl)) return done(Probe(Backend::Client, token, true));
+                return done(Probe(Backend::None));
+            }
+            // the restart gap: twice nothing answers, then the new daemon does
+            done(++afterRestart <= 2 ? Probe(Backend::None) : Probe(Backend::Client, token, true));
+        };
+        DaemonLauncher l(inputs(), &runner, prober);
+        QSignalSpy ready(&l, &DaemonLauncher::ready);
+        l.start();
+        QTRY_VERIFY(runner.saw("systemctl --user restart"));
+        QCOMPARE(l.plan().action, Action::UseBundled);
+        QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 5000);
+        QCOMPARE(afterRestart, 3);
+        QCOMPARE(l.state(), QString("ready"));
+    }
+
     void noSystemdFallsBackToDetached() {
         FakeRunner runner;
         runner.systemd = false;
