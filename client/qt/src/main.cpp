@@ -11,6 +11,7 @@
 #include <QtQml/qqml.h>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QTimer>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -113,21 +114,42 @@ int main(int argc, char *argv[]) {
     const QCommandLineOption hidden("hidden", "Start in the tray without showing the window.");
     const QCommandLineOption page("page", "Open on page <n>: 0 概览 1 代理 2 配置 3 连接 4 规则 5 日志 6 设置 7 拓扑 8 测试 9 节点 10 出口 11 中转 12 服务器 13 终端 (远程时) 14 端口映射.", "n");
     const QCommandLineOption theme("theme", "Theme for this session: system, dark or light.", "theme");
+    const QCommandLineOption replace("replace", "Take the window over from a running HX-Pxy even of the same build (the daemon keeps running).");
     const QCommandLineOption shotDir("screenshot-dir", "Write page screenshots to <dir>.", "dir");
     const QCommandLineOption shotAll("screenshot-all", "Capture every page in dark and light, then exit.");
     const QCommandLineOption shotPages("screenshot-pages", "Comma separated subset of shots.", "names");
     const QCommandLineOption shotThemes("screenshot-themes", "Comma separated themes (default dark,light).", "names");
     const QCommandLineOption shotPrefix("screenshot-prefix", "File name prefix for screenshots.", "prefix");
     const QCommandLineOption shotSize("screenshot-size", "Window size for screenshots, WxH (default 1220x800).", "size");
-    cli.addOptions({hidden, page, theme, shotDir, shotAll, shotPages, shotThemes, shotPrefix, shotSize});
+    cli.addOptions({hidden, page, theme, replace, shotDir, shotAll, shotPages, shotThemes, shotPrefix, shotSize});
     cli.process(app);
 
     const bool screenshot = cli.isSet(shotDir) && (cli.isSet(shotAll) || cli.isSet(shotPages));
 
+    // A newer build takes the UI over from the running one; the daemon, proxy and TUN stay (#109, single_instance.h).
     SingleInstance single(SingleInstance::defaultName());
+    const instance::Hello self{instance::kProtocol, QStringLiteral(HXPXY_VERSION),
+                               instance::buildId(QCoreApplication::applicationFilePath()), QCoreApplication::applicationPid(),
+                               cli.isSet(replace)};
+    bool tookOver = false; // launched while another instance ran, and took its UI over
     if (!screenshot) {
-        if (single.notifyRunning()) return 0;
-        single.listen();
+        const SingleInstance::Contact peer = single.contact(self);
+        tookOver = peer.kind == SingleInstance::Contact::Handover || peer.kind == SingleInstance::Contact::NoReply;
+        switch (peer.kind) {
+        case SingleInstance::Contact::NoneRunning: break;
+        case SingleInstance::Contact::Show: return 0;
+        case SingleInstance::Contact::Handover:
+            // it saved its window state and quits its UI only; wait for it so one tray icon shows at a time
+            if (!SingleInstance::waitGone(peer.peerPid, 5000)) qWarning("[instance] 旧实例 5 秒内没有退出, 继续启动");
+            qInfo("[instance] 已从运行中的实例接管界面");
+            break;
+        case SingleInstance::Contact::NoReply:
+            // a v1 instance (it raised on the hello, which is all it knows): replace it without its 退出
+            if (!SingleInstance::replaceV1(peer.peerPid, 5000)) return 0;
+            qInfo("[instance] 已替换旧版实例 (pid %lld)", peer.peerPid);
+            break;
+        }
+        if (!single.listen(self)) qWarning("[instance] cannot listen on %s", qPrintable(SingleInstance::defaultName()));
     }
 
     QQuickStyle::setStyle("Basic");
@@ -304,7 +326,19 @@ int main(int argc, char *argv[]) {
             tray->showMessage(tray::tunCapNoticeTitle(), tray::tunCapNoticeText());
             settings.setTunCapNoticeKey(key);
         });
-        QObject::connect(&single, &SingleInstance::messageReceived, window, [window] { raise(window); });
+        QObject::connect(&single, &SingleInstance::showRequested, window, [window] { raise(window); });
+        // A newer build took over: hand it the window state and quit the UI only. No 退出: the daemon, the system
+        // proxy and TUN are left exactly as they are. The socket goes first, so it never unlinks the newcomer's.
+        QObject::connect(&single, &SingleInstance::handoverRequested, &app, [&single, &saveHandover, quitting] {
+            if (*quitting) return;
+            *quitting = true;
+            saveHandover();
+            qInfo("[instance] 新版本接管界面, 本进程只退出界面");
+            QTimer::singleShot(0, &single, [&single] {
+                single.close();
+                QCoreApplication::quit();
+            });
+        });
     }
 
     // Screenshot mode runs against HX_PXY_URL (the mock) and never starts a daemon.
@@ -314,7 +348,9 @@ int main(int argc, char *argv[]) {
 
     if (handed && handed->geometry.isValid()) window->setGeometry(handed->geometry);
     // Without a tray there is no way back to a hidden window, so show it regardless of --hidden.
-    const bool startHidden = handed ? handed->hidden : cli.isSet(hidden);
+    // A launch that took over was asked for by the user: show the window unless it says --hidden. The self-update
+    // restart keeps whatever the window was.
+    const bool startHidden = handed && !tookOver ? handed->hidden : cli.isSet(hidden);
     if (screenshot || !startHidden || !tray || !tray->available()) raise(window);
     window->setProperty("trayAvailable", tray && tray->available());
     if (handed) window->setProperty("page", qBound(0, handed->page, 14));
