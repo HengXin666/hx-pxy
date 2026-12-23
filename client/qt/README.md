@@ -10,7 +10,7 @@ HX-UI-Qt 再用, 不在这里拷贝 (`.agents/notes/implemented/feature/2026-12-
 
 - 托盘: 图标上每秒画上下行速率; 菜单切模式, 系统代理, TUN (不可用时写明原因), 每个手动组的节点,
   复制 `export http_proxy=...`, 「退出」(关掉系统代理与 TUN, 停止客户端托管的守护进程, 再退出)
-- 页面: 概览 (速率图, 当前节点, 出口 IP, 接管开关, 配置, 数据面, 端口) / 代理 / 测试 / 配置 (订阅卡片, 增强层编辑, 从 Clash Verge 导入, 拖入文件或订阅链接) / 连接 / 拓扑 / 规则 /
+- 页面 (侧栏分 常用 / 高级 两组, 高级默认收起; 每页的「这是什么」与术语对照见 `docs/CLIENT.md` §15): 概览 (首次使用清单, 速率图, 当前节点, 出口 IP, 代理开关, 订阅, 代理内核, 端口) / 代理 / 网站测试 / 订阅 (订阅卡片, 增强层编辑, 从 Clash Verge 导入, 拖入文件或订阅链接) / 连接 / 拓扑 / 规则 /
   日志 / 设置 / 节点 (节点池与住宅渠道, 供应商) / 出口 (代理组, 出站网卡, 站点别名) / 中转 (代理服务的局域网开关与复制, 共享入口, 统一入口租户与槽位) / 服务器 (远程 hx-pxyd 的状态灯, 版本,
   数据面, 今日流量; HTTPS + API Key 或 SSH 隧道登记; 「切换到此服务器」把节点, 出口, 中转页换到远程, 顶部横幅「返回本机」,
   远程时隐藏代理与流量两组; 每台远程可「系统更新」(确认后让它自装新版本, 轮询到版本号变化) 与「打开终端」) / 终端 (只在管理远程时出现:
@@ -127,7 +127,7 @@ HX_PXY_URL=... HX_PXY_CLIENT_TOKEN_FILE=... xvfb-run -a ./build/qt/hx-pxy-client
     --screenshot-dir shots --screenshot-all   # 可选 --screenshot-pages overview,proxies --screenshot-themes dark --screenshot-prefix x-
 ```
 
-`overview-hover` 把速率图的悬停提示钉住; `terminal-code` 与 `terminal` 先切换到第一台远程, 前者让守护进程忘掉 2FA 会话停在验证码,
+`overview-guide` 显示概览的首次使用清单 (只勾第一步); `overview-hover` 把速率图的悬停提示钉住; `terminal-code` 与 `terminal` 先切换到第一台远程, 前者让守护进程忘掉 2FA 会话停在验证码,
 后者用 mock 的验证码 `123456` 打开并执行几条命令 (所以这两张只在 mock 上有意义)。
 用 `xvfb-run` (xcb + OpenGL, 无 GPU 时 Mesa llvmpipe), 别用 `QT_QPA_PLATFORM=offscreen`: 后者是软件场景图, 它画
 `Shape` (HX-UI-Qt 的每个 Icon) 时不按 Flickable / ListView 裁剪且留下残影, 截图底边会多出几个图标 (运行时会警告)。

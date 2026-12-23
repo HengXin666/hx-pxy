@@ -10,9 +10,15 @@ Card {
     readonly property bool live: backend.connected && st.valid
     readonly property bool failed: st.lastApplyError.length > 0
 
-    title: "数据面"
+    title: "代理内核"
     // header as tall as the cards beside it that carry icon buttons
-    actions: [ Item { implicitWidth: 1; implicitHeight: 32 } ]
+    actions: [
+        InfoTip {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "真正转发流量的进程 (数据面, Mihomo), 由 hx-pxyd 启动和看护。\n上次应用: 最近一次把订阅, 模式, 开关等改动交给它是否成功; 失败时它继续用上一版。"
+        },
+        Item { implicitWidth: 1; implicitHeight: 32 }
+    ]
     StatusLine {
         iconName: "cpu"
         tone: card.st.dataplaneRunning ? "success" : card.live ? "danger" : "neutral"

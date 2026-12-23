@@ -26,8 +26,9 @@ Page {
         onTriggered: page.tester.timeoutMs = seconds * 1000
     }
 
-    title: "测试"
-    subtitle: (tester.running ? "测试中 · 剩 " + tester.pending
+    title: "网站测试"
+    subtitle: "一键检查常用网站经代理或直连能不能打开, 要多久; 怀疑「是不是代理坏了」时先点这里\n"
+              + (tester.running ? "测试中 · 剩 " + tester.pending
                : tester.testedCount > 0 ? tester.okCount + " / " + tester.count + " 可达" : tester.count + " 项")
               + " · " + route
 

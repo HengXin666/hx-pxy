@@ -51,7 +51,9 @@ Card {
         z: -1
         enabled: !row.active
         cursorShape: row.active ? Qt.ArrowCursor : Qt.PointingHandCursor
+        hoverEnabled: true
         onClicked: backend.setActiveProfile(row.profileId)
+        Tooltip { text: "点击改用这份订阅"; shown: parent.containsMouse && !row.active }
     }
 
     RowLayout {
@@ -145,7 +147,7 @@ Card {
             size: 28
             iconSize: 14
             active: row.editing
-            tip: "编辑增强层"
+            tip: "增强: 在这份订阅之上加自己的规则, 节点或改动, 订阅更新后保留"
             onClicked: row.editRequested()
         }
         IconButton {

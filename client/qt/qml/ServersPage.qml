@@ -29,10 +29,14 @@ Page {
         }
     }
 
-    title: "服务器"
-    subtitle: serverRemotes.remote ? "正在管理 「" + serverRemotes.targetName + "」 · 节点, 出口与中转页作用于这台服务器"
-                                   : serverRemotes.remotes.count + " 台远程服务器 · 节点, 出口与中转页现在作用于本机"
+    title: "远程服务器"
+    subtitle: "管理你自己部署在 VPS 上的服务器版 hx-pxy: 登记后可以切过去, 改它的节点, 出口与中转; 只用本机代理不需要这页\n"
+              + (serverRemotes.remote ? "正在管理 「" + serverRemotes.targetName + "」 · 节点, 出口与中转页作用于这台服务器"
+                                   : serverRemotes.remotes.count + " 台远程服务器 · 节点, 出口与中转页现在作用于本机")
     actions: [
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "本机的 hx-pxyd 是客户端形态, 只管这台电脑; 服务器形态的 hx-pxyd 跑在 VPS 上, 给别的设备做中转和出口。\n"
+                + "「切换到此服务器」后, 节点, 出口, 中转三页读写那台服务器, 顶部横幅「返回本机」切回; 远程终端也只在这时出现。\n"
+                + "管理请求经本机守护进程转发 (HTTPS + API Key 或 SSH 隧道), 不经过代理流量。" },
         Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新并测试"; loading: serverRemotes.loading; onClicked: serverRemotes.refresh() },
         Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "添加服务器"; onClicked: addDlg.openAs("https") }
     ]

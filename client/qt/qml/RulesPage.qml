@@ -51,8 +51,12 @@ Page {
 
     scrollable: false
     title: "规则"
-    subtitle: (rg.query.length > 0 ? rg.matched + " / " + rg.total + " 条命中" : rg.total + " 条") + " · " + rg.groupCount + " 组"
+    subtitle: "决定每个网站走代理, 直连还是拦截; 来自当前订阅, 从上往下第一条命中的生效\n"
+              + (rg.query.length > 0 ? rg.matched + " / " + rg.total + " 条命中" : rg.total + " 条") + " · " + rg.groupCount + " 组"
     actions: [
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "一条规则 = 条件 + 去向。条件是域名, IP 段, 进程名或规则集 (rule-provider: 订阅里引用的一组域名 / IP 清单);"
+                + " 去向 (策略) 是 DIRECT 直连, REJECT 拦截, 或一个代理组。\n只在「规则」模式下生效; 概览右上角切到「全局」时全部走代理, 「直连」时全部不走代理。\n"
+                + "想改规则: 订阅 → 自定义改动 (增强层)。" },
         SearchField {
             width: 260
             size: "sm"
@@ -89,7 +93,7 @@ Page {
         Collapsible {
             Layout.fillWidth: true
             title: "规则集"
-            subtitle: backend.ruleProviders.count + " 个"
+            subtitle: backend.ruleProviders.count + " 个 · 订阅引用的域名 / IP 清单 (rule-provider), 规则里按名字使用"
             iconName: "layers"
             expanded: page.providersOpen
             onToggled: want => page.providersOpen = want
@@ -198,6 +202,8 @@ Page {
                 visible: list.count === 0 && !page.rg.loading
                 iconName: backend.connected ? "list" : "unplug"
                 title: !backend.connected ? "未连接" : page.rg.query.length > 0 ? "没有匹配的规则" : "规则表为空"
+                text: !backend.connected ? "等待 hx-pxyd 启动" : page.rg.query.length > 0 ? "换个关键词试试"
+                    : "规则来自订阅; 先到「订阅」页导入并启用一份"
             }
         }
     }

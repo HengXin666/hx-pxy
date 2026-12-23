@@ -62,10 +62,10 @@ Page {
     }
 
     scrollable: false
-    title: "终端"
+    title: "远程终端"
     subtitle: serverRemotes.remote ? "「" + serverRemotes.targetName + "」 · " + page.stateText
                                      + ((st === "connected" || st === "reconnecting") && remoteTerminal.cwd.length > 0 ? " · " + remoteTerminal.cwd : "")
-                                   : "先在服务器页切换到一台远程服务器"
+                                   : "远程服务器的命令行; 先在「远程服务器」页切换到一台"
     actions: [
         Badge { visible: serverRemotes.remote; text: page.stateText; tone: page.stateTone; dot: true },
         IconButton {

@@ -23,7 +23,8 @@ Page {
     }
 
     title: "设置"
-    subtitle: "v" + appVersion + " · " + (backend.connected ? "已连接 " + hostText : "未连接")
+    subtitle: "客户端自己的偏好: 连接哪个守护进程, 测速参数, TUN 授权, 外观与托盘; 代理怎么走不在这里改\n"
+              + "v" + appVersion + " · " + (backend.connected ? "已连接 " + hostText : "未连接")
     maxContentWidth: 880
 
     // screenshot settings-agent: bring 接入 Agent into view
@@ -34,10 +35,11 @@ Page {
         spacing: Theme.space4
         SettingRow {
             iconName: "link"
-            title: "控制面地址"
+            title: "守护进程地址"
             text: page.cfg.urlFromEnv ? "由启动环境指定" : ""
             InfoTip {
                 text: (page.cfg.urlFromEnv ? "HX_PXY_URL=" + page.cfg.effectiveBaseUrl + "\n" : "")
+                      + "客户端只是界面, 代理由后台的 hx-pxyd (控制面) 管; 这里填它的 API 地址。\n"
                       + "默认 http://127.0.0.1:19090, 由客户端自己的守护进程监听 (由客户端托管);"
                       + " 填别的地址则连接外部实例 (不受客户端管理), 客户端不会启动或停止它"
             }
@@ -214,11 +216,12 @@ Page {
         SettingRow {
             iconName: "shield-check"
             divider: true
-            title: "TUN 权限"
+            title: "TUN 授权"
             text: !daemon.managed ? "由外部 hx-pxyd 负责" : backend.status.tunAvailable ? "已授权" : "需要授权一次"
             InfoTip {
-                text: daemon.managed ? "TUN 需要 Mihomo 带 CAP_NET_ADMIN; 用 pkexec 对内置的 Mihomo 执行一次 setcap, 之后无需 root"
-                                     : "当前连接的是外部 hx-pxyd, TUN 权限由它的 systemd 单元负责"
+                text: "TUN = 虚拟网卡, 接管所有程序的流量 (包括不认系统代理的终端, 游戏)。\n"
+                    + (daemon.managed ? "TUN 需要 Mihomo 带 CAP_NET_ADMIN; 用 pkexec 对内置的 Mihomo 执行一次 setcap, 之后无需 root"
+                                     : "当前连接的是外部 hx-pxyd, TUN 权限由它的 systemd 单元负责")
             }
             Button {
                 size: "sm"

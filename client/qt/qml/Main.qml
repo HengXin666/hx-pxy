@@ -19,42 +19,45 @@ AppWindow {
     readonly property var st: backend.status
     readonly property bool live: backend.connected && st.valid
     readonly property string modeText: st.mode === "global" ? "全局" : st.mode === "direct" ? "直连" : "规则"
-    readonly property var pages: [
-        { t: "概览", i: "layout-dashboard" },
-        { t: "代理", i: "globe" },
-        { t: "配置", i: "file-text" },
-        { t: "连接", i: "arrow-up-down" },
-        { t: "规则", i: "list" },
-        { t: "日志", i: "terminal" },
-        { t: "设置", i: "settings" },
-        { t: "拓扑", i: "network" },
-        { t: "测试", i: "gauge" },
-        { t: "节点", i: "server" },
-        { t: "出口", i: "route" },
-        { t: "中转", i: "send" },
-        { t: "服务器", i: "hard-drive" },
-        { t: "终端", i: "terminal" },
-        { t: "端口映射", i: "link" }
-    ]
-    // sidebar order (page indices stay stable for navigate(int), Ctrl+N and the tray)
-    readonly property var proxyNav: [1, 8, 2]
-    readonly property var trafficNav: [3, 7, 4, 5]
-    readonly property var poolNav: [9, 11, 10]  // 节点与中转 (docs/CLIENT_UNIFY.md §7)
-    // Managing a remote hx-pxyd (服务器 page): the 本机订阅 groups (代理, 流量) belong to this machine and hide; the
-    // server pages follow the target and show only when it serves their feature.
+    // the sidebar's rows and groups (NavTable.qml); a new page is one row there
+    NavTable { id: navTable }
+    function navOf(p) { return navTable.of(p); }
+    // Managing a remote hx-pxyd (远程服务器 page): this machine's pages hide; the server pages follow the target
+    // and show only when it serves their feature.
     readonly property bool remote: serverRemotes.remote
-    readonly property var poolFeature: ({ 9: "nodes", 10: "proxy-groups", 11: "listeners", 13: "terminal" })
-    function serves(p) {
+    function shown(e) {
+        if (e.local && remote) return false;
+        if (e.remoteOnly && !remote) return false;
+        if (!e.feature) return true;
         const f = serverRemotes.features;
-        return f.length === 0 || f.indexOf(poolFeature[p]) >= 0;
+        return f.length === 0 || f.indexOf(e.feature) >= 0;
     }
-    // 终端 (13) is the managed remote's shell: it exists only while the target is a remote; 端口映射 (14) is this
-    // machine's (the client API is never routed to a remote), so it hides like 代理 and 流量
+    // 高级 folds; it opens by itself when the page on screen is in it, and while managing a remote (nothing
+    // of 常用 is left then). The choice is kept in the UI prefs.
+    readonly property bool advancedOpen: backend.prefs.navAdvancedOpen || remote || navOf(page)?.g === "advanced"
+    onPageChanged: if (!screenshotMode && navOf(page)?.g === "advanced") backend.prefs.navAdvancedOpen = true
+    // a red ! on a row whose page has something broken (端口映射: a forward failed)
+    function badgeOf(p) { return p === 14 && clientForwards.failedCount > 0 ? "!" : ""; }
+    function countOf(p) {
+        switch (p) {
+        case 1: return backend.groups.count > 0 ? backend.groups.count : -1;
+        case 3: return backend.wantConnections && backend.connectionModel.count > 0 ? backend.connectionModel.count : -1;
+        case 4: return backend.ruleGroups.total > 0 ? backend.ruleGroups.total : -1;
+        case 9: return serverNodes.nodes.count > 0 ? serverNodes.nodes.count : -1;
+        case 10: return serverGroups.groups.count > 0 ? serverGroups.groups.count : -1;
+        case 11: return serverRelay.services.count > 0 ? serverRelay.services.count : -1;
+        case 12: return serverRemotes.remotes.count > 0 ? serverRemotes.remotes.count : -1;
+        case 14: return clientForwards.forwards.count > 0 ? clientForwards.forwards.count : -1;
+        }
+        return -1;
+    }
+    // 远程终端 (13) is the managed remote's shell: it exists only while the target is a remote; 端口映射 (14) is this
+    // machine's (the client API is never routed to a remote), so it hides like the other local pages
     onRemoteChanged: if (remote && page !== 6 && (page < 9 || page === 14)) page = 12; else if (!remote && page === 13) page = 12
     property Item navTarget: null // the selected sidebar row (null: 设置 in the footer)
 
     closeHides: trayAvailable
-    titleText: remote ? "远程 「" + serverRemotes.targetName + "」" : live ? "配置 「" + backend.profiles.activeName + "」" : ""
+    titleText: remote ? "远程 「" + serverRemotes.targetName + "」" : live && backend.profiles.activeName.length > 0 ? "订阅 「" + backend.profiles.activeName + "」" : ""
 
     Binding { target: Theme; property: "mode"; value: backend.settings.theme }
     // The connections topic is heavy; subscribe only while a page that shows it is on screen.
@@ -127,8 +130,8 @@ AppWindow {
         forwardsHost.item?.closeOverlays();
         win.clearToasts();
         if (win.remote && name !== "servers-remote" && !name.startsWith("terminal")) serverRemotes.switchLocal();
-        const map = { overview: 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
-                      "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6, "settings-agent": 6,
+        const map = { overview: 0, "overview-guide": 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
+                      "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6,
                       topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8, nodes: 9, "nodes-residential": 9, "nodes-provider": 9, "nodes-channel": 9,
                       exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11, "relay-service": 11,
                       "relay-service-edit": 11, "relay-tenant": 11,
@@ -154,6 +157,7 @@ AppWindow {
         if (name === "proxies") backend.groups.expandAll(true);
         if (name === "proxies-hidden") backend.groups.expandAll(false); // every header, the hidden one dimmed with its tag
         rulesHost.item?.demo(name === "rules-expanded");
+        overviewHost.item?.demoGuide(name === "overview-guide");
         if (settingsPage) {
             settingsPage.contentY = name === "settings-about" ? Math.max(0, settingsPage.contentHeight - settingsPage.height) : 0;
             if (name === "settings-mid") settingsPage.contentY = Math.max(0, (settingsPage.contentHeight - settingsPage.height) / 2);
@@ -214,15 +218,15 @@ AppWindow {
     // (inline components do not see this file's ids, so the window state comes in through properties)
     component NavItem: SidebarItem {
         id: nav
-        required property int p
+        required property var entry
+        readonly property int p: entry.p
         property int page: 0
-        property var pages: []
         property bool sliding: false
         readonly property bool current: page === p
         signal pick(int p)
         signal becameCurrent(Item item)
-        text: pages[p].t
-        iconName: pages[p].i
+        text: entry.t
+        iconName: entry.i
         // while the indicator slides the row stays plain; it takes the selected look when the pill lands
         selected: current && !sliding
         onClicked: pick(p)
@@ -230,16 +234,53 @@ AppWindow {
         Component.onCompleted: if (current) becameCurrent(nav)
     }
 
+    // a group caption in the sidebar (HX-UI-Qt SidebarSection's look); a foldable one is a button with a chevron
+    component NavSection: RowLayout {
+        id: sec
+        property string text
+        property bool foldable: false
+        property bool open: true
+        property string hint: ""
+        signal toggled()
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.space3
+        Layout.bottomMargin: 2
+        Layout.leftMargin: 10
+        Layout.rightMargin: 10
+        spacing: 4
+        activeFocusOnTab: foldable
+        Accessible.role: foldable ? Accessible.Button : Accessible.StaticText
+        Accessible.name: text + (foldable ? (open ? " 收起" : " 展开") : "")
+        Keys.onSpacePressed: if (foldable) toggled()
+        Keys.onReturnPressed: if (foldable) toggled()
+        Text {
+            Layout.fillWidth: true
+            text: sec.text
+            color: hover.hovered && sec.foldable ? Theme.mutedForeground : Theme.textFaint
+            font.pixelSize: Theme.fontCaption
+            font.letterSpacing: 0.4
+        }
+        Icon {
+            visible: sec.foldable
+            name: sec.open ? "chevron-down" : "chevron-right"
+            size: 12
+            color: hover.hovered || sec.activeFocus ? Theme.mutedForeground : Theme.textFaint
+        }
+        HoverHandler { id: hover; enabled: sec.foldable; cursorShape: Qt.PointingHandCursor }
+        TapHandler { enabled: sec.foldable; onTapped: sec.toggled() }
+        Tooltip { text: sec.hint; shown: hover.hovered && sec.hint !== "" }
+    }
+
     sidebar: Sidebar {
         appName: "HX-Pxy"
         appIcon: "qrc:/icons/hx-pxy-256.png"
         onHeaderClicked: win.page = 0
-        SidebarSection { text: "代理"; visible: !win.remote }
+        NavSection { text: "常用"; visible: !win.remote }
         NavItem {
             id: firstNav
-            visible: !win.remote
-            p: 0
-            page: win.page; pages: win.pages; sliding: navPill.sliding
+            entry: navTable.entries[0]
+            visible: win.shown(entry)
+            page: win.page; sliding: navPill.sliding
             onPick: p => win.page = p
             onBecameCurrent: item => win.navTarget = item
             // the sliding selection pill; a child of the first row (z under it), so every later row draws over it
@@ -271,71 +312,38 @@ AppWindow {
             }
         }
         Repeater {
-            model: win.proxyNav
+            model: navTable.group("common").filter(e => e.p !== 0)
             delegate: NavItem {
-                required property int modelData
-                visible: !win.remote
-                p: modelData
-                page: win.page; pages: win.pages; sliding: navPill.sliding
+                required property var modelData
+                entry: modelData
+                visible: win.shown(entry)
+                page: win.page; sliding: navPill.sliding
                 onPick: p => win.page = p
                 onBecameCurrent: item => win.navTarget = item
-                count: p === 1 && backend.groups.count > 0 ? backend.groups.count : -1
+                count: win.countOf(p)
+                badge: win.badgeOf(p); badgeTone: "danger"
             }
         }
-        SidebarSection { text: "流量"; visible: !win.remote }
+        NavSection {
+            text: "高级"
+            // it stays open (no chevron) while the page on screen is one of its rows, so a click always does something
+            foldable: !win.remote && win.navOf(win.page)?.g !== "advanced"
+            open: win.advancedOpen
+            hint: navTable.group("advanced").filter(e => !e.remoteOnly).map(e => e.t).join(", ") + ": 平时用不到, 点这里" + (open ? "收起" : "展开")
+            onToggled: backend.prefs.navAdvancedOpen = !backend.prefs.navAdvancedOpen
+        }
         Repeater {
-            model: win.trafficNav
+            model: navTable.group("advanced")
             delegate: NavItem {
-                required property int modelData
-                visible: !win.remote
-                p: modelData
-                page: win.page; pages: win.pages; sliding: navPill.sliding
+                required property var modelData
+                entry: modelData
+                visible: win.advancedOpen && win.shown(entry)
+                page: win.page; sliding: navPill.sliding
                 onPick: p => win.page = p
                 onBecameCurrent: item => win.navTarget = item
-                count: p === 3 && backend.wantConnections && backend.connectionModel.count > 0 ? backend.connectionModel.count
-                     : p === 4 && backend.ruleGroups.total > 0 ? backend.ruleGroups.total : -1
+                count: win.countOf(p)
+                badge: win.badgeOf(p); badgeTone: "danger"
             }
-        }
-        SidebarSection { text: "节点与中转" }
-        Repeater {
-            model: win.poolNav
-            delegate: NavItem {
-                required property int modelData
-                visible: win.serves(p)
-                p: modelData
-                page: win.page; pages: win.pages; sliding: navPill.sliding
-                onPick: p => win.page = p
-                onBecameCurrent: item => win.navTarget = item
-                count: p === 9 && serverNodes.nodes.count > 0 ? serverNodes.nodes.count
-                     : p === 10 && serverGroups.groups.count > 0 ? serverGroups.groups.count
-                     : p === 11 && serverRelay.services.count > 0 ? serverRelay.services.count : -1
-            }
-        }
-        SidebarSection { text: "服务器" }
-        NavItem {
-            p: 12
-            page: win.page; pages: win.pages; sliding: navPill.sliding
-            onPick: p => win.page = p
-            onBecameCurrent: item => win.navTarget = item
-            count: serverRemotes.remotes.count > 0 ? serverRemotes.remotes.count : -1
-        }
-        // 端口映射: this machine's ssh -L forwards to other machines (local only, hidden while managing a remote)
-        NavItem {
-            visible: !win.remote
-            p: 14
-            page: win.page; pages: win.pages; sliding: navPill.sliding
-            onPick: p => win.page = p
-            onBecameCurrent: item => win.navTarget = item
-            count: clientForwards.forwards.count > 0 ? clientForwards.forwards.count : -1
-            badge: clientForwards.failedCount > 0 ? "!" : ""
-            badgeTone: "danger"
-        }
-        NavItem {
-            visible: win.remote && win.serves(13)
-            p: 13
-            page: win.page; pages: win.pages; sliding: navPill.sliding
-            onPick: p => win.page = p
-            onBecameCurrent: item => win.navTarget = item
         }
         footer: [
             SidebarItem {
@@ -347,8 +355,8 @@ AppWindow {
             },
             SidebarItem {
                 readonly property bool current: win.page === 6
-                text: win.pages[6].t
-                iconName: win.pages[6].i
+                text: navTable.settings.t
+                iconName: navTable.settings.i
                 selected: current
                 onClicked: win.page = 6
                 onCurrentChanged: if (current) win.navTarget = null
@@ -413,7 +421,7 @@ AppWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            PageHost { current: win.page === 0; sourceComponent: Component { OverviewPage { onNavigate: p => win.page = p } } }
+            PageHost { id: overviewHost; current: win.page === 0; sourceComponent: Component { OverviewPage { onNavigate: p => win.page = p } } }
             PageHost { id: proxiesHost; current: win.page === 1; sourceComponent: Component { ProxiesPage {} } }
             PageHost { id: profilesHost; current: win.page === 2; sourceComponent: Component { ProfilesPage {} } }
             PageHost { current: win.page === 3; sourceComponent: Component { ConnectionsPage {} } }

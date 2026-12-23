@@ -11,7 +11,8 @@ Page {
 
     scrollable: false
     title: "连接"
-    subtitle: backend.connections.count + (backend.connections.filterText.length > 0 || backend.connections.classFilter.length > 0 ? " / " + backend.connectionModel.count : "") + " 条 · ↑ "
+    subtitle: "此刻每一条经过 hx-pxy 的连接: 访问哪个网站, 命中哪条规则, 走了哪个节点; 某个网站打不开时来这里查\n"
+              + backend.connections.count + (backend.connections.filterText.length > 0 || backend.connections.classFilter.length > 0 ? " / " + backend.connectionModel.count : "") + " 条 · ↑ "
               + backend.formatBytes(backend.connectionModel.uploadTotal) + " · ↓ " + backend.formatBytes(backend.connectionModel.downloadTotal)
 
     // screenshot: the drawer open on the first connection routed through a proxy group
@@ -89,7 +90,9 @@ Page {
                 visible: table.count === 0
                 iconName: backend.connected ? "arrow-up-down" : "unplug"
                 title: !backend.connected ? "未连接" : backend.connections.filterText.length > 0 ? "没有匹配的连接" : "暂无连接"
-                text: backend.connected ? "" : "连上 hx-pxyd 后实时显示连接"
+                text: !backend.connected ? "连上 hx-pxyd 后实时显示连接"
+                    : backend.connections.filterText.length > 0 ? "换个关键词, 或清空搜索"
+                    : "打开概览里的「系统代理」或「TUN」后, 浏览器等程序的连接会出现在这里"
             }
         }
 
