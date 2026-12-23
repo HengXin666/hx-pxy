@@ -28,11 +28,16 @@
   "features": ["auth","client","dataplane","events","listeners","nodes","proxy-groups","settings","subscriptions","…"],
   "revision": 1797663994992,
   "schema_newer": false,
-  "client_token_file": "/home/hx/…/rundata/client-token"
+  "client_token_file": "/home/hx/…/rundata/client-token",
+  "mcp": {"url": "http://127.0.0.1:19390/api/v1/mcp", "auth": "bearer", "tokenFile": "/home/hx/…/rundata/client-token",
+          "skill": "https://github.com/HengXin666/hx-pxy/blob/main/skills/hx-pxy/SKILL.md", "lastCallAt": "2026-12-22T07:00:00Z"}
 }
 ```
 - `features` 是已注册的服务族, `client` 表示有客户端层; 老版本没有 `features` 字段 (前端退回探测 `/api/v1/client/status`, 404 即无客户端层)
 - `client_token_file` 只在有客户端层且调用者是本机直连时出现; `revision` 同 §4.1
+- `mcp` (§8): 守护进程提供 MCP 工具时出现 (有客户端层或路由规则), 不含任何秘密。`url` 用调用者请求里的 Host 拼出;
+  `auth: "bearer"` 即 §1 的本机令牌; `tokenFile` 同 `client_token_file` 的出现条件; `lastCallAt` 是最近一次 `tools/call`
+  (RFC 3339, 进程内存, 还没调用过时省略)
 - `schema_newer: true`: 数据库由更新版本的 hx-pxy 写过 (降级后运行旧版本), 守护进程不迁移, 以只读安全模式服务:
   读照常, 数据面照常, 除登录 / 登出 / 2FA 校验与远程转发外, 所有 `/api/*` 写请求返回 503 `{"error":{"code":"schema_newer"}}`;
   前端应提示升级. 客户端 `GET /status` 同样带 `schemaNewer`
@@ -239,6 +244,38 @@
   `match`/`dial ... error` 行补 (日志只有规则目标与出口两级; 拨号失败时只有规则目标), 都没有时为 `[]`
 - 请求经隐藏环回监听器 `hx-diag` (`ports.diagnose`, 第一次诊断时分配并应用一次), 它照常过规则; 见 §5
 
+### 3.8 站点出口解释 `GET /explain?host=<主机或 URL>[&probe=0]`
+
+回答 "这个站点现在走哪条规则, 哪个组, 哪个出口节点, 那个节点活不活": 不改任何状态, 不带 If-Match, 不改 revision; 总时限 12 秒。
+`host` 收域名, IP, `host:port` 或 http(s) URL (端口缺省 https 443 / http 80); 缺省或非法 400 `invalid_request`。
+```json
+{"host":"www.example.com","port":443,"mode":"rule","basis":"probe",
+ "rule":{"index":12,"type":"DomainSuffix","payload":"example.com","proxy":"节点选择","source":"profile"},
+ "uncertain":false,"undecidedRules":0,
+ "chain":[{"name":"节点选择","type":"select","now":"自动","members":3,"alive":3},
+          {"name":"自动","type":"url-test","now":"🇭🇰香港01","members":40,"alive":31}],
+ "exit":"🇭🇰香港01",
+ "node":{"name":"🇭🇰香港01","type":"vless","tested":true,"alive":true,"delayMs":182,"cachedDelayMs":175},
+ "dns":{"answers":["198.18.0.7"],"fakeIp":true},
+ "verdict":"ok","summary":"www.example.com 命中规则 #12 DomainSuffix,example.com → 节点选择 → 自动 → 🇭🇰香港01: 出口节点 🇭🇰香港01 可用, 延迟 182 ms",
+ "notes":[]}
+```
+- `basis` 说明规则与链路从哪来, 依次尝试: `connection` 连接表里到这个主机 (或目标 IP) 最新的一条连接 (测试入口 `hx-probe` 与
+  `hx-fastest` 的连接不算, 它们不过规则); `probe` 经诊断监听器 `hx-diag` (§3.7) 发 `CONNECT host:port`, 数据面实际匹配并拨号,
+  从连接表 (按本次源端口) 或连接日志 (拨号失败时) 读结果后立即关闭, 不向站点发任何数据, 最多 3 秒; `static` 按 `GET /rules`
+  的规则表在守护进程里匹配; `mode` 由模式决定 (global 沿 GLOBAL 组走, direct 直接 DIRECT)
+- 探测只在诊断监听器已存在 (`ports.diagnose` 非零, 跑过一次诊断) 且没有诊断在跑时进行, 本接口自己从不分配端口或应用配置;
+  没探测时 `notes` 说明原因; `probe=0` 不探测
+- `static` 能判断 DOMAIN / DOMAIN-SUFFIX / DOMAIN-KEYWORD / DOMAIN-REGEX / IP-CIDR(6) (主机是 IP 时) / DST-PORT / MATCH;
+  PROCESS-* / IN-* / SRC-* / UID 等按调用程序判断的规则当作普通程序不命中; RULE-SET / GEOSITE / GEOIP / AND / OR 等判断不了,
+  记入 `undecidedRules`, 命中规则之前有这样的规则时 `uncertain: true`, `summary` 也会写明可能不准
+- `rule.index` 从 1 起, 是 `GET /rules` 里的位置; 连接给出的规则在表里找不到时 `index` 为 0; global / direct 模式 `rule` 为 null
+- `chain` 是从规则目标到出口的组 (Mihomo `chains` 反过来); `connection` / `probe` 时组的当前选择若指向别的出口, `notes` 说明
+- `node`: 出口为节点时现测一次 (Mihomo URL 测试 generate_204, 5 秒超时), `cachedDelayMs` 是组里记录的上次延迟; DIRECT / REJECT / 找不到出口时为 null
+- `verdict`: `ok` | `node_down` (现测不通) | `node_slow` (≥ 1000 ms, 同 §3.7 的 `Node204SlowMs`) | `direct` | `rejected` | `unknown`;
+  前端只看 `verdict`, `summary` 给人读; `node_down` / `node_slow` 的 `summary` 指出该在哪个 select 组里换节点
+- 同一函数也是 MCP 工具 `explain_route` (§8)
+
 ### 3.6 最快节点出口 `POST /fetch-proxy`
 
 编译结果总带一个隐藏的 url-test 组 `hx-fastest` (`include-all`, 排除 Direct / Reject, 每 10 分钟测
@@ -441,3 +478,36 @@ ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记
 | 502 | `remote_bad_reply` | 远程回了 201 却没有会话 |
 
 连接类错误同 §7 (`remote_unreachable`, `remote_tls_error`, `remote_unauthorized`, `remote_timeout`)。
+
+## 8. MCP `POST /api/v1/mcp`
+
+给 Agent 用的 MCP 端点 (streamable HTTP, 每个 POST 一条 JSON-RPC 2.0 请求, 应答是普通 JSON; GET 回 405, 没有服务端推送)。
+鉴权同任一 `/api/v1/*`: 本机令牌 (§1, 只收直连环回), 管理员会话或 API Key; 例外: 有客户端层时, 管理员还没建好 (`/api/v1/*`
+在环回上暂时开放) 也只收本机令牌, 无令牌 401, 与 `/api/v1/client/*` 一致, 免得能访问环回的网页替机主切节点或改模式; 请求体上限 64 KiB。入口由 `system/info.mcp` 公布 (§1.1),
+给 Agent 的说明在仓库 `skills/hx-pxy/SKILL.md`。
+
+- `initialize`: `protocolVersion` 取调用方给的 `2024-11-05` / `2025-03-26` / `2025-06-18` 之一, 否则 `2024-11-05`;
+  有客户端层时带一段中文 `instructions`; 另有 `ping`, `tools/list`, `tools/call`; 没有 `id` 的通知回 202
+- `tools/list` 每个工具带 `inputSchema` 与 `annotations.readOnlyHint`; 描述以 `[只读]` 或 `[写入: …]` 开头
+- `tools/call` 的结果是一段 `text` (JSON), 超过 48 KiB 截断并注明; 失败为 `isError: true`, 文字以错误 code 开头
+  (`invalid_request`, `not_found`, `revision_conflict`, `probe_busy`, `diagnose_busy`, `dataplane_not_running`, `request_timeout`, …);
+  未分类的内部错误只回 `operation failed`, 原因写进日志
+- `tools/call` 成功或失败都记为最近一次调用 (`system/info.mcp.lastCallAt`); MCP 请求不推全局事件 (§4.1), 客户端层的写照常推 `state`
+
+客户端工具 (有客户端层时):
+
+| 工具 | 读/写 | 参数 | 回答 |
+|---|---|---|---|
+| `status` | 只读 | - | `version` `revision` `mode` `activeProfile` `tun{enabled,active,available,reason,activeReason}` `systemProxy{enabled,applied}` `dataplane{serving,version,lastApplyError}` `mixedPort` `closeOnSwitch` |
+| `explain_route` | 只读 | `host`, `probe` (默认 true) | §3.8 |
+| `list_groups` | 只读 | `q`, `limit` (默认 100, 最多 300) | `{total, matched, items:[{name,type,now,members,alive,hidden}], truncated?}`, 不列成员 |
+| `group_members` | 只读 | `name`, `q`, `alive_only`, `sort` (`config` / `delay`), `limit` (默认 50, 最多 200), `cursor` | `{group,type,now,total,matched,items:[{name,type,udp,delay,alive}],next_cursor?}` |
+| `select` | 写 | `group`, `node`, `revision?` | `{group, now, revision}`; 同 `PUT /groups/{name}` (含 closeOnSwitch) |
+| `set_mode` | 写 | `mode` (`rule` / `global` / `direct`), `revision?` | `{mode, revision}`; 同 `PUT /mode` |
+| `test_delay` | 只读 | `node` 或 `group` (二选一), `url`, `timeout_ms` (默认 5000, 最多 30000) | 节点 `{node, delayMs, alive}`; 组 `{group, tested, alive, dead, fastest:[最快 10 个]}` |
+| `connections` | 只读 | `host` (主机 / 目标 / 进程包含), `limit` (默认 20, 最多 100) | 新的在前 `{total, matched, items, truncated?}` |
+| `diagnose` | 只读 | `url` | §3.7 |
+
+- `revision` 即 §2 的 If-Match: 给了且不等于当前 revision 时 `revision_conflict`, 不给不校验
+- 路由工具 (有路由规则时, 两种形态都有): `apply_rules {yaml}` (写), `routing_groups`, `get_rules`; 没有客户端层时 `list_groups`
+  仍是 `routing_groups` 的旧名, 有客户端层时这个名字归上表

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ---- /api/v1/remotes: the 服务器 page's registry, its test, and the passthrough to a remote ----
@@ -60,8 +61,13 @@ func (s *server) remoteRoutes(m *http.ServeMux) {
 			fn(w, r)
 		}
 	}
-	m.HandleFunc("GET "+serverPrefix+"/system/info", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, obj{"application": "HX-Pxy", "version": "mock", "profile": "server", "features": append([]string{"client", "remotes"}, fullFeatures...)})
+	m.HandleFunc("GET "+serverPrefix+"/system/info", func(w http.ResponseWriter, r *http.Request) {
+		// mcp as hx-pxyd advertises it (CLIENT_API §1.1): no secret, the token stays in tokenFile
+		mcp := obj{"url": "http://" + r.Host + serverPrefix + "/mcp", "auth": "bearer", "tokenFile": s.tokenFile,
+			"skill":      "https://github.com/HengXin666/hx-pxy/blob/main/skills/hx-pxy/SKILL.md",
+			"lastCallAt": time.Now().Add(-3 * time.Minute).UTC().Format(time.RFC3339)}
+		writeJSON(w, obj{"application": "HX-Pxy", "version": "mock", "profile": "server",
+			"features": append([]string{"client", "remotes"}, fullFeatures...), "mcp": mcp})
 	})
 	m.HandleFunc("GET "+serverPrefix+"/remotes", locked(func(w http.ResponseWriter, _ *http.Request) {
 		items := make([]obj, 0, len(rs.items))

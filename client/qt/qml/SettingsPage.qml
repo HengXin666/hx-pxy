@@ -1,4 +1,4 @@
-// 设置: local UI preferences in four sections (常规, 网络, 外观, 关于); proxy state lives in hx-pxyd. Each row is a
+// 设置: local UI preferences in five sections (常规, 网络, 外观, 接入 Agent, 关于); proxy state lives in hx-pxyd. Each row is a
 // label and at most one short hint; env vars, file paths and lookup orders sit in the (i) tooltips.
 import QtQuick
 import QtQuick.Layouts
@@ -25,6 +25,9 @@ Page {
     title: "设置"
     subtitle: "v" + appVersion + " · " + (backend.connected ? "已连接 " + hostText : "未连接")
     maxContentWidth: 880
+
+    // screenshot settings-agent: bring 接入 Agent into view
+    function demoAgent() { page.scrollTo(agentTitle); }
 
     SectionTitle { text: "常规"; iconName: "sliders-horizontal"; Layout.topMargin: 0 }
     Card {
@@ -296,6 +299,8 @@ Page {
         }
     }
 
+    SectionTitle { id: agentTitle; text: "接入 Agent"; iconName: "sparkles" }
+    AgentAccessCard {}
     SectionTitle { text: "关于"; iconName: "info" }
     Card {
         RowLayout {

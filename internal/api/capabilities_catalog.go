@@ -504,7 +504,7 @@ func capabilityEndpoints() []CapabilityEndpoint {
 			ID:      "routing_rules.mcp",
 			Method:  http.MethodPost,
 			Path:    "/api/v1/mcp",
-			Summary: "MCP JSON-RPC for apply_rules(yaml), list_groups() and get_rules(). Same auth, validation, hot reload and rollback as the HTTP routes.",
+			Summary: "MCP JSON-RPC. Routing tools apply_rules(yaml), routing_groups() and get_rules() (also list_groups() without the client layer) keep the auth, validation, hot reload and rollback of the HTTP routes; with the client layer also status, explain_route, list_groups, group_members, select, set_mode, test_delay, connections and diagnose (docs/CLIENT_API.md §8).",
 			Auth:    "api-key",
 			Fields: []CapabilityField{
 				{Name: "method", Type: "string", Required: true, Description: "initialize, tools/list or tools/call.", Example: "tools/call"},

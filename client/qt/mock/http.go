@@ -16,7 +16,8 @@ func (s *server) auth(next http.Handler) http.Handler {
 			s.geoip(w)
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer "+s.token {
+		// hx-pxyd answers system/info to a local caller without the token (internal/api/auth.go)
+		if r.Header.Get("Authorization") != "Bearer "+s.token && r.URL.Path != serverPrefix+"/system/info" {
 			writeErr(w, 401, "unauthorized", "缺少或错误的本机令牌")
 			return
 		}

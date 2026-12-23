@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"time"
 )
 
 // GET /api/v1/system/info: what this daemon is. A desktop client reads it
@@ -22,6 +23,21 @@ type systemInfoResponse struct {
 	// local callers of a daemon with the client layer. A path is no secret;
 	// the file itself is mode 0600.
 	ClientTokenFile string `json:"client_token_file,omitempty"`
+	// MCP is where an Agent plugs in (/api/v1/mcp); nil when no MCP tool is
+	// served. It carries no secret: the token is in TokenFile.
+	MCP *systemInfoMCP `json:"mcp,omitempty"`
+}
+
+// systemInfoMCP advertises the MCP endpoint. URL is built from the Host the
+// caller used; TokenFile (the local token, CLIENT_API §1) only for local
+// callers of a daemon with the client layer; LastCallAt is the last
+// tools/call, RFC 3339, empty before the first.
+type systemInfoMCP struct {
+	URL        string `json:"url"`
+	Auth       string `json:"auth"`
+	TokenFile  string `json:"tokenFile,omitempty"`
+	Skill      string `json:"skill"`
+	LastCallAt string `json:"lastCallAt,omitempty"`
 }
 
 // features lists the service families this daemon registered, sorted. A
@@ -82,6 +98,25 @@ func (s *Server) handleSystemInfo(writer http.ResponseWriter, request *http.Requ
 	if s.client != nil && localCaller(request) {
 		response.ClientTokenFile = s.systemInfo.ClientTokenFile
 	}
+	response.MCP = s.advertiseMCP(request, response.ClientTokenFile)
 	writer.Header().Set("X-HX-State-Revision", strconv.FormatUint(response.Revision, 10))
 	writeJSON(writer, http.StatusOK, response)
+}
+
+func (s *Server) advertiseMCP(request *http.Request, tokenFile string) *systemInfoMCP {
+	if s.routingRules == nil && s.client == nil {
+		return nil
+	}
+	scheme := "http"
+	if request.TLS != nil {
+		scheme = "https"
+	}
+	advertised := &systemInfoMCP{
+		URL: scheme + "://" + request.Host + mcpPath, Auth: "bearer", TokenFile: tokenFile,
+		Skill: "https://github.com/HengXin666/hx-pxy/blob/main/skills/hx-pxy/SKILL.md",
+	}
+	if last := s.mcpLastCall.Load(); last > 0 {
+		advertised.LastCallAt = time.UnixMilli(last).UTC().Format(time.RFC3339)
+	}
+	return advertised
 }

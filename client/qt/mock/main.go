@@ -74,6 +74,7 @@ type server struct {
 	mu        sync.Mutex
 	terminals *terminals
 	token     string
+	tokenFile string // advertised in system/info mcp, like hx-pxyd for a local caller
 	revision  uint64
 	mode      string
 	tun       bool
@@ -126,6 +127,7 @@ func main() {
 		s.foreign = []string{"Meta"}
 	}
 	s.tunReason = *tunReason
+	s.tokenFile = *tokenFile
 	_ = os.MkdirAll(filepath.Dir(*tokenFile), 0o700)
 	if err := os.WriteFile(*tokenFile, []byte(s.token+"\n"), 0o600); err != nil {
 		log.Fatal(err)
