@@ -3,7 +3,6 @@ Description=HX-Pxy Privileged Terminal PTY Helper
 Documentation=https://github.com/HengXin666/hx-pxy
 After=local-fs.target
 Before=hx-pxy.service
-PartOf=hx-pxy.service
 
 [Service]
 Type=simple

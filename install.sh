@@ -376,7 +376,7 @@ switch_current() {
 
 wait_until_ready() {
     local attempt
-    for ((attempt=1; attempt<=45; attempt++)); do
+    for ((attempt=1; attempt<=${HX_READY_TIMEOUT_SECONDS:-45}; attempt++)); do
         local terminal_ready="true"
         if [[ -f "${INSTALL_ROOT}/current/deploy/systemd/${TERMINAL_SERVICE}" ]]; then
             systemctl is-active --quiet "${TERMINAL_SERVICE}" || terminal_ready="false"
@@ -425,13 +425,34 @@ diagnose_control_plane_failure() {
     fi
 }
 
+# What an upgrade has to restart, decided by plan_restarts before the switch and
+# reused by its rollback; repair keeps the defaults and restarts everything.
+RESTART_DATAPLANE="true"
+RESTART_TERMINAL="true"
+
+same_content() { [[ -f "$1" && -f "$2" && "$(sha256sum <"$1")" == "$(sha256sum <"$2")" ]]; }
+
+# plan_restarts keeps Mihomo (every user connection) and the terminal helper (the
+# web terminal that may have started this upgrade) running when neither their
+# binary nor their unit changed; the control plane is always restarted.
+plan_restarts() {
+    local old="$1" stage="$2" units="$2/deploy/systemd"
+    RESTART_DATAPLANE="true"; RESTART_TERMINAL="true"
+    [[ -n "${old}" && -d "${old}" ]] || return 0
+    if same_content "${old}/mihomo" "${stage}/bin/mihomo" && same_content "${WORK_DIR}/old-${DATAPLANE_SERVICE}" "${units}/${DATAPLANE_SERVICE}"; then RESTART_DATAPLANE="false"; fi
+    if same_content "${old}/hx-pxyd" "${stage}/bin/hx-pxyd" && same_content "${WORK_DIR}/old-${TERMINAL_SERVICE}" "${units}/${TERMINAL_SERVICE}"; then RESTART_TERMINAL="false"; fi
+    log "restart plan: data plane ${RESTART_DATAPLANE}, terminal helper ${RESTART_TERMINAL}, control plane true"
+}
+
+restart_or_start() { if [[ "$1" == "true" ]]; then systemctl restart "$2"; else systemctl start "$2"; fi; }
+
 restart_services() {
     systemctl daemon-reload
     systemctl enable "${DATAPLANE_SERVICE}" "${CONTROL_SERVICE}" >/dev/null
-    systemctl restart "${DATAPLANE_SERVICE}"
+    restart_or_start "${RESTART_DATAPLANE}" "${DATAPLANE_SERVICE}"
     if [[ -f "${INSTALL_ROOT}/current/deploy/systemd/${TERMINAL_SERVICE}" ]]; then
         systemctl enable "${TERMINAL_SERVICE}" >/dev/null
-        systemctl restart "${TERMINAL_SERVICE}"
+        restart_or_start "${RESTART_TERMINAL}" "${TERMINAL_SERVICE}"
     else
         systemctl disable --now "${TERMINAL_SERVICE}" >/dev/null 2>&1 || true
     fi
@@ -471,6 +492,7 @@ install_or_upgrade() {
     if [[ -n "${BINARY_SOURCE}${MIHOMO_SOURCE}${WEB_SOURCE}" || "${VERSION}" == "dev" ]]; then prepare_local_stage "${stage}"; else prepare_release_stage "${stage}"; fi
     validate_stage "${stage}"
     [[ ! -L "${INSTALL_ROOT}/current" ]] || old_target="$(readlink -f "${INSTALL_ROOT}/current" || true)"
+    plan_restarts "${old_target}" "${stage}"
     install_version "${stage}"
     switch_current "${INSTALL_ROOT}/versions/${VERSION}"
     if [[ "${START_SERVICES}" == "false" ]]; then systemctl daemon-reload; log "installed ${VERSION}; service start skipped"; return; fi

@@ -33,7 +33,7 @@ func TestSystemdUnitKeepsManagementAPIPrivate(t *testing.T) {
 		"--master-key /var/lib/hx-pxy/master.key",
 		"--web-root /usr/local/lib/hx-pxy/current/web",
 		"--mihomo-external",
-		"Requires=hx-pxy-dataplane.service hx-pxy-terminal.service",
+		"Wants=hx-pxy-dataplane.service hx-pxy-terminal.service",
 		"After=network-online.target hx-pxy-dataplane.service hx-pxy-terminal.service",
 		"--terminal-socket /run/hx-pxy/terminal.sock",
 		"Restart=on-failure",
@@ -46,6 +46,9 @@ func TestSystemdUnitKeepsManagementAPIPrivate(t *testing.T) {
 		if !strings.Contains(unit, expected) {
 			t.Errorf("systemd unit is missing %q", expected)
 		}
+	}
+	if strings.Contains(unit, "\nRequires=") {
+		t.Error("Requires= restarts the control plane whenever the data plane or terminal helper restarts (#110)")
 	}
 }
 
@@ -87,6 +90,9 @@ func TestPrivilegedTerminalSystemdUnitIsRootOnlyAndSocketScoped(t *testing.T) {
 		if !strings.Contains(unit, expected) {
 			t.Errorf("privileged terminal unit is missing %q", expected)
 		}
+	}
+	if strings.Contains(unit, "PartOf=") {
+		t.Error("PartOf=hx-pxy.service restarts the terminal helper with every control-plane restart (#110)")
 	}
 	if strings.Contains(unit, "ListenStream=") {
 		t.Fatal("privileged terminal must not expose a network socket")
