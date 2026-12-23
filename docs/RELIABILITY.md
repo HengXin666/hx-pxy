@@ -151,7 +151,7 @@ ValidateClient 仍按 `m.mu` 串行; 报告锁先于 `m.mu` 的锁序不变 (发
 [Unit]
 Description=HX-Pxy Control Plane
 Wants=network-online.target
-Requires=hx-pxy-dataplane.service hx-pxy-terminal.service
+Wants=hx-pxy-dataplane.service hx-pxy-terminal.service
 After=network-online.target hx-pxy-dataplane.service hx-pxy-terminal.service
 
 [Service]
@@ -218,7 +218,9 @@ WantedBy=multi-user.target
 生产安装额外运行 `hx-pxy-terminal.service`：它以 root 启动同一控制面二进制的
 `--terminal-helper` 模式，在 `/run/hx-pxy/terminal.sock` 提供 PTY。Socket 为
 `root:hx-pxy`、`0660`，helper 同时通过 Linux `SO_PEERCRED` 校验对端 UID；它不监听
-TCP/HTTP，也不承载代理流量。控制面退出或关闭时，`PartOf` 会回收 helper 和其 root PTY。
+TCP/HTTP，也不承载代理流量。控制面对 helper 和数据面只用 `Wants=` + `After=`（#110）：控制面启动会把它们拉起，
+但三者互不连带重启，升级时重启控制面不会切断 helper 上正在进行的 Web 终端（包括发起更新的那个）；
+helper 不再 `PartOf=hx-pxy.service`，卸载与 purge 显式停止全部三个单元。
 helper 还接受一个与 PTY 帧分离的无参数更新请求；它只在校验 root 所有、不可被组/其他用户写入的
 安装器后，通过 `systemd-run` 调度 `/usr/local/sbin/hx-pxy-install upgrade`，不接受浏览器
 提供命令、路径或目标版本。更新请求先确认后调度：helper 立即回复 `frameReady`，再在独立 goroutine
@@ -251,6 +253,8 @@ helper 还接受一个与 PTY 帧分离的无参数更新请求；它只在校�
 - [x] 内部不使用 `curl | sh`；先下载固定 Release 包和校验文件，再校验、解包和执行。
 - [x] 所有 Release 包校验 SHA-256；额外签名校验尚未实现。
 - [x] 使用临时阶段目录、版本目录、原子 `current` 链接和 readiness 失败回滚。
+- [x] 切换前离线迁移预检；readiness 之后有观察窗；失败回滚在旧版本用不了新 schema 时连库一起恢复（§14.1）。
+- [x] 数据面 / 终端 helper 的二进制与单元没变就不重启（§14.1）。
 - [x] 重复执行不会重置数据库、管理员密码、主密钥或用户配置。
 - [x] 非交互模式下不读取 stdin。
 - [x] 关键步骤输出明确日志，失败时输出双服务状态和最近 journald 日志。
@@ -283,13 +287,16 @@ preflight
  -> install versioned binaries
  -> install static assets
  -> install/update systemd units
- -> run database migration
- -> generate/validate initial config
+ -> validate new Mihomo against active.yaml
+ -> hx-pxyd migrate --check (migrate a copy, quick_check)
+ -> plan restarts (sha256 of mihomo / hx-pxyd / units, old vs new)
+ -> install/update systemd units
  -> atomically switch current symlinks
  -> daemon-reload
- -> enable --now services
- -> wait for readiness
- -> commit installation
+ -> start or restart data plane / terminal helper, restart control plane
+    (the control plane migrates the database itself, after a .pre-vN snapshot)
+ -> wait for readiness, then observe (default 60 s)
+ -> commit installation, write state/last-upgrade.json
 ```
 
 ### 6.4 版本化布局
@@ -592,14 +599,45 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
 
 ## 14. 更新策略
 
-### 14.1 控制面更新
+### 14.1 控制面更新 (#110 已实现)
 
-- 下载新版本并校验。
-- 备份数据库和当前版本。
-- 运行离线迁移预检。
-- 切换版本链接并重启控制面。
-- 等待 readiness。
-- 失败时恢复旧版本和数据库备份。
+`hx-pxy-install upgrade` (含「关于」页与客户端「服务器」页的远程一键更新) 依次:
+
+- 下载新版本并校验 SHA-256, 用新 Mihomo 校验当前 `active.yaml`。
+- **离线迁移预检**: 新二进制 `hx-pxyd migrate --check --database /var/lib/hx-pxy/hx-pxy.db`。它只读打开原库,
+  `VACUUM INTO` 同目录的临时副本, 在副本上跑完全部迁移和 `PRAGMA quick_check`, 删除副本。迁移失败, 库损坏,
+  或者副本会落在兼容窗口外 (把库降级装到太旧的版本) 都直接中止: 不装新版本目录, 不切链接, 不碰服务。
+- **只重启变了的东西**: 比较新旧 `mihomo`, `hx-pxyd` 和单元文件的 sha256。Mihomo 与数据面单元都没变时,
+  数据面只 `systemctl start` (运行中是空操作), 用户连接 (共享入口, 住宅, docker 入口, TUN) 不断;
+  `hx-pxyd` 与终端单元都没变时终端 helper 同理。控制面总是重启, 重启后用 `--mihomo-external` 接上原来的数据面。
+- 切换 `current`, 重启控制面。控制面启动时自己迁移数据库, 迁移前留 `<db>.pre-v<N>` 快照 (最多 3 份)。
+- **readiness 加观察窗**: 45 s 内三个单元 active 且 `/health/ready` 为 200, 之后再观察
+  `HX_UPGRADE_OBSERVE_SECONDS` (默认 60) 秒: 控制面与数据面 active, `/health/ready` 为 200,
+  控制面单元配了 `HX_PXY_ENTRY_LISTEN` 时入口端口能连上。连续 3 次不过即判失败。
+- **失败回滚**: 切回旧链接和旧单元, 按同一份重启计划重启。如果本次升级推进了 schema, 并且旧版本用不了新库
+  (旧 `hx-pxyd` 没有 `migrate` 子命令, 或它支持的最新 schema 低于库的 `compat_from`), 先停控制面,
+  用新二进制 `hx-pxyd migrate --restore-snapshot` 把 `<db>.pre-v<N>` 换回来, 失败版本写过的库另存为
+  `<db>.failed-<UTC 时间>` (连同 `-wal/-shm`), 再启动旧版本。旧版本在兼容窗口内时保留迁移后的库, 照常读写。
+- 每次安装 / 升级写 `/var/lib/hx-pxy/state/last-upgrade.json`:
+  `from`, `to`, `result` (`ok` / `rolled_back` / `failed`), `dataplane_restarted`, `terminal_restarted`,
+  `schema_before`, `database_restored`, `failed_database`, `finished_at`。
+
+**兼容窗口 (expand/contract)**: 每条迁移标 `expand` (只加表, 可空或带默认值的列, 索引) 或 `contract`
+(删, 改名, 重建)。46 及以前一律按 contract 计。`compat_from(V)` 是不超过 V 的最新 contract 版本, 即还能读写
+这个 schema 的最老程序版本, 与它对应的库版本一起记在 `system_metadata` (`schema_compat_from`,
+`schema_compat_version`), 每条迁移在自己的事务里写。程序比库旧但不低于 `compat_from` 时正常读写; 低于它,
+或库没有记录当前版本的窗口, 才进只读安全模式 (`schema_newer`)。contract 只能删除上一个发布已经不再读取的东西,
+所以删列 / 删表要分两个发布: 先停止读取 (expand 或不改 schema), 下一版再 contract。lint 测试
+(`internal/store/schema_compat_test.go`) 禁止 expand 里出现 DROP / RENAME / 关外键重建 / 不带 DEFAULT 的 NOT NULL 列。
+
+手动工具: `hx-pxyd migrate --status --database <db>` 只读打印 `version`, `supported`, `compat_from`;
+`--restore-snapshot [--version N]` 需要控制面已停 (持有 `control-plane.lock` 时拒绝)。
+
+代价与边界:
+
+- 回滚恢复快照会丢掉新版本运行期间 (就绪等待加观察窗, 约 2 分钟内) 的管理面写入, 它们留在 `.failed-<ts>`。
+- 控制面仍有一次重启: 管理面中断约为优雅退出 (有 SSE 时最长 15 s) 加启动与迁移时间。
+- 回滚到 #110 之前的旧版本时, 判断只能按"旧二进制没有 `migrate`"走恢复快照这条路。
 
 ### 14.2 数据面更新
 
@@ -697,7 +735,7 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
 ## 16. 发布检查表
 
 - [ ] 安装脚本在干净 Debian / Ubuntu VM 上成功。
-- [ ] 升级失败可自动回滚。
+- [ ] 升级失败可自动回滚 (软链, 单元, 越过 compat_from 时的数据库; 假 systemctl 下已测, 待真机演练)。
 - [ ] systemd enable 后重启服务器自动恢复。
 - [ ] 管理端口和 External Controller 未公网暴露。
 - [ ] 所有秘密日志脱敏测试通过。

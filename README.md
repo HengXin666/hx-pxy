@@ -347,7 +347,11 @@ Session 的 2FA 验证；root helper 只接受固定的无参数升级请求，�
 更新请求先确认后异步调度：helper 立即受理，再通过 `systemd-run` 调度安装器，systemd 繁忙不会
 导致请求超时误报失败；同一时刻只允许一个更新在飞，更新进行中重复点击会提示"更新进行中"。
 
-安装器在切换版本前校验新 Mihomo 与当前配置；三个服务 readiness 失败时原子恢复上一版 `current` 链接并重启旧版本。升级成功后安装器自身也会更新。
+安装器在切换版本前校验新 Mihomo 与当前配置，并在数据库副本上做一次离线迁移预检，预检失败不切换。
+Mihomo 和数据面单元没变时升级不重启数据面，用户连接不断；控制面总是重启。readiness 之后还有 60 秒观察窗；
+失败时原子恢复上一版 `current` 链接与单元并重启旧版本，旧版本用不了新 schema 时先把迁移前的数据库快照换回来
+（失败版本的库另存为 `hx-pxy.db.failed-<时间>`）。结果写在 `/var/lib/hx-pxy/state/last-upgrade.json`。
+细节见 [RELIABILITY §14.1](docs/RELIABILITY.md)。升级成功后安装器自身也会更新。
 
 从改名前的版本（`v0.12.0` 及更早，当时叫 HX-ProxyGroup）升上来时，安装器会先接管旧部署：停止旧的 `hx-proxygroup*` 单元，把 `/var/lib/hx-proxygroup` 连同数据库、配置、日志与安装根搬到新路径，服务账号一并改名，然后才安装新版本。数据不会重建，也不需要先卸载。
 
