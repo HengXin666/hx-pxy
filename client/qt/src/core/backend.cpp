@@ -48,7 +48,9 @@ Backend::Backend(AppSettings *settings, QObject *parent)
       m_ruleGroups(new RuleGroupModel(this)),
       m_ruleProviders(new RuleProviderModel(this)),
       m_ruleDebounce(new QTimer(this)),
-      m_restartGrace(new QTimer(this)) {
+      m_restartGrace(new QTimer(this)),
+      m_infoApi(new api::ApiClient(this)) {
+    m_infoApi->setPrefix(QStringLiteral("/api/v1"));
     m_restartGrace->setSingleShot(true);
     m_restartGrace->setInterval(kRestartGraceMs);
     // the restart took too long: it is a disconnect after all, and nothing stale may look live any more
@@ -78,6 +80,7 @@ Backend::Backend(AppSettings *settings, QObject *parent)
     connect(m_connStream, &api::EventStream::event, this, &Backend::onEvent);
     connect(m_main, &api::EventStream::opened, this, [this] {
         setConnected(true);
+        refreshDaemonInfo(); // a restart may have brought another version
         refreshAll();
         updateConnStream();
     });

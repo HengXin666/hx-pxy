@@ -77,12 +77,19 @@ struct FakeProbes {
     Backend atBundled = Backend::None;
     FakeRunner *runner = nullptr;
     QString defaultToken; // readable token file advertised on 19090
+    QString defaultVersion; // system/info version on 19090
+    bool defaultSchemaNewer = false;
     int calls = 0;
     Prober prober() {
         return [this](const QString &url, QObject *, std::function<void(Probe)> done) {
             ++calls;
             if (runner && url == runner->startedUrl()) return done(Probe(Backend::Client));
-            if (url == QLatin1String(kDefaultUrl)) return done(Probe(atDefault, defaultToken, !defaultToken.isEmpty()));
+            if (url == QLatin1String(kDefaultUrl)) {
+                Probe p(atDefault, defaultToken, !defaultToken.isEmpty());
+                p.version = defaultVersion;
+                p.schemaNewer = defaultSchemaNewer;
+                return done(p);
+            }
             done(atBundled);
         };
     }

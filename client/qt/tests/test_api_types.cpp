@@ -32,6 +32,22 @@ extern const char *const k9;
 class TestApiTypes : public QObject {
     Q_OBJECT
 private slots:
+    // system/info (#111): version, api_level, capabilities; schema_newer from the flag or from schema itself
+    void daemonInfo() {
+        auto d = api::DaemonInfo::fromJson(QJsonDocument::fromJson(
+            R"({"application":"HX-Pxy","version":"client-v0.3.16","api_level":2,"features":["client","forwards"],
+                "capabilities":["client.forwards","handover"],"schema":{"version":48,"supported":46}})").object());
+        QVERIFY(d.valid);
+        QCOMPARE(d.version, QString("client-v0.3.16"));
+        QCOMPARE(d.apiLevel, 2);
+        QVERIFY(d.capabilities.contains("handover"));
+        QVERIFY(d.schemaNewer);
+        // a daemon from before api_level
+        d = api::DaemonInfo::fromJson(QJsonDocument::fromJson(R"({"application":"HX-Pxy","version":"1.0","schema_newer":false})").object());
+        QCOMPARE(d.apiLevel, 1);
+        QVERIFY(d.capabilities.isEmpty() && !d.schemaNewer);
+    }
+
     void status() {
         const auto s = Status::fromJson(QJsonDocument::fromJson(fx::k0).object());
         QVERIFY(s.valid);

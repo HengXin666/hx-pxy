@@ -171,7 +171,9 @@ Web 控制台 ──────┤                                             
 - 写 ip rule 需要 CAP_NET_ADMIN: Qt 客户端"开启 TUN"的一次性 pkexec 授权同时给 Mihomo 和数据目录里的 hx-pxyd 加能力。
   没有能力时 `/status` 的 `tun.bypassReason` 为 `no_capability`, 每 15 秒重试一次, 不空转
   (AppImage 自更新换掉 `dataDir/bin/hx-pxyd` 后能力会丢): 客户端在概览页显示「TUN 权限缺失」横幅 (「重新授权」走同一个
-  pkexec 授权并重启守护进程), 托盘出现「启用 TUN 权限…」, 并对每个新的 hx-pxyd 文件 (大小+修改时间) 提醒一次
+  pkexec 授权并重启守护进程), 托盘出现「启用 TUN 权限…」, 并对每个新的 hx-pxyd 文件 (大小+修改时间) 提醒一次。
+  授权时 `bin/mihomo` 已有 CAP_NET_ADMIN (只是 hx-pxyd 丢了) 就只给 hx-pxyd 授权, 只重启 hx-pxyd, Mihomo 与连接不断 (#109);
+  Mihomo 自己缺能力时才两个文件一起授权并让 Mihomo 重新启动
 
 限制:
 
@@ -259,6 +261,16 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
     存储的开关不变, 下次登录按开关重新接管。
   - 普通的 `systemctl --user restart` (客户端自更新, 启用 TUN 权限以外的重启) 时管理器是 `running`, 不写标记, Mihomo 与连接都保留,
     系统代理也不关不开 (#108), 因为它指向的 mixed 端口一直有 Mihomo 在服务 (`docs/RELIABILITY.md` §14.3, §14.4)。
+- **换版本不退出 (#109)**: 启动新版 (新 AppImage, 源码构建) 时, 新进程经单实例 socket 发 hello (版本, build = 可执行文件
+  大小+修改时间)。正在运行的客户端看到不同 build 且不更旧 (或新进程带 `--replace`) 就把页面, 窗口, 是否藏在托盘, 正在管理的
+  远程服务器写进 `$XDG_RUNTIME_DIR/hx-pxy-handover.json`, 回复 `handover`, 只退出界面: 不还原网络, 不停单元, 守护进程,
+  系统代理, TUN 与全部连接原样保留。相同 build 或更旧的只把旧窗口拉到前台。正在运行的是没有这套协议的旧版时, 新进程核对
+  对端确是 hx-pxy-client 后给它 SIGTERM (旧版没有处理器, 不跑「退出」) 再接管。自更新重启同样写交接文件, 并带上原参数
+  (`--hidden` 等)。新进程读一次交接文件 (2 分钟内有效) 恢复界面; 用户主动启动而接管时照常显示窗口。
+- **版本不降级 (#111)**: 托管的守护进程比客户端自带的新 (`system/info.version` 更大), 或它的数据库来自更新的版本
+  (`schema_newer`), 客户端不复制, 不重启它, 顶部提示「后台是更新的 vX」或只读横幅; 同版本不同 build (开发构建) 照旧按内容替换。
+  设置页显示守护进程自己的版本。守护进程重启时 (更新, 授权) 页面保留最后的数值并置灰, 横幅显示「后台正在重启 / 切换到 vX…」,
+  每 250 ms 重连, 20 次后才回到指数退避, 8 秒仍未连上才算断线。
 - **登录时启动默认开启**: 第一次运行 (配置里没有 `autostart/decided`) 写 `~/.config/autostart/hx-pxy-client.desktop`
   并记下; 设置页「登录时启动」的开或关都记为用户的决定, 关掉后不会再被默认打开。
 

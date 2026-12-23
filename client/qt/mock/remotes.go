@@ -66,8 +66,15 @@ func (s *server) remoteRoutes(m *http.ServeMux) {
 		mcp := obj{"url": "http://" + r.Host + serverPrefix + "/mcp", "auth": "bearer", "tokenFile": s.tokenFile,
 			"skill":      "https://github.com/HengXin666/hx-pxy/blob/main/skills/hx-pxy/SKILL.md",
 			"lastCallAt": time.Now().Add(-3 * time.Minute).UTC().Format(time.RFC3339)}
-		writeJSON(w, obj{"application": "HX-Pxy", "version": "mock", "profile": "server",
-			"features": append([]string{"client", "remotes"}, fullFeatures...), "mcp": mcp})
+		// api_level, capabilities and schema as hx-pxyd advertises them (#111)
+		schema := obj{"version": 46, "supported": 46}
+		if s.schemaNew {
+			schema["version"] = 48
+		}
+		writeJSON(w, obj{"application": "HX-Pxy", "version": s.version, "profile": "server",
+			"features": append([]string{"client", "remotes", "forwards"}, fullFeatures...), "mcp": mcp,
+			"api_level": 2, "capabilities": []string{"client.forwards", "client.restart-event", "handover"},
+			"schema": schema, "schema_newer": s.schemaNew})
 	})
 	m.HandleFunc("GET "+serverPrefix+"/remotes", locked(func(w http.ResponseWriter, _ *http.Request) {
 		items := make([]obj, 0, len(rs.items))

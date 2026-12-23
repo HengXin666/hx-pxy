@@ -281,6 +281,74 @@ private slots:
         QCOMPARE(l.state(), QString("ready"));
     }
 
+    // #111: the bundle replaces our daemon only when it is not older; a newer daemon, or one whose database is
+    // newer, is kept as it is. Unknown versions (dev builds, older daemons) keep the sha rule.
+    void replaceRuleByVersion() {
+        QCOMPARE(replaceRule("0.3.16", "client-v0.3.15", false), Replace::Allowed);
+        QCOMPARE(replaceRule("0.3.16", "client-v0.3.16", false), Replace::Allowed); // same: the sha decides
+        QCOMPARE(replaceRule("0.3.15", "client-v0.3.16", false), Replace::KeepNewer);
+        QCOMPARE(replaceRule("0.3.9", "v0.3.10", false), Replace::KeepNewer);
+        QCOMPARE(replaceRule("0.3.16", "client-v0.3.15", true), Replace::KeepSchemaNewer);
+        QCOMPARE(replaceRule("0.3.16", "dev", false), Replace::Allowed);
+        QCOMPARE(replaceRule("0.3.16", "", false), Replace::Allowed);
+        QCOMPARE(normalizedVersion("client-v0.3.16"), QString("0.3.16"));
+        QVERIFY(isReleaseVersion("v1.2"));
+        QVERIFY(!isReleaseVersion("dev"));
+        const QByteArray info =
+            R"({"version":"client-v0.3.17","features":["client"],"schema":{"version":48,"supported":46},"client_token_file":"/d/t"})";
+        const auto p = probeFromSystemInfo(info, [](const QString &) { return true; });
+        QCOMPARE(p->version, QString("client-v0.3.17"));
+        QVERIFY(p->schemaNewer);
+    }
+
+    void newerDaemonIsNotDowngraded() {
+        // an earlier session (a newer AppImage) left copies and a running unit
+        FakeRunner first;
+        FakeProbes p1{Backend::None, Backend::None, &first};
+        DaemonLauncher l1(inputs(), &first, p1.prober());
+        QSignalSpy r1(&l1, &DaemonLauncher::ready);
+        l1.start();
+        QTRY_COMPARE(r1.size(), 1);
+        const QString copy = m_tmp.filePath("data/hx-pxy-client/bin/hx-pxyd");
+        QFile f(copy);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Append));
+        f.write("# newer build\n");
+        f.close();
+        const QByteArray newer = [&] {
+            QFile g(copy);
+            return g.open(QIODevice::ReadOnly) ? g.readAll() : QByteArray();
+        }();
+        QVERIFY(newer.endsWith("# newer build\n"));
+
+        Inputs in = inputs();
+        in.clientVersion = "0.3.15";
+        FakeRunner again;
+        again.active = true;
+        FakeProbes p2{Backend::Client, Backend::None, nullptr, m_tmp.filePath("data/hx-pxy-client/client-token")};
+        p2.defaultVersion = "client-v0.3.16";
+        DaemonLauncher l2(in, &again, p2.prober());
+        QSignalSpy r2(&l2, &DaemonLauncher::ready);
+        l2.start();
+        QTRY_COMPARE(r2.size(), 1);
+        QCOMPARE(l2.plan().action, Action::UseBundled);
+        QVERIFY(l2.plan().keepDaemon);
+        QVERIFY(l2.plan().reason.contains("client-v0.3.16"));
+        QVERIFY(!again.saw("restart"));
+        QFile g(copy);
+        QVERIFY(g.open(QIODevice::ReadOnly));
+        QCOMPARE(g.readAll(), newer); // the newer copy stays
+
+        // the same daemon reporting an older version is replaced as before (the copy differs from the bundle)
+        FakeRunner third;
+        third.active = true;
+        p2.defaultVersion = "client-v0.3.14";
+        DaemonLauncher l3(in, &third, p2.prober());
+        QSignalSpy r3(&l3, &DaemonLauncher::ready);
+        l3.start();
+        QTRY_VERIFY(third.saw("systemctl --user restart"));
+        QVERIFY(!l3.plan().keepDaemon);
+    }
+
     void noSystemdFallsBackToDetached() {
         FakeRunner runner;
         runner.systemd = false;

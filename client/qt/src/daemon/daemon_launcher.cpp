@@ -21,6 +21,8 @@
 #include <cstdio>
 #include <sys/types.h>
 
+#include "hxpxy_version.h"
+
 namespace hxpxy::daemon {
 
 namespace {
@@ -112,6 +114,7 @@ Inputs DaemonLauncher::inputsFromEnvironment(const QString &settingsUrl) {
     if (in.bundleBinDir.isEmpty() && !qEnvironmentVariableIsEmpty("APPDIR"))
         in.bundleBinDir = QDir(qEnvironmentVariable("APPDIR")).filePath(QStringLiteral("usr/bin"));
     if (in.bundleBinDir.isEmpty()) in.bundleBinDir = QCoreApplication::applicationDirPath();
+    in.clientVersion = QStringLiteral(HXPXY_VERSION);
     in.bundleHasDaemon = true;
     for (const QString &b : kBinaries)
         in.bundleHasDaemon = in.bundleHasDaemon && QFileInfo(QDir(in.bundleBinDir).filePath(b)).isExecutable();
@@ -214,10 +217,14 @@ void DaemonLauncher::start() {
         probes->atDefault = p.backend;
         probes->defaultTokenFile = p.tokenFile;
         probes->defaultTokenAdvertised = p.tokenAdvertised;
+        probes->defaultVersion = p.version;
+        probes->defaultSchemaNewer = p.schemaNewer;
         arrived();
     });
     m_prober(QStringLiteral("http://") + QLatin1String(kBundledListen), this, [probes, arrived](Probe p) {
         probes->atBundled = p.backend;
+        probes->bundledVersion = p.version;
+        probes->bundledSchemaNewer = p.schemaNewer;
         arrived();
     });
 }
@@ -226,6 +233,8 @@ void DaemonLauncher::decideAndRun(const Probes &probes) {
     m_plan = decide(m_in, probes);
     qInfo("[daemon] %s", qPrintable(m_plan.reason));
     if (!m_plan.managed()) return finish();
+    // a newer daemon of ours, or one whose database is newer: never downgrade it (#111)
+    if (m_plan.keepDaemon) return finish();
     const bool running = m_plan.action == Action::UseBundled;
     setState(QStringLiteral("launching"), running ? m_plan.reason : QStringLiteral("正在启动内置守护进程…"));
     auto restarted = std::make_shared<bool>(false);
@@ -239,7 +248,7 @@ void DaemonLauncher::decideAndRun(const Probes &probes) {
                     // Running and left alone: ready now. Restarted (a new bundle) or started: only once it answers,
                     // so Backend's first stream does not land in the restart gap (#109).
                     if (running && !*restarted) return finish();
-                    if (running) setState(QStringLiteral("launching"), QStringLiteral("正在等待更新后的守护进程就绪…"));
+                    if (running) setState(QStringLiteral("launching"), QStringLiteral("后台正在切换到 v%1…").arg(m_in.clientVersion));
                     waitHealthy(kHealthAttempts, [this](bool ok) {
                         if (!ok) {
                             m_plan.reason = notReadyMessage();
@@ -292,7 +301,8 @@ QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart, b
     if (!QDir().mkpath(m_plan.binDir)) return QStringLiteral("无法创建 ") + m_plan.binDir;
     QFile::setPermissions(m_plan.dataDir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     bool changed = false;
-    for (const QString &b : kBinaries) {
+    // keepDaemon: the copies belong to a newer daemon (or one whose database is newer): start it, never replace it
+    for (const QString &b : m_plan.keepDaemon ? QStringList() : kBinaries) {
         QString error;
         changed |= refreshCopy(QDir(m_in.bundleBinDir).filePath(b), QDir(m_plan.binDir).filePath(b), &error);
         if (!error.isEmpty()) return error;

@@ -31,13 +31,23 @@
   "application": "HX-Pxy", "version": "…", "profile": "server",
   "features": ["auth","client","dataplane","events","listeners","nodes","proxy-groups","settings","subscriptions","…"],
   "revision": 1797663994992,
+  "api_level": 2,
+  "capabilities": ["client.forwards", "client.restart-event", "handover"],
   "schema_newer": false,
+  "schema": {"version": 46, "supported": 46},
   "client_token_file": "/home/hx/…/rundata/client-token",
   "mcp": {"url": "http://127.0.0.1:19390/api/v1/mcp", "auth": "bearer", "tokenFile": "/home/hx/…/rundata/client-token",
           "skill": "https://github.com/HengXin666/hx-pxy/blob/main/skills/hx-pxy/SKILL.md", "lastCallAt": "2026-12-22T07:00:00Z"}
 }
 ```
-- `features` 是已注册的服务族, `client` 表示有客户端层; 老版本没有 `features` 字段 (前端退回探测 `/api/v1/client/status`, 404 即无客户端层)
+- `features` 是已注册的服务族, `client` 表示有客户端层, `forwards` 表示有端口映射 (§3.8); 老版本没有 `features` 字段 (前端退回探测 `/api/v1/client/status`, 404 即无客户端层)
+- `api_level` (#111): 整数, API 每有前端必须先知道的增改就加一; 没有这个字段的守护进程按 1。当前为 2
+- `capabilities` (#111): 比 features 细的能力, 排序。`client.restart-event`: 事件流在关闭前发 `restarting` (§4);
+  `handover`: 有客户端层, 重启时接管在跑的 Mihomo 与端口映射, 前端可以重启它而不断流量; `client.forwards`: 有 §3.8。
+  前端按能力而不是 404 判断, 不认识的能力忽略
+- `schema` (#111): `version` 是数据库的 schema 版本 (迁移之后; 比程序新时不迁移, 即库自己的), `supported` 是程序认识的
+  最新版本; `compat_from` (仍能读写当前库的最老程序版本) 在 store 记录 expand/contract 迁移之前省略。Qt 客户端在
+  `schema_newer` 或 `version > supported` 时不替换这个守护进程
 - `client_token_file` 只在有客户端层且调用者是本机直连时出现; `revision` 同 §4.1
 - `mcp` (§8): 守护进程提供 MCP 工具时出现 (有客户端层或路由规则), 不含任何秘密。`url` 用调用者请求里的 Host 拼出;
   `auth: "bearer"` 即 §1 的本机令牌; `tokenFile` 同 `client_token_file` 的出现条件; `lastCallAt` 是最近一次 `tools/call`
@@ -390,7 +400,8 @@ ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记
 
 收到 `restarting` 表示守护进程正在退出, 通常是重启 (更新, `systemctl restart`)。客户端应进入「重连中」而不是
 「断开」, 保留最后一次 state, 按短的固定间隔重连 (新进程初始化期间答 503 `starting`, 见 §1)。服务端不再等这条流自己结束, 所以重启不会被开着的事件流
-拖住。不认识这个事件的旧客户端照常把流结束当作断线处理。
+拖住。不认识这个事件的旧客户端照常把流结束当作断线处理。Qt 客户端 (#109): 收到后 20 次重连固定 250 ms, 再回到指数
+退避; 页面保留最后的数值并置灰, 8 秒仍未连上才清空并显示「未连接」。
 
 ### 4.1 全局事件流 `GET /api/v1/events`
 

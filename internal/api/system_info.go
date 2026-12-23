@@ -13,11 +13,18 @@ import (
 // (local_auth.go localCaller) may read it without authentication; everyone
 // else needs an administrator session or key as for any /api/v1/* route.
 
+// apiLevel is bumped whenever the API gains or changes something a front end
+// must know about before using it; 1 is every daemon before the field
+// existed (CLIENT_API §1.1).
+const apiLevel = 2
+
 // systemInfoResponse is SystemInfo plus the live fields.
 type systemInfoResponse struct {
 	SystemInfo
 	DataPlaneVersion string   `json:"dataplane_version,omitempty"`
 	Features         []string `json:"features"`
+	APILevel         int      `json:"api_level"`
+	Capabilities     []string `json:"capabilities"`
 	Revision         uint64   `json:"revision"`
 	// ClientTokenFile is the absolute path of the local token, shown only to
 	// local callers of a daemon with the client layer. A path is no secret;
@@ -67,6 +74,7 @@ func (s *Server) features() []string {
 		"auth":           s.auth != nil,
 		"events":         true,
 		"client":         s.client != nil,
+		"forwards":       s.forwards != nil,
 		"remotes":        s.remotes != nil,
 	}
 	features := make([]string, 0, len(present))
@@ -79,15 +87,36 @@ func (s *Server) features() []string {
 	return features
 }
 
+/*
+版本与能力协商: api_level, capabilities, schema 让前端按能力而不是 404 判断 (#111)
+.agents/notes/implemented/feature/2026-12-23-client-handover.md
+*/
+func (s *Server) capabilities() []string {
+	// the event streams end with `event: restarting` on shutdown (#108)
+	capabilities := []string{"client.restart-event"}
+	if s.client != nil {
+		// a restart of this daemon adopts the running Mihomo and port forwards
+		// (#61, #100): the front end may restart it without breaking traffic
+		capabilities = append(capabilities, "handover")
+		if s.forwards != nil {
+			capabilities = append(capabilities, "client.forwards")
+		}
+	}
+	sort.Strings(capabilities)
+	return capabilities
+}
+
 func (s *Server) handleSystemInfo(writer http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodGet {
 		methodNotAllowed(writer, request, http.MethodGet)
 		return
 	}
 	response := systemInfoResponse{
-		SystemInfo: *s.systemInfo,
-		Features:   s.features(),
-		Revision:   s.events.current(),
+		SystemInfo:   *s.systemInfo,
+		Features:     s.features(),
+		APILevel:     apiLevel,
+		Capabilities: s.capabilities(),
+		Revision:     s.events.current(),
 	}
 	if response.Profile == "" {
 		response.Profile = "server"

@@ -141,6 +141,17 @@ struct ImportSummary {
     static ImportSummary fromJson(const QJsonObject &o);
 };
 
+// GET /api/v1/system/info (CLIENT_API §1.1): what the daemon is, for the 设置 page and the version banners.
+struct DaemonInfo {
+    QString version;       // as the daemon says it ("client-v0.3.16", "dev")
+    int apiLevel = 1;      // 1: a daemon from before api_level
+    QStringList features, capabilities;
+    bool schemaNewer = false; // its database is newer than it: writes answer schema_newer (read-only)
+    bool valid = false;
+    static DaemonInfo fromJson(const QJsonObject &o);
+    bool operator==(const DaemonInfo &) const = default;
+};
+
 // Result of POST /groups/{name}/delay: node name -> ms (0 = timeout).
 QHash<QString, int> delaysFromJson(const QJsonObject &o);
 
