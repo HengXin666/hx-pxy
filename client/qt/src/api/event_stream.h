@@ -34,6 +34,12 @@ public:
 
     // Backoff for the n-th consecutive failure, in ms: 500, 1000, 2000 ... capped at 10 s.
     static int backoffMs(int failures);
+    // An expected daemon restart (the `restarting` event, or the launcher restarting it): the next reconnects
+    // come every kFastRetryMs, up to kFastRetries times, before the exponential backoff takes over.
+    void expectRestart();
+    bool fastRetrying() const { return m_fastLeft > 0; }
+    static constexpr int kFastRetryMs = 250;
+    static constexpr int kFastRetries = 20;
 
 signals:
     void event(const QByteArray &name, const QByteArray &data);
@@ -56,6 +62,7 @@ private:
     QTimer m_retry;
     QTimer m_watchdog;
     int m_failures = 0;
+    int m_fastLeft = 0;
     bool m_running = false;
     bool m_connected = false;
 };

@@ -183,6 +183,9 @@ int main(int argc, char *argv[]) {
                          if (!ok) emit backend.toast(message, true);
                          backend.reconnect();
                      });
+    // the launcher restarts our daemon while connected (启用 TUN 权限): an expected drop, not a disconnect
+    QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::restartExpected, &backend,
+                     [&backend] { backend.expectRestart(QStringLiteral("正在重启后台以应用 TUN 权限…")); });
     QObject::connect(&launcher, &hxpxy::daemon::DaemonLauncher::tunSetupFinished, &backend,
                      [&backend](bool ok, const QString &message) {
                          emit backend.toast(message, !ok);

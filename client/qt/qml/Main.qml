@@ -347,7 +347,7 @@ AppWindow {
         }
         footer: [
             SidebarItem {
-                text: backend.connected ? "已连接" : "未连接"
+                text: backend.connected ? "已连接" : backend.restarting ? "重连中" : "未连接"
                 iconName: backend.connected ? "plug" : "unplug"
                 badge: backend.connected ? "" : "!"
                 badgeTone: "danger"
@@ -390,12 +390,13 @@ AppWindow {
         anchors.fill: parent
         spacing: 0
 
+        DaemonBanners { id: daemonBanners; Layout.fillWidth: true }
         Banner {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.space6
             Layout.rightMargin: Theme.space6
             Layout.topMargin: Theme.space3
-            shown: !backend.connected
+            shown: !backend.connected && !daemonBanners.soft
             tone: "error"
             title: "未连接 hx-pxyd · " + daemon.ownershipText
             text: backend.settings.effectiveBaseUrl + (backend.connectionError.length > 0 ? " · " + backend.connectionError : " · 正在重试…")
@@ -421,6 +422,9 @@ AppWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            // an expected restart keeps the last values on screen, greyed (#109)
+            opacity: backend.restarting ? 0.6 : 1
+            Behavior on opacity { NumberAnimation { duration: Theme.durFast } }
             PageHost { id: overviewHost; current: win.page === 0; sourceComponent: Component { OverviewPage { onNavigate: p => win.page = p } } }
             PageHost { id: proxiesHost; current: win.page === 1; sourceComponent: Component { ProxiesPage {} } }
             PageHost { id: profilesHost; current: win.page === 2; sourceComponent: Component { ProfilesPage {} } }

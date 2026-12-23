@@ -85,11 +85,14 @@ void EventStream::onReadyRead() {
     m_watchdog.start();
     if (!m_connected) {
         m_failures = 0;
+        m_fastLeft = 0;
         setConnected(true);
         emit opened();
     }
     const auto events = m_parser.feed(m_reply->readAll());
     for (const auto &e : events) {
+        // #108: hx-pxyd says it is shutting down for a restart before it closes the stream
+        if (e.event == "restarting") expectRestart();
         emit event(e.event, e.data);
         if (!m_reply) return;  // a handler stopped us
     }
@@ -118,7 +121,14 @@ void EventStream::onFinished() {
     scheduleReconnect();
 }
 
+void EventStream::expectRestart() { m_fastLeft = kFastRetries; }
+
 void EventStream::scheduleReconnect() {
+    if (m_fastLeft > 0) {
+        --m_fastLeft;
+        m_retry.start(kFastRetryMs);
+        return;
+    }
     ++m_failures;
     m_retry.start(backoffMs(m_failures));
 }

@@ -63,6 +63,10 @@ class Backend : public QObject {
     Q_PROPERTY(QString realTestGroup READ realTestGroup NOTIFY realTestChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(QString connectionError READ connectionError NOTIFY connectedChanged)
+    // An expected daemon restart is under way (#109): the last status, rates and connections stay (greyed by
+    // !connected) and the banner says restartText instead of 未连接, until it answers again or kRestartGraceMs pass.
+    Q_PROPERTY(bool restarting READ restarting NOTIFY connectedChanged)
+    Q_PROPERTY(QString restartText READ restartText NOTIFY connectedChanged)
     Q_PROPERTY(bool wantConnections READ wantConnections WRITE setWantConnections NOTIFY wantConnectionsChanged)
     Q_PROPERTY(QString proxyCommand READ proxyCommand NOTIFY proxyCommandChanged)
 public:
@@ -91,6 +95,12 @@ public:
 
     bool connected() const { return m_connected; }
     QString connectionError() const { return m_connError; }
+    bool restarting() const { return m_restarting; }
+    QString restartText() const { return m_restartText; }
+    // The stream's next drop is a restart, not a failure: keep what is shown and reconnect fast. Also called on
+    // the daemon's own `restarting` event. Empty text: 后台正在重启….
+    Q_INVOKABLE void expectRestart(const QString &text = {});
+    static constexpr int kRestartGraceMs = 8000;
     bool wantConnections() const { return m_wantConnections; }
     void setWantConnections(bool on);
     QString proxyCommand() const;
@@ -172,6 +182,8 @@ private:
     void parseConnectionsAsync(const QByteArray &data);
     void updateConnStream();
     void setConnected(bool c, const QString &error = {});
+    // status, rates and connections: what may not look live while disconnected
+    void clearLive();
     // Shared reply handling for writes: on error toast it (409 refetches first) and return false.
     bool check(const api::Reply &r);
     void applyStatusReply(const api::Reply &r);
@@ -204,6 +216,9 @@ private:
     QByteArray m_connPending;
     bool m_connected = false;
     QString m_connError;
+    bool m_restarting = false;
+    QString m_restartText;
+    QTimer *m_restartGrace;
     bool m_wantConnections = false;
     quint64 m_seenRevision = ~quint64(0);
     QString m_seenProfile;
