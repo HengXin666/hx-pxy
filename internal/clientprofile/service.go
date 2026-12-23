@@ -68,6 +68,9 @@ type Service struct {
 	vergeDetector    *VergeDetector
 	logger           *slog.Logger
 	now              func() time.Time
+	// stopOnExitMarker: Shutdown restores the desktop proxy only when this
+	// file exists (service_runtime.go); empty restores on every exit.
+	stopOnExitMarker string
 
 	mu       sync.Mutex
 	probeMu  sync.Mutex // one latency or speed test through the probe at a time (probe.go)

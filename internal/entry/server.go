@@ -99,10 +99,14 @@ func (s *Server) Stats() Stats {
 	return Stats{Active: s.active.Load(), Served: s.served.Load(), Failed: s.failed.Load()}
 }
 
+// handle serves one client until it is done or ctx ends: the end of ctx
+// (the daemon stopping) closes the client, so Serve's Wait is bounded.
 func (s *Server) handle(ctx context.Context, client net.Conn) {
 	s.active.Add(1)
 	defer s.active.Add(-1)
 	defer client.Close()
+	stop := context.AfterFunc(ctx, func() { _ = client.Close() })
+	defer stop()
 	_ = client.SetDeadline(time.Now().Add(handshakeTimeout))
 	reader := bufio.NewReader(client)
 	first, err := reader.Peek(1)
@@ -142,7 +146,7 @@ func (s *Server) handleSOCKS(ctx context.Context, client net.Conn, reader *bufio
 		return
 	}
 	socksReply(client, socksSucceeded)
-	s.relay(client, reader, upstream, tenant, info)
+	s.relay(ctx, client, reader, upstream, tenant, info)
 }
 
 func (s *Server) handleHTTP(ctx context.Context, client net.Conn, reader *bufio.Reader) {
@@ -201,7 +205,7 @@ func (s *Server) handleHTTP(ctx context.Context, client net.Conn, reader *bufio.
 			_ = upstream.Close()
 			return
 		}
-		s.relay(client, reader, upstream, tenant, info)
+		s.relay(ctx, client, reader, upstream, tenant, info)
 		return
 	}
 	request.Header.Del("Proxy-Authorization")
@@ -216,7 +220,7 @@ func (s *Server) handleHTTP(ctx context.Context, client net.Conn, reader *bufio.
 	}
 	// One request per connection: whatever the client sends next may carry its
 	// credentials or name another host, so it is never forwarded.
-	s.relay(client, nil, upstream, tenant, info)
+	s.relay(ctx, client, nil, upstream, tenant, info)
 }
 
 // authenticate parses the dialect and checks the tenant secret.
@@ -232,8 +236,12 @@ func (s *Server) authenticate(user, pass string) (Selector, store.EntryTenantRec
 // relay copies both ways and books the bytes to the tenant as they flow. A nil
 // reader relays the upstream answer only. Residential traffic stops the moment
 // the tenant's quota runs out, and a link idle for idleTimeout is closed.
-func (s *Server) relay(client net.Conn, reader *bufio.Reader, upstream net.Conn, tenant store.EntryTenantRecord, info RouteInfo) {
+// The end of ctx closes the upstream too (handle closes the client), so both
+// pumps return and book what they copied.
+func (s *Server) relay(ctx context.Context, client net.Conn, reader *bufio.Reader, upstream net.Conn, tenant store.EntryTenantRecord, info RouteInfo) {
 	defer upstream.Close()
+	stop := context.AfterFunc(ctx, func() { _ = upstream.Close() })
+	defer stop()
 	s.served.Add(1)
 	residential := info.Kind == "gateway"
 	book := func(n int) bool {

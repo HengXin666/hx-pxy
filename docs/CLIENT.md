@@ -72,11 +72,12 @@ Web 控制台 ──────┤                                             
 
 - **系统代理**: 按桌面环境写入并在关闭时还原 (KDE `kioslaverc` + DBus 通知, GNOME `gsettings org.gnome.system.proxy`,
   Hyprland / 其他走 `~/.config/environment.d/hx-pxy.conf` 与 shell 片段); 写入前记下原值, 恢复时写回原值而不是清空。
-- **退出与崩溃恢复**: 每次改系统代理或路由前写恢复记录 (`$XDG_STATE_HOME/hx-pxy/restore.json`), 正常退出按记录还原;
-  进程被杀或断电后, 下次启动先按记录还原再继续, 网络不会停在"代理已关但系统仍指向它"的状态。
+- **退出与崩溃恢复**: 每次改系统代理或路由前写恢复记录 (`$XDG_STATE_HOME/hx-pxy/restore.json`), 连数据面一起停的正常退出 (有停止标记)
+  按记录还原, 普通重启不动它 (Mihomo 还在服务); 进程被杀或断电后, 下次启动先按记录还原再继续, 网络不会停在"代理已关但系统仍指向它"的状态。
 - **退出方式**: 托盘「退出」是唯一的退出: 还原系统代理与 TUN, 写停止标记 `dataplane.stop-on-exit` 后停守护进程,
   它连数据面一起停。关窗口只是藏到托盘, 守护进程与其他服务的接入不断; 注销 / 关机等同「退出」。见 §14。
-- **更新不断线**: 客户端 (AppImage) 更新只重启 hx-pxyd (单元 `KillMode=process`), 新 hx-pxyd 接管在跑的 Mihomo,
+- **更新不断线**: 客户端 (AppImage) 更新只重启 hx-pxyd (单元 `KillMode=process`, `Type=notify`: hx-pxyd 的 API 可用后
+  才发 `READY=1`, `systemctl --user restart` 返回即可用), 新 hx-pxyd 接管在跑的 Mihomo,
   TUN 与连接都在; Mihomo 二进制变了则等连接排空 (默认最多 10 分钟) 再换。见 `docs/RELIABILITY.md` §14.3。
 - **开机自启**: 客户端默认登录时启动 (XDG autostart, 只进托盘), 由它拉起自己的 systemd 用户服务; 网络未就绪时延迟启动数据面,
   而不是启动失败。见 §14。
@@ -143,7 +144,7 @@ Web 控制台 ──────┤                                             
   goja 脚本 2 秒超时), Verge 目录导入, 每 profile 记住已选节点, 远程订阅按间隔自动更新; 数据存 SQLite 迁移 44
 - `internal/dataplane/mihomo/compiler_client.go`: profile 合并进 hx-pxy 自己的文档 (同一个 Mihomo), 名字冲突 `name_conflict`;
   `PROCESS-NAME,hx-pxyd,DIRECT` 在最前, hx-pxy 只保留带入站作用域的规则
-- `internal/sysproxy`: KDE / GNOME / `environment.d`, 先写 `$XDG_STATE_HOME/hx-pxy/restore.json`, 正常退出与崩溃后启动都还原
+- `internal/sysproxy`: KDE / GNOME / `environment.d`, 先写 `$XDG_STATE_HOME/hx-pxy/restore.json`, 带停止标记的退出与崩溃后启动都还原, 普通重启不还原
 - TUN 可用性: Mihomo 可执行文件的 CAP_NET_ADMIN (xattr) 与外来 UP TUN
 - 未做: 特权助手 `hx-pxy-netd`, SO_MARK 策略路由, Qt 客户端 (另行开发)
 
@@ -253,11 +254,11 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
   - 托盘「退出」: 把系统代理与 TUN 开关置关 (`PUT /system-proxy`, `PUT /tun`, 各最多 3 秒), 写停止标记,
     `systemctl --user stop` 单元, 再退出界面。下次启动这两个开关保持关闭。
   - 注销 / 关机: 用户的 systemd 管理器进入 `stopping`, 单元的 `ExecStop` 只在这时写停止标记
-    (`systemctl --user is-system-running` 为 `stopping`), 随后 `KillMode=process` 给 hx-pxyd 发 SIGTERM。hx-pxyd 正常退出时总会
-    按恢复记录还原系统代理 (`clientProfile.stop` → `Service.Shutdown`), 有标记时还停 Mihomo (TUN 随 Mihomo 退出而撤掉)。
+    (`systemctl --user is-system-running` 为 `stopping`), 随后 `KillMode=process` 给 hx-pxyd 发 SIGTERM。hx-pxyd 退出时有标记才
+    按恢复记录还原系统代理 (`clientProfile.stop` → `Service.Shutdown`), 并停 Mihomo (TUN 随 Mihomo 退出而撤掉)。
     存储的开关不变, 下次登录按开关重新接管。
-  - 普通的 `systemctl --user restart` (客户端自更新, 启用 TUN 权限以外的重启) 时管理器是 `running`, 不写标记, Mihomo 与连接都保留
-    (`docs/RELIABILITY.md` §14.3 无损更新)。
+  - 普通的 `systemctl --user restart` (客户端自更新, 启用 TUN 权限以外的重启) 时管理器是 `running`, 不写标记, Mihomo 与连接都保留,
+    系统代理也不关不开 (#108), 因为它指向的 mixed 端口一直有 Mihomo 在服务 (`docs/RELIABILITY.md` §14.3, §14.4)。
 - **登录时启动默认开启**: 第一次运行 (配置里没有 `autostart/decided`) 写 `~/.config/autostart/hx-pxy-client.desktop`
   并记下; 设置页「登录时启动」的开或关都记为用户的决定, 关掉后不会再被默认打开。
 

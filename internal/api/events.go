@@ -189,7 +189,8 @@ func (s *Server) trackWrites(next http.Handler) http.Handler {
 }
 
 // handleEvents is GET /api/v1/events. This handler goroutine owns the
-// stream; it ends with the request context or a failed write.
+// stream; it ends with the request context, a failed write, or server
+// shutdown (after a `restarting` event).
 func (s *Server) handleEvents(writer http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodGet {
 		methodNotAllowed(writer, request, http.MethodGet)
@@ -230,9 +231,13 @@ func (s *Server) handleEvents(writer http.ResponseWriter, request *http.Request)
 	heartbeat := time.NewTicker(eventsHeartbeat)
 	defer heartbeat.Stop()
 	ctx := request.Context()
+	stopping := s.shuttingDown()
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-stopping:
+			send([]byte(restartingEvent))
 			return
 		case event := <-stream.events:
 			if stream.overflow.Swap(false) {

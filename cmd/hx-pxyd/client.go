@@ -66,6 +66,9 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 		clientprofile.WithStaticPorts(staticPorts(cfg, database)),
 		clientprofile.WithGeoDataDirectory(filepath.Dir(cfg.RuntimeConfigPath)),
 		clientprofile.WithVergeDetector(clientprofile.NewVergeDetector()),
+		// A restart leaves the desktop proxy on: Mihomo outlives this process
+		// unless the same marker stops it too.
+		clientprofile.WithStopOnExitMarker(filepath.Join(cfg.DataDirectory, mihomo.StopOnExitMarkerName)),
 	}
 	if proxyConfig, err := sysproxy.DefaultConfig(); err != nil {
 		logger.Warn("system proxy unavailable", "component", "sysproxy", "error", err)
@@ -149,7 +152,9 @@ func (c *clientProfile) start(ctx context.Context, manager *mihomo.Manager, logg
 	c.follower.start()
 }
 
-// stop restores the desktop proxy on a graceful exit.
+// stop restores the desktop proxy on a graceful exit that stops the data
+// plane too (the stop-on-exit marker exists); a restart leaves it alone. It
+// runs before mihomoManager.Close, which removes the marker.
 func (c *clientProfile) stop(logger *slog.Logger) {
 	if c == nil {
 		return

@@ -65,7 +65,8 @@ type clientLogEvent struct {
 
 // handleClientEvents is GET /events (CLIENT_API §4). This handler goroutine
 // is the stream's only owner: change signals arrive on coalescing channels,
-// samples on one ticker, and everything ends with the request context.
+// samples on one ticker, and everything ends with the request context or
+// server shutdown (after a `restarting` event).
 func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Request) {
 	topics, err := parseClientTopics(request.URL.Query().Get("topics"))
 	if err != nil {
@@ -161,9 +162,13 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 	}
 	heartbeat := time.NewTicker(clientHeartbeat)
 	defer heartbeat.Stop()
+	stopping := s.shuttingDown()
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-stopping:
+			send([]byte(restartingEvent))
 			return
 		case <-subscription.State:
 			if topics.state && !sendState() {

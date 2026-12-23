@@ -160,8 +160,9 @@ constexpr char kStopOnShutdownScript[] =
 
 /**
  * 无损更新: 单元重启只换 hx-pxyd, Mihomo 留给新的 hx-pxyd 接管; 退出时的停止标记见 stopMarkerPath,
- * 注销 / 关机时由 ExecStop 写 (issue #87)
+ * 注销 / 关机时由 ExecStop 写 (issue #87); Type=notify: hx-pxyd 在 API 可用后发 READY=1
  * .agents/notes/implemented/feature/2026-12-20-lossless-update-adopt-dataplane.md
+ * .agents/notes/implemented/feature/2026-12-23-invisible-daemon-restart.md
  */
 QString unitText(const Plan &plan) {
     QString env;
@@ -173,7 +174,8 @@ QString unitText(const Plan &plan) {
                           "After=network-online.target\n"
                           "\n"
                           "[Service]\n"
-                          "Type=simple\n"
+                          // hx-pxyd sends READY=1 once its API serves (#108): restart returns when it is usable
+                          "Type=notify\n"
                           "WorkingDirectory=%1\n"
                           "%2"
                           "ExecStart=%3\n"
