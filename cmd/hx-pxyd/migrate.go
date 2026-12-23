@@ -17,6 +17,11 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/store"
 )
 
+// migrateCapability is in the usage text and so in the binary: install.sh
+// greps for it before running `migrate`, because an hx-pxyd without the
+// subcommand would ignore the argument and start a control plane instead.
+const migrateCapability = "hx-pxyd-migrate-v1"
+
 // migrateStatus is what `migrate --status` prints: the database's schema as
 // this program sees it, without migrating.
 type migrateStatus struct {
@@ -61,7 +66,7 @@ func runMigrate(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	if modes != 1 || flags.NArg() != 0 {
-		return errors.New("usage: hx-pxyd migrate --check|--status|--restore-snapshot [--database PATH]")
+		return errors.New("usage: hx-pxyd migrate --check|--status|--restore-snapshot [--database PATH] (" + migrateCapability + ")")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()

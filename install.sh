@@ -480,6 +480,79 @@ restore_previous_units() {
     done
 }
 
+# --- Upgrade safety (#110): offline migration pre-check, observation window,
+# and a rollback that also restores the database when the old version cannot
+# use the migrated schema. The schema logic lives in `hx-pxyd migrate`.
+DATABASE="${DATA_DIR}/hx-pxy.db"
+PRE_SCHEMA=""; DB_RESTORED="false"; FAILED_DATABASE=""
+
+# An hx-pxyd without the subcommand ignores `migrate` and starts a control
+# plane, so it is only ever run when its binary carries the marker.
+supports_migrate() { [[ -x "$1" ]] && grep -qaF 'hx-pxyd-migrate-v1' "$1"; }
+json_field() { sed -n "s/.*\"$1\":\(\"[^\"]*\"\|[0-9a-z]*\).*/\1/p" <<<"$2" | tr -d '"' | head -n 1; }
+
+precheck_migration() {
+    local backend="$1/bin/hx-pxyd" status
+    if ! supports_migrate "${backend}"; then warn "this hx-pxyd has no migration pre-check; skipping it"; return 0; fi
+    "${backend}" migrate --check --database "${DATABASE}" >/dev/null || fail "migration pre-check failed on a copy of ${DATABASE}; nothing was switched"
+    status="$("${backend}" migrate --status --database "${DATABASE}")" || fail "could not read the database schema"
+    PRE_SCHEMA="$(json_field version "${status}")"
+}
+
+# rollback_database runs once current points at the old version again. It
+# restores <db>.pre-vN only when this upgrade moved the schema and the old
+# version is outside the new compatibility window (or predates the window).
+rollback_database() {
+    local old="$1" new="${INSTALL_ROOT}/versions/${VERSION}" status post compat supported output
+    [[ -f "${DATABASE}" && "${PRE_SCHEMA:-0}" -gt 0 ]] && supports_migrate "${new}/hx-pxyd" || return 0
+    status="$("${new}/hx-pxyd" migrate --status --database "${DATABASE}")" || { warn "could not read the database schema; it is left as is"; return 0; }
+    post="$(json_field version "${status}")"; compat="$(json_field compat_from "${status}")"
+    [[ "${post:-0}" -gt "${PRE_SCHEMA}" ]] || return 0
+    if supports_migrate "${old}/hx-pxyd"; then
+        supported="$(json_field supported "$("${old}/hx-pxyd" migrate --status --database "${DATABASE}")")"
+        if [[ "${supported:-0}" -ge "${compat:-0}" && "${compat:-0}" -gt 0 ]]; then
+            log "schema ${post} stays: the previous version is inside its compatibility window (from ${compat})"; return 0
+        fi
+    fi
+    systemctl stop "${CONTROL_SERVICE}" || true
+    if output="$("${new}/hx-pxyd" migrate --restore-snapshot --database "${DATABASE}")"; then
+        DB_RESTORED="true"; FAILED_DATABASE="$(json_field failed_database "${output}")"
+        log "restored the database from before the upgrade; the migrated one is kept as ${FAILED_DATABASE}"
+    else
+        warn "could not restore the pre-upgrade database; the previous version serves schema ${post} read-only"
+    fi
+}
+
+# observe_upgrade keeps watching after the first ready answer: a version that
+# dies after ten seconds is a failed upgrade too. Three misses in a row fail it.
+observe_upgrade() {
+    local second misses=0 entry
+    entry="$(systemctl show --property=Environment --value "${CONTROL_SERVICE}" 2>/dev/null | tr ' ' '\n' | sed -n 's/^HX_PXY_ENTRY_LISTEN=//p' | head -n 1)"
+    local host="${entry%:*}" port="${entry##*:}"
+    host="${host#[}"; host="${host%]}"; [[ -n "${host}" && "${host}" != "0.0.0.0" && "${host}" != "::" ]] || host="127.0.0.1"
+    for ((second=0; second<${HX_UPGRADE_OBSERVE_SECONDS:-60}; second++)); do
+        sleep 1
+        if systemctl is-active --quiet "${CONTROL_SERVICE}" && systemctl is-active --quiet "${DATAPLANE_SERVICE}" &&
+           curl --fail --silent --max-time 2 http://127.0.0.1:19090/health/ready >/dev/null &&
+           { [[ -z "${entry}" ]] || timeout 2 bash -c ': <>"/dev/tcp/$0/$1"' "${host}" "${port}" 2>/dev/null; }; then
+            misses=0
+        elif ((++misses >= 3)); then
+            warn "the new version stopped passing health checks ${second}s after it became ready"; return 1
+        fi
+    done
+}
+
+write_upgrade_record() {
+    local file="${DATA_DIR}/state/last-upgrade.json"
+    if install -d -m 0750 -o root -g "${SERVICE_GROUP}" "${DATA_DIR}/state" &&
+       printf '{"from":"%s","to":"%s","result":"%s","dataplane_restarted":%s,"terminal_restarted":%s,"schema_before":%s,"database_restored":%s,"failed_database":"%s","finished_at":"%s"}\n' \
+           "$(basename -- "$2")" "${VERSION}" "$1" "${RESTART_DATAPLANE}" "${RESTART_TERMINAL}" "${PRE_SCHEMA:-null}" "${DB_RESTORED}" "${FAILED_DATABASE}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"${file}.tmp" &&
+       chown "root:${SERVICE_GROUP}" "${file}.tmp" && chmod 0640 "${file}.tmp" && mv -f -- "${file}.tmp" "${file}"; then
+        return 0
+    fi
+    warn "could not write ${file}"
+}
+
 install_or_upgrade() {
     require_root; load_os_release; check_platform
     adopt_legacy_installation
@@ -491,30 +564,38 @@ install_or_upgrade() {
     save_previous_units
     if [[ -n "${BINARY_SOURCE}${MIHOMO_SOURCE}${WEB_SOURCE}" || "${VERSION}" == "dev" ]]; then prepare_local_stage "${stage}"; else prepare_release_stage "${stage}"; fi
     validate_stage "${stage}"
+    precheck_migration "${stage}"
     [[ ! -L "${INSTALL_ROOT}/current" ]] || old_target="$(readlink -f "${INSTALL_ROOT}/current" || true)"
     plan_restarts "${old_target}" "${stage}"
     install_version "${stage}"
     switch_current "${INSTALL_ROOT}/versions/${VERSION}"
     if [[ "${START_SERVICES}" == "false" ]]; then systemctl daemon-reload; log "installed ${VERSION}; service start skipped"; return; fi
-    if ! restart_services; then
+    # Rolling back is only meaningful when there is a *different* version to
+    # fall back to. When old_target is the version just installed (a first
+    # install, or a re-run of the same tag), "restoring" it re-runs the
+    # identical failing start and prints a recovery message that cannot come
+    # true -- which is how a port conflict gets reported as an upgrade problem.
+    # The observation window is only worth waiting for when it can roll back.
+    local fallback="false"
+    if [[ -n "${old_target}" && -d "${old_target}" && "${old_target}" != "${INSTALL_ROOT}/versions/${VERSION}" ]]; then fallback="true"; fi
+    if ! restart_services || { [[ "${fallback}" == "true" ]] && ! observe_upgrade; }; then
         systemctl status "${DATAPLANE_SERVICE}" "${TERMINAL_SERVICE}" "${CONTROL_SERVICE}" --no-pager || true
         diagnose_control_plane_failure
-        # Rolling back is only meaningful when there is a *different* version to
-        # fall back to. When old_target is the version just installed (a first
-        # install, or a re-run of the same tag), "restoring" it re-runs the
-        # identical failing start and prints a recovery message that cannot come
-        # true -- which is how a port conflict gets reported as an upgrade problem.
-        if [[ -n "${old_target}" && -d "${old_target}" && "${old_target}" != "${INSTALL_ROOT}/versions/${VERSION}" ]]; then
+        if [[ "${fallback}" == "true" ]]; then
             warn "upgrade failed; restoring ${old_target}"
             switch_current "${old_target}"
             restore_previous_units
+            rollback_database "${old_target}"
             restart_services || warn "previous version did not recover automatically"
+            write_upgrade_record rolled_back "${old_target}"
         else
             warn "no earlier version to fall back to; the installed ${VERSION} is left in place"
+            write_upgrade_record failed "${old_target}"
         fi
         fail "installation failed readiness checks"
     fi
     printf '%s\n' "${VERSION}" >"${INSTALL_ROOT}/CURRENT_VERSION"
+    write_upgrade_record ok "${old_target}"
     log "${VERSION} is ready; future updates: sudo hx-pxy-install upgrade"
 }
 
@@ -524,15 +605,11 @@ repair_installation() {
     [[ -x "${INSTALL_ROOT}/current/hx-pxyd" && -x "${INSTALL_ROOT}/current/mihomo" ]] || fail "current version is missing; run install"
     local source="${INSTALL_ROOT}/current"
     install_journal_policy "${source}"
-    if [[ -f "${source}/deploy/systemd/${CONTROL_SERVICE}" ]]; then
-        install -m 0644 "${source}/deploy/systemd/${CONTROL_SERVICE}" "${UNIT_DIR}/${CONTROL_SERVICE}"
-        install -m 0644 "${source}/deploy/systemd/${DATAPLANE_SERVICE}" "${UNIT_DIR}/${DATAPLANE_SERVICE}"
-        install -m 0644 "${source}/deploy/systemd/${TERMINAL_SERVICE}" "${UNIT_DIR}/${TERMINAL_SERVICE}"
-    else
-        install -m 0644 "${SCRIPT_DIR}/deploy/systemd/${CONTROL_SERVICE}" "${UNIT_DIR}/${CONTROL_SERVICE}"
-        install -m 0644 "${SCRIPT_DIR}/deploy/systemd/${DATAPLANE_SERVICE}" "${UNIT_DIR}/${DATAPLANE_SERVICE}"
-        install -m 0644 "${SCRIPT_DIR}/deploy/systemd/${TERMINAL_SERVICE}" "${UNIT_DIR}/${TERMINAL_SERVICE}"
-    fi
+    local units="${SCRIPT_DIR}/deploy/systemd" unit
+    [[ ! -f "${source}/deploy/systemd/${CONTROL_SERVICE}" ]] || units="${source}/deploy/systemd"
+    for unit in "${CONTROL_SERVICE}" "${DATAPLANE_SERVICE}" "${TERMINAL_SERVICE}"; do
+        install -m 0644 "${units}/${unit}" "${UNIT_DIR}/${unit}"
+    done
     "${source}/mihomo" -t -d "${DATA_DIR}/runtime" -f "${DATA_DIR}/runtime/active.yaml" >/dev/null
     [[ "${START_SERVICES}" == "false" ]] || restart_services || fail "services did not recover after repair"
     log "installation repaired"
