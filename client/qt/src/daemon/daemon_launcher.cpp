@@ -433,32 +433,4 @@ void DaemonLauncher::stopIfManaged() {
     }
 }
 
-void DaemonLauncher::enableTun() {
-    if (!m_plan.managed() || m_tunBusy) return;
-    m_tunBusy = true;
-    emit changed();
-    const QString mihomo = QDir(m_plan.binDir).filePath(QStringLiteral("mihomo"));
-    // hx-pxyd needs CAP_NET_ADMIN for the TUN bypass ip rules; one setcap, one prompt, both files
-    const QString daemon = QDir(m_plan.binDir).filePath(QStringLiteral("hx-pxyd"));
-    runInWorker(
-        [this, mihomo, daemon]() -> QString {
-            QString out;
-            const int rc = m_runner->run(QStringLiteral("pkexec"),
-                                         {QStringLiteral("setcap"), QStringLiteral("cap_net_admin,cap_net_bind_service=+ep"), mihomo,
-                                          QStringLiteral("cap_net_admin=+ep"), daemon},
-                                         180000, &out);
-            if (rc != 0)
-                return rc == 126 ? QStringLiteral("已取消授权")
-                                 : QStringLiteral("pkexec setcap 失败 (%1): %2").arg(rc).arg(out.trimmed().left(300));
-            // mihomo only gains the capability when it is exec'd again
-            requestDataPlaneStop();
-            return launchBlocking(true, true);
-        },
-        [this](const QString &error) {
-            m_tunBusy = false;
-            emit changed();
-            emit tunSetupFinished(error.isEmpty(), error.isEmpty() ? QStringLiteral("已授予 TUN 权限, 守护进程已重启") : error);
-        });
-}
-
 } // namespace hxpxy::daemon

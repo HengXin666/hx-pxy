@@ -20,6 +20,7 @@ public:
     bool active = false;      // is-active, flips true on restart
     bool defaultFree = true;  // canListen(127.0.0.1:19090)
     int pkexecCode = 0;
+    bool mihomoCapable = false; // hasNetAdminCapability(.../mihomo)
     QString listen;           // HX_PXY_LISTEN of the daemon this fake "started" (unit restart or detached)
     QList<QPair<QString, QString>> detachedEnv;
     QString detachedProgram, detachedWorkdir;
@@ -54,6 +55,7 @@ public:
         *pid = 4242424;
         return true;
     }
+    bool hasNetAdminCapability(const QString &path) override { return path.endsWith("/mihomo") && mihomoCapable; }
     bool canListen(const QString &hostPort) override {
         return hostPort != QLatin1String(kDefaultListen) || defaultFree;
     }

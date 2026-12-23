@@ -330,6 +330,29 @@ private slots:
         QVERIFY(!runner.saw("restart"));
     }
 
+    // #109 2.5: only hx-pxyd lost CAP_NET_ADMIN (an update replaced its copy): setcap it alone, restart hx-pxyd only,
+    // no stop marker, so Mihomo and its connections stay.
+    void enableTunDaemonOnlyKeepsMihomo() {
+        FakeRunner runner;
+        FakeProbes probes{Backend::None, Backend::None, &runner};
+        DaemonLauncher l(inputs(), &runner, probes.prober());
+        QSignalSpy ready(&l, &DaemonLauncher::ready);
+        l.start();
+        QTRY_COMPARE(ready.size(), 1);
+        runner.log.clear();
+        runner.mihomoCapable = true;
+        QSignalSpy expected(&l, &DaemonLauncher::restartExpected);
+        QSignalSpy done(&l, &DaemonLauncher::tunSetupFinished);
+        l.enableTun();
+        QTRY_COMPARE(done.size(), 1);
+        QVERIFY(done.value(0).value(0).toBool());
+        QVERIFY(runner.saw("pkexec setcap cap_net_admin=+ep " + m_tmp.filePath("data/hx-pxy-client/bin/hx-pxyd")));
+        QVERIFY(!runner.saw("/bin/mihomo"));
+        QVERIFY(runner.saw("systemctl --user restart"));
+        QVERIFY(!QFile::exists(stopMarkerPath(l.plan())));
+        QCOMPARE(expected.size(), 1);
+    }
+
     // Regression 2026-12-19: the legacy /api/v1/client/status probe (401 = client) only runs on the bundled
     // port; any other port without `features` is a Server, so an old 19090 server no longer hijacks the app.
     void defaultProberOldServerIsNotClient() {

@@ -88,7 +88,7 @@ add_library(hxpxy_core STATIC
     src/tray/tun_cap_notice.cpp src/tray/tun_cap_notice.h
     src/desktop/plasmoid_installer.cpp src/desktop/plasmoid_installer.h
     src/daemon/launch_plan.cpp src/daemon/launch_plan.h
-    src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h
+    src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h src/daemon/daemon_tun.cpp
 )
 target_include_directories(hxpxy_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hxpxy_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::WebSockets)
