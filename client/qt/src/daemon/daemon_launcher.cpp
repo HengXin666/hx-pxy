@@ -151,19 +151,31 @@ Prober DaemonLauncher::defaultProber() {
                 nam->deleteLater();
                 return done(Backend::None);
             }
-            QNetworkReply *info = nam->get(request(QStringLiteral("/api/v1/system/info")));
-            QObject::connect(info, &QNetworkReply::finished, context, [=] {
-                info->deleteLater();
-                const int code = info->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-                const std::optional<Probe> probe =
-                    code == 200 ? probeFromSystemInfo(info->readAll(), [](const QString &path) {
-                        return QFileInfo(path).isReadable();
-                    })
-                                : std::nullopt;
-                if (!probe) return legacy();
-                nam->deleteLater();
-                done(*probe);
-            });
+            // A daemon still initialising answers 503 `starting` (#108): it is the same daemon, so ask again
+            // shortly instead of judging it by the answer (a 503 would read as an older server profile).
+            auto askInfo = std::make_shared<std::function<void(int)>>();
+            *askInfo = [=](int triesLeft) {
+                QNetworkReply *info = nam->get(request(QStringLiteral("/api/v1/system/info")));
+                QObject::connect(info, &QNetworkReply::finished, context, [=] {
+                    info->deleteLater();
+                    const int code = info->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                    const QByteArray body = info->readAll();
+                    if (code == 503 && body.contains("\"starting\"") && triesLeft > 0) {
+                        QTimer::singleShot(250, context, [askInfo, triesLeft] { (*askInfo)(triesLeft - 1); });
+                        return;
+                    }
+                    const std::optional<Probe> probe =
+                        code == 200 ? probeFromSystemInfo(body, [](const QString &path) {
+                            return QFileInfo(path).isReadable();
+                        })
+                                    : std::nullopt;
+                    *askInfo = nullptr; // break the self-reference
+                    if (!probe) return legacy();
+                    nam->deleteLater();
+                    done(*probe);
+                });
+            };
+            (*askInfo)(40); // up to ~10 s of starting
         });
     };
 }
