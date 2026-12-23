@@ -9,6 +9,7 @@ Decision-ID: invisible-daemon-restart
 - `internal/api/shutdown.go`
 - `cmd/hx-pxyd/main.go`
 - `internal/clientprofile/service_runtime.go`
+- `client/qt/src/daemon/launch_plan.cpp`
 
 ## Problem
 
@@ -18,6 +19,8 @@ Decision-ID: invisible-daemon-restart
   Qt 客户端始终开着一条流, 所以每次退出 `shutdownHTTP` 都等满 15 s, 之后才跑 `client.stop` 等 defer。实测 15.0 s。
 - `clientProfile.stop` 每次正常退出都按恢复记录关掉系统代理, 新进程 `Startup` 再打开: 一次重启, 桌面代理闪断一次,
   而 Mihomo 根本没停, mixed 端口一直可用。
+- 新进程 `net.Listen` 后要等全部初始化完成才 `Serve`, 期间的连接卡在 backlog 没有回应, 客户端 1.5 s 探测超时;
+  `systemctl --user restart` 返回时 API 也还不可用。
 
 ## Decision
 
@@ -29,6 +32,12 @@ Decision-ID: invisible-daemon-restart
 - 系统代理跟随 Mihomo 的去留: `clientprofile.WithStopOnExitMarker` 指向数据面的同一个停止标记, `Shutdown` 只在
   标记存在时 `Disable`。`client.stop` 的 defer 排在 `mihomoManager.Close` 之前执行, 所以读到标记时它还没被删。
   崩溃与 kill 的兜底 (`Startup`, `FollowDataPlane`) 不变。
+- 启动期间先回答: `managementServer` 在 Listen 之后立即 Serve, handler 是一个 `atomic.Pointer`, 先指向最小 mux
+  (`/health/live` 200, `/health/ready` 503 `starting`, 其他 503 `starting` 加 `Retry-After: 1`), 初始化完成后换成
+  `apiServer.Handler()`。Serve goroutine 归 `managementServer`, 正常退出走 `shutdown`, 初始化失败的提前返回走 defer
+  的 `close` (2 s 上限)。换完 handler 后若有 `NOTIFY_SOCKET` 就发 `READY=1` (`notify.go`, unixgram, 支持 `@` 抽象
+  socket, 无新依赖); 变量在启动时取走, Mihomo, ssh, 终端不继承。Qt 写的客户端单元改为 `Type=notify`: 单元只运行同一
+  AppImage 复制进来的 hx-pxyd (先复制, 复制失败不写单元), 它在 API 可用后总会通知, 初始化失败则退出。
 
 ## Alternatives considered
 
@@ -39,6 +48,9 @@ Decision-ID: invisible-daemon-restart
 - **系统代理在重启时也关, 只是更快地重新打开。** 最强理由: 退出总是还原, 状态最保守。否决: 仍然闪断, 而且关掉的
   那一刻 Mihomo 明明还在服务; 真正需要还原的场景 (托盘退出, 注销, 关机) 都会写停止标记。
 
+- **systemd socket activation (`.socket` 单元, `LISTEN_FDS`)。** 最强理由: 重启间隙连接在内核排队, 连拒绝都没有。
+  否决为这一步: 多一个单元要写与升级, detached 模式与 run.sh 用不上; 最小 mux 已经让间隙只剩进程替换的毫秒级。
+
 ## Consequences
 
 客户端看到 `restarting` 就能进入「重连中」(CLIENT_API §4), 不认识它的旧客户端照旧当作断线。新增长流要么走
@@ -47,3 +59,7 @@ Decision-ID: invisible-daemon-restart
 
 没有停止标记的 `systemctl --user stop` 会把系统代理留给仍在运行的 Mihomo; 若之后 Mihomo 也没了, 下次启动的
 `Startup` 或 `FollowDataPlane` 还原。
+
+`Type=notify` 下 `systemctl --user restart` 要等初始化完成才返回, Qt 给它 30 s; 初始化 (启动 context 30 s) 很少接近,
+超时时 Qt 报错但守护进程照常起来。启动期间 Qt 现有的探测在 19090 上会把 503 的 `system/info` 当作服务端形态,
+与以前探测超时得到的决定相同 (退到 19390), 需要 Qt 把 `starting` 认作自己的守护进程。

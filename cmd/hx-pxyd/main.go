@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -139,11 +138,15 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	defer instanceLock.Close()
+	notifySocket := takeNotifySocket()
 	managementListener, err := net.Listen("tcp", cfg.ListenAddress)
 	if err != nil {
 		return fmt.Errorf("listen on management API address %s: %w", cfg.ListenAddress, err)
 	}
-	defer managementListener.Close()
+	// Answer at once: 503 `starting` until the full API is swapped in below,
+	// instead of leaving callers in the listen backlog during initialization.
+	management := startManagementServer(managementListener, logger)
+	defer management.close()
 
 	startupContext, cancelStartup := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancelStartup()
@@ -552,18 +555,9 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
-	httpServer := &http.Server{
-		Addr:              cfg.ListenAddress,
-		Handler:           apiServer.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      5 * time.Minute,
-		IdleTimeout:       90 * time.Second,
-		MaxHeaderBytes:    32 << 10,
-	}
 	// Shutdown does not cancel request contexts: without this every open
 	// event stream (the Qt client always has one) held it for the full 15 s.
-	httpServer.RegisterOnShutdown(apiServer.BeginShutdown)
+	management.server.RegisterOnShutdown(apiServer.BeginShutdown)
 
 	// 日志保留 (2026-10-14 用户要求): 只保留产品自己写的日志 30 天, 过期自动清理。
 	// 范围 = data 目录下的 mihomo.log* 轮转日志 + HOME 下陈旧的短运行时实例目录;
@@ -610,21 +604,18 @@ func run(logger *slog.Logger) error {
 		entryService.Start(ctx)
 	}
 
-	serverErrors := make(chan error, 1)
-	go func() {
-		logger.Info(
-			"management API listening",
-			"address", cfg.ListenAddress,
-			"version", version,
-			"database_schema", databaseStatus.SchemaVersion,
-			"database_journal", databaseStatus.JournalMode,
-		)
-		if err := httpServer.Serve(managementListener); !errors.Is(err, http.ErrServerClosed) {
-			serverErrors <- err
-			return
-		}
-		serverErrors <- nil
-	}()
+	management.ready(apiServer.Handler())
+	logger.Info(
+		"management API listening",
+		"address", cfg.ListenAddress,
+		"version", version,
+		"database_schema", databaseStatus.SchemaVersion,
+		"database_journal", databaseStatus.JournalMode,
+	)
+	// Type=notify units: `systemctl restart` returns once the API is up.
+	if err := sdNotify(notifySocket, "READY=1"); err != nil {
+		logger.Warn("sd_notify READY failed", "error", err)
+	}
 
 	// 6 个 scheduler/service 后台任务 + 日志保留清理 + Docker 入口网桥观察 + 出口网卡跟随
 	// + TUN 绕过路由 = 10; 客户端形态再加订阅自动更新与端口映射看护。
@@ -682,18 +673,16 @@ func run(logger *slog.Logger) error {
 		return joined
 	}
 
+	// 15 s is a ceiling for ordinary requests in flight; streams end at once
+	// (BeginShutdown). Serve's own result is joined in.
 	shutdownHTTP := func() error {
 		apiServer.SetReady(false)
-		shutdownContext, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		if err := httpServer.Shutdown(shutdownContext); err != nil {
-			return fmt.Errorf("shutdown HTTP server: %w", err)
-		}
-		return nil
+		return management.shutdown(15 * time.Second)
 	}
 
 	select {
-	case serverErr := <-serverErrors:
+	case serverErr := <-management.errors:
+		management.served()
 		stop()
 		if serverErr != nil {
 			logger.Error("management API exited unexpectedly", "error", serverErr)
@@ -709,13 +698,11 @@ func run(logger *slog.Logger) error {
 		}
 		stop()
 		shutdownErr := shutdownHTTP()
-		serverErr := <-serverErrors
-		return errors.Join(firstBackgroundErr, drainBackground(1), shutdownErr, serverErr)
+		return errors.Join(firstBackgroundErr, drainBackground(1), shutdownErr)
 	case <-ctx.Done():
 		logger.Info("shutdown requested")
 		shutdownErr := shutdownHTTP()
-		serverErr := <-serverErrors
-		return errors.Join(shutdownErr, serverErr, drainBackground(0))
+		return errors.Join(shutdownErr, drainBackground(0))
 	}
 }
 

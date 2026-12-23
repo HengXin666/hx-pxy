@@ -18,6 +18,10 @@
 - 错误体统一 `{"error":{"code":"<slug>","message":"<人读>"}}`, 前端只看 `code`
 - `GET /health/ready` (免鉴权): 200 `{"status":"ready"}`; 未就绪 503 `{"status":"not_ready"}`, 数据面有东西要跑 (状态不是
   `idle`) 却没在跑时 503 `{"status":"not_ready","reason":"dataplane_not_running"}` (R13); `/health/live` 不看数据面
+- 启动期间 (监听已绑定, 初始化未完成, #108): `/health/live` 200 `{"status":"live"}`, `/health/ready` 503
+  `{"status":"not_ready","reason":"starting"}`, 其他任何路径 503 `{"error":{"code":"starting",…}}`; 两个 503 都带
+  `Retry-After: 1`。客户端应把 `starting` 当作「守护进程在, 稍后重试」, 不当作服务端形态或不可用。初始化完成后换成
+  完整 API; systemd 以 `NOTIFY_SOCKET` 运行时, 此刻发 `READY=1`
 
 ### 1.1 发现: `GET /api/v1/system/info`
 
@@ -385,7 +389,7 @@ ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记
 前端收到 `state` 时用 `revision` 判断本地缓存是否过期; 收到 `groups` 直接替换。
 
 收到 `restarting` 表示守护进程正在退出, 通常是重启 (更新, `systemctl restart`)。客户端应进入「重连中」而不是
-「断开」, 保留最后一次 state, 按短的固定间隔重连。服务端不再等这条流自己结束, 所以重启不会被开着的事件流
+「断开」, 保留最后一次 state, 按短的固定间隔重连 (新进程初始化期间答 503 `starting`, 见 §1)。服务端不再等这条流自己结束, 所以重启不会被开着的事件流
 拖住。不认识这个事件的旧客户端照常把流结束当作断线处理。
 
 ### 4.1 全局事件流 `GET /api/v1/events`

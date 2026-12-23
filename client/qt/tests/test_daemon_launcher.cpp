@@ -200,6 +200,7 @@ private slots:
         QVERIFY(unit.contains("Environment=\"HX_PXY_LISTEN=127.0.0.1:19090\"\n"));
         QVERIFY(unit.contains("WorkingDirectory=/home/h x/.data/hx-pxy-client\n"));
         QVERIFY(unit.contains("Restart=on-failure"));
+        QVERIFY(unit.contains("Type=notify\n"));
         // a restart or stop signals hx-pxyd only; Mihomo keeps its connections until hx-pxyd stops it
         QVERIFY(unit.contains("KillMode=process\n"));
         QCOMPARE(stopMarkerPath(p), QString("/home/h x/.data/hx-pxy-client/dataplane.stop-on-exit"));

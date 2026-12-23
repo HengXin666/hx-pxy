@@ -76,7 +76,8 @@ Web 控制台 ──────┤                                             
   按记录还原, 普通重启不动它 (Mihomo 还在服务); 进程被杀或断电后, 下次启动先按记录还原再继续, 网络不会停在"代理已关但系统仍指向它"的状态。
 - **退出方式**: 托盘「退出」是唯一的退出: 还原系统代理与 TUN, 写停止标记 `dataplane.stop-on-exit` 后停守护进程,
   它连数据面一起停。关窗口只是藏到托盘, 守护进程与其他服务的接入不断; 注销 / 关机等同「退出」。见 §14。
-- **更新不断线**: 客户端 (AppImage) 更新只重启 hx-pxyd (单元 `KillMode=process`), 新 hx-pxyd 接管在跑的 Mihomo,
+- **更新不断线**: 客户端 (AppImage) 更新只重启 hx-pxyd (单元 `KillMode=process`, `Type=notify`: hx-pxyd 的 API 可用后
+  才发 `READY=1`, `systemctl --user restart` 返回即可用), 新 hx-pxyd 接管在跑的 Mihomo,
   TUN 与连接都在; Mihomo 二进制变了则等连接排空 (默认最多 10 分钟) 再换。见 `docs/RELIABILITY.md` §14.3。
 - **开机自启**: 客户端默认登录时启动 (XDG autostart, 只进托盘), 由它拉起自己的 systemd 用户服务; 网络未就绪时延迟启动数据面,
   而不是启动失败。见 §14。

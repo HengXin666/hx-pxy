@@ -61,7 +61,7 @@ BOOT
 - [ ] 数据库迁移失败时服务进入 `FAILED`，不得继续运行旧二进制写新结构。
 - [ ] 当前 runtime 配置缺失但数据库状态完整时，重新编译并校验。
 - [ ] 数据库不可用但当前数据面健康时，控制面不得破坏数据面。
-- [ ] API 的 `/health/live` 可在初始化早期返回。
+- [x] API 的 `/health/live` 可在初始化早期返回: 绑定监听后立即服务最小 mux (`/health/ready` 与其他路径 503 `starting`), 初始化完成再换完整 API (#108, §14.4)。
 - [ ] `/health/ready` 只有数据库、配置和数据面协调完成后返回成功。
 - [ ] 后台任务启动时添加随机抖动，避免重启后同时刷新和测速全部节点。
 
@@ -658,6 +658,12 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
 - 重启不碰系统代理: `clientprofile.Service.Shutdown` 只在停止标记 `dataplane.stop-on-exit` 存在时还原系统代理,
   与 Mihomo 的去留一致 (没有标记时 Mihomo 继续服务 mixed 端口, 代理仍然有效)。崩溃或 kill 不经过这里, 照旧由
   `Startup` (开关为关时按恢复记录还原) 与 `FollowDataPlane` (没有数据面在服务时还原) 兜底。
+- 启动期间也有回答: `net.Listen` 之后立即 Serve 一个最小 mux (`/health/live` 200, `/health/ready` 503
+  `{"status":"not_ready","reason":"starting"}`, 其他 503 `starting` 加 `Retry-After: 1`), 初始化完成后原子换成完整
+  handler。以前连接在 backlog 里没有回应, 客户端 1.5 s 探测超时。之后若设了 `NOTIFY_SOCKET`, 发 `sd_notify READY=1`
+  (标准库实现, 无新依赖; 启动时从环境里取走, 子进程不继承)。客户端 systemd 用户单元为 `Type=notify`, 所以
+  `systemctl --user restart` 返回时 API 已可用; 初始化失败的进程照旧退出, 由 `Restart=on-failure` 处理。服务端
+  `hx-pxy.service` 仍是 `Type=simple` (通知被忽略)。
 
 ---
 
