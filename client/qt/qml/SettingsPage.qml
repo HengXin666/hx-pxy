@@ -24,7 +24,8 @@ Page {
 
     title: "设置"
     subtitle: "客户端自己的偏好: 连接哪个守护进程, 测速参数, TUN 授权, 外观与托盘; 代理怎么走不在这里改\n"
-              + "v" + appVersion + " · " + (backend.connected ? "已连接 " + hostText : "未连接")
+              + "客户端 v" + appVersion + " · " + (backend.connected ? "已连接 " + hostText : "未连接")
+              + (backend.daemonVersion.length > 0 ? " · 后台 hx-pxyd " + backend.daemonVersion : "")
     maxContentWidth: 880
 
     // screenshot settings-agent: bring 接入 Agent into view
@@ -87,6 +88,12 @@ Page {
                 visible: daemon.ownership !== "none"
                 text: daemon.ownershipText
                 tone: daemon.ownership === "managed" ? "info" : "warning"
+            }
+            // the daemon's own version (system/info, #111): it can differ from the client's
+            Badge {
+                visible: backend.daemonVersion.length > 0
+                text: "hx-pxyd " + backend.daemonVersion
+                tone: backend.schemaNewer ? "warning" : "neutral"
             }
             Text {
                 Layout.fillWidth: true

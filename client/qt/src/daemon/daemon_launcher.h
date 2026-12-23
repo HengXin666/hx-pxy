@@ -23,6 +23,8 @@ public:
                                const QString &workdir, const QString &logFile, qint64 *pid);
     // Whether "host:port" can be bound right now (bind and release at once; no service is started).
     virtual bool canListen(const QString &hostPort);
+    // Whether the file's capability xattr (getcap) permits CAP_NET_ADMIN (daemon_tun.cpp).
+    virtual bool hasNetAdminCapability(const QString &path);
 };
 
 // Probe of one base URL; calls done(result) on the GUI thread.
@@ -66,8 +68,8 @@ public:
 
     // 退出: stop the bundled daemon and its Mihomo when they are ours (managed). Blocking, bounded.
     void stopIfManaged();
-    // One time, on request: pkexec setcap on the data-dir mihomo, then restart the daemon and its Mihomo so mihomo
-    // re-execs with the capability.
+    // One time, on request (daemon_tun.cpp): pkexec setcap, then restart hx-pxyd. Mihomo is restarted too only when
+    // it lacks CAP_NET_ADMIN itself (it gains it only when exec'd again); otherwise it keeps every connection.
     Q_INVOKABLE void enableTun();
     // The banner's 立即重试 while the daemon is ours: start the unit again when it is not running (refreshing the
     // copies and the unit file), wait for it, then emit ensured. A running, unchanged daemon is left alone.
@@ -80,12 +82,15 @@ signals:
     void tunSetupFinished(bool ok, const QString &message);
     // After ensureRunning(); Backend should reconnect.
     void ensured(bool ok, const QString &message);
+    // The launcher is about to restart the daemon it manages while the UI is connected (emitted from a worker
+    // thread; receivers in the GUI thread get it queued): the stream's drop that follows is expected.
+    void restartExpected();
 
 private:
     void decideAndRun(const Probes &probes);
     // Worker thread: refresh the stable copies, then start the daemon unless it already runs unchanged.
-    // Returns an error message; empty on success.
-    QString launchBlocking(bool alreadyRunning, bool forceRestart);
+    // Returns an error message; empty on success. *restarted (optional) is set when it (re)started the daemon.
+    QString launchBlocking(bool alreadyRunning, bool forceRestart, bool *restarted = nullptr);
     void runInWorker(std::function<QString()> work, std::function<void(const QString &error)> then);
     // Copies src to dst atomically when the content differs; true when it changed dst.
     static bool refreshCopy(const QString &src, const QString &dst, QString *error);

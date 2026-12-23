@@ -62,7 +62,7 @@ cmake --build build/qt
 409, 增强文本含 `INVALID` 时 422, 令牌鉴权。
 
 ```sh
-go run ./client/qt/mock -addr 127.0.0.1:19190 -token-file /tmp/hx-pxy-mock/client-token &
+go run ./client/qt/mock -addr 127.0.0.1:19190 -token-file /tmp/hx-pxy-mock/client-token &   # -version client-v9.9.9 / -schema-newer: 版本横幅
 HX_PXY_URL=http://127.0.0.1:19190 HX_PXY_CLIENT_TOKEN_FILE=/tmp/hx-pxy-mock/client-token ./build/qt/hx-pxy-client
 ```
 
@@ -95,7 +95,10 @@ HXPXY_MOCK_URL=http://127.0.0.1:19190 HXPXY_MOCK_TOKEN_FILE=/tmp/hx-pxy-mock/cli
 | `connection_model` | diff 只发 删除区间 + 一次 dataChanged + 追加, 不 reset; 持久索引跟随; 排序筛选代理; 2000 行 × 20 tick 的耗时 |
 | `tray_icon` | 各尺寸非空, 文字不出界, 深浅面板的明暗, HiDPI, 速率格式 |
 | `models_misc` | 代理组原地更新, 日志环形缓冲与批量, 配置角色, 流量窗口, autostart 条目 |
-| `daemon_launcher` | 选后端 (地址覆盖不启动, 服务端形态不误用), 启动环境与 systemd 单元, systemd / 脱离进程两条路径, 退出时停止, pkexec setcap |
+| `daemon_launcher` | 选后端 (地址覆盖不启动, 服务端形态不误用), 启动环境与 systemd 单元, systemd / 脱离进程两条路径, 退出时停止, pkexec setcap (Mihomo 已有能力时只授权并重启 hx-pxyd), bundle 变了重启后等就绪才 ready, 按版本不降级 (replaceRule, schema_newer 不替换) |
+| `handover` | 交接文件 (页面, 隐藏, 窗口, 远程目标) 往返, 只读一次, 过期与损坏作废, 自更新重启保留 `--hidden` 去掉 `--page` |
+| `single_instance` | 单实例协议 v2: 新 build 接管, 同 build 只拉起, 旧版不替换新版, `--replace`; 真实 local socket 上的握手, v1 对端 (不回复) 与 SO_PEERCRED |
+| `soft_restart` | 守护进程发 `restarting` 后保留状态, 250 ms 快速重连; 8 秒仍未回来才清空 |
 | `autostart_default` | 登录时启动默认开启只做一次, 设置页关掉后重启仍关 |
 | `window_close` | 关窗口: 有托盘藏到托盘 (第一次带通知, 记在设置里), 没托盘等于退出 |
 | `daemon_ownership` | 客户端托管 (#87): 19090 空闲时占用它, 从 19390 迁回, 被占用才退到 19390, 托管 / 外部实例的标注, 横幅重试重新拉起单元, 单元的 ExecStop 只在注销 / 关机时写停止标记, `$` 与 `%` 的转义 |

@@ -16,6 +16,7 @@
 #include "models/group_model.h"
 #include "models/traffic_history.h"
 #include "tray/tray_icon_renderer.h"
+#include "hxpxy_version.h"
 
 namespace {
 constexpr int kPollMs = 250;
@@ -179,6 +180,9 @@ void ScreenshotRunner::prepareExtra(const QString &name) {
         }
         if (biggest >= 0) groups->setExpanded(groups->index(biggest).data(GroupModel::NameRole).toString(), true);
     }
+    // overview-restarting (only when asked for by --screenshot-pages): the soft disconnect of an expected restart
+    if (name == QLatin1String("overview-restarting"))
+        m_backend->expectRestart(QStringLiteral("后台正在切换到 v%1…").arg(QStringLiteral(HXPXY_VERSION)));
     // the overview's speed chart pins its tooltip for overview-hover and releases it for every other shot
     if (QQuickItem *overview = findPage(m_window->contentItem(), "OverviewPage"))
         QMetaObject::invokeMethod(overview, "demoHover", Q_ARG(QVariant, name == QLatin1String("overview-hover")));

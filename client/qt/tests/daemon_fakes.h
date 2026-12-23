@@ -20,6 +20,7 @@ public:
     bool active = false;      // is-active, flips true on restart
     bool defaultFree = true;  // canListen(127.0.0.1:19090)
     int pkexecCode = 0;
+    bool mihomoCapable = false; // hasNetAdminCapability(.../mihomo)
     QString listen;           // HX_PXY_LISTEN of the daemon this fake "started" (unit restart or detached)
     QList<QPair<QString, QString>> detachedEnv;
     QString detachedProgram, detachedWorkdir;
@@ -54,6 +55,7 @@ public:
         *pid = 4242424;
         return true;
     }
+    bool hasNetAdminCapability(const QString &path) override { return path.endsWith("/mihomo") && mihomoCapable; }
     bool canListen(const QString &hostPort) override {
         return hostPort != QLatin1String(kDefaultListen) || defaultFree;
     }
@@ -75,12 +77,19 @@ struct FakeProbes {
     Backend atBundled = Backend::None;
     FakeRunner *runner = nullptr;
     QString defaultToken; // readable token file advertised on 19090
+    QString defaultVersion; // system/info version on 19090
+    bool defaultSchemaNewer = false;
     int calls = 0;
     Prober prober() {
         return [this](const QString &url, QObject *, std::function<void(Probe)> done) {
             ++calls;
             if (runner && url == runner->startedUrl()) return done(Probe(Backend::Client));
-            if (url == QLatin1String(kDefaultUrl)) return done(Probe(atDefault, defaultToken, !defaultToken.isEmpty()));
+            if (url == QLatin1String(kDefaultUrl)) {
+                Probe p(atDefault, defaultToken, !defaultToken.isEmpty());
+                p.version = defaultVersion;
+                p.schemaNewer = defaultSchemaNewer;
+                return done(p);
+            }
             done(atBundled);
         };
     }

@@ -257,6 +257,98 @@ private slots:
         QVERIFY(!again.saw("daemon-reload"));
     }
 
+    // #109 2.3: our daemon runs, but the bundle changed: the restart is only ready once the new daemon answers.
+    void bundleChangeRestartWaitsHealthy() {
+        FakeRunner runner;
+        runner.active = true;
+        const QString token = m_tmp.filePath("data/hx-pxy-client/client-token");
+        int afterRestart = 0;
+        Prober prober = [&](const QString &url, QObject *, std::function<void(Probe)> done) {
+            if (!runner.saw("restart")) {
+                if (url == QLatin1String(kDefaultUrl)) return done(Probe(Backend::Client, token, true));
+                return done(Probe(Backend::None));
+            }
+            // the restart gap: twice nothing answers, then the new daemon does
+            done(++afterRestart <= 2 ? Probe(Backend::None) : Probe(Backend::Client, token, true));
+        };
+        DaemonLauncher l(inputs(), &runner, prober);
+        QSignalSpy ready(&l, &DaemonLauncher::ready);
+        l.start();
+        QTRY_VERIFY(runner.saw("systemctl --user restart"));
+        QCOMPARE(l.plan().action, Action::UseBundled);
+        QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 5000);
+        QCOMPARE(afterRestart, 3);
+        QCOMPARE(l.state(), QString("ready"));
+    }
+
+    // #111: the bundle replaces our daemon only when it is not older; a newer daemon, or one whose database is
+    // newer, is kept as it is. Unknown versions (dev builds, older daemons) keep the sha rule.
+    void replaceRuleByVersion() {
+        QCOMPARE(replaceRule("0.3.16", "client-v0.3.15", false), Replace::Allowed);
+        QCOMPARE(replaceRule("0.3.16", "client-v0.3.16", false), Replace::Allowed); // same: the sha decides
+        QCOMPARE(replaceRule("0.3.15", "client-v0.3.16", false), Replace::KeepNewer);
+        QCOMPARE(replaceRule("0.3.9", "v0.3.10", false), Replace::KeepNewer);
+        QCOMPARE(replaceRule("0.3.16", "client-v0.3.15", true), Replace::KeepSchemaNewer);
+        QCOMPARE(replaceRule("0.3.16", "dev", false), Replace::Allowed);
+        QCOMPARE(replaceRule("0.3.16", "", false), Replace::Allowed);
+        QCOMPARE(normalizedVersion("client-v0.3.16"), QString("0.3.16"));
+        QVERIFY(isReleaseVersion("v1.2"));
+        QVERIFY(!isReleaseVersion("dev"));
+        const QByteArray info =
+            R"({"version":"client-v0.3.17","features":["client"],"schema":{"version":48,"supported":46},"client_token_file":"/d/t"})";
+        const auto p = probeFromSystemInfo(info, [](const QString &) { return true; });
+        QCOMPARE(p->version, QString("client-v0.3.17"));
+        QVERIFY(p->schemaNewer);
+    }
+
+    void newerDaemonIsNotDowngraded() {
+        // an earlier session (a newer AppImage) left copies and a running unit
+        FakeRunner first;
+        FakeProbes p1{Backend::None, Backend::None, &first};
+        DaemonLauncher l1(inputs(), &first, p1.prober());
+        QSignalSpy r1(&l1, &DaemonLauncher::ready);
+        l1.start();
+        QTRY_COMPARE(r1.size(), 1);
+        const QString copy = m_tmp.filePath("data/hx-pxy-client/bin/hx-pxyd");
+        QFile f(copy);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Append));
+        f.write("# newer build\n");
+        f.close();
+        const QByteArray newer = [&] {
+            QFile g(copy);
+            return g.open(QIODevice::ReadOnly) ? g.readAll() : QByteArray();
+        }();
+        QVERIFY(newer.endsWith("# newer build\n"));
+
+        Inputs in = inputs();
+        in.clientVersion = "0.3.15";
+        FakeRunner again;
+        again.active = true;
+        FakeProbes p2{Backend::Client, Backend::None, nullptr, m_tmp.filePath("data/hx-pxy-client/client-token")};
+        p2.defaultVersion = "client-v0.3.16";
+        DaemonLauncher l2(in, &again, p2.prober());
+        QSignalSpy r2(&l2, &DaemonLauncher::ready);
+        l2.start();
+        QTRY_COMPARE(r2.size(), 1);
+        QCOMPARE(l2.plan().action, Action::UseBundled);
+        QVERIFY(l2.plan().keepDaemon);
+        QVERIFY(l2.plan().reason.contains("client-v0.3.16"));
+        QVERIFY(!again.saw("restart"));
+        QFile g(copy);
+        QVERIFY(g.open(QIODevice::ReadOnly));
+        QCOMPARE(g.readAll(), newer); // the newer copy stays
+
+        // the same daemon reporting an older version is replaced as before (the copy differs from the bundle)
+        FakeRunner third;
+        third.active = true;
+        p2.defaultVersion = "client-v0.3.14";
+        DaemonLauncher l3(in, &third, p2.prober());
+        QSignalSpy r3(&l3, &DaemonLauncher::ready);
+        l3.start();
+        QTRY_VERIFY(third.saw("systemctl --user restart"));
+        QVERIFY(!l3.plan().keepDaemon);
+    }
+
     void noSystemdFallsBackToDetached() {
         FakeRunner runner;
         runner.systemd = false;
@@ -304,6 +396,29 @@ private slots:
         QTRY_COMPARE(done.size(), 2);
         QVERIFY(!done.value(1).value(0).toBool());
         QVERIFY(!runner.saw("restart"));
+    }
+
+    // #109 2.5: only hx-pxyd lost CAP_NET_ADMIN (an update replaced its copy): setcap it alone, restart hx-pxyd only,
+    // no stop marker, so Mihomo and its connections stay.
+    void enableTunDaemonOnlyKeepsMihomo() {
+        FakeRunner runner;
+        FakeProbes probes{Backend::None, Backend::None, &runner};
+        DaemonLauncher l(inputs(), &runner, probes.prober());
+        QSignalSpy ready(&l, &DaemonLauncher::ready);
+        l.start();
+        QTRY_COMPARE(ready.size(), 1);
+        runner.log.clear();
+        runner.mihomoCapable = true;
+        QSignalSpy expected(&l, &DaemonLauncher::restartExpected);
+        QSignalSpy done(&l, &DaemonLauncher::tunSetupFinished);
+        l.enableTun();
+        QTRY_COMPARE(done.size(), 1);
+        QVERIFY(done.value(0).value(0).toBool());
+        QVERIFY(runner.saw("pkexec setcap cap_net_admin=+ep " + m_tmp.filePath("data/hx-pxy-client/bin/hx-pxyd")));
+        QVERIFY(!runner.saw("/bin/mihomo"));
+        QVERIFY(runner.saw("systemctl --user restart"));
+        QVERIFY(!QFile::exists(stopMarkerPath(l.plan())));
+        QCOMPARE(expected.size(), 1);
     }
 
     // Regression 2026-12-19: the legacy /api/v1/client/status probe (401 = client) only runs on the bundled

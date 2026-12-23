@@ -55,6 +55,19 @@ Status Status::fromJson(const QJsonObject &o) {
     return s;
 }
 
+DaemonInfo DaemonInfo::fromJson(const QJsonObject &o) {
+    DaemonInfo d;
+    d.version = o.value("version").toString();
+    d.apiLevel = qMax(1, o.value("api_level").toInt(1));
+    d.features = strings(o.value("features"));
+    d.capabilities = strings(o.value("capabilities"));
+    const auto schema = o.value("schema").toObject();
+    d.schemaNewer = o.value("schema_newer").toBool() ||
+                    (schema.value("supported").toInt() > 0 && schema.value("version").toInt() > schema.value("supported").toInt());
+    d.valid = o.contains("application") || o.contains("version");
+    return d;
+}
+
 Profile Profile::fromJson(const QJsonObject &o) {
     Profile p;
     p.id = o.value("id").toString();

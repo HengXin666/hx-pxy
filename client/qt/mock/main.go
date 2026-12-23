@@ -95,6 +95,8 @@ type server struct {
 	target    int
 	subs      map[chan [2]string]map[string]bool
 	tunReason string
+	version   string     // system/info version (-version)
+	schemaNew bool       // system/info schema_newer (-schema-newer)
 	probe     sync.Mutex // one real latency / speed test at a time, like hx-pxyd
 	providers []obj
 	lastUp    int64
@@ -118,6 +120,8 @@ func main() {
 	tunReason := flag.String("tun-reason", "", "pretend the TUN is unavailable for this reason (no_capability)")
 	nconn := flag.Int("connections", 2000, "number of fake live connections")
 	poolSize := flag.Int("pool", 0, "add this many (mostly dead) scraped nodes, split over three pool sources (-pool 75000, the owner's inventory)")
+	version := flag.String("version", "mock", "system/info version (client-v9.9.9: a daemon newer than the client)")
+	schemaNewer := flag.Bool("schema-newer", false, "pretend the database is newer than the daemon (read-only safe mode)")
 	bigGroup := flag.Int("big-group", 0, "put a select group with this many members first (a scraped pool in the profile)")
 	flag.Parse()
 	b := make([]byte, 32)
@@ -129,6 +133,7 @@ func main() {
 		s.foreign = []string{"Meta"}
 	}
 	s.tunReason = *tunReason
+	s.version, s.schemaNew = *version, *schemaNewer
 	s.tokenFile = *tokenFile
 	_ = os.MkdirAll(filepath.Dir(*tokenFile), 0o700)
 	if err := os.WriteFile(*tokenFile, []byte(s.token+"\n"), 0o600); err != nil {

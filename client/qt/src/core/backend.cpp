@@ -47,7 +47,19 @@ Backend::Backend(AppSettings *settings, QObject *parent)
       m_diagnose(new Diagnose(m_api, this)),
       m_ruleGroups(new RuleGroupModel(this)),
       m_ruleProviders(new RuleProviderModel(this)),
-      m_ruleDebounce(new QTimer(this)) {
+      m_ruleDebounce(new QTimer(this)),
+      m_restartGrace(new QTimer(this)),
+      m_infoApi(new api::ApiClient(this)) {
+    m_infoApi->setPrefix(QStringLiteral("/api/v1"));
+    m_restartGrace->setSingleShot(true);
+    m_restartGrace->setInterval(kRestartGraceMs);
+    // the restart took too long: it is a disconnect after all, and nothing stale may look live any more
+    connect(m_restartGrace, &QTimer::timeout, this, [this] {
+        if (!m_restarting) return;
+        m_restarting = false;
+        if (!m_connected) clearLive();
+        emit connectedChanged();
+    });
     // 代理 page node order and the 规则 grouping persist in UiPrefs; the models follow them.
     const auto applyPrefs = [this] {
         m_groups->setSortMode(m_prefs->proxySort());
@@ -68,6 +80,7 @@ Backend::Backend(AppSettings *settings, QObject *parent)
     connect(m_connStream, &api::EventStream::event, this, &Backend::onEvent);
     connect(m_main, &api::EventStream::opened, this, [this] {
         setConnected(true);
+        refreshDaemonInfo(); // a restart may have brought another version
         refreshAll();
         updateConnStream();
     });
@@ -111,17 +124,36 @@ void Backend::reconnect() {
     m_main->start();
 }
 
+void Backend::clearLive() {
+    m_status->invalidate();
+    m_traffic->clear();
+    m_connModel->clear();
+}
+
+/**
+ * 预期中的后台重启是软断线: 保留状态并快速重连 (#109)
+ * .agents/notes/implemented/feature/2026-12-23-client-handover.md
+ */
+void Backend::expectRestart(const QString &text) {
+    m_restarting = true;
+    m_restartText = text.isEmpty() ? QStringLiteral("后台正在重启…") : text;
+    m_main->expectRestart();
+    m_restartGrace->start();
+    emit connectedChanged();
+}
+
 void Backend::setConnected(bool c, const QString &error) {
-    if (c == m_connected && error == m_connError) return;
+    if (c && m_restarting) {
+        m_restarting = false;
+        m_restartGrace->stop();
+    } else if (c == m_connected && error == m_connError) {
+        return;
+    }
     m_connected = c;
     m_connError = c ? QString() : error;
-    if (!c) {
-        // Nothing stale may look live: status, rates and connections go; groups stay (greyed by the
-        // status) so a short daemon restart does not blank the 代理 page.
-        m_status->invalidate();
-        m_traffic->clear();
-        m_connModel->clear();
-    }
+    // Nothing stale may look live: status, rates and connections go; groups stay (greyed by the status) so a
+    // short daemon restart does not blank the 代理 page. An expected restart keeps them all, greyed (#109).
+    if (!c && !m_restarting) clearLive();
     emit connectedChanged();
 }
 
@@ -175,6 +207,8 @@ void Backend::onEvent(const QByteArray &name, const QByteArray &data) {
         m_logModel->push(api::LogEntry::fromJson(QJsonDocument::fromJson(data).object()));
     } else if (name == "connections") {
         parseConnectionsAsync(data);
+    } else if (name == "restarting") {
+        expectRestart(); // the stream already reconnects fast (EventStream)
     }
 }
 

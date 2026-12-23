@@ -118,6 +118,19 @@ type SystemInfo struct {
 	// SchemaNewer: the database schema is newer than this program, which then
 	// serves it read-only (schema_guard.go); writes answer schema_newer.
 	SchemaNewer bool `json:"schema_newer"`
+	// Schema is the database schema against this program (system_info.go);
+	// nil leaves it out.
+	Schema *SchemaInfo `json:"schema,omitempty"`
+}
+
+// SchemaInfo is store.SchemaState for front ends: Version is the database's,
+// Supported the newest this program knows; CompatFrom, the oldest schema
+// this program still reads and writes, is omitted while the store does not
+// track it (#111).
+type SchemaInfo struct {
+	Version    int `json:"version"`
+	Supported  int `json:"supported"`
+	CompatFrom int `json:"compat_from,omitempty"`
 }
 
 type UpdaterService interface {

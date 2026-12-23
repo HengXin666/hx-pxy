@@ -4,6 +4,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
+
+#include "app/instance_protocol.h"
 
 namespace hxpxy::daemon {
 
@@ -22,7 +25,37 @@ std::optional<Probe> probeFromSystemInfo(const QByteArray &body, const std::func
     if (!features.isArray()) return std::nullopt;
     if (!features.toArray().contains(QStringLiteral("client"))) return Probe(Backend::Server);
     const QString token = info.value(QStringLiteral("client_token_file")).toString();
-    return Probe(Backend::Client, !token.isEmpty() && readable(token) ? token : QString(), !token.isEmpty());
+    Probe p(Backend::Client, !token.isEmpty() && readable(token) ? token : QString(), !token.isEmpty());
+    p.version = info.value(QStringLiteral("version")).toString();
+    const QJsonObject schema = info.value(QStringLiteral("schema")).toObject();
+    p.schemaNewer = info.value(QStringLiteral("schema_newer")).toBool() ||
+                    (schema.value(QStringLiteral("supported")).toInt() > 0 &&
+                     schema.value(QStringLiteral("version")).toInt() > schema.value(QStringLiteral("supported")).toInt());
+    return p;
+}
+
+QString normalizedVersion(const QString &version) {
+    QString v = version.trimmed();
+    if (v.startsWith(QLatin1String("client-"))) v.remove(0, 7);
+    if (v.startsWith(QLatin1Char('v'))) v.remove(0, 1);
+    return v;
+}
+
+bool isReleaseVersion(const QString &version) {
+    static const QRegularExpression release(QStringLiteral("^\\d+(\\.\\d+)*$"));
+    return release.match(normalizedVersion(version)).hasMatch();
+}
+
+/**
+ * 版本协商: 运行中的守护进程更新或库更新时不替换, 不降级 (#111)
+ * .agents/notes/implemented/feature/2026-12-23-client-handover.md
+ */
+Replace replaceRule(const QString &bundledVersion, const QString &runningVersion, bool schemaNewer) {
+    if (schemaNewer) return Replace::KeepSchemaNewer;
+    if (!isReleaseVersion(bundledVersion) || !isReleaseVersion(runningVersion)) return Replace::Allowed;
+    return instance::compareVersions(normalizedVersion(runningVersion), normalizedVersion(bundledVersion)) > 0
+               ? Replace::KeepNewer
+               : Replace::Allowed;
 }
 
 namespace {
@@ -63,6 +96,19 @@ Plan decide(const Inputs &in, const Probes &probes) {
         p.baseUrl = fallback ? fallbackUrl : defaultUrl;
         p.tokenFile = token;
         p.reason = reason;
+        if (action != Action::UseBundled) return p;
+        p.daemonVersion = fallback ? probes.bundledVersion : probes.defaultVersion;
+        switch (replaceRule(in.clientVersion, p.daemonVersion, fallback ? probes.bundledSchemaNewer : probes.defaultSchemaNewer)) {
+        case Replace::Allowed: break;
+        case Replace::KeepNewer:
+            p.keepDaemon = true;
+            p.reason += QStringLiteral("; 它是更新的 %1, 不用客户端自带的 %2 替换").arg(p.daemonVersion, in.clientVersion);
+            break;
+        case Replace::KeepSchemaNewer:
+            p.keepDaemon = true;
+            p.reason += QStringLiteral("; 它的数据库来自更新的版本, 不替换");
+            break;
+        }
         return p;
     };
     // Our own unit answers on 19090: it advertises the token in our data dir.

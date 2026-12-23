@@ -42,7 +42,7 @@ add_library(hxpxy_core STATIC
     src/core/app_settings.cpp src/core/app_settings.h
     src/core/autostart.cpp src/core/autostart.h
     src/core/backend.cpp src/core/backend_actions.cpp src/core/backend.h
-    src/core/backend_probe.cpp src/core/backend_latency.cpp src/core/backend_groups.cpp
+    src/core/backend_probe.cpp src/core/backend_latency.cpp src/core/backend_groups.cpp src/core/backend_daemon_info.cpp
     src/core/latency_run.cpp src/core/latency_run.h
     src/core/speed_test.cpp src/core/speed_test.h src/core/view_prefs.h
     src/core/diagnose.cpp src/core/diagnose.h
@@ -88,7 +88,10 @@ add_library(hxpxy_core STATIC
     src/tray/tun_cap_notice.cpp src/tray/tun_cap_notice.h
     src/desktop/plasmoid_installer.cpp src/desktop/plasmoid_installer.h
     src/daemon/launch_plan.cpp src/daemon/launch_plan.h
-    src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h
+    src/app/handover_state.cpp src/app/handover_state.h
+    src/app/instance_protocol.cpp src/app/instance_protocol.h
+    src/app/single_instance.cpp src/app/single_instance.h
+    src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h src/daemon/daemon_tun.cpp
 )
 target_include_directories(hxpxy_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hxpxy_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::WebSockets)
@@ -98,7 +101,6 @@ target_compile_definitions(hxpxy_core PRIVATE HXPXY_SOURCE_PLASMOID="${CMAKE_CUR
 
 qt_add_executable(hx-pxy-client
     src/main.cpp
-    src/app/single_instance.cpp src/app/single_instance.h
     src/app/screenshot_runner.cpp src/app/screenshot_runner.h
     src/tray/tray_controller.cpp src/tray/tray_controller.h
 )
@@ -137,7 +139,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose tun_cap_notice forwards_page agent_access big_groups)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose tun_cap_notice forwards_page agent_access big_groups handover single_instance soft_restart)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

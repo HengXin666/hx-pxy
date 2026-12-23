@@ -40,6 +40,8 @@ struct Probe {
     Backend backend;
     QString tokenFile;          // system/info client_token_file, only when this user can read it
     bool tokenAdvertised;       // system/info named a token file (readable or not)
+    QString version;            // system/info version as the daemon says it ("client-v0.3.16", "dev"), may be empty
+    bool schemaNewer = false;   // system/info schema_newer: its database is newer than it (read-only safe mode)
 };
 
 struct Inputs {
@@ -50,6 +52,7 @@ struct Inputs {
     QString home;          // $HOME
     QString bundleBinDir;  // $APPDIR/usr/bin, or the executable's directory; where hx-pxyd and mihomo ship
     bool bundleHasDaemon = false; // bundleBinDir/hx-pxyd and bundleBinDir/mihomo both exist
+    QString clientVersion; // HXPXY_VERSION: the bundled hx-pxyd is built from the same version (client-v<version>)
 };
 
 struct Probes {
@@ -60,6 +63,9 @@ struct Probes {
     // Nothing listens on kDefaultListen (a bind test). Only consulted when atDefault is None: a port that
     // answers no /health/live but cannot be bound belongs to some other program.
     bool defaultPortFree = true;
+    // what the daemon on each port says it is (version, schema_newer), for replaceRule
+    QString defaultVersion, bundledVersion;
+    bool defaultSchemaNewer = false, bundledSchemaNewer = false;
 };
 
 enum class Action {
@@ -78,6 +84,9 @@ struct Plan {
     QString binDir;    // stable copies: dataDir/bin (survive AppImage remounts and updates)
     QString listen;    // HX_PXY_LISTEN of our daemon: kDefaultListen, or kBundledListen as the fallback
     QString reason;    // one line for the log and the 设置 page
+    // UseBundled only: the running daemon is kept as it is (replaceRule said no): no copies, no restart
+    bool keepDaemon = false;
+    QString daemonVersion; // what the running daemon of ours said it is, empty when unknown
     bool managed() const { return action == Action::UseBundled || action == Action::LaunchBundled; }
 };
 
@@ -90,6 +99,18 @@ QString ownershipText(const Plan &plan);
 // client-unify change): the caller falls back to the client/status probe. "client" in features is a Client
 // whose client_token_file is kept only when readable(path) says this user can read it.
 std::optional<Probe> probeFromSystemInfo(const QByteArray &body, const std::function<bool(const QString &)> &readable);
+
+// "client-v0.3.16" / "v0.3.16" / "0.3.16" -> "0.3.16"; anything else (dev, empty) as it is.
+QString normalizedVersion(const QString &version);
+// Whether normalizedVersion is a release (dotted numbers): only those are ordered against each other.
+bool isReleaseVersion(const QString &version);
+
+// Whether the bundle may replace the daemon of ours that runs now (#111). Allowed: the copies are refreshed when
+// their content differs (a newer release, or the same version with another build: a dev build). The others keep
+// the running daemon as it is: it is a newer release than the bundle (never downgrade), or its database is newer
+// than it (schema_newer). An unknown running version (dev, a daemon before versions were compared) is Allowed.
+enum class Replace { Allowed, KeepNewer, KeepSchemaNewer };
+Replace replaceRule(const QString &bundledVersion, const QString &runningVersion, bool schemaNewer);
 
 // $XDG_DATA_HOME/hx-pxy-client, default ~/.local/share/hx-pxy-client
 QString dataDirFor(const QString &xdgDataHome, const QString &home);

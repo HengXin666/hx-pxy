@@ -548,6 +548,7 @@ func run(logger *slog.Logger) error {
 			Profile:            cfg.ProfileName(),
 			ClientTokenFile:    client.advertisedTokenFile(),
 			SchemaNewer:        database.SchemaNewer(),
+			Schema:             schemaInfo(databaseStatus.SchemaVersion, database.SchemaState()),
 		}),
 	}
 	apiServer, err := api.NewServer(transfers, logger, append(apiOptions, client.apiOptions(proxyLogService)...)...)
