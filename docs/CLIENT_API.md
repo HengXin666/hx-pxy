@@ -380,14 +380,22 @@ ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记
 | `groups.summary` | `GET /groups?view=summary` (§3.3.2) | 同 `groups`, 只在订阅了该 topic 时 |
 | `log` | `{"time":"…","level":"info","source":"dataplane","message":"…"}` | 实时, 只在订阅时 |
 | `forwards` | 同 `GET /forwards` (§3.8, 含每条 `status`) | 连接建立时一次, 之后映射或其状态变化时, 只在订阅时 |
+| `restarting` | `{"reason":"shutdown"}` | 守护进程开始停止时发一次, 随后服务端关闭这条流; 不论订阅了哪些 topic |
 
 前端收到 `state` 时用 `revision` 判断本地缓存是否过期; 收到 `groups` 直接替换。
 
+收到 `restarting` 表示守护进程正在退出, 通常是重启 (更新, `systemctl restart`)。客户端应进入「重连中」而不是
+「断开」, 保留最后一次 state, 按短的固定间隔重连。服务端不再等这条流自己结束, 所以重启不会被开着的事件流
+拖住。不认识这个事件的旧客户端照常把流结束当作断线处理。
+
 ### 4.1 全局事件流 `GET /api/v1/events`
 
-两种形态都有, 鉴权同任一 `/api/v1/*` (会话, API Key, 或 §1 的本机令牌)。SSE, 15 秒心跳注释行, 只有一种事件:
+两种形态都有, 鉴权同任一 `/api/v1/*` (会话, API Key, 或 §1 的本机令牌)。SSE, 15 秒心跳注释行, 只有一种业务事件:
 
 `event: state` / `data: {"revision": 1797663994993, "kind": "listeners", "id": "abc"}`
+
+守护进程停止时与 §4 相同, 先发 `event: restarting` 再关闭流。其他长流 (`overview/stream`, `logs/stream`,
+`terminal/metrics`, `client/speedtest`, 远程透传的 SSE) 在停止时直接结束, 不发这个事件。
 
 - `/api/v1/*` 上每个被接纳且返回 2xx 的非 GET 请求让全局 `revision` +1 并推一条; 失败或被拒的写不计; `auth/*`, `terminal/*`, `mcp` 不计
 - `kind` 为路由首段 (`nodes`, `subscriptions`, `proxy-groups`, `listeners`, `settings` …); `client`, `residential`, `fleet`, `entry`,

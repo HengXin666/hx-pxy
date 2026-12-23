@@ -647,6 +647,15 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
   - 带停止标记的退出连排空中的一起停; 不带标记的退出保留记录给下一个 hx-pxyd。全程不新增 goroutine, 存活靠读 `/proc`。
 - 只在 Linux 上接管 (`/proc`, pidfd); 其他平台不接管。
 
+### 14.4 控制面重启无感 (#108)
+
+数据面不动之后, 重启 hx-pxyd 本身也要近乎瞬时, 用户看不出来:
+
+- 关闭不被长流拖住: `http.Server.Shutdown` 不取消请求 context, 所以 `RegisterOnShutdown` 注册的
+  `api.Server.BeginShutdown` 结束全部长流。`/api/v1/events` 与 `/client/events` 先发 `event: restarting`
+  (`docs/CLIENT_API.md` §4), 其他长流直接结束; 普通请求照旧等它正常结束, 15 s 只是上限。开着两条事件流时
+  Shutdown 从 15.0 s 降到毫秒级。
+
 ---
 
 ## 15. 测试矩阵

@@ -112,6 +112,8 @@ func (s *Server) handleRemotePassthrough(writer http.ResponseWriter, request *ht
 	defer cancel()
 	timeout := time.AfterFunc(remoteTimeout, cancel)
 	defer timeout.Stop()
+	stopOnShutdown := func() bool { return false }
+	defer func() { stopOnShutdown() }()
 
 	target := endpoint.Base.JoinPath("api", "v1")
 	targetPath := "/" + strings.Trim(target.EscapedPath(), "/") + "/" + remotePath
@@ -135,6 +137,10 @@ func (s *Server) handleRemotePassthrough(writer http.ResponseWriter, request *ht
 			// server's request deadlines).
 			if isEventStream(response.Header.Get("Content-Type")) || response.StatusCode == http.StatusSwitchingProtocols {
 				timeout.Stop()
+			}
+			if isEventStream(response.Header.Get("Content-Type")) {
+				// A relayed stream ends with this server, like a local one.
+				stopOnShutdown = context.AfterFunc(s.shutdown.context(), cancel)
 			}
 			if response.StatusCode == http.StatusUnauthorized && held != nil {
 				// The held session lapsed on the remote: ask for a new code.

@@ -98,6 +98,7 @@ func main() {
 .agents/notes/implemented/feature/2026-10-14-log-retention-by-mtime.md
 .agents/notes/implemented/feature/2026-12-20-client-tun-bypass.md
 .agents/notes/implemented/feature/2026-12-20-lossless-update-adopt-dataplane.md
+.agents/notes/implemented/feature/2026-12-23-invisible-daemon-restart.md
 */
 func run(logger *slog.Logger) error {
 	cfg := config.Default()
@@ -560,6 +561,9 @@ func run(logger *slog.Logger) error {
 		IdleTimeout:       90 * time.Second,
 		MaxHeaderBytes:    32 << 10,
 	}
+	// Shutdown does not cancel request contexts: without this every open
+	// event stream (the Qt client always has one) held it for the full 15 s.
+	httpServer.RegisterOnShutdown(apiServer.BeginShutdown)
 
 	// 日志保留 (2026-10-14 用户要求): 只保留产品自己写的日志 30 天, 过期自动清理。
 	// 范围 = data 目录下的 mihomo.log* 轮转日志 + HOME 下陈旧的短运行时实例目录;

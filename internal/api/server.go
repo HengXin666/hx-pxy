@@ -395,6 +395,8 @@ type Server struct {
 	// remoteSessions holds each remote's 2FA session for its terminal
 	// (remote_terminal.go).
 	remoteSessions remoteTerminalSessions
+	// shutdown ends the long-lived streams when the server stops (shutdown.go).
+	shutdown shutdownSignal
 }
 
 type errorResponse struct {
@@ -571,10 +573,10 @@ func (s *Server) routes() *http.ServeMux {
 		mux.HandleFunc(mcpPath, s.handleRoutingMCP)
 	}
 	if s.overview != nil {
-		mux.HandleFunc("/api/v1/overview/stream", s.handleOverviewStream)
+		mux.Handle("/api/v1/overview/stream", s.endsOnShutdown(http.HandlerFunc(s.handleOverviewStream)))
 	}
 	if s.logs != nil {
-		mux.Handle("/api/v1/logs/stream", s.logs)
+		mux.Handle("/api/v1/logs/stream", s.endsOnShutdown(s.logs))
 	}
 	if s.dataplane != nil {
 		mux.HandleFunc("/api/v1/dataplane/status", s.handleDataPlaneStatus)
@@ -602,7 +604,7 @@ func (s *Server) routes() *http.ServeMux {
 		mux.HandleFunc("/api/v1/terminal/ws", s.handleTerminalSocket)
 		// Sensitive file/metrics surfaces carry the same authority as a root
 		// shell, so they are gated by the same 2FA step-up as the WebSocket.
-		mux.Handle("/api/v1/terminal/metrics", s.requireTerminalTwoFactor(http.HandlerFunc(s.handleTerminalMetrics)))
+		mux.Handle("/api/v1/terminal/metrics", s.requireTerminalTwoFactor(s.endsOnShutdown(http.HandlerFunc(s.handleTerminalMetrics))))
 		mux.Handle("/api/v1/terminal/files", s.requireTerminalTwoFactor(http.HandlerFunc(s.handleTerminalFiles)))
 		mux.Handle("/api/v1/terminal/files/mkdir", s.requireTerminalTwoFactor(http.HandlerFunc(s.handleTerminalFileMkdir)))
 		mux.Handle("/api/v1/terminal/files/remove", s.requireTerminalTwoFactor(http.HandlerFunc(s.handleTerminalFileRemove)))
