@@ -421,6 +421,35 @@ private slots:
         QCOMPARE(expected.size(), 1);
     }
 
+    // No polkit agent in the session (plasma-polkit-agent masked, 2026-12-23): pkexec exits 127 without asking.
+    // The launcher hands the same setcap back as a sudo command and restarts nothing.
+    void enableTunWithoutPolkitAgentOffersCommand() {
+        FakeRunner runner;
+        FakeProbes probes{Backend::None, Backend::None, &runner};
+        DaemonLauncher l(inputs(), &runner, probes.prober());
+        QSignalSpy ready(&l, &DaemonLauncher::ready);
+        l.start();
+        QTRY_COMPARE(ready.size(), 1);
+        runner.log.clear();
+        runner.mihomoCapable = true;
+        runner.pkexecCode = 127;
+        runner.pkexecOutput = "Error creating textual authentication agent: Error opening current controlling terminal";
+        QSignalSpy done(&l, &DaemonLauncher::tunSetupFinished);
+        l.enableTun();
+        QTRY_COMPARE(done.size(), 1);
+        QVERIFY(!done.value(0).value(0).toBool());
+        const QString daemon = m_tmp.filePath("data/hx-pxy-client/bin/hx-pxyd");
+        QCOMPARE(l.tunManualCommand(),
+                 "sudo setcap cap_net_admin=+ep " + daemon + " && systemctl --user restart hx-pxy-client-daemon.service");
+        QVERIFY(!runner.saw("systemctl --user restart"));
+
+        runner.pkexecCode = 0; // later the agent works again: the command goes away
+        QSignalSpy done2(&l, &DaemonLauncher::tunSetupFinished);
+        l.enableTun();
+        QTRY_COMPARE(done2.size(), 1);
+        QVERIFY(l.tunManualCommand().isEmpty());
+    }
+
     // Regression 2026-12-19: the legacy /api/v1/client/status probe (401 = client) only runs on the bundled
     // port; any other port without `features` is a Server, so an old 19090 server no longer hijacks the app.
     void defaultProberOldServerIsNotClient() {

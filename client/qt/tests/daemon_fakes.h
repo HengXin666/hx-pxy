@@ -20,6 +20,7 @@ public:
     bool active = false;      // is-active, flips true on restart
     bool defaultFree = true;  // canListen(127.0.0.1:19090)
     int pkexecCode = 0;
+    QString pkexecOutput;
     bool mihomoCapable = false; // hasNetAdminCapability(.../mihomo)
     QString listen;           // HX_PXY_LISTEN of the daemon this fake "started" (unit restart or detached)
     QList<QPair<QString, QString>> detachedEnv;
@@ -29,7 +30,10 @@ public:
         QMutexLocker l(&mu);
         log << (program + ' ' + args.join(' '));
         if (output) output->clear();
-        if (program == "pkexec") return pkexecCode;
+        if (program == "pkexec") {
+            if (output) *output = pkexecOutput;
+            return pkexecCode;
+        }
         if (args.contains("show-environment")) return systemd ? 0 : 1;
         if (args.contains("is-active")) return active ? 0 : 3;
         if (args.contains("restart")) {

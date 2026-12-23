@@ -46,8 +46,9 @@ void DaemonLauncher::enableTun() {
     // hx-pxyd needs CAP_NET_ADMIN for the TUN bypass ip rules
     const QString daemon = QDir(m_plan.binDir).filePath(QStringLiteral("hx-pxyd"));
     auto daemonOnly = std::make_shared<bool>(false);
+    auto manual = std::make_shared<QString>();
     runInWorker(
-        [this, mihomo, daemon, daemonOnly]() -> QString {
+        [this, mihomo, daemon, daemonOnly, manual]() -> QString {
             *daemonOnly = m_runner->hasNetAdminCapability(mihomo);
             const QStringList args = *daemonOnly
                                          ? QStringList{QStringLiteral("setcap"), QStringLiteral("cap_net_admin=+ep"), daemon}
@@ -56,6 +57,17 @@ void DaemonLauncher::enableTun() {
                                                        QStringLiteral("cap_net_admin=+ep"), daemon};
             QString out;
             const int rc = m_runner->run(QStringLiteral("pkexec"), args, 180000, &out);
+            // 127 + "authentication agent": no polkit agent runs in this session, so pkexec cannot ask at all
+            if (rc == 127 && out.contains(QLatin1String("authentication agent"))) {
+                QStringList quoted;
+                for (const QString &a : args) quoted << (a.contains(QLatin1Char(' ')) ? QLatin1Char('\'') + a + QLatin1Char('\'') : a);
+                *manual = QStringLiteral("sudo ") + quoted.join(QLatin1Char(' '));
+                if (*daemonOnly && m_viaSystemd)
+                    *manual += QStringLiteral(" && systemctl --user restart ") + QLatin1String(kUnitName);
+                return *daemonOnly && m_viaSystemd
+                           ? QStringLiteral("没有可用的授权弹窗 (polkit 代理未运行); 请在终端执行横幅里的命令")
+                           : QStringLiteral("没有可用的授权弹窗 (polkit 代理未运行); 请在终端执行横幅里的命令, 然后从托盘退出并重新打开");
+            }
             if (rc != 0)
                 return rc == 126 ? QStringLiteral("已取消授权")
                                  : QStringLiteral("pkexec setcap 失败 (%1): %2").arg(rc).arg(out.trimmed().left(300));
@@ -63,8 +75,9 @@ void DaemonLauncher::enableTun() {
             emit restartExpected();
             return launchBlocking(true, true);
         },
-        [this, daemonOnly](const QString &error) {
+        [this, daemonOnly, manual](const QString &error) {
             m_tunBusy = false;
+            m_tunManualCommand = *manual;
             emit changed();
             emit tunSetupFinished(error.isEmpty(),
                                   !error.isEmpty() ? error
