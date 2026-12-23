@@ -21,8 +21,16 @@ type SchemaState struct {
 	Version int `json:"version"`
 	// Supported is the newest version this program knows.
 	Supported int `json:"supported"`
-	// Newer is true when Version > Supported: the store opened without
-	// migrating and the daemon runs in read-only safe mode.
+	// CompatFrom is the oldest schema a program must know to read and write
+	// this database: the newest contract migration at or below Version
+	// (schema_compat.go). 0 when an ahead database does not record it.
+	CompatFrom int `json:"compat_from"`
+	// Ahead is true when Version > Supported: the store opened without
+	// migrating.
+	Ahead bool `json:"ahead"`
+	// Newer is true when this program is outside the database's
+	// compatibility window (Ahead and Supported < CompatFrom, or the window
+	// is not recorded for Version): the daemon runs in read-only safe mode.
 	Newer bool `json:"newer"`
 }
 
@@ -47,9 +55,15 @@ func (s *Store) checkSchema(ctx context.Context, recorded int) (pending bool, er
 		return false, fmt.Errorf("read sqlite user_version: %w", err)
 	}
 	latest := migrations[len(migrations)-1].version
-	s.schema = SchemaState{Version: max(recorded, userVersion), Supported: latest}
-	if s.schema.Version > latest {
-		s.schema.Newer = true
+	version := max(recorded, userVersion)
+	var storedFrom, storedAt int
+	if version > latest {
+		if storedFrom, storedAt, err = readCompat(ctx, s.db); err != nil {
+			return false, err
+		}
+	}
+	s.schema = evaluateSchema(version, storedFrom, storedAt)
+	if s.schema.Ahead {
 		return false, nil
 	}
 	if recorded >= latest {
