@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -163,16 +164,33 @@ func TestUpgradeKeepsUnchangedDataPlaneRunning(t *testing.T) {
 	}
 }
 
-// buildDaemon compiles the real hx-pxyd, whose `migrate` the installer runs.
+var (
+	daemonOnce   sync.Once
+	daemonBinary string
+	daemonErr    error
+	daemonOutput []byte
+)
+
+// buildDaemon compiles the real hx-pxyd once per test binary, whose `migrate`
+// the installer runs (one build: four parallel `go build`s starved the
+// timing-sensitive Mihomo tests running beside this package in CI).
 func buildDaemon(t *testing.T) string {
 	t.Helper()
-	binary := filepath.Join(t.TempDir(), "hx-pxyd")
-	build := exec.Command("go", "build", "-o", binary, "./cmd/hx-pxyd")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, output)
+	daemonOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "hx-pxyd-upgrade-test-")
+		if err != nil {
+			daemonErr = err
+			return
+		}
+		daemonBinary = filepath.Join(dir, "hx-pxyd")
+		build := exec.Command("go", "build", "-o", daemonBinary, "./cmd/hx-pxyd")
+		build.Env = append(os.Environ(), "CGO_ENABLED=0")
+		daemonOutput, daemonErr = build.CombinedOutput()
+	})
+	if daemonErr != nil {
+		t.Fatalf("go build: %v\n%s", daemonErr, daemonOutput)
 	}
-	return binary
+	return daemonBinary
 }
 
 // previousReleaseDatabase writes the database one schema behind this program
