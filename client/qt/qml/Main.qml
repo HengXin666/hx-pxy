@@ -390,7 +390,8 @@ AppWindow {
         anchors.fill: parent
         spacing: 0
 
-        DaemonBanners { id: daemonBanners; Layout.fillWidth: true }
+        // a layout inside a layout fills height by default: with no banner shown it would push the pages off-screen
+        DaemonBanners { id: daemonBanners; Layout.fillWidth: true; Layout.fillHeight: false }
         Banner {
             Layout.fillWidth: true
             Layout.leftMargin: Theme.space6
