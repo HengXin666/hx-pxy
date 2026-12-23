@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -113,11 +114,31 @@ func (s *Service) FollowDataPlane(ctx context.Context, serving bool) error {
 	return s.systemProxy.Disable(ctx)
 }
 
-// Shutdown restores the desktop proxy on a graceful exit; the stored switch
-// stays on, so the next start writes it again.
+// WithStopOnExitMarker names the stop-on-exit marker (the data plane's
+// `dataplane.stop-on-exit`). With it, Shutdown restores the desktop proxy
+// only when the marker exists, i.e. when Mihomo stops with this daemon.
+func WithStopOnExitMarker(path string) Option {
+	return func(s *Service) { s.stopOnExitMarker = path }
+}
+
+/*
+Shutdown restores the desktop proxy on a graceful exit that also stops the data
+plane; the stored switch stays on, so the next start writes it again. A plain
+restart leaves the desktop proxy alone: Mihomo keeps serving the mixed port, and
+toggling the proxy off and on would show the user a blip for nothing. A crash
+or kill never gets here; Startup and FollowDataPlane still repair those.
+.agents/notes/implemented/feature/2026-12-23-invisible-daemon-restart.md
+*/
 func (s *Service) Shutdown(ctx context.Context) error {
 	if s.systemProxy == nil || !s.systemProxy.Pending() {
 		return nil
+	}
+	if s.stopOnExitMarker != "" {
+		if _, err := os.Stat(s.stopOnExitMarker); errors.Is(err, os.ErrNotExist) {
+			s.logger.Info("system proxy left on for the next daemon: the data plane keeps serving",
+				"component", "sysproxy")
+			return nil
+		}
 	}
 	return s.systemProxy.Disable(ctx)
 }

@@ -8,6 +8,7 @@ Decision-ID: invisible-daemon-restart
 
 - `internal/api/shutdown.go`
 - `cmd/hx-pxyd/main.go`
+- `internal/clientprofile/service_runtime.go`
 
 ## Problem
 
@@ -15,6 +16,8 @@ Decision-ID: invisible-daemon-restart
 
 - `http.Server.Shutdown` 不取消请求的 context, 而 `/api/v1/events` 与 `/client/events` 只等 `request.Context()`。
   Qt 客户端始终开着一条流, 所以每次退出 `shutdownHTTP` 都等满 15 s, 之后才跑 `client.stop` 等 defer。实测 15.0 s。
+- `clientProfile.stop` 每次正常退出都按恢复记录关掉系统代理, 新进程 `Startup` 再打开: 一次重启, 桌面代理闪断一次,
+  而 Mihomo 根本没停, mixed 端口一直可用。
 
 ## Decision
 
@@ -23,6 +26,9 @@ Decision-ID: invisible-daemon-restart
   `event: restarting` (`{"reason":"shutdown"}`) 再返回; 其他长流 (overview, logs, terminal metrics, speedtest)
   经 `endsOnShutdown` 换成也会随关闭取消的 context, 远程透传的 SSE 在响应是事件流时挂上同一个取消。普通请求不受影响,
   照旧由 Shutdown 等它们正常结束。15 s 仍是上限, 不再是常态。实测从 15.0 s 降到约 1 ms 量级。
+- 系统代理跟随 Mihomo 的去留: `clientprofile.WithStopOnExitMarker` 指向数据面的同一个停止标记, `Shutdown` 只在
+  标记存在时 `Disable`。`client.stop` 的 defer 排在 `mihomoManager.Close` 之前执行, 所以读到标记时它还没被删。
+  崩溃与 kill 的兜底 (`Startup`, `FollowDataPlane`) 不变。
 
 ## Alternatives considered
 
@@ -30,9 +36,14 @@ Decision-ID: invisible-daemon-restart
   否决: 它同时取消所有在途的普通请求 (Apply, 导入, 写库), Shutdown 本来要让它们正常结束; 只对长流取消才不丢写。
 - **什么都不做, 把 15 s 改小。** 最强理由: 改一个常数。否决: 只是把等待换成截断, 在途写请求也会被截断, 客户端也
   分不清重启与断线。
+- **系统代理在重启时也关, 只是更快地重新打开。** 最强理由: 退出总是还原, 状态最保守。否决: 仍然闪断, 而且关掉的
+  那一刻 Mihomo 明明还在服务; 真正需要还原的场景 (托盘退出, 注销, 关机) 都会写停止标记。
 
 ## Consequences
 
 客户端看到 `restarting` 就能进入「重连中」(CLIENT_API §4), 不认识它的旧客户端照旧当作断线。新增长流要么走
 `endsOnShutdown`, 要么自己 select `shuttingDown()`, 否则会重新拖住 Shutdown。WebSocket 被 hijack 后不计入 Shutdown,
 由各自服务的关闭收尾。
+
+没有停止标记的 `systemctl --user stop` 会把系统代理留给仍在运行的 Mihomo; 若之后 Mihomo 也没了, 下次启动的
+`Startup` 或 `FollowDataPlane` 还原。

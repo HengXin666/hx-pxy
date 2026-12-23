@@ -655,6 +655,9 @@ inactive -> pending -> firing -> acknowledged/silenced -> resolved
   `api.Server.BeginShutdown` 结束全部长流。`/api/v1/events` 与 `/client/events` 先发 `event: restarting`
   (`docs/CLIENT_API.md` §4), 其他长流直接结束; 普通请求照旧等它正常结束, 15 s 只是上限。开着两条事件流时
   Shutdown 从 15.0 s 降到毫秒级。
+- 重启不碰系统代理: `clientprofile.Service.Shutdown` 只在停止标记 `dataplane.stop-on-exit` 存在时还原系统代理,
+  与 Mihomo 的去留一致 (没有标记时 Mihomo 继续服务 mixed 端口, 代理仍然有效)。崩溃或 kill 不经过这里, 照旧由
+  `Startup` (开关为关时按恢复记录还原) 与 `FollowDataPlane` (没有数据面在服务时还原) 兜底。
 
 ---
 

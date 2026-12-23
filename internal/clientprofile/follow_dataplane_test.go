@@ -7,9 +7,10 @@ import (
 
 // fakeSystemProxy records the desktop proxy the service writes.
 type fakeSystemProxy struct {
-	enabled bool
-	port    int
-	pending bool
+	enabled  bool
+	port     int
+	pending  bool
+	disables int
 }
 
 func (p *fakeSystemProxy) Enable(_ context.Context, _ string, port int) error {
@@ -18,6 +19,7 @@ func (p *fakeSystemProxy) Enable(_ context.Context, _ string, port int) error {
 }
 
 func (p *fakeSystemProxy) Disable(context.Context) error {
+	p.disables++
 	p.enabled, p.port, p.pending = false, 0, false
 	return nil
 }
