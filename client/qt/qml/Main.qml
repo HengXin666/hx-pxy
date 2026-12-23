@@ -375,7 +375,9 @@ AppWindow {
         active: current || wanted
         asynchronous: !screenshotMode
         onCurrentChanged: if (current) wanted = true
-        opacity: current && status === Loader.Ready ? 1 : 0
+        // an expected restart keeps the last values on screen, greyed (#109). Dimmed per page: an opacity on the
+        // pages' container made every first page switch 3-10x slower (2026-12-23, 50 ms -> 500 ms)
+        opacity: current && status === Loader.Ready ? (backend.restarting ? 0.6 : 1) : 0
         visible: opacity > 0
         Behavior on opacity {
             NumberAnimation { duration: host.current ? Theme.durBase : Theme.durFast; easing.type: Easing.OutCubic }
@@ -423,9 +425,6 @@ AppWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            // an expected restart keeps the last values on screen, greyed (#109)
-            opacity: backend.restarting ? 0.6 : 1
-            Behavior on opacity { NumberAnimation { duration: Theme.durFast } }
             PageHost { id: overviewHost; current: win.page === 0; sourceComponent: Component { OverviewPage { onNavigate: p => win.page = p } } }
             PageHost { id: proxiesHost; current: win.page === 1; sourceComponent: Component { ProxiesPage {} } }
             PageHost { id: profilesHost; current: win.page === 2; sourceComponent: Component { ProfilesPage {} } }
