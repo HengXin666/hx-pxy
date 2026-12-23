@@ -6,6 +6,7 @@ Decision-ID: server-upgrade-rollback
 
 ## Code
 
+- `cmd/hx-pxyd/migrate.go`
 - `internal/store/schema_compat.go`
 
 ## Problem
@@ -25,6 +26,14 @@ Decision-ID: server-upgrade-rollback
   写入 (两条 apply 路径共用), 库不比程序新时打开也会补写.
 - 打开时库比程序新 (`Ahead`): 记录的窗口属于当前库版本且 `compat_from <= Supported` 就照常读写; 窗口缺失,
   属于别的版本 (旧程序或手改 `user_version`) 或程序太旧, 才 `Newer` 进只读安全模式. 旧程序不改写窗口.
+- 离线工具 `hx-pxyd migrate` (`main.go` 只加一行分派, 逻辑在 `store/schema_offline.go`), 每个输出一行 JSON:
+  - `--check`: 只读打开原库 (没有 `-wal` 时 `immutable=1`, 不在旁边留下 root 拥有的 `-wal/-shm`),
+    `VACUUM INTO` 同目录的临时副本, 用正常的 `store.Open` 跑完迁移, `quick_check`, 删除副本.
+    迁移失败, 损坏, 或副本会落在兼容窗口外 (降级安装) 都返回非 0; 原库字节不变.
+  - `--status`: 只读报告 `version`, `supported`, `compat_from`, `exists`.
+  - `--restore-snapshot [--version N]`: 控制面锁被占用就拒绝; 校验 `<db>.pre-vN` 的 `quick_check`,
+    把当前库连同 `-wal/-shm` 改名为 `<db>.failed-<UTC>`, 再把快照改名回去. N 默认是本程序的最新 schema
+    (新版本迁移的目标). 以 root 运行时 `-wal/-shm` 改回库文件的属主.
 
 ## Alternatives considered
 
@@ -41,6 +50,10 @@ Decision-ID: server-upgrade-rollback
 - 窗口外的旧程序仍有原残留风险 (后台任务写库), 见 `.agents/notes/implemented/bug-fix/2026-12-20-schema-backup-and-newer-safe-mode.md`.
 
 ## Testing
+
+`cmd/hx-pxyd/migrate_test.go`: 落后一版的库 `--check` 通过且原库字节和目录内容不变; 迁移失败 (表已存在)
+与损坏文件返回非 0, 原库不变, 不留副本; 没有库时 check/status 不创建库; status 报出窗口; 控制面持锁时
+restore 拒绝, 释放后恢复到迁移前版本, 新版写入的库保留为 `.failed-*`; 原库被打开 (活 WAL) 时 check 照常.
 
 `internal/store/schema_compat_test.go`: 现有迁移的 kind lint 与 lint 对坏例子的拒绝; 注入一条 expand 迁移后
 旧程序打开为 ahead 且可写, 不改写窗口; 注入 contract 迁移后旧程序只读; 没有窗口的存量库打开后补写.
