@@ -102,6 +102,7 @@ target_compile_definitions(hxpxy_core PRIVATE HXPXY_SOURCE_PLASMOID="${CMAKE_CUR
 qt_add_executable(hx-pxy-client
     src/main.cpp
     src/app/screenshot_runner.cpp src/app/screenshot_runner.h
+    src/app/frame_log.cpp src/app/frame_log.h
     src/tray/tray_controller.cpp src/tray/tray_controller.h
 )
 target_compile_options(hx-pxy-client PRIVATE -Wall -Wextra)
