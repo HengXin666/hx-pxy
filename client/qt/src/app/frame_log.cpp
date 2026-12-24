@@ -5,6 +5,9 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QMutex>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QTextStream>
 #include <QTimer>
@@ -29,6 +32,21 @@ struct FrameLog {
         file.flush();
     }
 };
+
+// What keeps the scene redrawing: every running QML animation under the window, with the file it lives in
+void logRunningAnimations(FrameLog *log, QObject *o, int depth = 0) {
+    if (depth > 200) return;
+    if (o->inherits("QQuickAbstractAnimation") && o->property("running").toBool()) {
+        QString where;
+        for (QObject *p = o; p && where.isEmpty(); p = p->parent())
+            if (QQmlContext *c = qmlContext(p)) where = c->baseUrl().fileName();
+        QString chain;
+        int n = 0;
+        for (QObject *p = o->parent(); p && n < 4; p = p->parent(), ++n) chain += QLatin1Char('/') + QString::fromLatin1(p->metaObject()->className());
+        log->line(QStringLiteral("anim %1 %2 %3").arg(QString::fromLatin1(o->metaObject()->className()), where, chain));
+    }
+    for (QObject *c : o->children()) logRunningAnimations(log, c, depth + 1);
+}
 
 }  // namespace
 
@@ -100,6 +118,7 @@ void installFrameLog(QQuickWindow *window) {
             window->setProperty("page", 6);
             QTimer::singleShot(1000, window, [log, window] {
                 const int before = log->frames;
+                logRunningAnimations(log.get(), window->contentItem());
                 QTimer::singleShot(5000, window, [log, before] {
                     log->line(QStringLiteral("summary frames=%1 worstFrame=%2 worstGui=%3 idleFps=%4")
                                   .arg(log->frames).arg(log->worstFrame).arg(log->worstTick)
