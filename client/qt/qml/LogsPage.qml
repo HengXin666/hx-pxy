@@ -68,12 +68,14 @@ Page {
                 clip: true
                 reuseItems: true
                 boundsBehavior: Flickable.StopAtBounds
-                model: backend.logs
+                // detached while off screen: lines keep arriving, and an attached view re-lays itself out (and asks the
+                // window for a frame) on every one of them, keeping the window redrawing at full refresh rate (#123)
+                model: page.visible ? backend.logs : null
                 B.ScrollBar.vertical: ScrollBar {}
                 // stick to the newest line unless the user scrolled up or turned following off
                 onCountChanged: if (page.follow && page.visible) Qt.callLater(positionViewAtEnd)
                 onMovementEnded: page.follow = atYEnd
-                onVisibleChanged: if (visible && page.follow) positionViewAtEnd()
+                onVisibleChanged: if (visible && page.follow) Qt.callLater(positionViewAtEnd)
                 delegate: Rectangle {
                     id: line
                     required property int index
