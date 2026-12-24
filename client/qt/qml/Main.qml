@@ -371,6 +371,8 @@ AppWindow {
         id: host
         property bool current: false
         property bool wanted: false
+        // left out of the background warm-up (pagesArea): loading it does something, not just draw
+        property bool lazy: false
         anchors.fill: parent
         active: current || wanted
         asynchronous: !screenshotMode
@@ -422,9 +424,31 @@ AppWindow {
         }
 
         Item {
+            id: pagesArea
+            property bool warmed: false
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            // Once the window is shown, load the pages not visited yet in the background, one at a time while
+            // nothing else loads, so a first visit is as quick as a return visit: a first visit used to fade
+            // the old page out, wait 0.6-1.2 s on the new one and stutter meanwhile (2026-12-24).
+            Timer {
+                interval: 300
+                repeat: true
+                running: win.visible && !screenshotMode && !pagesArea.warmed
+                onTriggered: {
+                    const hosts = pagesArea.children
+                    for (let i = 0; i < hosts.length; ++i)
+                        if (hosts[i].status === Loader.Loading) return
+                    for (let i = 0; i < hosts.length; ++i) {
+                        const h = hosts[i]
+                        if (h.lazy !== false || h.active) continue
+                        h.wanted = true
+                        return
+                    }
+                    pagesArea.warmed = true
+                }
+            }
             PageHost { id: overviewHost; current: win.page === 0; sourceComponent: Component { OverviewPage { onNavigate: p => win.page = p } } }
             PageHost { id: proxiesHost; current: win.page === 1; sourceComponent: Component { ProxiesPage {} } }
             PageHost { id: profilesHost; current: win.page === 2; sourceComponent: Component { ProfilesPage {} } }
@@ -438,7 +462,7 @@ AppWindow {
             PageHost { id: exitHost; current: win.page === 10; sourceComponent: Component { ExitPage {} } }
             PageHost { id: relayHost; current: win.page === 11; sourceComponent: Component { RelayPage {} } }
             PageHost { id: serversHost; current: win.page === 12; sourceComponent: Component { ServersPage { onNavigate: p => win.page = p } } }
-            PageHost { id: terminalHost; current: win.page === 13; sourceComponent: Component { TerminalPage {} } }
+            PageHost { id: terminalHost; lazy: true; current: win.page === 13; sourceComponent: Component { TerminalPage {} } }
             PageHost { id: forwardsHost; current: win.page === 14; sourceComponent: Component { ForwardsPage {} } }
         }
     }
