@@ -11,7 +11,6 @@
 #include <QQuickWindow>
 #include <QTextStream>
 #include <QTimer>
-#include <iterator>
 #include <memory>
 
 namespace {
@@ -107,12 +106,17 @@ void installFrameLog(QQuickWindow *window) {
     const int tourMode = qEnvironmentVariableIntValue("HX_PXY_PERF_TOUR");  // 1: tour; 2: only the idle check
     if (tourMode != 1 && tourMode != 2) return;
     // every page except the terminal (13), twice, one per 1.2 s, then a summary and quit
-    static const int pages[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 0};
-    auto step = std::make_shared<int>(tourMode == 2 ? 2 * int(std::size(pages)) : 0);
+    // HX_PXY_PERF_PAGES=1,4,9 narrows the tour to those pages
+    QList<int> pages{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 0};
+    if (const QString only = qEnvironmentVariable("HX_PXY_PERF_PAGES"); !only.isEmpty()) {
+        pages.clear();
+        for (const QString &p : only.split(QLatin1Char(','))) pages << p.toInt();
+    }
+    auto step = std::make_shared<int>(tourMode == 2 ? 2 * int(pages.size()) : 0);
     auto *tour = new QTimer(window);
     tour->setInterval(1200);
-    QObject::connect(tour, &QTimer::timeout, window, [log, window, step, tour] {
-        const int n = int(std::size(pages));
+    QObject::connect(tour, &QTimer::timeout, window, [log, window, step, tour, pages] {
+        const int n = int(pages.size());
         if (*step >= 2 * n) {
             // then 5 s untouched on 设置 (nothing on it animates): any frame now is a needless redraw
             tour->stop();
