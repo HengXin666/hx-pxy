@@ -90,7 +90,8 @@ find_qmake() {
 # to xcb on a Wayland session. Copy them next to the deployed plugins with the same $ORIGIN rpath.
 deploy_wayland_integrations() {
     local plugdir="$1" qtlibs="$2" dir lib
-    [[ -f "${APPDIR}/usr/plugins/platforms/libqwayland-egl.so" ]] || return 0
+    [[ -f "${APPDIR}/usr/plugins/platforms/libqwayland.so" || -f "${APPDIR}/usr/plugins/platforms/libqwayland-egl.so" ]] ||
+        return 0
     for dir in wayland-shell-integration wayland-graphics-integration-client wayland-decoration-client; do
         [[ -d "${plugdir}/${dir}" ]] || continue
         mkdir -p "${APPDIR}/usr/plugins/${dir}"
@@ -166,8 +167,9 @@ main() {
     local platforms="" plugdir
     plugdir="$("${qmake}" -query QT_INSTALL_PLUGINS)"
     # xcb is always deployed; add wayland (Wayland sessions) and offscreen (headless smoke test in CI)
-    # when this Qt has them.
-    for p in libqwayland-egl.so libqwayland-generic.so libqoffscreen.so; do
+    # when this Qt has them. Qt 6.10+ ships one libqwayland.so in place of -egl / -generic; without it a Wayland
+    # session falls back to XWayland, which drops frames on NVIDIA (#123).
+    for p in libqwayland.so libqwayland-egl.so libqwayland-generic.so libqoffscreen.so; do
         [[ -f "${plugdir}/platforms/${p}" ]] && platforms="${platforms:+${platforms};}${p}"
     done
     (

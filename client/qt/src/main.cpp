@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 
+#include "app/frame_log.h"
 #include "hxpxy_version.h"
 
 #include "app/screenshot_runner.h"
@@ -271,6 +272,7 @@ int main(int argc, char *argv[]) {
     engine.loadFromModule("HxPxy", "Main");
     if (engine.rootObjects().isEmpty()) return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    installFrameLog(window);
 
     saveHandover = [window, &serverRemotes] {
         HandoverState h;

@@ -375,7 +375,8 @@ AppWindow {
         property bool lazy: false
         anchors.fill: parent
         active: current || wanted
-        asynchronous: !screenshotMode
+        // while the window is hidden nobody sees a blocked frame: the background warm-up loads in one go there
+        asynchronous: !screenshotMode && win.visible
         onCurrentChanged: if (current) wanted = true
         // an expected restart keeps the last values on screen, greyed (#109). Dimmed per page: an opacity on the
         // pages' container made every first page switch 3-10x slower (2026-12-23, 50 ms -> 500 ms)
@@ -429,14 +430,18 @@ AppWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            // Once the window is shown, load the pages not visited yet in the background, one at a time while
-            // nothing else loads, so a first visit is as quick as a return visit: a first visit used to fade
-            // the old page out, wait 0.6-1.2 s on the new one and stutter meanwhile (2026-12-24).
+            // Load the pages not visited yet in the background, one at a time while nothing else loads, so a first
+            // visit is as quick as a return visit: a first visit used to fade the old page out, wait 0.6-1.2 s on
+            // the new one and stutter meanwhile (2026-12-24). Mostly done while the window is still hidden (tray
+            // start); on screen it waits 1.5 s after a page switch, since loading a page costs 50-100 ms frames (#123).
+            property double lastSwitch: 0
+            Connections { target: win; function onPageChanged() { pagesArea.lastSwitch = Date.now() } }
             Timer {
                 interval: 300
                 repeat: true
-                running: win.visible && !screenshotMode && !pagesArea.warmed
+                running: !screenshotMode && !pagesArea.warmed
                 onTriggered: {
+                    if (win.visible && Date.now() - pagesArea.lastSwitch < 1500) return
                     const hosts = pagesArea.children
                     for (let i = 0; i < hosts.length; ++i)
                         if (hosts[i].status === Loader.Loading) return
