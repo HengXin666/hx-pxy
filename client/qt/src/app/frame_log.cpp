@@ -104,10 +104,11 @@ void installFrameLog(QQuickWindow *window) {
         relay->start();
     }
 
-    if (qEnvironmentVariableIntValue("HX_PXY_PERF_TOUR") != 1) return;
+    const int tourMode = qEnvironmentVariableIntValue("HX_PXY_PERF_TOUR");  // 1: tour; 2: only the idle check
+    if (tourMode != 1 && tourMode != 2) return;
     // every page except the terminal (13), twice, one per 1.2 s, then a summary and quit
     static const int pages[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 0};
-    auto step = std::make_shared<int>(0);
+    auto step = std::make_shared<int>(tourMode == 2 ? 2 * int(std::size(pages)) : 0);
     auto *tour = new QTimer(window);
     tour->setInterval(1200);
     QObject::connect(tour, &QTimer::timeout, window, [log, window, step, tour] {
