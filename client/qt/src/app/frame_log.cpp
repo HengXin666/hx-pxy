@@ -95,10 +95,18 @@ void installFrameLog(QQuickWindow *window) {
     QObject::connect(tour, &QTimer::timeout, window, [log, window, step, tour] {
         const int n = int(std::size(pages));
         if (*step >= 2 * n) {
+            // then 5 s untouched on 设置 (nothing on it animates): any frame now is a needless redraw
             tour->stop();
-            log->line(QStringLiteral("summary frames=%1 worstFrame=%2 worstGui=%3")
-                          .arg(log->frames).arg(log->worstFrame).arg(log->worstTick));
-            QCoreApplication::quit();
+            window->setProperty("page", 6);
+            QTimer::singleShot(1000, window, [log, window] {
+                const int before = log->frames;
+                QTimer::singleShot(5000, window, [log, before] {
+                    log->line(QStringLiteral("summary frames=%1 worstFrame=%2 worstGui=%3 idleFps=%4")
+                                  .arg(log->frames).arg(log->worstFrame).arg(log->worstTick)
+                                  .arg((log->frames - before) / 5));
+                    QCoreApplication::quit();
+                });
+            });
             return;
         }
         if (*step == n) log->line(QStringLiteral("revisits"));
