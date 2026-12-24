@@ -137,5 +137,10 @@ void installFrameLog(QQuickWindow *window) {
         window->setProperty("page", pages[*step % n]);
         ++*step;
     });
-    QTimer::singleShot(3000, tour, [tour] { tour->start(); });
+    // started with --hidden (tray start): shown when the tour starts, after HX_PXY_PERF_DELAY ms (3000)
+    const int delay = qEnvironmentVariableIntValue("HX_PXY_PERF_DELAY");
+    QTimer::singleShot(delay > 0 ? delay : 3000, tour, [tour, window] {
+        if (!window->isVisible()) window->show();
+        tour->start();
+    });
 }
