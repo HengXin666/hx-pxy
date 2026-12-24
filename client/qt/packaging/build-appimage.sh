@@ -111,7 +111,7 @@ main() {
     rm -rf "${APPDIR}"
 
     log "hx-pxyd client-v${VERSION} (linux/${GOARCH}, CGO_ENABLED=0)"
-    (cd "${ROOT}" && CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" "${GO}" build -trimpath \
+    (cd "${ROOT}" && CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" "${GO}" build -trimpath -buildvcs=false \
         -ldflags "-s -w -X main.version=client-v${VERSION}" \
         -o "${BUILD_DIR}/hx-pxyd" ./cmd/hx-pxyd)
 
