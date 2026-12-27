@@ -108,6 +108,12 @@ func (c *Compiler) tunBlocker() string {
 // downloads, probes) out of the profile's proxies (CLIENT_API §5).
 const clientProcessRule = "PROCESS-NAME,hx-pxyd,DIRECT"
 
+// clientTunnelRules keep the programs that carry the desktop's remote
+// workspace tunnel (hxoad, and cloudflared which links it to the edge) out
+// of the profile's proxies: a proxy switch or a dead node must never cut
+// the tunnel an agent uses to repair this very machine.
+var clientTunnelRules = []string{"PROCESS-NAME,hxoad,DIRECT", "PROCESS-NAME,cloudflared,DIRECT"}
+
 // clientManagedKeys are top-level keys the control plane owns in the client
 // profile; a profile's value for them is dropped. The client overrides
 // below set mode, ports, allow-lan and tun; log-level comes from system
@@ -284,10 +290,14 @@ func mergeSubRules(hx, profile any) (map[string]any, error) {
 func mergeClientRules(hx, profile any, profileSources []string) ([]string, []string) {
 	hxRules, _ := hx.([]string)
 	profileRules := listOf(profile)
-	rules := make([]string, 0, 1+len(hxRules)+len(profileRules)+1)
+	rules := make([]string, 0, 1+len(clientTunnelRules)+len(hxRules)+len(profileRules)+1)
 	sources := make([]string, 0, cap(rules))
 	rules = append(rules, clientProcessRule)
 	sources = append(sources, clientprofile.SourceClient)
+	for _, rule := range clientTunnelRules {
+		rules = append(rules, rule)
+		sources = append(sources, clientprofile.SourceClient)
+	}
 	for _, rule := range hxRules {
 		if inboundScoped(rule) {
 			rules = append(rules, rule)
