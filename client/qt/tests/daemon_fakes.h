@@ -61,12 +61,20 @@ public:
         *pid = 4242424;
         return true;
     }
-    bool hasNetAdminCapability(const QString &path) override { return path.endsWith("/mihomo") && mihomoCapable; }
+    bool grantOnSetcap = true;  // a pkexec setcap that returns 0 gives its absolute path arguments the capability
+    QStringList granted;
+    bool hasNetAdminCapability(const QString &path) override {
+        QMutexLocker l(&mu);
+        return (path.endsWith("/mihomo") && mihomoCapable) || granted.contains(path);
+    }
     // pkexec setcap: logged as "pkexec setcap <args>"; the real one resolves both tools to absolute paths
     int runPrivileged(const QStringList &setcapArgs, int, QString *output) override {
         QMutexLocker l(&mu);
         log << ("pkexec setcap " + setcapArgs.join(' '));
         if (output) *output = pkexecOutput;
+        if (pkexecCode == 0 && grantOnSetcap)
+            for (const QString &a : setcapArgs)
+                if (a.startsWith('/')) granted << a;
         return pkexecCode;
     }
     // readings of the daemon for the post-swap watch; healthy (and unchanged) unless a test says otherwise

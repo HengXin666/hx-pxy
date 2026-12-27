@@ -1,6 +1,6 @@
-// Lossless daemon updates (daemon_update.cpp): a bundle that changed is staged, the staged files get the capability
-// the current ones have (one pkexec with a fixed argv) before they are renamed in, declined authorisation keeps the
-// running version, and the watch after the swap rolls back to the kept copies when the daemon is worse than it was
+// Lossless daemon updates (daemon_update.cpp): a bundle that changed is staged and renamed in, the new files get
+// the capability the current ones have (one pkexec with the exact argv HX-ArchGuard allowlists) before anything runs
+// them, declined authorisation renames the old copies back and keeps the running version, and the watch after the swap rolls back to the kept copies when the daemon is worse than it was
 // before the swap, without retrying that bundle. Processes, probes and health readings are injected.
 #include <QDir>
 #include <QFile>
@@ -79,10 +79,12 @@ private slots:
         QDir(m_tmp.filePath("bundle")).removeRecursively();
     }
 
-    void fixedSetcapArgv() {
-        QCOMPARE(stagedSetcapArgs("/home/hx/.local/share/hx-pxy-client/bin").join(' '),
-                 QString("cap_net_admin,cap_net_bind_service=+ep /home/hx/.local/share/hx-pxy-client/bin/mihomo.new "
-                         "cap_net_admin=+ep /home/hx/.local/share/hx-pxy-client/bin/hx-pxyd.new"));
+    // The two command lines HX-ArchGuard's trust.toml allowlists (hx-pxy-tun, hx-pxy-tun-daemon), argument by argument.
+    void setcapArgvMatchesTrustEntries() {
+        const QString b = "/home/hx/.local/share/hx-pxy-client/bin";
+        QCOMPARE(trustedSetcapArgs(b, true),
+                 QStringList({"cap_net_admin,cap_net_bind_service=+ep", b + "/mihomo", "cap_net_admin=+ep", b + "/hx-pxyd"}));
+        QCOMPARE(trustedSetcapArgs(b, false), QStringList({"cap_net_admin=+ep", b + "/hx-pxyd"}));
     }
 
     void regressionsOnlyCountWhatWorkedBefore() {
@@ -96,9 +98,9 @@ private slots:
         QVERIFY(regressions(HealthSnapshot{}, HealthSnapshot{}).isEmpty());
     }
 
-    // TUN in use: both staged files get the capability with one fixed pkexec, then only the changed one is renamed
-    // in; the old copy is kept as a hard link, nothing staged is left behind, and the healthy watch keeps it.
-    void capableUpdateGrantsStagedThenSwaps() {
+    // TUN in use, only hx-pxyd changed: it is renamed in, granted with the daemon-only command line before the
+    // restart; the old copy is kept as a hard link, nothing staged is left behind, and the healthy watch keeps it.
+    void capableUpdateGrantsBeforeRestart() {
         setUp("new hx-pxyd", "old mihomo");
         FakeRunner runner;
         runner.active = true;
@@ -108,7 +110,9 @@ private slots:
         QSignalSpy checked(&l, &DaemonLauncher::updateChecked);
         l.start();
         QTRY_VERIFY(runner.saw("systemctl --user restart"));
-        QVERIFY(runner.saw("pkexec setcap " + stagedSetcapArgs(bin()).join(' ')));
+        const QString grant = "pkexec setcap " + trustedSetcapArgs(QFileInfo(bin()).canonicalFilePath(), false).join(' ');
+        QVERIFY(runner.saw(grant));
+        QVERIFY(runner.log.indexOf(grant) < runner.log.indexOf(QRegularExpression(".*systemctl --user restart.*")));
         QCOMPARE(readAll(bin("hx-pxyd")), QByteArray("new hx-pxyd"));
         QCOMPARE(readAll(bin("hx-pxyd.old")), QByteArray("old hx-pxyd"));
         QVERIFY(!QFile::exists(bin("mihomo.old")));
@@ -119,7 +123,8 @@ private slots:
         QVERIFY(!QFile::exists(stopMarkerPath(l.plan())));
     }
 
-    // Declined (or failed) authorisation: nothing is swapped and the running daemon is left alone.
+    // Declined (or failed) authorisation of a changed Mihomo (full command line): the old copies are renamed back,
+    // nothing is restarted and nothing staged or kept is left behind.
     void declinedAuthorisationKeepsRunningVersion() {
         setUp("new hx-pxyd", "new mihomo");
         FakeRunner runner;
@@ -130,11 +135,29 @@ private slots:
         QSignalSpy ready(&l, &DaemonLauncher::ready);
         l.start();
         QTRY_COMPARE(ready.size(), 1);
-        QVERIFY(runner.saw("pkexec setcap"));
+        QVERIFY(runner.saw("pkexec setcap " + trustedSetcapArgs(QFileInfo(bin()).canonicalFilePath(), true).join(' ')));
         QVERIFY(!runner.saw("systemctl --user restart"));
         QCOMPARE(readAll(bin("hx-pxyd")), QByteArray("old hx-pxyd"));
         QCOMPARE(readAll(bin("mihomo")), QByteArray("old mihomo"));
-        QVERIFY(!QFile::exists(bin("hx-pxyd.new")) && !QFile::exists(bin("mihomo.new")));
+        for (const char *f : {"hx-pxyd.new", "mihomo.new", "hx-pxyd.old", "mihomo.old"}) QVERIFY2(!QFile::exists(bin(f)), f);
+        QVERIFY(!l.updateNote().isEmpty());
+    }
+
+    // pkexec reports success but the new file still has no capability: treated like a decline.
+    void grantNotVisibleRollsBackBeforeRestart() {
+        setUp("new hx-pxyd", "old mihomo");
+        FakeRunner runner;
+        runner.active = true;
+        runner.mihomoCapable = true;
+        runner.grantOnSetcap = false;
+        DaemonLauncher l(inputs(), &runner, runningProber());
+        QSignalSpy ready(&l, &DaemonLauncher::ready);
+        l.start();
+        QTRY_COMPARE(ready.size(), 1);
+        QVERIFY(runner.saw("pkexec setcap"));
+        QVERIFY(!runner.saw("systemctl --user restart"));
+        QCOMPARE(readAll(bin("hx-pxyd")), QByteArray("old hx-pxyd"));
+        QVERIFY(!QFile::exists(bin("hx-pxyd.old")));
         QVERIFY(!l.updateNote().isEmpty());
     }
 

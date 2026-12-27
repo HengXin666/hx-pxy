@@ -22,11 +22,12 @@ QString describe(const HealthSnapshot &s) {
         .arg(int(s.proxyOk));
 }
 
-QStringList stagedSetcapArgs(const QString &binDir) {
+QStringList trustedSetcapArgs(const QString &binDir, bool withMihomo) {
     const QDir bin(binDir);
-    return {QStringLiteral("cap_net_admin,cap_net_bind_service=+ep"),
-            bin.filePath(QStringLiteral("mihomo") + QLatin1String(kStagedSuffix)), QStringLiteral("cap_net_admin=+ep"),
-            bin.filePath(QStringLiteral("hx-pxyd") + QLatin1String(kStagedSuffix))};
+    const QStringList daemon{QStringLiteral("cap_net_admin=+ep"), bin.filePath(QStringLiteral("hx-pxyd"))};
+    if (!withMihomo) return daemon;
+    return QStringList{QStringLiteral("cap_net_admin,cap_net_bind_service=+ep"), bin.filePath(QStringLiteral("mihomo"))} +
+           daemon;
 }
 
 } // namespace hxpxy::daemon

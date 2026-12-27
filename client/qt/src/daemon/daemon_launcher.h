@@ -125,9 +125,9 @@ private:
         HealthSnapshot before;
         QByteArray bundleKey;
     };
-    // daemon_update.cpp. Stages the bundle's binaries that differ as <bin>/<name>.new, grants them the capability
-    // the current copies have (one pkexec), keeps the current ones as <name>.old and renames the new ones in.
-    // *changed when it swapped anything. Declined authorisation or a rejected bundle: swaps nothing, no error.
+    // daemon_update.cpp. Stages the bundle's binaries that differ as <bin>/<name>.new, keeps the current ones as
+    // <name>.old and renames the new ones in, then grants them the capability the current copies had (one pkexec,
+    // the command line HX-ArchGuard allowlists) before anything runs them. *changed when it swapped anything. Declined authorisation or a rejected bundle: swaps nothing, no error.
     QString stageAndSwap(bool alreadyRunning, bool *changed);
     // After a launch job: runs the watch in the pool when that job swapped binaries of a running daemon.
     void startWatchIfSwapped();

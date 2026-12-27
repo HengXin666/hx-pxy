@@ -1,5 +1,6 @@
 // Lossless daemon updates: what the launcher compares before and after it swaps hx-pxyd / Mihomo, and the one
-// privileged command it runs on the staged files. Pure functions only; daemon_launcher.cpp carries them out.
+// privileged command it runs on the new files before anything runs them. Pure functions only;
+// daemon_update.cpp carries them out.
 // Why: a swapped-in binary is a new inode without the setcap, so TUN silently fell back, and nothing noticed a
 // worse daemon after a swap (2026-12-27).
 #pragma once
@@ -27,10 +28,13 @@ QStringList regressions(const HealthSnapshot &before, const HealthSnapshot &afte
 // One line for the log: "ready=1 mihomo=v1.19.29 pid=123 tun=1 proxy=1".
 QString describe(const HealthSnapshot &s);
 
-// The setcap arguments for the staged copies, fixed so a polkit agent can allowlist them exactly:
-// cap_net_admin,cap_net_bind_service=+ep <bin>/mihomo.new cap_net_admin=+ep <bin>/hx-pxyd.new
-// Both files are always named, whichever of them changed. binDir should be canonical (no symlinks).
-QStringList stagedSetcapArgs(const QString &binDir);
+// The setcap arguments, exactly the two command lines HX-ArchGuard's trust.toml allowlists for hx-pxy
+// (entries hx-pxy-tun and hx-pxy-tun-daemon), so the polkit agent approves them without a card:
+//   withMihomo: cap_net_admin,cap_net_bind_service=+ep <bin>/mihomo cap_net_admin=+ep <bin>/hx-pxyd
+//   otherwise:  cap_net_admin=+ep <bin>/hx-pxyd
+// They name the final paths, so the new copies are renamed in first (nothing runs them until the grant is
+// verified) and renamed back when the grant fails. binDir should be canonical (no symlinks).
+QStringList trustedSetcapArgs(const QString &binDir, bool withMihomo);
 // The suffixes of the staged copy and of the last good copy kept for a rollback (a hard link: same inode,
 // so it keeps its capabilities).
 inline constexpr char kStagedSuffix[] = ".new";

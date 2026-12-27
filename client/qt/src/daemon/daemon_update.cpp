@@ -1,6 +1,6 @@
-// Lossless swap of the bundled hx-pxyd / Mihomo (daemon_launcher.h, upgrade_guard.h): stage, grant the capability
-// on the staged files, rename in only what changed, then watch the daemon against how it was before the swap and
-// roll back to the kept copies when it got worse. Same class as daemon_launcher.cpp.
+// Lossless swap of the bundled hx-pxyd / Mihomo (daemon_launcher.h, upgrade_guard.h): stage, rename in only what
+// changed, grant the capability on the new files before anything runs them (renamed back if that fails), then
+// watch the daemon against how it was before the swap and roll back to the kept copies when it got worse. Same class as daemon_launcher.cpp.
 #include "daemon/daemon_launcher.h"
 
 #include <QCryptographicHash>
@@ -142,49 +142,68 @@ QString DaemonLauncher::stageAndSwap(bool alreadyRunning, bool *changed) {
         qWarning("[daemon] %s", qPrintable(m_updateNote));
         return {};
     }
-    // The current copies carry CAP_NET_ADMIN (TUN): the new ones get it before they are swapped in, so TUN never
-    // falls back. Both files are staged and named, so the privileged command never varies.
-    bool capable = false;
-    for (const QString &b : kSwapBinaries)
-        capable = capable || (QFileInfo::exists(bin.filePath(b)) && m_runner->hasNetAdminCapability(bin.filePath(b)));
-    const QStringList staged = capable ? kSwapBinaries : differ;
+    // The current copies carry CAP_NET_ADMIN (TUN): the new ones get it before anything runs them, so TUN never
+    // falls back. The grant names the final paths (the exact command lines HX-ArchGuard allowlists), so the new
+    // copies are renamed in first; the running processes keep their old inodes, and nothing is restarted until
+    // the grant is verified. A declined or failed grant renames the old copies back.
+    const bool mihomoCapable = QFileInfo::exists(bin.filePath(QStringLiteral("mihomo"))) &&
+                               m_runner->hasNetAdminCapability(bin.filePath(QStringLiteral("mihomo")));
+    const bool daemonCapable = QFileInfo::exists(bin.filePath(QStringLiteral("hx-pxyd"))) &&
+                               m_runner->hasNetAdminCapability(bin.filePath(QStringLiteral("hx-pxyd")));
+    const bool capable = mihomoCapable || daemonCapable;
     const auto discardStaged = [&] {
-        for (const QString &b : staged) QFile::remove(bin.filePath(b + QLatin1String(kStagedSuffix)));
+        for (const QString &b : differ) QFile::remove(bin.filePath(b + QLatin1String(kStagedSuffix)));
     };
-    for (const QString &b : staged) {
+    for (const QString &b : differ) {
         if (!copyExecutable(bundle.filePath(b), bin.filePath(b + QLatin1String(kStagedSuffix)))) {
             discardStaged();
             return QStringLiteral("无法把 %1 复制到 %2").arg(bundle.filePath(b), bin.absolutePath());
         }
     }
-    if (capable) {
-        QString out;
-        const int rc = m_runner->runPrivileged(stagedSetcapArgs(bin.absolutePath()), 180000, &out);
-        if (rc != 0) {
-            discardStaged();
-            m_updateNote = rc == 126 ? QStringLiteral("新版守护进程需要 TUN 权限授权, 已取消; 继续使用之前的版本")
-                                     : QStringLiteral("新版守护进程授权失败 (%1), 继续使用之前的版本: %2")
-                                           .arg(rc)
-                                           .arg(out.trimmed().left(200));
-            qWarning("[daemon] %s", qPrintable(m_updateNote));
-            return {};
-        }
-    }
     const HealthSnapshot before = alreadyRunning ? readHealthNow() : HealthSnapshot{};
     QStringList swapped;
+    // puts the kept copies back over what was renamed in (same inode as before, capability included)
+    const auto restore = [&] {
+        for (const QString &b : swapped) {
+            const QString live = bin.filePath(b);
+            const QString back = live + QStringLiteral(".rollback");
+            if (!hardLink(live + QLatin1String(kPreviousSuffix), back) || !renameOver(back, live))
+                qWarning("[daemon] could not restore %s", qPrintable(live));
+            QFile::remove(live + QLatin1String(kPreviousSuffix));
+        }
+        discardStaged();
+    };
     for (const QString &b : differ) {
         const QString live = bin.filePath(b);
         if (QFileInfo::exists(live) && !hardLink(live, live + QLatin1String(kPreviousSuffix))) {
-            discardStaged();
+            restore();
             return QStringLiteral("无法保留 %1 的旧副本").arg(live);
         }
         if (!renameOver(live + QLatin1String(kStagedSuffix), live)) {
-            discardStaged();
+            restore();
             return QStringLiteral("无法换上新的 %1").arg(live);
         }
         swapped << b;
     }
-    discardStaged(); // the unchanged one staged only for the fixed setcap
+    if (capable) {
+        const bool withMihomo = swapped.contains(QStringLiteral("mihomo"));
+        const QStringList args = trustedSetcapArgs(bin.absolutePath(), withMihomo);
+        QString out;
+        const int rc = m_runner->runPrivileged(args, 180000, &out);
+        bool granted = rc == 0;
+        for (const QString &b : swapped)
+            granted = granted && m_runner->hasNetAdminCapability(bin.filePath(b));
+        if (!granted) {
+            restore();
+            m_updateNote = rc == 126 ? QStringLiteral("新版守护进程需要 TUN 权限授权, 已取消; 继续使用之前的版本")
+                           : rc != 0 ? QStringLiteral("新版守护进程授权失败 (%1), 继续使用之前的版本: %2")
+                                           .arg(rc)
+                                           .arg(out.trimmed().left(200))
+                                     : QStringLiteral("新版守护进程授权后仍没有 TUN 权限, 继续使用之前的版本");
+            qWarning("[daemon] %s", qPrintable(m_updateNote));
+            return {};
+        }
+    }
     m_updateNote.clear();
     *changed = true;
     qInfo("[daemon] swapped in %s (capability kept: %d); before: %s", qPrintable(swapped.join(QLatin1Char(' '))),
