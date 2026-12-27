@@ -8,6 +8,9 @@ namespace api {
 
 namespace {
 constexpr int kTimeoutMs = 15000;
+// A write can restart the data plane (mode, TUN, profile switch); the daemon finishes or rolls it back within
+// bounded time whatever we do, so waiting gets its real answer instead of an "unreachable" guess at 15 s.
+constexpr int kWriteTimeoutMs = 95000;
 }  // namespace
 
 void Reply::parseError(const QByteArray &body, QString *code, QString *message) {
@@ -80,6 +83,7 @@ void ApiClient::sendText(const QByteArray &method, const QString &path, const QS
 void ApiClient::send(const QByteArray &method, const QString &path, const QByteArray &body,
                      const QByteArray &contentType, QObject *context, Callback cb, bool ifMatch) {
     QNetworkRequest req = request(path);
+    req.setTransferTimeout(kWriteTimeoutMs);
     if (!contentType.isEmpty()) req.setHeader(QNetworkRequest::ContentTypeHeader, contentType);
     // Every write carries the revision this frontend last saw; the daemon answers 409 when another frontend moved it.
     if (ifMatch) req.setRawHeader("If-Match", QByteArray::number(m_revision));

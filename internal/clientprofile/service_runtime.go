@@ -52,8 +52,8 @@ func (s *Service) updateSettings(ctx context.Context, expected *uint64, change f
 		return err
 	}
 	return s.commit(ctx, next, true,
-		func() error { return s.saveSettings(ctx, next.settings) },
-		func() error { return s.saveSettings(ctx, current.settings) })
+		func(ctx context.Context) error { return s.saveSettings(ctx, next.settings) },
+		func(ctx context.Context) error { return s.saveSettings(ctx, current.settings) })
 }
 
 // SetSystemProxy points the desktop at the client mixed port, or restores

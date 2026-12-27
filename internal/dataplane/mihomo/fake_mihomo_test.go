@@ -33,6 +33,9 @@ const (
 	fakeMihomoVersionEnv     = "HX_PXY_FAKE_MIHOMO_VERSION"
 	fakeMihomoConnectionsEnv = "HX_PXY_FAKE_MIHOMO_CONNECTIONS"
 	fakeMihomoNoDumpEnv      = "HX_PXY_FAKE_MIHOMO_NODUMP"
+	// fakeMihomoSlowExitEnv names a file the fake touches on SIGTERM before
+	// it takes 500 ms to exit, like a busy Mihomo closing many connections.
+	fakeMihomoSlowExitEnv = "HX_PXY_FAKE_MIHOMO_SLOW_EXIT"
 )
 
 func TestMain(m *testing.M) {
@@ -85,6 +88,10 @@ func runFakeMihomo(args []string) int {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT)
 	<-signals
+	if marker := os.Getenv(fakeMihomoSlowExitEnv); marker != "" {
+		_ = os.WriteFile(marker, nil, 0o600)
+		time.Sleep(500 * time.Millisecond)
+	}
 	return 0
 }
 

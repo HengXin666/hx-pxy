@@ -337,11 +337,19 @@ func (s *Service) layers(ctx context.Context, scope string) (map[Kind]string, er
 	return layers, nil
 }
 
-// commit validates a candidate, persists it, and applies it. A failed apply
-// runs revert and re-applies the previous state, so the store never keeps a
-// change the data plane refused. A missing data plane binary keeps the
-// change: the status reports the apply error instead.
-func (s *Service) commit(ctx context.Context, next candidate, applies bool, persist, revert func() error) error {
+/*
+commit validates a candidate, persists it, and applies it. A failed apply
+runs revert and re-applies the previous state, so the store never keeps a
+change the data plane refused. A missing data plane binary keeps the
+change: the status reports the apply error instead.
+
+Once persisted, the change is a transaction the caller cannot abort: apply,
+revert and re-apply run on a context detached from the request, so a client
+that times out (the GUI gives up at 15 s) never leaves the store holding a
+change the data plane refused (2026-12-28 incident, mode stuck at global).
+.agents/notes/implemented/bug-fix/2026-12-28-apply-outlives-caller.md
+*/
+func (s *Service) commit(ctx context.Context, next candidate, applies bool, persist, revert func(context.Context) error) error {
 	document, err := next.compose(ctx)
 	if err != nil {
 		return err
@@ -351,22 +359,43 @@ func (s *Service) commit(ctx context.Context, next candidate, applies bool, pers
 			return compileFailed(err)
 		}
 	}
-	if err := persist(); err != nil {
+	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
+	defer cancel()
+	if err := persist(work); err != nil {
 		return err
 	}
 	if applies {
-		if err := s.apply(ctx, next.settings.ActiveProfile); err != nil && !errors.Is(err, ErrDataplaneUnavailable) {
-			if revertErr := revert(); revertErr != nil {
-				s.logger.Error("revert client change failed", "component", "clientprofile", "error", revertErr)
-			}
-			if reapplyErr := s.apply(ctx, ""); reapplyErr != nil {
-				s.logger.Warn("re-apply after failed client change failed", "component", "clientprofile", "error", reapplyErr)
-			}
-			return compileFailed(err)
+		if err := s.apply(work, next.settings.ActiveProfile); err != nil && !errors.Is(err, ErrDataplaneUnavailable) {
+			return s.undo(ctx, revert, err)
 		}
 	}
 	s.bump()
 	return nil
+}
+
+// commitTimeout bounds one apply; revertTimeout bounds the undo, which gets
+// its own budget so a slow failed apply cannot starve it.
+const (
+	commitTimeout = 60 * time.Second
+	revertTimeout = 30 * time.Second
+)
+
+// undo restores the persisted state and re-applies it after a failed apply.
+// It answers the apply failure; when the undo itself fails the store and the
+// data plane may disagree, so the answer says so instead of hiding it.
+func (s *Service) undo(ctx context.Context, revert func(context.Context) error, cause error) error {
+	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), revertTimeout)
+	defer cancel()
+	if err := revert(work); err != nil {
+		s.logger.Error("revert client change failed", "component", "clientprofile", "error", err)
+		s.bump()
+		return compileFailed(fmt.Errorf("apply failed: %v; restoring the previous settings also failed: %w", cause, err))
+	}
+	if err := s.apply(work, ""); err != nil {
+		s.logger.Error("re-apply after failed client change failed", "component", "clientprofile", "error", err)
+		return compileFailed(fmt.Errorf("apply failed: %v; previous settings restored but re-applying them failed: %w", cause, err))
+	}
+	return compileFailed(fmt.Errorf("apply failed, previous settings restored: %w", cause))
 }
 
 // apply applies the data plane and restores the remembered selections of
