@@ -894,7 +894,7 @@ func (s *Server) requestContext(next http.Handler) http.Handler {
 		writer.Header().Set("X-Request-ID", requestID)
 		ctx := context.WithValue(request.Context(), requestIDKey{}, requestID)
 		startedAt := time.Now()
-		next.ServeHTTP(writer, request.WithContext(ctx))
+		level := serveLogged(next, writer, request.WithContext(ctx))
 		loggedPath := request.URL.Path
 		if strings.HasPrefix(loggedPath, "/sub/") || strings.HasPrefix(loggedPath, "/rot/") ||
 			strings.HasPrefix(loggedPath, "/ctl/") || strings.HasPrefix(loggedPath, listener.ConsumerNodesPath) ||
@@ -903,7 +903,7 @@ func (s *Server) requestContext(next http.Handler) http.Handler {
 			// namespace is logged and the secret never is.
 			loggedPath = "/" + strings.SplitN(strings.TrimPrefix(loggedPath, "/"), "/", 2)[0] + "/[redacted]"
 		}
-		s.logger.InfoContext(ctx, "HTTP request", "method", request.Method, "path", loggedPath, "duration_ms", time.Since(startedAt).Milliseconds(), "request_id", requestID)
+		s.logger.Log(ctx, level, "HTTP request", "method", request.Method, "path", loggedPath, "duration_ms", time.Since(startedAt).Milliseconds(), "request_id", requestID)
 	})
 }
 
