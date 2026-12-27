@@ -150,7 +150,11 @@ int main(int argc, char *argv[]) {
             qInfo("[instance] 已替换旧版实例 (pid %lld)", peer.peerPid);
             break;
         }
-        if (!single.listen(self)) qWarning("[instance] cannot listen on %s", qPrintable(SingleInstance::defaultName()));
+        if (!single.listen(self)) {
+            // an instance started in the same instant holds the socket (autostart plus session restore, #125)
+            if (single.contact(self).kind == SingleInstance::Contact::Show) return 0;
+            qWarning("[instance] cannot listen on %s", qPrintable(SingleInstance::defaultName()));
+        }
     }
 
     QQuickStyle::setStyle("Basic");
