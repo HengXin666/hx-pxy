@@ -30,8 +30,9 @@ Backend::Backend(AppSettings *settings, QObject *parent)
     : QObject(parent),
       m_settings(settings),
       m_api(new api::ApiClient(this)),
-      m_main(new api::EventStream(m_api, {"state", "traffic", "groups", "logs"}, this)),
+      m_main(new api::EventStream(m_api, {"state", "traffic", "logs"}, this)),
       m_connStream(new api::EventStream(m_api, {"connections"}, this)),
+      m_groupsStream(new api::EventStream(m_api, {"groups"}, this)),
       m_status(new ClientStatus(this)),
       m_groups(new GroupModel(this)),
       m_connModel(new ConnectionModel(this)),
@@ -54,6 +55,8 @@ Backend::Backend(AppSettings *settings, QObject *parent)
     m_delayFlush->setSingleShot(true);
     m_delayFlush->setInterval(kDelayBatchMs);
     connect(m_delayFlush, &QTimer::timeout, this, &Backend::flushDelays);
+    m_hiddenGroupsPoll->setInterval(kHiddenGroupsPollMs);
+    connect(m_hiddenGroupsPoll, &QTimer::timeout, this, &Backend::refreshGroups);
     m_infoApi->setPrefix(QStringLiteral("/api/v1"));
     m_restartGrace->setSingleShot(true);
     m_restartGrace->setInterval(kRestartGraceMs);
@@ -82,11 +85,13 @@ Backend::Backend(AppSettings *settings, QObject *parent)
     });
     connect(m_main, &api::EventStream::event, this, &Backend::onEvent);
     connect(m_connStream, &api::EventStream::event, this, &Backend::onEvent);
+    connect(m_groupsStream, &api::EventStream::event, this, &Backend::onEvent);
     connect(m_main, &api::EventStream::opened, this, [this] {
         setConnected(true);
         refreshDaemonInfo(); // a restart may have brought another version
         refreshAll();
         updateConnStream();
+        updateGroupsStream();
     });
     connect(m_main, &api::EventStream::failed, this, &Backend::onStreamFailed);
     connect(&m_connWatcher, &QFutureWatcher<api::ConnectionsSnapshot>::finished, this, [this] {
@@ -105,6 +110,7 @@ Backend::Backend(AppSettings *settings, QObject *parent)
 Backend::~Backend() {
     m_main->stop();
     m_connStream->stop();
+    m_groupsStream->stop();
     m_connWatcher.waitForFinished();
 }
 
@@ -124,6 +130,8 @@ void Backend::applyConnectionSettings() {
 void Backend::reconnect() {
     m_main->stop();
     m_connStream->stop();
+    m_groupsStream->stop();
+    m_hiddenGroupsPoll->stop();
     applyConnectionSettings();
     m_main->start();
 }
@@ -163,6 +171,8 @@ void Backend::setConnected(bool c, const QString &error) {
 
 void Backend::onStreamFailed(const QString &code, const QString &message) {
     m_connStream->stop();
+    m_groupsStream->stop();
+    m_hiddenGroupsPoll->stop();
     if (code == QLatin1String("unauthorized") || code == QLatin1String("http_401")) {
         // The daemon may have regenerated the token file; re-read it before the next attempt.
         m_api->setToken(api::readToken(m_settings->effectiveTokenFile()));
@@ -271,7 +281,24 @@ void Backend::setWindowShown(bool on) {
     if (on == m_windowShown) return;
     m_windowShown = on;
     m_groupsFeed->setShown(on);
+    updateGroupsStream();
+    if (on && m_connected) refreshGroups();  // what changed while off screen shows now
     emit windowShownChanged();
+}
+
+/**
+ * 窗口不在屏幕上时不订阅 groups, 慢速拉取; 回到屏幕再订阅
+ * .agents/notes/implemented/bug-fix/2026-12-28-client-big-groups-linear-updates.md
+ */
+void Backend::updateGroupsStream() {
+    if (m_connected && m_windowShown) {
+        m_hiddenGroupsPoll->stop();
+        m_groupsStream->start();
+    } else {
+        m_groupsStream->stop();
+        if (m_connected) m_hiddenGroupsPoll->start();
+        else m_hiddenGroupsPoll->stop();
+    }
 }
 
 void Backend::queueDelay(const QString &node, int delay, bool sticky) {

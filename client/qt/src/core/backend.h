@@ -38,6 +38,9 @@ class LatencyBudget;
 inline constexpr int kLatencyConcurrency = 8;
 // streamed latency results are applied to the models at most this often
 inline constexpr int kDelayBatchMs = 50;
+// while the window is off screen `groups` is not streamed (megabytes per latency test with ten thousand
+// members); the tray menu reads a fresh copy this often instead
+inline constexpr int kHiddenGroupsPollMs = 15000;
 
 namespace api {
 class ApiClient;
@@ -206,6 +209,8 @@ private:
     void queueDelay(const QString &node, int delay, bool sticky);
     void flushDelays();
     void updateConnStream();
+    // `groups` streams while the window is on screen; off screen a slow GET keeps the tray menu current
+    void updateGroupsStream();
     void setConnected(bool c, const QString &error = {});
     // status, rates and connections: what may not look live while disconnected
     void clearLive();
@@ -217,6 +222,7 @@ private:
     api::ApiClient *m_api;
     api::EventStream *m_main;
     api::EventStream *m_connStream;
+    api::EventStream *m_groupsStream;
     ClientStatus *m_status;
     GroupModel *m_groups;
     ConnectionModel *m_connModel;
@@ -243,6 +249,7 @@ private:
     QHash<QString, int> m_delayBatch[2];  // [sticky]
     QTimer *m_delayFlush = new QTimer(this);
     bool m_windowShown = true;
+    QTimer *m_hiddenGroupsPoll = new QTimer(this);
     bool m_connected = false;
     QString m_connError;
     bool m_restarting = false;
