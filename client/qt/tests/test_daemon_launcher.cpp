@@ -341,7 +341,7 @@ private slots:
         // the same daemon reporting an older version is replaced as before (the copy differs from the bundle)
         FakeRunner third;
         third.active = true;
-        p2.defaultVersion = "client-v0.3.15";
+        p2.defaultVersion = "client-v0.3.16";
         DaemonLauncher l3(in, &third, p2.prober());
         QSignalSpy r3(&l3, &DaemonLauncher::ready);
         l3.start();
