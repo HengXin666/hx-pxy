@@ -89,10 +89,11 @@ func (s *Service) Startup(ctx context.Context) error {
 		}
 		return nil
 	}
-	if settings.Ports.Mixed == 0 {
+	port := s.servedMixedPort(settings)
+	if port == 0 {
 		return nil
 	}
-	return s.systemProxy.Enable(ctx, "127.0.0.1", settings.Ports.Mixed)
+	return s.systemProxy.Enable(ctx, "127.0.0.1", port)
 }
 
 // FollowDataPlane keeps the desktop proxy off a dead port (issue #51 R7):

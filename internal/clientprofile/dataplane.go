@@ -50,9 +50,27 @@ type DataplaneStatus struct {
 	Running        bool   `json:"running"`
 	Version        string `json:"version"`
 	LastApplyError string `json:"lastApplyError"`
+	// Coexist is "foreign_tun" while another program's TUN owns the default
+	// route and the running document makes way for it (outbound follows the
+	// system routes, DNS without fake-ip); empty otherwise.
+	Coexist string `json:"coexist"`
 	// TUN is the client TUN as the data plane runs it (R13); the status
 	// turns it into tun.active / tun.activeReason. Not part of the JSON.
 	TUN DataplaneTUN `json:"-"`
+	// Ports are the client ports the running document serves: a port
+	// another process held moved to the next free one or was left out.
+	// Known is false while nothing runs; /status then reports the stored
+	// ports. Not part of the JSON.
+	Ports DataplanePorts `json:"-"`
+}
+
+// DataplanePorts are the client ports as the data plane actually bound them;
+// 0 is a port the running document does not serve.
+type DataplanePorts struct {
+	Known bool
+	Mixed int
+	Socks int
+	HTTP  int
 }
 
 // DataplaneTUN is what the running data plane does with the client TUN.

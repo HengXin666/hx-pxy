@@ -145,7 +145,29 @@ func (m *Manager) ClientStatus() clientprofile.DataplaneStatus {
 		// The server document runs, but without the client layer.
 		lastError = status.ClientLayerError
 	}
-	return clientprofile.DataplaneStatus{Running: status.Running, Version: status.Version, LastApplyError: lastError, TUN: m.tunFact()}
+	return clientprofile.DataplaneStatus{Running: status.Running, Version: status.Version, LastApplyError: lastError,
+		Coexist: status.Coexist.Reason, TUN: m.tunFact(), Ports: boundClientPorts(status)}
+}
+
+// boundClientPorts reads the client ports off the endpoints the running
+// document serves, which are the moved ones after a port conflict
+// (ports.go degradeTakenPorts), not the configured ones.
+func boundClientPorts(status Status) clientprofile.DataplanePorts {
+	if !status.Running {
+		return clientprofile.DataplanePorts{}
+	}
+	ports := clientprofile.DataplanePorts{Known: true}
+	for _, endpoint := range status.ActiveListeners {
+		switch endpoint.ID {
+		case "client-mixed":
+			ports.Mixed = endpoint.Port
+		case "client-socks":
+			ports.Socks = endpoint.Port
+		case "client-http":
+			ports.HTTP = endpoint.Port
+		}
+	}
+	return ports
 }
 
 // controllerCall sends one request to the running data plane's controller

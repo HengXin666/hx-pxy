@@ -87,6 +87,9 @@ type Compiled struct {
 	// TUNBypassDomains are the client TUN bypass domains whose resolved
 	// addresses the route keeper keeps off the TUN (tun_bypass_routes.go).
 	TUNBypassDomains []string
+	// Coexist is how a client document without its own TUN makes way for a
+	// foreign TUN that owns the default route (compiler_client_coexist.go).
+	Coexist Coexist
 }
 
 type Compiler struct {
@@ -511,6 +514,7 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 			excludeCoexistingTUNRoutes(document, c.hostTUNs().coexistingRoutes())
 		}
 	}
+	coexist := c.coexistWithForeignTUN(document, clientDocument)
 	encoded, err := yaml.Marshal(document)
 	if err != nil {
 		return Compiled{}, fmt.Errorf("encode mihomo configuration: %w", err)
@@ -529,6 +533,7 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 		ClientGroups:      client.groups,
 		ClientRuleSources: client.ruleSources,
 		TUNBypassDomains:  client.bypassDomains,
+		Coexist:           coexist,
 		ControllerSocket:  c.controllerSocket,
 		GroupMembers:      members.memberships(groupNameByID),
 		SelectOrder:       selectOrder,

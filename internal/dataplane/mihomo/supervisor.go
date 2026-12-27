@@ -194,6 +194,8 @@ func (m *Manager) retryApplyLocked(ctx context.Context) {
 //   - 在跑 → 让出 (#51 R4): 客户端 TUN 起来之后外来 TUN 才出现, 它的 ip rule (Verge 是 9000)
 //     排在我们 (9100) 前面接走整机流量。重做 Apply, 编译让出 TUN 并报 foreign_tun;
 //     外来 TUN 消失后上一条把 TUN 带回来。在跑的 TUN 已有能力, 不看 no_capability。
+//   - 客户端 TUN 关着时外来 TUN 出现或消失: 重做 Apply, 让文档的共存方式 (不绑出口网卡, DNS 不用
+//     fake-ip) 跟上现状 (compiler_client_coexist.go)。
 //
 // 失败时 Apply 已回滚到在跑的文档; 两个方向共用 tunRetries 独立窗口, 用尽也不熔断数据面,
 // 只是不再试, 所以回滚后条件仍成立也不会无界循环。
@@ -202,7 +204,8 @@ func (m *Manager) reconcileWithheldTUNLocked(ctx context.Context) {
 	blocker := m.compiler.tunBlocker()
 	restore := compiled.TUNWithheld != "" && blocker == ""
 	withhold := compiled.ClientTUN && compiled.TUNWithheld == "" && blocker == clientprofile.TUNReasonForeignTUN
-	if !restore && !withhold {
+	coexist := !restore && !withhold && m.coexistStaleLocked()
+	if !restore && !withhold && !coexist {
 		return
 	}
 	if m.sup != nil {
@@ -212,9 +215,13 @@ func (m *Manager) reconcileWithheldTUNLocked(ctx context.Context) {
 		}
 		m.sup.tunRetries = append(m.sup.tunRetries, time.Now())
 	}
-	if restore {
+	switch {
+	case coexist:
+		m.logger.Info("A foreign TUN came up or went away; applying again to switch how Mihomo coexists with it",
+			"foreign", m.compiler.foreignTUNs(), "coexisting", compiled.Coexist.active())
+	case restore:
 		m.logger.Info("The client TUN can come up again; applying to bring it back", "withheld", compiled.TUNWithheld)
-	} else {
+	default:
 		m.logger.Warn("A foreign TUN came up after the client TUN; applying again to withhold ours",
 			"foreign", m.compiler.foreignTUNs())
 	}

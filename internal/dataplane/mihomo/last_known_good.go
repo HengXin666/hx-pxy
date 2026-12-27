@@ -57,9 +57,15 @@ func readActiveDocument(path string, topLevel bool) ([]Endpoint, int, error) {
 		if document.AllowLAN {
 			bindAddress = "0.0.0.0"
 		}
-		for _, port := range []int{document.MixedPort, document.SocksPort, document.HTTPPort} {
-			if port > 0 && port <= 65535 {
-				endpoints = append(endpoints, Endpoint{BindAddress: bindAddress, Port: port})
+		// The IDs are applyClientOverrides' own, so the status reads the
+		// client ports a last-known-good document serves like an applied one.
+		for _, port := range []struct {
+			id, kind string
+			value    int
+		}{{"client-mixed", "mixed", document.MixedPort}, {"client-socks", "socks", document.SocksPort}, {"client-http", "http", document.HTTPPort}} {
+			if port.value > 0 && port.value <= 65535 {
+				endpoints = append(endpoints, Endpoint{ID: port.id, Name: "client " + port.kind, Kind: port.kind,
+					BindAddress: bindAddress, Port: port.value})
 			}
 		}
 	}

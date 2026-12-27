@@ -182,6 +182,25 @@ Web 控制台 ──────┤                                             
 - 按进程 (cgroup) 绕过没有做: 连接建立后再打包标记 (SO_MARK / cgroup 匹配加 fwmark) 改不了 `connect()` 时已经选定的源地址,
   需要 cgroup BPF `sock_create` 钩子在建 socket 时就绑到物理网卡, 复杂度和权限都更高, 先不做
 
+### 12.1 与别的 TUN 共存 (Clash Verge 开着 TUN)
+
+2026-12-28 机主改用 Clash Verge (TUN 开) 后的实测: hx-pxy 的 TUN 已因 `foreign_tun` 让出, 但它的 Mihomo 仍
+`interface-name: wlo1`, `/dns/query` 和 DIRECT 测速都超时; Clash 占着 12333/2333/2334, hx-pxy 挪到 12334/2335/2336,
+`/status` 却仍报 `ports.mixed=12333`; 两边的 fake-ip 都是 198.18.0.1/16。原因: Clash 的 TUN 劫持任意 :53, 应答是它的 fake-ip;
+绑在物理网卡上的拨号把这些地址直接发到局域网, 没人应答; 两个 fake-ip 池重叠时, 经我们端口去往 Clash fake-ip 的连接被当成我们池里的地址查不到。
+
+现在: 客户端 TUN 没开 (开关关着, 或因外来 TUN 让出) 且有接管默认路由的外来 TUN 时, 编译出的文档
+
+- 不写 `interface-name`: 出站跟系统路由走, Clash 的 fake-ip 经它自己的 TUN 映射回去, DIRECT 与节点都能连;
+- DNS `enhanced-mode` 改 `redir-host` (原本是 `normal` 的保留), 去掉所有 `fake-ip-*`: 没有我们的 TUN 时 fake-ip 池没人用, 只会和对方重叠;
+- `/status` 的 `dataplane.coexist` 为 `foreign_tun`, 数据面状态 `coexist` 写明跳过的网卡, DNS 模式与去掉的 fake-ip 范围;
+  进入与退出共存各打一条日志 (`Another TUN owns the default route; Mihomo coexists with it ...`)。
+- 外来 TUN 之后才出现或消失时, 看护者下一轮 (默认 15 秒) 重新应用一次, 计入 TUN 重试窗口。
+
+代价: 共存时 DIRECT 与节点连接实际再经过对方的 TUN (对方的规则决定它们怎么出去); GEOIP 类规则拿到的是对方的 fake-ip。
+没有外来 TUN 时文档与以前逐字节相同。端口挪动后系统代理只在下一次写入 (开关, 启动, 数据面恢复服务) 时跟上实际端口,
+`systemProxy.applied` 在此之前如实为 false。
+
 ## 13. 排查: 切换后断不开, 网页慢在哪 (#53)
 
 **切换节点后旧连接**: 默认 (`closeOnSwitch: true`, 设置页「切换后断开旧连接」) 在 代理 页把某个组换到另一个成员后,

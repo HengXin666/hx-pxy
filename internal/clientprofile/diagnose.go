@@ -120,7 +120,7 @@ func (s *Service) Diagnose(ctx context.Context, request DiagnoseRequest) (Diagno
 	facts.DNSOK, facts.DNSMs, facts.DNSSkipped = dns.OK, dns.Ms, dns.Skipped
 	result.Stages = append(result.Stages, dns)
 
-	local := diagnoseLocal(ctx, settings.Ports.Mixed)
+	local := diagnoseLocal(ctx, s.servedMixedPort(settings))
 	facts.LocalOK, facts.LocalMs, facts.LocalSkipped = local.OK, local.Ms, local.Skipped
 	result.Stages = append(result.Stages, local)
 

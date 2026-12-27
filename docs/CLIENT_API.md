@@ -75,9 +75,10 @@
   "tun": {"enabled": false, "available": true, "reason": "", "bypassReason": "", "active": false, "activeReason": ""},
   "tunBypass": {"domains": ["wetype.weixin.qq.com"], "cidrs": [], "uids": []},
   "systemProxy": {"enabled": true, "applied": true, "desktop": "kde", "bypass": ["localhost","127.0.0.0/8","::1"]},
-  "ports": {"mixed": 7897, "socks": 0, "http": 0, "probe": 0, "fetch": 0, "diagnose": 0, "sharedInbound": 7890, "entry": 7880},
+  "ports": {"mixed": 7897, "socks": 0, "http": 0, "probe": 0, "fetch": 0, "diagnose": 0, "sharedInbound": 7890, "entry": 7880,
+            "configured": {"mixed": 7897, "socks": 0, "http": 0}},
   "activeProfile": "p_良心云",
-  "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": ""},
+  "dataplane": {"running": true, "version": "v1.19.29", "lastApplyError": "", "coexist": ""},
   "foreignTun": [],
   "foreignProxy": {"processes": [], "tun": []},
   "closeOnSwitch": true,
@@ -85,6 +86,12 @@
 }
 ```
 - `mode`: `rule` | `global` | `direct`
+- `ports.mixed` / `socks` / `http` 是数据面**实际在听**的客户端端口: 配置的端口被别的进程 (如旁边的 Clash Verge) 占着时,
+  数据面挪到下一个空闲端口 (`/dataplane` 的 `conflicts[].moved_to`), 这里报挪后的端口; 运行的文档没带上的端口为 0。
+  数据面没在跑时等于配置值。`ports.configured` 恒为设置里存的值。系统代理, 它的读回 (`systemProxy.applied`) 与诊断都走实际端口
+- `dataplane.coexist`: `foreign_tun` 表示别的程序的 TUN 接管着默认路由 (`foreignTun` 非空) 且我们的 TUN 没开,
+  运行的文档为它让路: 出站不绑出口网卡 (不写 `interface-name`), DNS 不用 fake-ip (改 `redir-host`, 去掉 `fake-ip-*`),
+  跟系统路由走; 平时为空。详见 `CLIENT.md` §12「与别的 TUN 共存」
 - `tun.available=false` 时 `reason` 为 code: `no_capability` (Mihomo 没有 CAP_NET_ADMIN) | `foreign_tun` (发现接管默认路由的别的 TUN, 名字在 `foreignTun`; 只路由部分网段的 TUN 如 `tailscale0` 与我们的 TUN 共存, 不算)
 - `foreignProxy`: Clash Verge 的残留, 只读检测, 不改系统 (#51 R3)。`processes` 与 `tun` 恒为数组, 什么都没有时两者为空且没有 `service`
   - `service` (只在 `clash-verge-service.service` 这个 system unit 存在时出现): `{"name":"clash-verge-service.service","enabled":true,"active":true,"unitFileState":"enabled","activeState":"active"}`;
