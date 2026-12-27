@@ -123,6 +123,35 @@ private slots:
         QVERIFY(!SingleInstance::replaceV1(1, 100));
         QVERIFY(SingleInstance::waitGone(0, 10));
     }
+    // Two launches in the same instant (XDG autostart and Plasma session restore at login) both see NoneRunning
+    // and both listen: the later listen must not take the live socket over, so the earlier stays reachable.
+    void simultaneousLaunchKeepsTheFirst() {
+        const QString name = uniqueName();
+        SingleInstance first(name), second(name);
+        QCOMPARE(first.contact(hello("0.3.15", "b1"), 200).kind, SingleInstance::Contact::NoneRunning);
+        QCOMPARE(second.contact(hello("0.3.15", "b1"), 200).kind, SingleInstance::Contact::NoneRunning);
+        QVERIFY(first.listen(hello("0.3.15", "b1")));
+        QVERIFY(!second.listen(hello("0.3.15", "b1")));
+        QSignalSpy show(&first, &SingleInstance::showRequested);
+        QFuture<SingleInstance::Contact> f = QtConcurrent::run([&] { return second.contact(hello("0.3.15", "b1"), 2000); });
+        QTRY_VERIFY(f.isFinished());
+        QCOMPARE(f.result().kind, SingleInstance::Contact::Show);
+        QCOMPARE(show.size(), 1);
+        first.close();
+    }
+
+    // A socket file left by a crashed instance (nobody accepts) is still taken over.
+    void staleSocketIsTakenOver() {
+        const QString name = uniqueName();
+        {
+            QLocalServer crashed;
+            QVERIFY(crashed.listen(name));
+            ::close(int(crashed.socketDescriptor())); // the file stays, nobody listens
+        }
+        SingleInstance newcomer(name);
+        QVERIFY(newcomer.listen(hello("0.3.15", "b1")));
+        newcomer.close();
+    }
 };
 
 QTEST_GUILESS_MAIN(TestSingleInstance)
