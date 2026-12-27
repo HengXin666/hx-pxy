@@ -60,6 +60,7 @@ AppWindow {
     titleText: remote ? "远程 「" + serverRemotes.targetName + "」" : live && backend.profiles.activeName.length > 0 ? "订阅 「" + backend.profiles.activeName + "」" : ""
 
     Binding { target: Theme; property: "mode"; value: backend.settings.theme }
+    Binding { target: backend; property: "windowShown"; value: win.visible && win.visibility !== Window.Minimized }
     // The connections topic is heavy; subscribe only while a page that shows it is on screen.
     Binding {
         target: backend

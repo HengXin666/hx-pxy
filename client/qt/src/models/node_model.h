@@ -1,8 +1,10 @@
 // The members of one proxy group, as the 代理 page's node grid shows them. Updated in place when the member
-// list is unchanged (selection and delay updates), reset only when members change.
+// list is unchanged (selection and delay updates), reset only when members change. Updates are linear in the
+// group size (a name index and a row index instead of searching rows), for groups of ten thousand members
 #pragma once
 
 #include <QAbstractListModel>
+#include <QHash>
 #include <QSet>
 
 #include "api/types.h"
@@ -46,17 +48,27 @@ signals:
     void countChanged();
 
 private:
+    // A change to more rows than this is batched: a reorder is one reset instead of row moves (a view handles
+    // each move on its own), changed rows are reported in ranges
+    static constexpr int kFewRows = 64;
+
     QList<int> computeVisible() const;
-    void rebuildVisible();
+    void setVisible(QList<int> next);  // also rebuilds m_rowOf
+    void reindex();                    // rebuilds m_index from m_all
+    // dataChanged for these members (indexes into m_all), in row ranges
+    void emitChanged(const QList<int> &changedAll, const QList<int> &roles);
+    QList<bool> keptInPlace(const QList<int> &next) const;  // per entry of next: stays without a move
     // Recomputes the visible rows; resets when the order changed, else reports `changed` rows.
     void refreshVisible(const QList<int> &changedAll, const QList<int> &roles);
     bool accepts(const api::ProxyNode &n) const;
     void emitTesting(const QSet<QString> &before);
     static bool sameRows(QList<int> a, QList<int> b);
-    void moveTo(const QList<int> &next);  // reorders m_visible with row moves (tiles glide, no rebuild)
+    void moveTo(const QList<int> &next, const QList<bool> &keep);  // row moves (tiles glide, no rebuild)
 
     QList<api::ProxyNode> m_all;
     QList<int> m_visible;  // indexes into m_all
+    QList<int> m_rowOf;    // m_all index -> visible row, -1 when filtered out
+    QHash<QString, int> m_index;  // member name -> m_all index
     QString m_now;
     QString m_filter;
     NodeFilter m_parsed;
