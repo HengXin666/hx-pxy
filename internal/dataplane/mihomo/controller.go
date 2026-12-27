@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/metrics"
-	"github.com/HengXin666/hx-pxy/internal/store"
 )
 
 var ErrNotRunning = errors.New("mihomo is not running")
@@ -53,36 +52,9 @@ func (m *Manager) TrafficSnapshot(ctx context.Context) (metrics.RuntimeSnapshot,
 		return metrics.RuntimeSnapshot{}, ErrNotRunning
 	}
 	socketPath := m.controllerSocket
-	endpoints := append([]Endpoint(nil), view.endpoints...)
-
-	nodes, err := m.compiler.repository.ListNodeConfigs(ctx, nil)
+	identities, err := m.trafficIdentities(ctx, view)
 	if err != nil {
-		return metrics.RuntimeSnapshot{}, fmt.Errorf("list traffic node identities: %w", err)
-	}
-	groups, err := m.compiler.repository.ListProxyGroups(ctx)
-	if err != nil {
-		return metrics.RuntimeSnapshot{}, fmt.Errorf("list traffic group identities: %w", err)
-	}
-	channels, err := m.compiler.repository.ListResidentialChannels(ctx)
-	if err != nil {
-		return metrics.RuntimeSnapshot{}, fmt.Errorf("list residential traffic identities: %w", err)
-	}
-	identities := make(map[string][]metrics.Resource, len(nodes)+len(groups)+len(endpoints))
-	for _, record := range nodes {
-		addTrafficIdentity(identities, nodeProxyName(record.Fingerprint), metrics.Resource{Type: store.TrafficResourceNode, ID: record.ID})
-	}
-	for _, record := range groups {
-		addTrafficIdentity(identities, record.Name, metrics.Resource{Type: store.TrafficResourceProxyGroup, ID: record.ID})
-	}
-	for _, endpoint := range endpoints {
-		addTrafficIdentity(identities, listenerConfigName(endpoint.ID), metrics.Resource{Type: store.TrafficResourceListener, ID: endpoint.ID})
-	}
-	for _, channel := range channels {
-		resource := metrics.Resource{Type: store.TrafficResourceResidentialChannel, ID: channel.ID}
-		addTrafficIdentity(identities, listenerConfigName(channel.ListenerID), resource)
-		if channel.DirectListenerID != "" {
-			addTrafficIdentity(identities, listenerConfigName(channel.DirectListenerID), resource)
-		}
+		return metrics.RuntimeSnapshot{}, err
 	}
 
 	client := m.controllerClient(socketPath, 4*time.Second)
@@ -107,10 +79,6 @@ func (m *Manager) TrafficSnapshot(ctx context.Context) (metrics.RuntimeSnapshot,
 		return metrics.RuntimeSnapshot{}, fmt.Errorf("decode Mihomo connections: %w", err)
 	}
 	return mapTrafficConnections(payload.Connections, identities), nil
-}
-
-func addTrafficIdentity(identities map[string][]metrics.Resource, name string, resource metrics.Resource) {
-	identities[name] = append(identities[name], resource)
 }
 
 func mapTrafficConnections(connections []runtimeConnection, identities map[string][]metrics.Resource) metrics.RuntimeSnapshot {

@@ -119,6 +119,8 @@ type Manager struct {
 	serving servingNotifier
 	// view is the state UI reads use without m.mu; see status_snapshot.go.
 	view atomic.Pointer[runtimeView]
+	// identities labels the traffic poll's connections; see traffic_identity.go
+	identities trafficIdentityCache
 }
 
 type ManagerOption func(*Manager) error
