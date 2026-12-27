@@ -68,6 +68,7 @@ func (r *memberResolver) nodeIDs(record store.ProxyGroupRecord) ([]string, error
 	if err != nil {
 		return nil, fmt.Errorf("decode group %q source spec: %w", record.Name, err)
 	}
+	spec = boundAutoTested(record.Strategy, spec)
 	resolved := proxygroup.ResolveNodeIDsRetaining(spec, r.candidates, pipeline.Incumbents{JoinedAt: r.incumbents[record.ID], Now: r.now})
 	r.cache[record.ID] = resolved
 	return resolved, nil
