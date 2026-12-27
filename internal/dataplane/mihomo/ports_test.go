@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
@@ -160,5 +161,27 @@ func TestDegradeKeepsPortsWeOwn(t *testing.T) {
 	degraded, conflicts, err := manager.degradeTakenPortsLocked(compiled)
 	if err != nil || len(conflicts) != 0 || !bytes.Equal(degraded.YAML, compiled.YAML) {
 		t.Fatalf("degrade of an owned port = %v %+v, want unchanged", err, conflicts)
+	}
+}
+
+// A Mihomo adopted from the previous hx-pxyd holds the client ports of the
+// last active file (top-level mixed-port / socks-port, not listeners): they
+// are ours, so the first Apply of a restarted hx-pxyd keeps them instead of
+// moving the mixed port away for a supervisor tick (2026-12-28 VM run).
+func TestDegradeKeepsAdoptedClientPorts(t *testing.T) {
+	mixed, socks := occupyPort(t), occupyPort(t)
+	compiled := portDocument(t, mixed, socks, reservePort(t), reservePort(t))
+	active := filepath.Join(t.TempDir(), "active.yaml")
+	if err := os.WriteFile(active, compiled.YAML, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := &Manager{
+		activePath: active,
+		process:    &process{origin: adopted},
+		logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	degraded, conflicts, err := manager.degradeTakenPortsLocked(compiled)
+	if err != nil || len(conflicts) != 0 || !bytes.Equal(degraded.YAML, compiled.YAML) {
+		t.Fatalf("degrade of an adopted Mihomo's client ports = %v %+v, want unchanged", err, conflicts)
 	}
 }

@@ -91,7 +91,7 @@ HealthSnapshot ProcessRunner::readHealth(const QString &baseUrl, const QString &
     if (code == 200) {
         const QJsonObject dp = st.value(QStringLiteral("dataplane")).toObject();
         s.dataplaneRunning = dp.value(QStringLiteral("running")).toBool();
-        s.mihomoVersion = dp.value(QStringLiteral("version")).toString();
+        s.mihomoVersion = dp.value(QStringLiteral("version")).toString().section(QLatin1Char('\n'), 0, 0).trimmed();
         s.tunActive = st.value(QStringLiteral("tun")).toObject().value(QStringLiteral("active")).toBool();
         s.mixedPort = st.value(QStringLiteral("ports")).toObject().value(QStringLiteral("mixed")).toInt();
     }

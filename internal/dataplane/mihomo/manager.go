@@ -701,6 +701,12 @@ func (m *Manager) currentEndpointsLocked() []Endpoint {
 		return endpoints
 	}
 	var document struct {
+		// The client ports are top-level keys (clientPortKeys), not listeners;
+		// without them a newly started hx-pxyd took the adopted Mihomo's own
+		// mixed port for another process's and moved it for a supervisor tick.
+		MixedPort int `yaml:"mixed-port"`
+		SocksPort int `yaml:"socks-port"`
+		HTTPPort  int `yaml:"port"`
 		Listeners []struct {
 			BindAddress string `yaml:"listen"`
 			Port        int    `yaml:"port"`
@@ -708,6 +714,11 @@ func (m *Manager) currentEndpointsLocked() []Endpoint {
 	}
 	if err := yaml.Unmarshal(contents, &document); err != nil {
 		return endpoints
+	}
+	for _, port := range []int{document.MixedPort, document.SocksPort, document.HTTPPort} {
+		if port > 0 {
+			endpoints = append(endpoints, Endpoint{Port: port})
+		}
 	}
 	for _, listener := range document.Listeners {
 		endpoints = append(endpoints, Endpoint{BindAddress: listener.BindAddress, Port: listener.Port})
