@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -86,15 +85,7 @@ func (m *Manager) TrafficSnapshot(ctx context.Context) (metrics.RuntimeSnapshot,
 		}
 	}
 
-	transport := &http.Transport{
-		Proxy: nil,
-		DialContext: func(dialContext context.Context, _, _ string) (net.Conn, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(dialContext, "unix", socketPath)
-		},
-	}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: 4 * time.Second}
+	client := m.controllerClient(socketPath, 4*time.Second)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://unix/connections", nil)
 	if err != nil {
 		return metrics.RuntimeSnapshot{}, fmt.Errorf("create Mihomo connections request: %w", err)
@@ -186,8 +177,7 @@ func (m *Manager) proxyDelay(
 		return 0, socketErr
 	}
 
-	client, transport := controllerClient(socketPath, timeout+time.Second)
-	defer transport.CloseIdleConnections()
+	client := m.controllerClient(socketPath, timeout+time.Second)
 	requestURL := "http://unix/proxies/" + url.PathEscape(proxyName) + "/delay?" + url.Values{
 		"timeout":  {strconv.FormatInt(timeout.Milliseconds(), 10)},
 		"url":      {testURL},
@@ -233,19 +223,6 @@ func (m *Manager) proxyDelay(
 	return result.Delay, nil
 }
 
-// controllerClient builds an HTTP client bound to the Mihomo Unix control
-// socket. Callers must close idle connections on the returned transport.
-func controllerClient(socketPath string, timeout time.Duration) (*http.Client, *http.Transport) {
-	transport := &http.Transport{
-		Proxy: nil,
-		DialContext: func(dialContext context.Context, _, _ string) (net.Conn, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(dialContext, "unix", socketPath)
-		},
-	}
-	return &http.Client{Transport: transport, Timeout: timeout}, transport
-}
-
 // GroupSelection is a group's live member list and which member is selected.
 //
 // The stored group record holds a *spec* (subscriptions + filters), so its
@@ -272,8 +249,7 @@ func (m *Manager) ReadGroup(ctx context.Context, groupName string) (GroupSelecti
 		return GroupSelection{}, socketErr
 	}
 
-	client, transport := controllerClient(socketPath, 5*time.Second)
-	defer transport.CloseIdleConnections()
+	client := m.controllerClient(socketPath, 5*time.Second)
 	request, err := http.NewRequestWithContext(
 		ctx, http.MethodGet,
 		"http://unix/proxies/"+url.PathEscape(groupName), nil,
@@ -336,8 +312,7 @@ func (m *Manager) SelectProxy(ctx context.Context, groupName, proxyName string) 
 	if err != nil {
 		return fmt.Errorf("encode Mihomo proxy selection: %w", err)
 	}
-	client, transport := controllerClient(socketPath, 5*time.Second)
-	defer transport.CloseIdleConnections()
+	client := m.controllerClient(socketPath, 5*time.Second)
 	request, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPut,
@@ -381,8 +356,7 @@ func (m *Manager) CloseConnectionsByInboundUser(ctx context.Context, listenerID,
 		return socketErr
 	}
 
-	client, transport := controllerClient(socketPath, 5*time.Second)
-	defer transport.CloseIdleConnections()
+	client := m.controllerClient(socketPath, 5*time.Second)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://unix/connections", nil)
 	if err != nil {
 		return fmt.Errorf("create Mihomo connections request: %w", err)
