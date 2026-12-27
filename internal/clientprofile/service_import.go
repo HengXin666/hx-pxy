@@ -119,8 +119,8 @@ func (s *Service) ImportVerge(ctx context.Context, directory string, expected *u
 		next.settings.TUN = wantTUN
 	}
 	err = s.commit(ctx, next, true,
-		func() error { return s.saveSettings(ctx, next.settings) },
-		func() error { return s.saveSettings(ctx, current.settings) })
+		func(ctx context.Context) error { return s.saveSettings(ctx, next.settings) },
+		func(ctx context.Context) error { return s.saveSettings(ctx, current.settings) })
 	if err != nil {
 		var compileErr *CompileError
 		if !errors.As(err, &compileErr) {

@@ -119,6 +119,8 @@ type Manager struct {
 	serving servingNotifier
 	// view is the state UI reads use without m.mu; see status_snapshot.go.
 	view atomic.Pointer[runtimeView]
+	// identities labels the traffic poll's connections; see traffic_identity.go
+	identities trafficIdentityCache
 }
 
 type ManagerOption func(*Manager) error
@@ -309,7 +311,7 @@ func (m *Manager) Apply(ctx context.Context) error {
 // active.yaml (last_known_good.go); the caller still gets the failure.
 func (m *Manager) applyLocked(ctx context.Context) error {
 	if err := m.applyDesiredLocked(ctx); err != nil {
-		m.fallBackLocked(ctx, err)
+		m.fallBackLocked(context.WithoutCancel(ctx), err)
 		return err
 	}
 	m.clearDegradedLocked()
@@ -371,6 +373,11 @@ func (m *Manager) applyCompiledLocked(ctx context.Context, compiled Compiled) er
 	return nil
 }
 
+/*
+publishCompiledLocked follows the caller's cancellation only until the
+candidate validates; publish, reload, restart and rollback then run to the end.
+.agents/notes/implemented/bug-fix/2026-12-28-apply-outlives-caller.md
+*/
 func (m *Manager) publishCompiledLocked(ctx context.Context, compiled Compiled) error {
 	if m.status.Running && bytes.Equal(compiled.YAML, m.lastCompiled.YAML) {
 		m.status.ListenerCount = len(compiled.Endpoints)
@@ -380,7 +387,7 @@ func (m *Manager) publishCompiledLocked(ctx context.Context, compiled Compiled) 
 		return nil
 	}
 	if !m.externalProcess && compiled.idle() {
-		if err := m.stopLocked(ctx); err != nil {
+		if err := m.stopLocked(context.WithoutCancel(ctx)); err != nil {
 			m.recordFailureLocked(err)
 			return err
 		}
@@ -414,6 +421,11 @@ func (m *Manager) publishCompiledLocked(ctx context.Context, compiled Compiled) 
 		_ = os.Remove(m.candidate)
 		return m.failLocked(err)
 	}
+	// Past this point the running data plane changes: publish, reload or
+	// restart, and on failure roll back. A caller giving up here (the GUI's
+	// 15 s timeout, 2026-12-28 incident) used to SIGKILL Mihomo and skip the
+	// rollback, so the rest runs to the end; each step keeps its own timeout.
+	ctx = context.WithoutCancel(ctx)
 
 	oldEndpoints := append([]Endpoint(nil), m.lastCompiled.Endpoints...)
 	hadOldConfig := fileExists(m.activePath)

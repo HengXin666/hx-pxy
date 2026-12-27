@@ -69,8 +69,8 @@ func (s *Service) SaveEnhancement(ctx context.Context, scope string, kind Kind, 
 		}
 	}
 	return s.commit(ctx, next, applies,
-		func() error { return s.putLayer(ctx, scope, kind, content) },
-		func() error { return s.putLayer(ctx, scope, kind, previous[kind]) })
+		func(ctx context.Context) error { return s.putLayer(ctx, scope, kind, content) },
+		func(ctx context.Context) error { return s.putLayer(ctx, scope, kind, previous[kind]) })
 }
 
 func (s *Service) putLayer(ctx context.Context, scope string, kind Kind, content string) error {

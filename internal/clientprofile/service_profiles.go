@@ -160,8 +160,8 @@ func (s *Service) UpdateProfile(ctx context.Context, id string, request UpdatePr
 		candidate.profile = &next
 	}
 	err = s.commit(ctx, candidate, active && (contentChanged || request.Name != nil),
-		func() error { return s.putProfile(ctx, next) },
-		func() error { return s.putProfile(ctx, previous) })
+		func(ctx context.Context) error { return s.putProfile(ctx, next) },
+		func(ctx context.Context) error { return s.putProfile(ctx, previous) })
 	if err != nil {
 		return ProfileView{}, err
 	}
@@ -238,8 +238,8 @@ func (s *Service) RefreshProfile(ctx context.Context, id string, expected *uint6
 		candidate.profile = &next
 	}
 	err = s.commit(ctx, candidate, active,
-		func() error { return s.putProfile(ctx, next) },
-		func() error {
+		func(ctx context.Context) error { return s.putProfile(ctx, next) },
+		func(ctx context.Context) error {
 			kept := previous
 			kept.LastError = "refreshed profile failed to apply; previous content kept"
 			return s.putProfile(ctx, kept)
@@ -284,8 +284,8 @@ func (s *Service) ActivateProfile(ctx context.Context, id string, expected *uint
 	next.profile = &profile
 	next.profileLayers = layers
 	return s.commit(ctx, next, true,
-		func() error { return s.saveSettings(ctx, next.settings) },
-		func() error { return s.saveSettings(ctx, current.settings) })
+		func(ctx context.Context) error { return s.saveSettings(ctx, next.settings) },
+		func(ctx context.Context) error { return s.saveSettings(ctx, current.settings) })
 }
 
 // ProfileContent is the profile's original text as stored.
