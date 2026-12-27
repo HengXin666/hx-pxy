@@ -1,11 +1,10 @@
 # Pinned inputs of build-appimage.sh, sourced by it. Bump a version together with its sha256 (of the file
-# as downloaded). Mihomo follows the server release's data plane (.github/workflows/release.yml MIHOMO_VERSION),
-# the "compatible" amd64 build so the AppImage runs on CPUs without x86-64-v3.
+# as downloaded). Mihomo follows the server release's data plane (.github/workflows/release.yml MIHOMO_VERSION)
+# but is built from this source tarball with mihomo-patches/ applied (GOAMD64=v1, like upstream's "compatible"
+# build). Bump: take github.com/MetaCubeX/mihomo/archive/refs/tags/<tag>.tar.gz, record its sha256, and check the
+# patches still apply (build-appimage.sh fails when one does not).
 MIHOMO_VERSION=v1.19.29
-MIHOMO_ASSET_x86_64=mihomo-linux-amd64-compatible-v1.19.29.gz
-MIHOMO_SHA256_x86_64=5612e698e96c8b8ad15abc4c0a4f098eba9234354b4f248cb97f2528e215b094
-MIHOMO_ASSET_aarch64=mihomo-linux-arm64-v1.19.29.gz
-MIHOMO_SHA256_aarch64=9a868b5e4e0ad91d9d71e1b41b0cfce78aaba44360c30df74a723f8e3926a86c
+MIHOMO_SOURCE_SHA256=1db1cd49c233b67701b596fbd8a963f418ebeca4cb497f38a0e7cd706ea4c630
 
 LINUXDEPLOY_VERSION=1-alpha-20251107-1
 LINUXDEPLOY_SHA256_x86_64=c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d

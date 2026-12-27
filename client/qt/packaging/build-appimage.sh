@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds dist/HX-Pxy-<version>-<arch>.AppImage and dist/SHA256SUMS:
-#   hx-pxyd (Go, CGO_ENABLED=0) + pinned mihomo and geo databases (bundle.lock, sha256-checked) + the Qt client (Release),
+#   hx-pxyd (Go, CGO_ENABLED=0) + mihomo built from pinned source plus mihomo-patches/ + geo databases (bundle.lock, sha256-checked) + the Qt client (Release),
 #   Qt deployed by linuxdeploy + linuxdeploy-plugin-qt, packed by appimagetool (pinned, sha256-checked).
 # Run from anywhere; CI runs it on ubuntu-24.04 x86_64 (.github/workflows/client-release.yml).
 #
@@ -8,7 +8,7 @@
 #   HXPXY_APPIMAGE_ARCH   x86_64 (default, the released asset) or aarch64 (local experiments only)
 #   HXPXY_EXPECT_VERSION  fail unless project(VERSION) in client/qt/CMakeLists.txt equals this (CI: from the tag)
 #   BUILD_DIR, DIST_DIR   default build/appimage and dist under the repo root
-#   HXPXY_APPIMAGE_TOOLS  cache dir for the downloaded tools and mihomo (default $BUILD_DIR/tools)
+#   HXPXY_APPIMAGE_TOOLS  cache dir for the downloaded tools and the mihomo source (default $BUILD_DIR/tools)
 #   QMAKE                 qmake of the Qt to deploy (default: qmake6 or qmake on PATH; $QT_ROOT_DIR/bin/qmake)
 #   GO                    go binary (default: go on PATH)
 #   FETCHCONTENT_SOURCE_DIR_HXUIQT  build against a local HX-UI-Qt checkout instead of fetching the pinned tag
@@ -79,6 +79,23 @@ fetch_geodata() {
 
 pick() { local name="$1_${ARCH}"; printf '%s' "${!name}"; }
 
+# build_mihomo: the pinned Mihomo source with client/qt/packaging/mihomo-patches applied, built the way upstream
+# builds its "compatible" release (GOAMD64=v1, with_gvisor), into ${BUILD_DIR}/mihomo
+build_mihomo() {
+    local tarball="${TOOLS}/mihomo-${MIHOMO_VERSION}.tar.gz" src="${BUILD_DIR}/mihomo-src" patch
+    log "mihomo ${MIHOMO_VERSION} from source + $(ls "${HERE}/mihomo-patches" | wc -l) patch(es)"
+    fetch "https://github.com/MetaCubeX/mihomo/archive/refs/tags/${MIHOMO_VERSION}.tar.gz" "${MIHOMO_SOURCE_SHA256}" "${tarball}"
+    rm -rf "${src}"
+    mkdir -p "${src}"
+    tar -xzf "${tarball}" -C "${src}" --strip-components=1
+    for patch in "${HERE}/mihomo-patches/"*.patch; do
+        patch -d "${src}" -p1 --forward --batch --quiet < "${patch}" || die "mihomo patch does not apply: ${patch}"
+    done
+    (cd "${src}" && CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" GOAMD64=v1 "${GO}" build -tags with_gvisor -trimpath \
+        -buildvcs=false -ldflags "-s -w -buildid= -X github.com/metacubex/mihomo/constant.Version=${MIHOMO_VERSION}-hx" \
+        -o "${BUILD_DIR}/mihomo" .)
+}
+
 find_qmake() {
     if [[ -n "${QMAKE:-}" ]]; then printf '%s' "${QMAKE}"; return; fi
     if [[ -n "${QT_ROOT_DIR:-}" && -x "${QT_ROOT_DIR}/bin/qmake" ]]; then printf '%s' "${QT_ROOT_DIR}/bin/qmake"; return; fi
@@ -116,13 +133,7 @@ main() {
         -ldflags "-s -w -X main.version=client-v${VERSION}" \
         -o "${BUILD_DIR}/hx-pxyd" ./cmd/hx-pxyd)
 
-    log "mihomo ${MIHOMO_VERSION}"
-    local mihomo_gz
-    mihomo_gz="${TOOLS}/$(pick MIHOMO_ASSET)"
-    fetch "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/$(pick MIHOMO_ASSET)" \
-        "$(pick MIHOMO_SHA256)" "${mihomo_gz}"
-    gzip -dc "${mihomo_gz}" > "${BUILD_DIR}/mihomo"
-    chmod 0755 "${BUILD_DIR}/mihomo"
+    build_mihomo
 
     log "geo databases (meta-rules-dat ${GEODATA_COMMIT})"
     rm -rf "${BUILD_DIR}/geo"
@@ -158,7 +169,7 @@ main() {
     {
         echo "hx-pxy-client ${VERSION}"
         echo "hx-pxyd $(git -C "${ROOT}" describe --always --dirty 2>/dev/null || echo unknown)"
-        echo "mihomo ${MIHOMO_VERSION} $(pick MIHOMO_ASSET) sha256:$(pick MIHOMO_SHA256)"
+        echo "mihomo ${MIHOMO_VERSION} source sha256:${MIHOMO_SOURCE_SHA256} patches: $(cd "${HERE}/mihomo-patches" && ls | tr '\n' ' ')"
         echo "geodata meta-rules-dat@${GEODATA_COMMIT}"
     } > "${APPDIR}/usr/share/hx-pxy/bundle.txt"
     cp "${QT_SRC}/assets/icons/hx-pxy-256.png" "${BUILD_DIR}/hx-pxy.png"
