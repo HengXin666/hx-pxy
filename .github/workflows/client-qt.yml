@@ -1,0 +1,63 @@
+# Desktop client on every PR that touches it: unit tests, then the 10k-node load check (client/qt/tests/perf,
+# #136) into the job summary. Before this the Qt tests ran only when a client-v* tag was pushed.
+name: client-qt
+
+on:
+  pull_request:
+    paths:
+      - "client/qt/**"
+      - ".github/workflows/client-qt.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-qt-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qt:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libgl1-mesa-dev libegl1 libxkbcommon-x11-0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtwebsockets
+          cache: true
+
+      - name: Build
+        run: |
+          cmake -S client/qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/qt
+
+      - name: Unit tests
+        run: QT_QPA_PLATFORM=offscreen ctest --test-dir build/qt --output-on-failure
+
+      - name: 10k-node load check
+        run: |
+          OUT=$PWD/perf-out client/qt/tests/perf/big_groups.sh build/qt/hx-pxy-client
+          QT_QPA_PLATFORM=offscreen build/qt/test_big_groups 2>&1 | grep big-groups | tee -a perf-out/results.txt
+          rm -f perf-out/mock
+          { echo '### 10k-node load check'; echo '```'; cat perf-out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: client-qt-perf
+          path: perf-out
+          if-no-files-found: ignore

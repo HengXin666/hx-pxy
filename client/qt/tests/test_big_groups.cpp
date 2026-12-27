@@ -1,10 +1,11 @@
-// 代理页的大组 (#102): 用机主实测的组规模 (GLOBAL 6235, hx-probe 6217, proxyscrape-pool 2199, nm-datacenter 1537,
+// 代理页的大组 (#102, #136): 用机主实测的组规模 (GLOBAL 6235, hx-probe 6217, proxyscrape-pool 2199, nm-datacenter 1537,
 // shadowmere 81, 良心云 51 全死) 合成一份 `groups` 事件, 量解析, 首次建模, 原地更新的耗时, 以及默认展开的组有多少行;
 // 代理页每个展开组的每一行都是一个 NodeTile, 所以 "默认展开行数" 就是打开页面时要建的瓦片数。耗时只打印不断言 (机器相关)。
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <QTest>
 
 #include "api/types.h"
@@ -95,6 +96,54 @@ private slots:
         GroupModel small;
         small.replace({groups[4]});
         QVERIFY(small.index(0).data(GroupModel::ExpandedRole).toBool());
+    }
+
+    // #136: 10388 members (the owner's hx-node pool) in a select group and in GLOBAL, sorted by latency. hx-pxyd
+    // sends a whole `groups` copy after every latency test and health checks move many delays at once, so the
+    // model must take a copy where every delay changed, and a stream of single results, in linear time.
+    void tenThousandMemberChurn() {
+        constexpr int kSize = 10388;
+        QJsonArray all;
+        for (int i = 0; i < kSize; ++i)
+            all << QJsonObject{{"name", QStringLiteral("hx-node-%1 198.51.100.%2:%3").arg(i).arg(i % 250).arg(1080 + i % 900)},
+                               {"type", "socks5"}, {"udp", true}, {"delay", i % 3 ? 80 + i % 400 : 0}, {"alive", i % 3 != 0}};
+        const QJsonArray groups{QJsonObject{{"name", "hx-node"}, {"type", "select"}, {"now", all.first().toObject().value("name")}, {"all", all}},
+                                QJsonObject{{"name", "GLOBAL"}, {"type", "select"}, {"now", "DIRECT"}, {"hidden", true}, {"all", all}}};
+        const QByteArray json = QJsonDocument(groups).toJson(QJsonDocument::Compact);
+        QElapsedTimer t;
+        t.start();
+        const QList<api::Group> first = api::groupsFromJson(QJsonDocument::fromJson(json).array());
+        const qint64 parseMs = t.elapsed();
+        GroupModel m;
+        m.setSortMode(QStringLiteral("latency"));
+        m.setShowGlobal(true);
+        m.replace(first);
+        auto *nodes = qobject_cast<NodeModel *>(m.index(0).data(GroupModel::NodesRole).value<QObject *>());
+        QCOMPARE(nodes->rowCount(), kSize);
+        // a copy where every member's delay moved (a health check round): the whole order changes
+        QList<api::Group> moved = first;
+        for (auto &g : moved)
+            for (int i = 0; i < g.all.size(); ++i) {
+                g.all[i].delay = 40 + (i * 7919) % 900;
+                g.all[i].alive = true;
+            }
+        t.restart();
+        m.replace(moved);
+        const qint64 churnMs = t.elapsed();
+        // the fastest member is first after the reorder
+        QCOMPARE(nodes->index(0).data(NodeModel::DelayRole).toInt(), 40);
+        QCOMPARE(nodes->rowOf(nodes->index(5).data(NodeModel::NameRole).toString()), 5);
+        // a streamed group test: 500 results, one at a time, with eight members pending
+        t.restart();
+        for (int k = 0; k < 500; ++k) {
+            QSet<QString> pending;
+            for (int p = 0; p < 8; ++p) pending << moved[0].all.at((k + p) % kSize).name;
+            m.setProgress(QStringLiteral("hx-node"), QStringLiteral("%1/%2").arg(k).arg(kSize), pending);
+            m.applyDelays({{moved[0].all.at(k).name, 100 + k}});
+        }
+        const qint64 streamMs = t.elapsed();
+        qInfo("big-groups churn: members=%d payload=%lld KB parse=%lld ms everyDelayMoved=%lld ms 500results=%lld ms",
+              kSize, qint64(json.size() / 1024), parseMs, churnMs, streamMs);
     }
 };
 
