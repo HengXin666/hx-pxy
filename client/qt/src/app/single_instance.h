@@ -26,7 +26,8 @@ public:
     };
     // Blocking, bounded by replyTimeoutMs after connecting. Safe off the GUI thread.
     Contact contact(const instance::Hello &self, int replyTimeoutMs = 500);
-    // Starts listening as `self` (what it answers newcomers by); false when the socket could not be claimed.
+    // Starts listening as `self` (what it answers newcomers by); false when the socket could not be claimed,
+    // including when a live instance holds it (one that started at the same time): contact it again then.
     bool listen(const instance::Hello &self);
     // Releases the socket now, so a process started right after (self-update restart, handover) can claim it.
     void close();

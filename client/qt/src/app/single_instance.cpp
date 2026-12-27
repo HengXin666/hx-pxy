@@ -1,10 +1,12 @@
 #include "app/single_instance.h"
 
 #include <QDeadlineTimer>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLockFile>
 #include <QThread>
 #include <csignal>
 #include <sys/socket.h>
@@ -48,11 +50,19 @@ SingleInstance::Contact SingleInstance::contact(const instance::Hello &self, int
 }
 
 bool SingleInstance::listen(const instance::Hello &self) {
+    // With access options set, QLocalServer::listen replaces an existing socket file even when a live instance
+    // owns it. So check first: an instance that started in the same instant (autostart plus session restore)
+    // answers, and the caller contacts it again. Only a stale socket (nobody accepts) is taken over.
+    // The lock makes check-then-listen one step across processes.
+    QLockFile claim(QDir::temp().filePath(m_name + QStringLiteral(".lock")));
+    if (!claim.tryLock(2000)) return false;
+    QLocalSocket probe;
+    probe.connectToServer(m_name);
+    if (probe.waitForConnected(300)) return false;
     m_self = self;
     m_server = new QLocalServer(this);
     m_server->setSocketOptions(QLocalServer::UserAccessOption);
     if (!m_server->listen(m_name)) {
-        // A stale socket (a crashed or replaced instance): nobody answered contact, so take it over.
         QLocalServer::removeServer(m_name);
         if (!m_server->listen(m_name)) return false;
     }
