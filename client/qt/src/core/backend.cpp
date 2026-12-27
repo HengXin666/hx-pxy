@@ -50,6 +50,10 @@ Backend::Backend(AppSettings *settings, QObject *parent)
       m_ruleDebounce(new QTimer(this)),
       m_restartGrace(new QTimer(this)),
       m_infoApi(new api::ApiClient(this)) {
+    connect(m_groupsFeed, &GroupsFeed::parsed, this, &Backend::applyGroups);
+    m_delayFlush->setSingleShot(true);
+    m_delayFlush->setInterval(kDelayBatchMs);
+    connect(m_delayFlush, &QTimer::timeout, this, &Backend::flushDelays);
     m_infoApi->setPrefix(QStringLiteral("/api/v1"));
     m_restartGrace->setSingleShot(true);
     m_restartGrace->setInterval(kRestartGraceMs);
@@ -201,8 +205,7 @@ void Backend::onEvent(const QByteArray &name, const QByteArray &data) {
     } else if (name == "state") {
         onState(api::Status::fromJson(QJsonDocument::fromJson(data).object()));
     } else if (name == "groups") {
-        m_groups->replace(api::groupsFromJson(QJsonDocument::fromJson(data).array()));
-        emit groupsReplaced();
+        m_groupsFeed->push(data);
     } else if (name == "log") {
         m_logModel->push(api::LogEntry::fromJson(QJsonDocument::fromJson(data).object()));
     } else if (name == "connections") {
@@ -254,10 +257,32 @@ void Backend::refreshStatus() {
 
 void Backend::refreshGroups() {
     m_api->get("/groups", this, [this](const api::Reply &r) {
-        if (!r.ok()) return;
-        m_groups->replace(api::groupsFromJson(r.json().array()));
-        emit groupsReplaced();
+        if (r.ok()) m_groupsFeed->push(r.body, true);
     });
+}
+
+void Backend::applyGroups(const QList<api::Group> &groups) {
+    flushDelays();  // a batched result is older than this snapshot
+    m_groups->replace(groups);
+    emit groupsReplaced();
+}
+
+void Backend::setWindowShown(bool on) {
+    if (on == m_windowShown) return;
+    m_windowShown = on;
+    m_groupsFeed->setShown(on);
+    emit windowShownChanged();
+}
+
+void Backend::queueDelay(const QString &node, int delay, bool sticky) {
+    m_delayBatch[sticky ? 1 : 0].insert(node, delay);
+    if (!m_delayFlush->isActive()) m_delayFlush->start();
+}
+
+void Backend::flushDelays() {
+    m_delayFlush->stop();
+    for (int sticky = 0; sticky < 2; ++sticky)
+        if (!m_delayBatch[sticky].isEmpty()) m_groups->applyDelays(std::exchange(m_delayBatch[sticky], {}), sticky == 1);
 }
 
 void Backend::refreshProfiles() {

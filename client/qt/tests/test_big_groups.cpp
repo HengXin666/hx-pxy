@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
+#include <QSignalSpy>
 #include <QTest>
 
 #include "api/types.h"
@@ -127,23 +128,33 @@ private slots:
                 g.all[i].delay = 40 + (i * 7919) % 900;
                 g.all[i].alive = true;
             }
+        QSignalSpy moves(nodes, &QAbstractItemModel::rowsMoved);
+        QSignalSpy resets(nodes, &QAbstractItemModel::modelReset);
         t.restart();
         m.replace(moved);
         const qint64 churnMs = t.elapsed();
+        // a view handles each row move on its own: a reorder of thousands is one reset, not thousands of moves
+        QCOMPARE(moves.count(), 0);
+        QCOMPARE(resets.count(), 1);
         // the fastest member is first after the reorder
         QCOMPARE(nodes->index(0).data(NodeModel::DelayRole).toInt(), 40);
         QCOMPARE(nodes->rowOf(nodes->index(5).data(NodeModel::NameRole).toString()), 5);
-        // a streamed group test: 500 results, one at a time, with eight members pending
+        // a streamed group test: 500 results with eight members pending, applied in batches of ten as Backend does
         t.restart();
-        for (int k = 0; k < 500; ++k) {
+        for (int k = 0; k < 500; k += 10) {
             QSet<QString> pending;
-            for (int p = 0; p < 8; ++p) pending << moved[0].all.at((k + p) % kSize).name;
+            QHash<QString, int> batch;
+            for (int p = 0; p < 8; ++p) pending << moved[0].all.at((k + 10 + p) % kSize).name;
+            for (int b = 0; b < 10; ++b) batch.insert(moved[0].all.at(k + b).name, 100 + k + b);
             m.setProgress(QStringLiteral("hx-node"), QStringLiteral("%1/%2").arg(k).arg(kSize), pending);
-            m.applyDelays({{moved[0].all.at(k).name, 100 + k}});
+            m.applyDelays(batch);
         }
         const qint64 streamMs = t.elapsed();
         qInfo("big-groups churn: members=%d payload=%lld KB parse=%lld ms everyDelayMoved=%lld ms 500results=%lld ms",
               kSize, qint64(json.size() / 1024), parseMs, churnMs, streamMs);
+        // linear, not quadratic: generous bounds that a per-row search over ten thousand rows would blow
+        QVERIFY2(churnMs < 500, qPrintable(QString::number(churnMs)));
+        QVERIFY2(streamMs < 1000, qPrintable(QString::number(streamMs)));
     }
 };
 

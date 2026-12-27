@@ -52,12 +52,13 @@ jobs:
         run: |
           OUT=$PWD/perf-out client/qt/tests/perf/big_groups.sh build/qt/hx-pxy-client
           QT_QPA_PLATFORM=offscreen build/qt/test_big_groups 2>&1 | grep big-groups | tee -a perf-out/results.txt
-          rm -f perf-out/mock
           { echo '### 10k-node load check'; echo '```'; cat perf-out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: client-qt-perf
-          path: perf-out
+          path: |
+            perf-out
+            build/qt/hx-pxy-client
           if-no-files-found: ignore

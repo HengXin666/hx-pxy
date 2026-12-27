@@ -18,6 +18,7 @@
 #include "core/app_settings.h"
 #include "core/client_status.h"
 #include "core/diagnose.h"
+#include "core/groups_feed.h"
 #include "core/speed_test.h"
 #include "core/view_prefs.h"
 #include "models/connection_filter.h"
@@ -35,6 +36,8 @@ class LatencyBudget;
 // Whole-group URL tests run this many requests at once (Mihomo itself tests a group with no limit; 8 keeps the
 // tiles visibly streaming and the daemon's controller calls bounded).
 inline constexpr int kLatencyConcurrency = 8;
+// streamed latency results are applied to the models at most this often
+inline constexpr int kDelayBatchMs = 50;
 
 namespace api {
 class ApiClient;
@@ -74,6 +77,8 @@ class Backend : public QObject {
     Q_PROPERTY(bool schemaNewer READ schemaNewer NOTIFY daemonInfoChanged)
     Q_PROPERTY(QStringList daemonCapabilities READ daemonCapabilities NOTIFY daemonInfoChanged)
     Q_PROPERTY(bool wantConnections READ wantConnections WRITE setWantConnections NOTIFY wantConnectionsChanged)
+    // the main window is on screen (visible, not minimized): off screen, group updates are applied rarely
+    Q_PROPERTY(bool windowShown READ windowShown WRITE setWindowShown NOTIFY windowShownChanged)
     Q_PROPERTY(QString proxyCommand READ proxyCommand NOTIFY proxyCommandChanged)
 public:
     explicit Backend(AppSettings *settings, QObject *parent = nullptr);
@@ -113,6 +118,8 @@ public:
     Q_INVOKABLE void expectRestart(const QString &text = {});
     static constexpr int kRestartGraceMs = 8000;
     bool wantConnections() const { return m_wantConnections; }
+    bool windowShown() const { return m_windowShown; }
+    void setWindowShown(bool on);
     void setWantConnections(bool on);
     QString proxyCommand() const;
 
@@ -170,6 +177,7 @@ signals:
     void wantConnectionsChanged();
     void proxyCommandChanged();
     void groupsReplaced();
+    void windowShownChanged();
     void daemonInfoChanged();
     void toast(const QString &text, bool error);
     void enhancementLoaded(const QString &scope, const QString &kind, const QString &text, const QString &error);
@@ -193,6 +201,10 @@ private:
     enum class RunKind { Url, Real, Best };
     void startRun(const QString &group, RunKind kind);
     void parseConnectionsAsync(const QByteArray &data);
+    void applyGroups(const QList<api::Group> &groups);
+    // latency results land in batches: one model pass per batch, not one per member of a group of thousands
+    void queueDelay(const QString &node, int delay, bool sticky);
+    void flushDelays();
     void updateConnStream();
     void setConnected(bool c, const QString &error = {});
     // status, rates and connections: what may not look live while disconnected
@@ -227,6 +239,10 @@ private:
     quint64 m_ruleSeq = 0;
     QFutureWatcher<api::ConnectionsSnapshot> m_connWatcher;
     QByteArray m_connPending;
+    GroupsFeed *m_groupsFeed = new GroupsFeed(this);
+    QHash<QString, int> m_delayBatch[2];  // [sticky]
+    QTimer *m_delayFlush = new QTimer(this);
+    bool m_windowShown = true;
     bool m_connected = false;
     QString m_connError;
     bool m_restarting = false;
