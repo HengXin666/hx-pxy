@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -475,5 +476,52 @@ func assertReleaseArchive(t *testing.T, path string) {
 		if !found {
 			t.Errorf("release archive is missing %s", name)
 		}
+	}
+}
+
+/*
+.agents/notes/implemented/bug-fix/2026-12-27-mihomo-process-lookup-cost.md
+
+The client AppImage builds Mihomo from the pinned source tarball with every
+patch under client/qt/packaging/mihomo-patches applied; a binary pin would
+silently drop the process lookup fix.
+*/
+func TestClientMihomoIsBuiltFromPinnedSourceWithPatches(t *testing.T) {
+	t.Parallel()
+
+	lock, err := os.ReadFile("client/qt/packaging/bundle.lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?m)^MIHOMO_SOURCE_SHA256=[0-9a-f]{64}$`).Match(lock) {
+		t.Error("bundle.lock must pin MIHOMO_SOURCE_SHA256 (sha256 of the source tarball)")
+	}
+	if regexp.MustCompile(`(?m)^MIHOMO_(ASSET|SHA256)_`).Match(lock) {
+		t.Error("bundle.lock pins a prebuilt Mihomo binary; the client builds it from source")
+	}
+
+	patches, err := filepath.Glob("client/qt/packaging/mihomo-patches/*.patch")
+	if err != nil || len(patches) == 0 {
+		t.Fatalf("no Mihomo patches found (%v)", err)
+	}
+	for _, path := range patches {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(body), "\n+++ b/") {
+			t.Errorf("%s is not a unified diff against the Mihomo source root", path)
+		}
+	}
+
+	script, err := os.ReadFile("client/qt/packaging/build-appimage.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?m)^\s+build_mihomo$`).Match(script) {
+		t.Error("build-appimage.sh no longer calls build_mihomo")
+	}
+	if strings.Contains(string(script), "releases/download/${MIHOMO_VERSION}") {
+		t.Error("build-appimage.sh downloads the prebuilt Mihomo release")
 	}
 }

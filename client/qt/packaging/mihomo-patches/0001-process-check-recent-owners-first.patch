@@ -1,0 +1,267 @@
+diff --git a/component/process/process_linux.go b/component/process/process_linux.go
+index 2e36f67..f062422 100644
+--- a/component/process/process_linux.go
++++ b/component/process/process_linux.go
+@@ -11,8 +11,10 @@ import (
+ 	"path"
+ 	"path/filepath"
+ 	"runtime"
++	"slices"
+ 	"strconv"
+ 	"strings"
++	"sync"
+ 	"syscall"
+ 	"unicode"
+ 	"unsafe"
+@@ -174,17 +176,96 @@ func resolveSocketByNetlink(network string, ip netip.Addr, srcPort int) (uid uin
+ 	return
+ }
+ 
+-func resolveProcessNameByProcSearch(inode, uid uint32) (string, error) {
+-	files, err := os.ReadDir("/proc")
++// recentOwners lists the /proc entries that owned the latest looked-up
++// sockets, most recent first. A busy process opens connection after
++// connection, so checking its fd table before walking every process of the
++// uid turns most lookups from a scan of the whole /proc into one directory.
++var recentOwners struct {
++	sync.Mutex
++	pids []string
++}
++
++const recentOwnersMax = 16
++
++func recentOwnerPids() []string {
++	recentOwners.Lock()
++	defer recentOwners.Unlock()
++	return append([]string(nil), recentOwners.pids...)
++}
++
++func rememberOwner(pid string) {
++	recentOwners.Lock()
++	defer recentOwners.Unlock()
++	pids := recentOwners.pids
++	for i, p := range pids {
++		if p == pid {
++			copy(pids[1:i+1], pids[:i])
++			pids[0] = pid
++			return
++		}
++	}
++	if len(pids) < recentOwnersMax {
++		pids = append(pids, "")
++	}
++	copy(pids[1:], pids)
++	pids[0] = pid
++	recentOwners.pids = pids
++}
++
++// processOwnsSocket reports whether the process behind /proc/<pid> runs as
++// uid and holds socket, returning what the lookup reports for it.
++func processOwnsSocket(pid string, uid uint32, socket, buffer []byte) (string, bool, error) {
++	processPath := filepath.Join("/proc", pid)
++	info, err := os.Stat(processPath)
++	if err != nil || info.Sys().(*syscall.Stat_t).Uid != uid {
++		return "", false, nil
++	}
++
++	fdPath := filepath.Join(processPath, "fd")
++	fds, err := os.ReadDir(fdPath)
+ 	if err != nil {
+-		return "", err
++		return "", false, nil
++	}
++
++	for _, fd := range fds {
++		n, err := unix.Readlink(filepath.Join(fdPath, fd.Name()), buffer)
++		if err != nil || !bytes.Equal(buffer[:n], socket) {
++			continue
++		}
++		if runtime.GOOS == "android" {
++			cmdline, err := os.ReadFile(path.Join(processPath, "cmdline"))
++			if err != nil {
++				return "", true, err
++			}
++			return splitCmdline(cmdline), true, nil
++		}
++		exe, err := os.Readlink(filepath.Join(processPath, "exe"))
++		return exe, true, err
+ 	}
++	return "", false, nil
++}
+ 
++func resolveProcessNameByProcSearch(inode, uid uint32) (string, error) {
+ 	buffer := make([]byte, unix.PathMax)
+ 	socket := fmt.Appendf(nil, "socket:[%d]", inode)
+ 
++	checked := recentOwnerPids()
++	for _, pid := range checked {
++		if name, found, err := processOwnsSocket(pid, uid, socket, buffer); found {
++			if err == nil {
++				rememberOwner(pid)
++			}
++			return name, err
++		}
++	}
++
++	files, err := os.ReadDir("/proc")
++	if err != nil {
++		return "", err
++	}
++
+ 	for _, f := range files {
+-		if !f.IsDir() || !isPid(f.Name()) {
++		if !f.IsDir() || !isPid(f.Name()) || slices.Contains(checked, f.Name()) {
+ 			continue
+ 		}
+ 
+@@ -196,34 +277,11 @@ func resolveProcessNameByProcSearch(inode, uid uint32) (string, error) {
+ 			continue
+ 		}
+ 
+-		processPath := filepath.Join("/proc", f.Name())
+-		fdPath := filepath.Join(processPath, "fd")
+-
+-		fds, err := os.ReadDir(fdPath)
+-		if err != nil {
+-			continue
+-		}
+-
+-		for _, fd := range fds {
+-			n, err := unix.Readlink(filepath.Join(fdPath, fd.Name()), buffer)
+-			if err != nil {
+-				continue
+-			}
+-
+-			if runtime.GOOS == "android" {
+-				if bytes.Equal(buffer[:n], socket) {
+-					cmdline, err := os.ReadFile(path.Join(processPath, "cmdline"))
+-					if err != nil {
+-						return "", err
+-					}
+-
+-					return splitCmdline(cmdline), nil
+-				}
+-			} else {
+-				if bytes.Equal(buffer[:n], socket) {
+-					return os.Readlink(filepath.Join(processPath, "exe"))
+-				}
++		if name, found, err := processOwnsSocket(f.Name(), uid, socket, buffer); found {
++			if err == nil {
++				rememberOwner(f.Name())
+ 			}
++			return name, err
+ 		}
+ 	}
+ 
+diff --git a/component/process/process_linux_recent_test.go b/component/process/process_linux_recent_test.go
+new file mode 100644
+index 0000000..18bd122
+--- /dev/null
++++ b/component/process/process_linux_recent_test.go
+@@ -0,0 +1,106 @@
++//go:build linux && !android
++
++package process
++
++import (
++	"net"
++	"os"
++	"strconv"
++	"syscall"
++	"testing"
++)
++
++func TestProcSearchFindsOwnSocketAndRemembersOwner(t *testing.T) {
++	listener, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer listener.Close()
++	file, err := listener.(*net.TCPListener).File()
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer file.Close()
++	var stat syscall.Stat_t
++	if err := syscall.Fstat(int(file.Fd()), &stat); err != nil {
++		t.Fatal(err)
++	}
++	want, err := os.Executable()
++	if err != nil {
++		t.Fatal(err)
++	}
++
++	// A remembered pid that has exited or was reused by another process is
++	// only a hint: the owner is still the process whose fd links to the socket.
++	recentOwners.pids = []string{"1", "4194304"}
++	for i := 0; i < 2; i++ {
++		got, err := resolveProcessNameByProcSearch(uint32(stat.Ino), uint32(os.Getuid()))
++		if err != nil {
++			t.Fatalf("lookup %d: %v", i, err)
++		}
++		if got != want {
++			t.Fatalf("lookup %d = %q, want %q", i, got, want)
++		}
++	}
++	if pids := recentOwnerPids(); len(pids) != 3 || pids[0] != strconv.Itoa(os.Getpid()) {
++		t.Fatalf("recent owners = %v, want this process first", pids)
++	}
++	if _, err := resolveProcessNameByProcSearch(uint32(stat.Ino)+1<<30, uint32(os.Getuid())); err == nil {
++		t.Fatal("lookup of an unknown inode succeeded")
++	}
++}
++
++func TestRememberOwnerKeepsMostRecentFirstAndBounded(t *testing.T) {
++	recentOwners.pids = nil
++	for i := 0; i < recentOwnersMax+3; i++ {
++		rememberOwner(strconv.Itoa(i))
++	}
++	rememberOwner("5")
++	pids := recentOwnerPids()
++	if len(pids) != recentOwnersMax {
++		t.Fatalf("len = %d, want %d", len(pids), recentOwnersMax)
++	}
++	if pids[0] != "5" || pids[1] != strconv.Itoa(recentOwnersMax+2) {
++		t.Fatalf("order = %v", pids)
++	}
++	seen := map[string]bool{}
++	for _, p := range pids {
++		if seen[p] {
++			t.Fatalf("duplicate %s in %v", p, pids)
++		}
++		seen[p] = true
++	}
++}
++
++func BenchmarkProcSearch(b *testing.B) {
++	listener, err := net.Listen("tcp", "127.0.0.1:0")
++	if err != nil {
++		b.Fatal(err)
++	}
++	defer listener.Close()
++	file, err := listener.(*net.TCPListener).File()
++	if err != nil {
++		b.Fatal(err)
++	}
++	defer file.Close()
++	var stat syscall.Stat_t
++	if err := syscall.Fstat(int(file.Fd()), &stat); err != nil {
++		b.Fatal(err)
++	}
++	for _, remembered := range []bool{false, true} {
++		name := "full-scan"
++		if remembered {
++			name = "recent-owner"
++		}
++		b.Run(name, func(b *testing.B) {
++			for i := 0; i < b.N; i++ {
++				if !remembered {
++					recentOwners.pids = nil
++				}
++				if _, err := resolveProcessNameByProcSearch(uint32(stat.Ino), uint32(os.Getuid())); err != nil {
++					b.Fatal(err)
++				}
++			}
++		})
++	}
++}
