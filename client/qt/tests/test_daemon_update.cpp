@@ -123,6 +123,58 @@ private slots:
         QVERIFY(!QFile::exists(stopMarkerPath(l.plan())));
     }
 
+    // The kept copy (.old, same inode as the copy that ran before) exists for every reading the watch takes after
+    // the restart and is still there after a good verdict, so a rollback is always possible while the watch runs.
+    void oldCopyKeptThroughTheWatch() {
+        setUp("new hx-pxyd", "new mihomo");
+        FakeRunner runner;
+        runner.active = true;
+        runner.mihomoCapable = true;
+        int afterRestart = 0, keptEachTime = 0;
+        runner.health = [&](int n) {
+            if (runner.saw("systemctl --user restart")) {
+                ++afterRestart;
+                if (QFile::exists(bin("hx-pxyd.old")) && QFile::exists(bin("mihomo.old"))) ++keptEachTime;
+            }
+            return healthy(n < 4 ? 100 : 200); // hx-pxyd replaces Mihomo once drained (new pid)
+        };
+        DaemonLauncher l(inputs(), &runner, runningProber());
+        l.setWatchTiming(fast());
+        QSignalSpy checked(&l, &DaemonLauncher::updateChecked);
+        l.start();
+        QTRY_COMPARE_WITH_TIMEOUT(checked.size(), 1, 5000);
+        QVERIFY(checked.value(0).value(0).toBool());
+        QVERIFY(afterRestart > 0);
+        QCOMPARE(keptEachTime, afterRestart);
+        QCOMPARE(readAll(bin("hx-pxyd.old")), QByteArray("old hx-pxyd"));
+        QCOMPARE(readAll(bin("mihomo.old")), QByteArray("old mihomo"));
+        QVERIFY(!QFile::exists(bin(kRejectedName)));
+    }
+
+    // Known gap: the watch lives in the GUI. A GUI that quits (or is taken over by --replace) mid-watch leaves no
+    // verdict: no rollback, no update-rejected, the new copies stay live and the .old copies stay for a manual
+    // rollback.
+    void watchCancelledByQuitLeavesKeptCopiesAndNoVerdict() {
+        setUp("new hx-pxyd", "old mihomo");
+        FakeRunner runner;
+        runner.active = true;
+        runner.health = [&](int) {
+            HealthSnapshot s = healthy();
+            if (runner.saw("systemctl --user restart")) s.tunActive = false; // worse: would roll back
+            return s;
+        };
+        {
+            DaemonLauncher l(inputs(), &runner, runningProber());
+            l.setWatchTiming({5000, 50, 2, 50, 5000});
+            l.start();
+            QTRY_VERIFY(runner.saw("systemctl --user restart"));
+            QTRY_VERIFY(runner.healthReadings.load() >= 2); // the watch has taken a reading after the restart
+        } // the GUI quits while the watch waits for the daemon to recover
+        QCOMPARE(readAll(bin("hx-pxyd")), QByteArray("new hx-pxyd"));
+        QCOMPARE(readAll(bin("hx-pxyd.old")), QByteArray("old hx-pxyd"));
+        QVERIFY(!QFile::exists(bin(kRejectedName)));
+    }
+
     // Declined (or failed) authorisation of a changed Mihomo (full command line): the old copies are renamed back,
     // nothing is restarted and nothing staged or kept is left behind.
     void declinedAuthorisationKeepsRunningVersion() {
