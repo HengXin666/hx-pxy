@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QtEndian>
 #include <cstring>
 #include <memory>
@@ -27,6 +28,25 @@ bool permits(const QByteArray &raw, unsigned bit) {
 
 } // namespace
 
+namespace {
+
+// The tool by canonical absolute path, so pkexec always names the same program (/usr/sbin -> /usr/bin on Arch);
+// the bare name when none of the usual places has it.
+QString canonicalTool(const QString &name) {
+    for (const char *dir : {"/usr/bin", "/usr/sbin", "/bin", "/sbin"}) {
+        const QFileInfo f(QDir(QLatin1String(dir)).filePath(name));
+        if (f.isExecutable()) return f.canonicalFilePath();
+    }
+    return name;
+}
+
+} // namespace
+
+int ProcessRunner::runPrivileged(const QStringList &setcapArgs, int timeoutMs, QString *output) {
+    return run(canonicalTool(QStringLiteral("pkexec")), QStringList{canonicalTool(QStringLiteral("setcap"))} + setcapArgs,
+               timeoutMs, output);
+}
+
 bool ProcessRunner::hasNetAdminCapability(const QString &path) {
     QByteArray raw(64, '\0');
     const ssize_t n = ::getxattr(QFile::encodeName(path).constData(), "security.capability", raw.data(), raw.size());
@@ -42,26 +62,27 @@ void DaemonLauncher::enableTun() {
     if (!m_plan.managed() || m_tunBusy) return;
     m_tunBusy = true;
     emit changed();
-    const QString mihomo = QDir(m_plan.binDir).filePath(QStringLiteral("mihomo"));
+    const QString bin = QFileInfo(m_plan.binDir).canonicalFilePath().isEmpty() ? m_plan.binDir
+                                                                               : QFileInfo(m_plan.binDir).canonicalFilePath();
+    const QString mihomo = QDir(bin).filePath(QStringLiteral("mihomo"));
     // hx-pxyd needs CAP_NET_ADMIN for the TUN bypass ip rules
-    const QString daemon = QDir(m_plan.binDir).filePath(QStringLiteral("hx-pxyd"));
+    const QString daemon = QDir(bin).filePath(QStringLiteral("hx-pxyd"));
     auto daemonOnly = std::make_shared<bool>(false);
     auto manual = std::make_shared<QString>();
     runInWorker(
         [this, mihomo, daemon, daemonOnly, manual]() -> QString {
             *daemonOnly = m_runner->hasNetAdminCapability(mihomo);
             const QStringList args = *daemonOnly
-                                         ? QStringList{QStringLiteral("setcap"), QStringLiteral("cap_net_admin=+ep"), daemon}
-                                         : QStringList{QStringLiteral("setcap"),
-                                                       QStringLiteral("cap_net_admin,cap_net_bind_service=+ep"), mihomo,
+                                         ? QStringList{QStringLiteral("cap_net_admin=+ep"), daemon}
+                                         : QStringList{QStringLiteral("cap_net_admin,cap_net_bind_service=+ep"), mihomo,
                                                        QStringLiteral("cap_net_admin=+ep"), daemon};
             QString out;
-            const int rc = m_runner->run(QStringLiteral("pkexec"), args, 180000, &out);
+            const int rc = m_runner->runPrivileged(args, 180000, &out);
             // 127 + "authentication agent": no polkit agent runs in this session, so pkexec cannot ask at all
             if (rc == 127 && out.contains(QLatin1String("authentication agent"))) {
                 QStringList quoted;
                 for (const QString &a : args) quoted << (a.contains(QLatin1Char(' ')) ? QLatin1Char('\'') + a + QLatin1Char('\'') : a);
-                *manual = QStringLiteral("sudo ") + quoted.join(QLatin1Char(' '));
+                *manual = QStringLiteral("sudo setcap ") + quoted.join(QLatin1Char(' '));
                 if (*daemonOnly && m_viaSystemd)
                     *manual += QStringLiteral(" && systemctl --user restart ") + QLatin1String(kUnitName);
                 return *daemonOnly && m_viaSystemd
@@ -76,6 +97,7 @@ void DaemonLauncher::enableTun() {
             return launchBlocking(true, true);
         },
         [this, daemonOnly, manual](const QString &error) {
+            if (error.isEmpty()) startWatchIfSwapped();
             m_tunBusy = false;
             m_tunManualCommand = *manual;
             emit changed();

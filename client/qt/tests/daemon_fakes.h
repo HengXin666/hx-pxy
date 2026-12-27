@@ -6,6 +6,8 @@
 #include <QMutex>
 #include <QRegularExpression>
 #include <QStringList>
+#include <atomic>
+#include <functional>
 
 #include "daemon/daemon_launcher.h"
 #include "daemon/launch_plan.h"
@@ -60,6 +62,25 @@ public:
         return true;
     }
     bool hasNetAdminCapability(const QString &path) override { return path.endsWith("/mihomo") && mihomoCapable; }
+    // pkexec setcap: logged as "pkexec setcap <args>"; the real one resolves both tools to absolute paths
+    int runPrivileged(const QStringList &setcapArgs, int, QString *output) override {
+        QMutexLocker l(&mu);
+        log << ("pkexec setcap " + setcapArgs.join(' '));
+        if (output) *output = pkexecOutput;
+        return pkexecCode;
+    }
+    // readings of the daemon for the post-swap watch; healthy (and unchanged) unless a test says otherwise
+    std::function<HealthSnapshot(int reading)> health;
+    std::atomic_int healthReadings{0};
+    HealthSnapshot readHealth(const QString &, const QString &, const QString &) override {
+        const int n = healthReadings++;
+        if (health) return health(n);
+        HealthSnapshot s;
+        s.ready = s.dataplaneRunning = s.tunActive = s.proxyOk = true;
+        s.mihomoVersion = "v1.19.29";
+        s.mihomoPid = 100;
+        return s;
+    }
     bool canListen(const QString &hostPort) override {
         return hostPort != QLatin1String(kDefaultListen) || defaultFree;
     }
