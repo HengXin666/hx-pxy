@@ -77,13 +77,14 @@ void Backend::startRun(const QString &group, RunKind kind) {
     }
     m_groups->setTesting(group, true);
     connect(run, &LatencyRun::result, this, [this, real](const QString &node, int delay) {
-        m_groups->applyDelays({{node, delay}}, real);
+        queueDelay(node, delay, real);
     });
     connect(run, &LatencyRun::progressed, this, [this, run] {
         m_groups->setProgress(run->group(), run->progressText(), run->pending());
     });
     connect(run, &LatencyRun::finished, this, [this, run, kind, startNow](bool canceled, bool fatal) {
         const QString group = run->group();
+        flushDelays();
         m_runs.remove(group);
         run->deleteLater();
         m_groups->setProgress(group, {}, {});

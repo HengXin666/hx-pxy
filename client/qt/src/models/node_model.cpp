@@ -37,9 +37,8 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const {
 }
 
 int NodeModel::rowOf(const QString &name) const {
-    for (int i = 0; i < m_visible.size(); ++i)
-        if (m_all.at(m_visible.at(i)).name == name) return i;
-    return -1;
+    const int i = m_index.value(name, -1);
+    return i < 0 ? -1 : m_rowOf.at(i);
 }
 
 QHash<int, QByteArray> NodeModel::roleNames() const {
@@ -56,6 +55,7 @@ bool NodeModel::accepts(const api::ProxyNode &n) const {
 
 QList<int> NodeModel::computeVisible() const {
     QList<int> out;
+    out.reserve(m_all.size());
     for (int i = 0; i < m_all.size(); ++i)
         if (accepts(m_all.at(i))) out << i;
     if (m_sort == Sort::Name) {
@@ -74,33 +74,72 @@ QList<int> NodeModel::computeVisible() const {
     return out;
 }
 
-void NodeModel::rebuildVisible() { m_visible = computeVisible(); }
+void NodeModel::setVisible(QList<int> next) {
+    m_visible = std::move(next);
+    m_rowOf.fill(-1, m_all.size());
+    for (int row = 0; row < m_visible.size(); ++row) m_rowOf[m_visible.at(row)] = row;
+}
 
+void NodeModel::reindex() {
+    m_index.clear();
+    m_index.reserve(m_all.size());
+    for (int i = 0; i < m_all.size(); ++i) m_index.insert(m_all.at(i).name, i);
+}
+
+// A few changed members are reported row by row; many (a `groups` copy after a health check round can touch
+// every member of a group of thousands) in contiguous ranges, or once for all rows when most of them changed
+void NodeModel::emitChanged(const QList<int> &changedAll, const QList<int> &roles) {
+    QList<int> rows;
+    rows.reserve(changedAll.size());
+    for (int i : changedAll)
+        if (const int row = m_rowOf.at(i); row >= 0) rows << row;
+    if (rows.size() <= kFewRows) {
+        for (int row : rows) emit dataChanged(index(row), index(row), roles);
+        return;
+    }
+    if (rows.size() > m_visible.size() / 4) {
+        emit dataChanged(index(0), index(int(m_visible.size()) - 1), roles);
+        return;
+    }
+    std::sort(rows.begin(), rows.end());
+    for (int a = 0; a < rows.size();) {
+        int b = a;
+        while (b + 1 < rows.size() && rows.at(b + 1) == rows.at(b) + 1) ++b;
+        emit dataChanged(index(rows.at(a)), index(rows.at(b)), roles);
+        a = b + 1;
+    }
+}
+
+/**
+ * 可见行重算后按需逐行通知, 小量换序用行移动, 大量换序一次 reset
+ * .agents/notes/implemented/bug-fix/2026-12-28-client-big-groups-linear-updates.md
+ */
 void NodeModel::refreshVisible(const QList<int> &changedAll, const QList<int> &roles) {
     QList<int> next = computeVisible();
+    if (next == m_visible) {
+        emitChanged(changedAll, roles);
+        return;
+    }
+    const bool same = sameRows(next, m_visible);
     // Sorted by latency, every result would reorder the grid; while a group test streams the order holds and
     // only the tiles change, then the rows glide to their places once.
-    const bool freeze = m_sort == Sort::Latency && !m_pending.isEmpty();
-    if (next != m_visible && freeze && sameRows(next, m_visible)) next = m_visible;
-    if (next != m_visible && sameRows(next, m_visible)) {
-        moveTo(next);
-        for (int i : changedAll) {
-            const int row = int(m_visible.indexOf(i));
-            if (row >= 0) emit dataChanged(index(row), index(row), roles);
+    if (same && m_sort == Sort::Latency && !m_pending.isEmpty()) {
+        emitChanged(changedAll, roles);
+        return;
+    }
+    if (same) {
+        const QList<bool> keep = keptInPlace(next);
+        if (keep.count(false) <= kFewRows) {
+            moveTo(next, keep);
+            emitChanged(changedAll, roles);
+            return;
         }
-        return;
     }
-    if (next != m_visible) {
-        beginResetModel();
-        m_visible = next;
-        endResetModel();
-        emit countChanged();
-        return;
-    }
-    for (int i : changedAll) {
-        const int row = int(m_visible.indexOf(i));
-        if (row >= 0) emit dataChanged(index(row), index(row), roles);
-    }
+    // A new set of rows, or a reorder of many: one reset; the grid rebuilds only the tiles in view.
+    beginResetModel();
+    setVisible(std::move(next));
+    endResetModel();
+    emit countChanged();
 }
 
 bool NodeModel::sameRows(QList<int> a, QList<int> b) {
@@ -110,14 +149,44 @@ bool NodeModel::sameRows(QList<int> a, QList<int> b) {
     return a == b;
 }
 
-void NodeModel::moveTo(const QList<int> &next) {
-    for (int t = 0; t < next.size(); ++t) {
-        const int c = int(m_visible.indexOf(next.at(t), t));
-        if (c == t) continue;
-        beginMoveRows({}, c, c, {}, t);
-        m_visible.move(c, t);
+// A longest run of `next` that is already in the current order (longest increasing subsequence of the current
+// rows): those members stay, every other one is one row move
+QList<bool> NodeModel::keptInPlace(const QList<int> &next) const {
+    const int n = int(next.size());
+    QList<int> tails, tailAt, prev(n, -1);
+    for (int i = 0; i < n; ++i) {
+        const int row = m_rowOf.at(next.at(i));
+        const int k = int(std::lower_bound(tails.begin(), tails.end(), row) - tails.begin());
+        if (k == tails.size()) {
+            tails << row;
+            tailAt << i;
+        } else {
+            tails[k] = row;
+            tailAt[k] = i;
+        }
+        prev[i] = k > 0 ? tailAt.at(k - 1) : -1;
+    }
+    QList<bool> keep(n, false);
+    for (int i = tailAt.isEmpty() ? -1 : tailAt.last(); i >= 0; i = prev.at(i)) keep[i] = true;
+    return keep;
+}
+
+void NodeModel::moveTo(const QList<int> &next, const QList<bool> &keep) {
+    for (int i = 0; i < next.size(); ++i) {
+        if (keep.at(i)) continue;
+        // each moved member lands right after the member before it in `next`
+        const int from = int(m_visible.indexOf(next.at(i)));
+        int to = 0;
+        if (i > 0) {
+            const int pred = int(m_visible.indexOf(next.at(i - 1)));
+            to = pred > from ? pred : pred + 1;
+        }
+        if (to == from) continue;
+        beginMoveRows({}, from, from, {}, to > from ? to + 1 : to);
+        m_visible.move(from, to);
         endMoveRows();
     }
+    setVisible(m_visible);
 }
 
 void NodeModel::setView(Sort sort, bool hideDead) {
@@ -128,12 +197,14 @@ void NodeModel::setView(Sort sort, bool hideDead) {
 }
 
 void NodeModel::emitTesting(const QSet<QString> &before) {
-    for (int i = 0; i < m_all.size(); ++i) {
-        const QString &name = m_all.at(i).name;
-        if (before.contains(name) == (m_pending.contains(name) || m_single.contains(name))) continue;
-        const int row = int(m_visible.indexOf(i));
-        if (row >= 0) emit dataChanged(index(row), index(row), {TestingRole});
-    }
+    const QSet<QString> after = m_pending + m_single;
+    QList<int> changed;
+    for (const QString &name : before)
+        if (!after.contains(name)) changed << m_index.value(name, -1);
+    for (const QString &name : after)
+        if (!before.contains(name)) changed << m_index.value(name, -1);
+    changed.removeAll(-1);
+    emitChanged(changed, {TestingRole});
 }
 
 void NodeModel::setPending(const QSet<QString> &names) {
@@ -159,7 +230,8 @@ void NodeModel::setNodes(const QList<api::ProxyNode> &nodes, const QString &now)
         beginResetModel();
         m_all = nodes;
         m_now = now;
-        rebuildVisible();
+        reindex();
+        setVisible(computeVisible());
         endResetModel();
         emit countChanged();
         return;
@@ -170,9 +242,10 @@ void NodeModel::setNodes(const QList<api::ProxyNode> &nodes, const QString &now)
     for (int i = 0; i < nodes.size(); ++i) {
         const bool nodeChanged = !(m_all.at(i) == nodes.at(i));
         const bool selChanged = (m_all.at(i).name == oldNow) != (m_all.at(i).name == now);
-        m_all[i] = nodes.at(i);
         if (nodeChanged || selChanged) changed << i;
     }
+    if (changed.isEmpty()) return;
+    m_all = nodes;  // shares the incoming list instead of copying member by member
     // Rows filtered out still take the new values; a sort by latency or a hidden dead node may reorder.
     refreshVisible(changed, {});
 }
@@ -186,11 +259,12 @@ void NodeModel::setFilter(const QString &text) {
 
 bool NodeModel::applyDelays(const QHash<QString, int> &delays) {
     QList<int> changed;
-    for (int i = 0; i < m_all.size(); ++i) {
-        const auto it = delays.constFind(m_all.at(i).name);
-        if (it == delays.cend()) continue;
+    for (auto it = delays.cbegin(); it != delays.cend(); ++it) {
+        const int i = m_index.value(it.key(), -1);
+        if (i < 0) continue;
+        const auto &cur = m_all.at(i);
+        if (cur.delay == it.value() && cur.alive == (it.value() > 0)) continue;
         auto &n = m_all[i];
-        if (n.delay == it.value() && n.alive == (it.value() > 0)) continue;
         n.delay = it.value();
         n.alive = it.value() > 0;
         changed << i;
