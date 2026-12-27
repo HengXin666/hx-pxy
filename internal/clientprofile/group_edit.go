@@ -218,8 +218,8 @@ func (s *Service) DeleteGroup(ctx context.Context, name string, expected *uint64
 	next.profileLayers = withLayer(current.profileLayers, KindGroups, layer)
 	scope := current.profile.ID
 	if err := s.commit(ctx, next, true,
-		func() error { return s.putLayer(ctx, scope, KindGroups, layer) },
-		func() error { return s.putLayer(ctx, scope, KindGroups, previous) }); err != nil {
+		func(ctx context.Context) error { return s.putLayer(ctx, scope, KindGroups, layer) },
+		func(ctx context.Context) error { return s.putLayer(ctx, scope, KindGroups, previous) }); err != nil {
 		return DeleteGroupResult{}, err
 	}
 	s.events.notifyGroups()
