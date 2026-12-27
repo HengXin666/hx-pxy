@@ -15,12 +15,14 @@ import (
 // fakeDataplane records what the service asked of the data plane and
 // composes the service's own document on apply, like the real compiler.
 type fakeDataplane struct {
-	mu         sync.Mutex
-	service    *Service
-	applies    int
-	validated  []Document
-	applied    []Document
-	applyErr   error
+	mu        sync.Mutex
+	service   *Service
+	applies   int
+	validated []Document
+	applied   []Document
+	applyErr  error
+	// applyHook runs at the start of each ApplyClient; nil runs nothing
+	applyHook  func(ctx context.Context) error
 	validate   func(Document) error
 	selections map[string]string
 	tun        TUNAvailability
@@ -50,6 +52,11 @@ func (f *fakeDataplane) ApplyClient(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.applies++
+	if f.applyHook != nil {
+		if err := f.applyHook(ctx); err != nil {
+			return err
+		}
+	}
 	if f.applyErr != nil {
 		return f.applyErr
 	}
