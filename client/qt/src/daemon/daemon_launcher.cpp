@@ -282,7 +282,22 @@ QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart, b
         const QString error = stageAndSwap(alreadyRunning, &changed);
         if (!error.isEmpty()) return error;
     }
-    const bool restart = forceRestart || changed || !alreadyRunning;
+    const QString error = startOrRestart(alreadyRunning, forceRestart || changed || !alreadyRunning, restarted);
+    if (error.isEmpty() || !changed) return error;
+    // The new binaries do not even start (unit failed, exec error): back to the kept copies right away, and never
+    // try this bundle again; the watch has nothing to compare then.
+    qWarning("[daemon] new daemon did not start (%s); rolling back", qPrintable(error));
+    const QStringList swapped = m_lastSwapped;
+    m_swap.reset();
+    restoreKept(swapped, bundleKey().toLatin1());
+    const QString again = startOrRestart(alreadyRunning, true, restarted);
+    if (!again.isEmpty()) return error + QStringLiteral("; 回滚后也没能启动: ") + again;
+    m_updateNote = QStringLiteral("新版守护进程没能启动, 已自动回滚到之前的版本: ") + error.left(200);
+    qWarning("[daemon] %s", qPrintable(m_updateNote));
+    return {};
+}
+
+QString DaemonLauncher::startOrRestart(bool alreadyRunning, bool restart, bool *restarted) {
     m_viaSystemd = systemdAvailable();
     if (m_viaSystemd) {
         const bool active = unitActive();

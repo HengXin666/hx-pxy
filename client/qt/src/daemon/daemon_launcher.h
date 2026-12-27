@@ -118,6 +118,8 @@ private:
     // Worker thread: refresh the stable copies, then start the daemon unless it already runs unchanged.
     // Returns an error message; empty on success. *restarted (optional) is set when it (re)started the daemon.
     QString launchBlocking(bool alreadyRunning, bool forceRestart, bool *restarted = nullptr);
+    // The part of launchBlocking after the swap: (re)start the unit, or the detached daemon.
+    QString startOrRestart(bool alreadyRunning, bool restart, bool *restarted);
     void runInWorker(std::function<QString()> work, std::function<void(const QString &error)> then);
     // A swap in progress: which binaries were renamed in, and how the daemon was before.
     struct SwapRecord {
@@ -136,6 +138,8 @@ private:
     // Waits until nothing regressed, then requires it to stay so; returns the regressions that stuck, or empty.
     QStringList settle(const HealthSnapshot &before);
     void rollback(const SwapRecord &record, bool mihomoReplaced);
+    // Renames the kept <name>.old copies back over the swapped ones and records the bundle as rejected.
+    void restoreKept(const QStringList &swapped, const QByteArray &bundleKey);
     HealthSnapshot readHealthNow() const;
     QString bundleKey() const;
     bool sleepUnlessCancelled(int ms) const;
@@ -168,6 +172,7 @@ private:
     QString m_updateNote;
     WatchTiming m_timing;
     std::optional<SwapRecord> m_swap; // set by a launch job, taken by startWatchIfSwapped
+    QStringList m_lastSwapped;        // what the last stageAndSwap renamed in (worker thread only)
     std::atomic_bool m_cancel{false};
     QThreadPool m_pool; // worker jobs capture this; the destructor waits for them
 };

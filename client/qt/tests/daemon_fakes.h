@@ -39,6 +39,11 @@ public:
         if (args.contains("show-environment")) return systemd ? 0 : 1;
         if (args.contains("is-active")) return active ? 0 : 3;
         if (args.contains("restart")) {
+            if (restartFails && restartFails()) {
+                active = false;
+                if (output) *output = "Job for hx-pxy-client-daemon.service failed";
+                return 1;
+            }
             active = true;
             QFile unit(DaemonLauncher::unitPath());
             if (unit.open(QIODevice::ReadOnly)) {
@@ -61,6 +66,7 @@ public:
         *pid = 4242424;
         return true;
     }
+    std::function<bool()> restartFails; // systemctl --user restart fails while this says so (a broken binary)
     bool grantOnSetcap = true;  // a pkexec setcap that returns 0 gives its absolute path arguments the capability
     QStringList granted;
     bool hasNetAdminCapability(const QString &path) override {

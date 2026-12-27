@@ -205,6 +205,7 @@ QString DaemonLauncher::stageAndSwap(bool alreadyRunning, bool *changed) {
         }
     }
     m_updateNote.clear();
+    m_lastSwapped = swapped;
     *changed = true;
     qInfo("[daemon] swapped in %s (capability kept: %d); before: %s", qPrintable(swapped.join(QLatin1Char(' '))),
           int(capable), qPrintable(describe(before)));
@@ -272,18 +273,21 @@ QString DaemonLauncher::watchSwap(const SwapRecord &record) {
     return QStringLiteral("新版守护进程换上后%1, 已自动回滚到之前的版本").arg(why);
 }
 
-void DaemonLauncher::rollback(const SwapRecord &record, bool mihomoReplaced) {
+void DaemonLauncher::restoreKept(const QStringList &swapped, const QByteArray &key) {
     const QDir bin(canonicalDir(m_plan.binDir));
-    for (const QString &b : record.swapped) {
+    for (const QString &b : swapped) {
         const QString live = bin.filePath(b);
         const QString back = live + QStringLiteral(".rollback");
         if (!hardLink(live + QLatin1String(kPreviousSuffix), back) || !renameOver(back, live))
             qWarning("[daemon] rollback could not restore %s", qPrintable(live));
     }
-    // the rejected bundle is not swapped in again by the restart below or by the next start
+    // the rejected bundle is not swapped in again by the restart that follows or by the next start
     QFile rejected(bin.filePath(QLatin1String(kRejectedName)));
-    if (rejected.open(QIODevice::WriteOnly | QIODevice::Truncate)) rejected.write(record.bundleKey + '\n');
-    rejected.close();
+    if (rejected.open(QIODevice::WriteOnly | QIODevice::Truncate)) rejected.write(key + '\n');
+}
+
+void DaemonLauncher::rollback(const SwapRecord &record, bool mihomoReplaced) {
+    restoreKept(record.swapped, record.bundleKey);
     // a Mihomo that already runs the new binary must be exec'd again; otherwise the old one is still serving
     if (mihomoReplaced) requestDataPlaneStop();
     emit restartExpected();

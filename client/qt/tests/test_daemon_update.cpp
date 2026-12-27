@@ -209,6 +209,24 @@ private slots:
         QVERIFY(!again.updateNote().isEmpty());
     }
 
+    // The new hx-pxyd does not even start (the unit fails): the old copy is renamed back and started at once,
+    // the bundle is remembered, and the daemon is not left crash-looping on the new binary.
+    void newDaemonThatFailsToStartRollsBackAtOnce() {
+        setUp("broken hx-pxyd", "old mihomo");
+        FakeRunner runner;
+        runner.active = true;
+        runner.restartFails = [&] { return readAll(bin("hx-pxyd")) == "broken hx-pxyd"; };
+        DaemonLauncher l(inputs(), &runner, runningProber());
+        l.setWatchTiming(fast());
+        QSignalSpy ready(&l, &DaemonLauncher::ready);
+        l.start();
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(readAll(bin("hx-pxyd")), QByteArray("old hx-pxyd"));
+        QVERIFY(QFile::exists(bin(kRejectedName)));
+        QVERIFY(runner.active);
+        QVERIFY(l.updateNote().contains("回滚"));
+    }
+
     // A changed Mihomo is judged again once hx-pxyd replaced it (new pid); worse then: roll back with the stop
     // marker so the old Mihomo binary is exec'd again.
     void replacedMihomoWorseRollsBackWithStop() {
