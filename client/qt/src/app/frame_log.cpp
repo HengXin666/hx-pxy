@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QGuiApplication>
 #include <QMutex>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -54,6 +55,13 @@ void logRunningAnimations(FrameLog *log, QObject *o, int depth = 0) {
  * 渲染: 连续出帧 (上一帧 50 ms 内) 后的间隔超过 20 ms 记 frame; GUI: 4 ms 定时器迟到超过 20 ms 记 gui。
  */
 void installFrameLog(QQuickWindow *window) {
+    // perf runs (tests/perf/big_groups.sh): offscreen there is no tray, so --hidden still shows the window; this
+    // hides it the way closing it to the tray does
+    if (const int ms = qEnvironmentVariableIntValue("HX_PXY_PERF_HIDE_MS"); ms > 0 && window)
+        QTimer::singleShot(ms, window, [window] {
+            QGuiApplication::setQuitOnLastWindowClosed(false);  // the tray keeps it running in real use
+            window->hide();
+        });
     const QString path = qEnvironmentVariable("HX_PXY_FRAME_LOG");
     if (path.isEmpty() || !window) return;
     auto log = std::make_shared<FrameLog>();

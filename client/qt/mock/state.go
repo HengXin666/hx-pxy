@@ -6,6 +6,8 @@ import (
 	mrand "math/rand"
 	"strings"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/groupsdelta"
 )
 
 // ---- events ----
@@ -108,25 +110,52 @@ func (s *server) status() obj {
 		"closeOnSwitch": !s.keepOnSwitch}
 }
 
-func (s *server) groupView(g *group) obj {
-	all := make([]*node, 0, len(g.All))
+func (s *server) groupView(g *group) groupsdelta.Group {
+	all := make([]groupsdelta.GroupMember, 0, len(g.All))
 	for _, n := range g.All {
 		if nd, ok := s.nodes[n]; ok {
-			all = append(all, nd)
+			all = append(all, groupsdelta.GroupMember{Name: nd.Name, Type: nd.Type, UDP: nd.UDP, Delay: nd.Delay, Alive: nd.Alive})
 		} else { // a group used as a member
 			d := s.resolve(n)
-			all = append(all, &node{Name: n, Type: "group", UDP: true, Delay: d.Delay, Alive: d.Alive})
+			all = append(all, groupsdelta.GroupMember{Name: n, Type: "group", UDP: true, Delay: d.Delay, Alive: d.Alive})
 		}
 	}
-	return obj{"name": g.Name, "type": g.Type, "now": g.Now, "hidden": g.Hidden, "userHidden": s.isHidden(g.Name), "icon": g.Icon, "all": all}
+	return groupsdelta.Group{Name: g.Name, Type: g.Type, Now: g.Now, Hidden: g.Hidden, UserHidden: s.isHidden(g.Name), Icon: g.Icon, All: all}
 }
 
-func (s *server) groupsView() []obj {
-	out := make([]obj, 0, len(s.groups))
+func (s *server) groupsView() []groupsdelta.Group {
+	out := make([]groupsdelta.Group, 0, len(s.groups))
 	for _, g := range s.groups {
 		out = append(out, s.groupView(g))
 	}
 	return out
+}
+
+// deltaStream is what one groups.delta subscriber was sent last (CLIENT_API §4).
+type deltaStream struct {
+	version uint64
+	last    []groupsdelta.Group
+}
+
+// publishGroups pushes the groups like hx-pxyd: the whole list on `groups`, only the change on groups.delta
+// (internal/clientprofile/groupsdelta, the diff hx-pxyd uses).
+func (s *server) publishGroups() {
+	groups := s.groupsView()
+	s.publish("groups", groups)
+	for ch, stream := range s.deltas {
+		changes, order := groupsdelta.Diff(stream.last, groups)
+		if len(changes) == 0 && order == nil {
+			continue
+		}
+		delta := groupsdelta.Delta{From: stream.version, Version: stream.version + 1, Order: order, Changes: changes}
+		b, _ := json.Marshal(delta)
+		select {
+		case ch <- [2]string{"groups.delta", string(b)}:
+			stream.version, stream.last = delta.Version, groups
+		default: // slow subscriber: the version gap makes the client resubscribe
+			stream.version++
+		}
+	}
 }
 
 // resolve follows a group's selection down to a real node.

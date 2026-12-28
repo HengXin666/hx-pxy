@@ -32,7 +32,7 @@ func (s *server) groupEditRoutes(m *http.ServeMux) {
 		}
 		sort.Strings(names)
 		s.hidden[s.active] = names
-		s.publish("groups", s.groupsView())
+		s.publishGroups()
 		return s.hiddenView(), true
 	}))
 	m.HandleFunc("DELETE "+prefix+"/groups/{name}", s.write(func(w http.ResponseWriter, r *http.Request, _ obj) (any, bool) {
@@ -92,7 +92,7 @@ func (s *server) groupEditRoutes(m *http.ServeMux) {
 			layer += "delete:\n"
 		}
 		s.enh[key] = layer + "  - " + name + "\n"
-		s.publish("groups", s.groupsView())
+		s.publishGroups()
 		return obj{"group": name, "scope": s.active, "kind": "groups"}, true
 	}))
 }

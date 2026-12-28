@@ -36,6 +36,12 @@ public:
 
     explicit TrafficHistory(QObject *parent = nullptr);
 
+    // Off screen nothing reads the rates but the tray, which samples them on its own timer: unwatched, samples are
+    // still kept but `updated` (every binding of the window re-evaluating and laying out its text) waits until
+    // something watches again.
+    void setWatched(bool on);
+    bool watched() const { return m_watched; }
+
     void push(qint64 up, qint64 down);
     void push(const api::Traffic &t);
     void clear();
@@ -73,5 +79,6 @@ private:
     QVector<qint64> m_up, m_down, m_direct, m_proxy, m_reject;
     qint64 m_totals[3] = {0, 0, 0};
     bool m_hasSplit = false;
+    bool m_watched = true;
     QVariantList m_top;
 };

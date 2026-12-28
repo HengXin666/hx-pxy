@@ -38,8 +38,8 @@ class LatencyBudget;
 inline constexpr int kLatencyConcurrency = 8;
 // streamed latency results are applied to the models at most this often
 inline constexpr int kDelayBatchMs = 50;
-// while the window is off screen `groups` is not streamed (megabytes per latency test with ten thousand
-// members); the tray menu reads a fresh copy this often instead
+// an older daemon without groups.delta: while the window is off screen its `groups` topic is not streamed
+// (megabytes per latency test with ten thousand members); the tray menu reads a fresh copy this often instead
 inline constexpr int kHiddenGroupsPollMs = 15000;
 
 namespace api {
@@ -209,8 +209,10 @@ private:
     void queueDelay(const QString &node, int delay, bool sticky);
     void flushDelays();
     void updateConnStream();
-    // `groups` streams while the window is on screen; off screen a slow GET keeps the tray menu current
+    // groups.delta streams while connected; an older daemon's `groups` only while the window is on screen
     void updateGroupsStream();
+    void onGroupsStreamFailed(const QString &code);
+    void updateTrafficWatched();
     void setConnected(bool c, const QString &error = {});
     // status, rates and connections: what may not look live while disconnected
     void clearLive();
@@ -249,6 +251,8 @@ private:
     QHash<QString, int> m_delayBatch[2];  // [sticky]
     QTimer *m_delayFlush = new QTimer(this);
     bool m_windowShown = true;
+    // the daemon streams groups.delta (CLIENT_API §4); false once it refused the topic (an older daemon)
+    bool m_groupsDelta = true;
     QTimer *m_hiddenGroupsPoll = new QTimer(this);
     bool m_connected = false;
     QString m_connError;

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/groupsdelta"
 )
 
 // ErrDataplaneUnavailable is a data plane that cannot run at all (no Mihomo
@@ -108,24 +110,12 @@ type TUNAvailability struct {
 	BypassReason string
 }
 
-type Group struct {
-	Name   string `json:"name"`
-	Type   string `json:"type"`
-	Now    string `json:"now"`
-	Hidden bool   `json:"hidden"` // the config's own `hidden: true`
-	// UserHidden: hidden on the 代理 page by the user for the active profile (group_edit.go)
-	UserHidden bool          `json:"userHidden"`
-	Icon       string        `json:"icon"`
-	All        []GroupMember `json:"all"`
-}
-
-type GroupMember struct {
-	Name  string `json:"name"`
-	Type  string `json:"type"`
-	UDP   bool   `json:"udp"`
-	Delay int    `json:"delay"`
-	Alive bool   `json:"alive"`
-}
+// Group and GroupMember live with the groups.delta diff, which the client mock
+// shares without the rest of this package.
+type (
+	Group       = groupsdelta.Group
+	GroupMember = groupsdelta.GroupMember
+)
 
 type Connection struct {
 	ID          string   `json:"id"`

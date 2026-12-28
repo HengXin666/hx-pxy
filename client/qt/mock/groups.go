@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/groupsdelta"
 )
 
 func (s *server) groupRoutes(m *http.ServeMux) {
@@ -24,7 +26,7 @@ func (s *server) groupRoutes(m *http.ServeMux) {
 					s.closeVia(g.Name)
 				}
 				g.Now = now
-				s.publish("groups", s.groupsView())
+				s.publishGroups()
 				return s.groupView(g), true
 			}
 		}
@@ -53,7 +55,7 @@ func (s *server) groupRoutes(m *http.ServeMux) {
 					out[name] = n.Delay
 				}
 			}
-			s.publish("groups", s.groupsView())
+			s.publishGroups()
 			return out, false
 		})(w, r)
 	})
@@ -67,7 +69,7 @@ func (s *server) groupRoutes(m *http.ServeMux) {
 				return nil, false
 			}
 			delay(n)
-			s.publish("groups", s.groupsView())
+			s.publishGroups()
 			return obj{"delay": n.Delay}, false
 		})(w, r)
 	})
@@ -94,13 +96,22 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	s.subs[ch] = topics
 	first, _ := json.Marshal(s.status())
 	fwd, _ := json.Marshal(s.forwards.list())
+	var snapshot []byte
+	if topics["groups.delta"] { // like hx-pxyd: the whole list once, then only changes
+		stream := &deltaStream{version: 1, last: s.groupsView()}
+		s.deltas[ch] = stream
+		snapshot, _ = json.Marshal(groupsdelta.Snapshot{Version: stream.version, Groups: stream.last})
+	}
 	s.mu.Unlock()
-	defer func() { s.mu.Lock(); delete(s.subs, ch); s.mu.Unlock() }()
+	defer func() { s.mu.Lock(); delete(s.subs, ch); delete(s.deltas, ch); s.mu.Unlock() }()
 	if topics["state"] {
 		fmt.Fprintf(w, "event: state\ndata: %s\n\n", first)
 	}
 	if topics["forwards"] { // like hx-pxyd: the list once on connect, then on every change
 		fmt.Fprintf(w, "event: forwards\ndata: %s\n\n", fwd)
+	}
+	if snapshot != nil {
+		fmt.Fprintf(w, "event: groups.snapshot\ndata: %s\n\n", snapshot)
 	}
 	fl.Flush()
 	hb := time.NewTicker(15 * time.Second)

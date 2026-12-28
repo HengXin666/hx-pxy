@@ -32,7 +32,7 @@ Backend::Backend(AppSettings *settings, QObject *parent)
       m_api(new api::ApiClient(this)),
       m_main(new api::EventStream(m_api, {"state", "traffic", "logs"}, this)),
       m_connStream(new api::EventStream(m_api, {"connections"}, this)),
-      m_groupsStream(new api::EventStream(m_api, {"groups"}, this)),
+      m_groupsStream(new api::EventStream(m_api, {"groups.delta"}, this)),
       m_status(new ClientStatus(this)),
       m_groups(new GroupModel(this)),
       m_connModel(new ConnectionModel(this)),
@@ -52,6 +52,8 @@ Backend::Backend(AppSettings *settings, QObject *parent)
       m_restartGrace(new QTimer(this)),
       m_infoApi(new api::ApiClient(this)) {
     connect(m_groupsFeed, &GroupsFeed::parsed, this, &Backend::applyGroups);
+    connect(m_groupsFeed, &GroupsFeed::outOfSync, m_groupsStream, &api::EventStream::restart);
+    connect(m_groupsStream, &api::EventStream::failed, this, &Backend::onGroupsStreamFailed);
     m_delayFlush->setSingleShot(true);
     m_delayFlush->setInterval(kDelayBatchMs);
     connect(m_delayFlush, &QTimer::timeout, this, &Backend::flushDelays);
@@ -72,6 +74,7 @@ Backend::Backend(AppSettings *settings, QObject *parent)
         m_groups->setSortMode(m_prefs->proxySort());
         m_groups->setHideUnreachable(m_prefs->hideUnreachable());
         m_ruleGroups->setBy(m_prefs->ruleGroupBy());
+        updateTrafficWatched();
     };
     applyPrefs();
     connect(m_prefs, &UiPrefs::changed, this, applyPrefs);
@@ -89,6 +92,10 @@ Backend::Backend(AppSettings *settings, QObject *parent)
     connect(m_main, &api::EventStream::opened, this, [this] {
         setConnected(true);
         refreshDaemonInfo(); // a restart may have brought another version
+        if (!m_groupsDelta) {  // ... which may stream groups.delta again
+            m_groupsDelta = true;
+            m_groupsStream->setTopics({QStringLiteral("groups.delta")});
+        }
         refreshAll();
         updateConnStream();
         updateGroupsStream();
@@ -214,6 +221,10 @@ void Backend::onEvent(const QByteArray &name, const QByteArray &data) {
         m_traffic->push(t);
     } else if (name == "state") {
         onState(api::Status::fromJson(QJsonDocument::fromJson(data).object()));
+    } else if (name == "groups.delta") {
+        m_groupsFeed->delta(data);
+    } else if (name == "groups.snapshot") {
+        m_groupsFeed->snapshot(data);
     } else if (name == "groups") {
         m_groupsFeed->push(data);
     } else if (name == "log") {
@@ -266,6 +277,7 @@ void Backend::refreshStatus() {
 }
 
 void Backend::refreshGroups() {
+    if (m_groupsDelta) return;  // the delta stream keeps the groups; a whole list in between would break its versions
     m_api->get("/groups", this, [this](const api::Reply &r) {
         if (r.ok()) m_groupsFeed->push(r.body, true);
     });
@@ -281,17 +293,18 @@ void Backend::setWindowShown(bool on) {
     if (on == m_windowShown) return;
     m_windowShown = on;
     m_groupsFeed->setShown(on);
+    updateTrafficWatched();
     updateGroupsStream();
-    if (on && m_connected) refreshGroups();  // what changed while off screen shows now
+    if (on && m_connected) refreshGroups();  // an older daemon: what changed while off screen shows now
     emit windowShownChanged();
 }
 
 /**
- * 窗口不在屏幕上时不订阅 groups, 慢速拉取; 回到屏幕再订阅
- * .agents/notes/implemented/bug-fix/2026-12-28-client-big-groups-linear-updates.md
+ * 组走增量流, 窗口隐藏时也订阅 (只有变化才推); 老守护进程才退回隐藏时慢速拉全量
+ * .agents/notes/implemented/feature/2026-12-28-groups-delta-stream.md
  */
 void Backend::updateGroupsStream() {
-    if (m_connected && m_windowShown) {
+    if (m_connected && (m_groupsDelta || m_windowShown)) {
         m_hiddenGroupsPoll->stop();
         m_groupsStream->start();
     } else {
@@ -299,6 +312,18 @@ void Backend::updateGroupsStream() {
         if (m_connected) m_hiddenGroupsPoll->start();
         else m_hiddenGroupsPoll->stop();
     }
+}
+
+// the window's rate labels and charts, or the 悬浮网速窗 (a window of its own) read the rates
+void Backend::updateTrafficWatched() { m_traffic->setWatched(m_windowShown || m_prefs->speedBar()); }
+
+void Backend::onGroupsStreamFailed(const QString &code) {
+    // an older daemon answers 400 to the groups.delta topic: whole lists, as before
+    if (!m_groupsDelta || (code != QLatin1String("invalid_request") && code != QLatin1String("http_400"))) return;
+    m_groupsDelta = false;
+    m_groupsStream->setTopics({QStringLiteral("groups")});
+    updateGroupsStream();
+    refreshGroups();
 }
 
 void Backend::queueDelay(const QString &node, int delay, bool sticky) {

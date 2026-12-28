@@ -3,14 +3,16 @@
 # 每个场景 SECS 秒, 用 HX_PXY_FRAME_LOG 的 gui 行 (4 ms 定时器迟到 >20 ms) 量 GUI 线程卡顿, /proc 量 CPU。
 #   idle          窗口在 代理 页, 没有更新
 #   churn         16 路并发 POST /proxies/{name}/delay; mock 每次都推一份完整 groups, 和 hx-pxyd 的 ProxyDelay 一样
-#   hidden-churn  同上, 窗口隐藏 (--hidden, 只在托盘)
+#   hidden-churn  同上, 窗口隐藏 (--hidden, 只在托盘; 离屏没有托盘, 由 HX_PXY_PERF_HIDE_MS 在启动后隐藏)
+#   hidden-idle   窗口隐藏, 没有测速 (#145: 只有每秒的 traffic 与连接在动)
+# FRAMES=0 不开帧日志 (它的 4 ms 定时器本身占一点 CPU, 量接近 0 的空闲时关掉)
 # 用法: big_groups.sh <hx-pxy-client> [场景...]; 结果每行一个场景, 也写进 $OUT/results.txt
 set -euo pipefail
 BIN=$(realpath "$1"); shift
 SCENARIOS=("$@")
-[ $# -eq 0 ] && SCENARIOS=(idle churn hidden-churn)
+[ $# -eq 0 ] && SCENARIOS=(idle churn hidden-churn hidden-idle)
 HERE=$(cd "$(dirname "$0")" && pwd)
-BIG=${BIG:-10388} SECS=${SECS:-20} WARM=${WARM:-10} PORT=${PORT:-19391}
+BIG=${BIG:-10388} SECS=${SECS:-20} WARM=${WARM:-10} PORT=${PORT:-19391} FRAMES=${FRAMES:-1}
 OUT=${OUT:-$(mktemp -d)}
 mkdir -p "$OUT"
 MOCK="$OUT/mock"
@@ -24,12 +26,14 @@ run() {
     "$MOCK" -addr "127.0.0.1:$PORT" -token-file "$dir/token" -big-group "$BIG" -connections 50 > "$dir/mock.log" 2>&1 &
     local mp=$!
     for _ in $(seq 100); do [ -s "$dir/token" ] && break; sleep 0.1; done
-    local args=(--page 1 --replace)
-    [[ $sc == hidden* ]] && args=(--hidden --replace)
+    local args=(--page 1 --replace) hide=0 frames=""
+    [[ $sc == hidden* ]] && args=(--hidden --replace) hide=500
+    [ "$FRAMES" = 1 ] && frames="$dir/frames.log"
+    : > "$dir/frames.log"
     HOME="$dir/home" XDG_CONFIG_HOME="$dir/home/.config" XDG_RUNTIME_DIR="$dir/run" \
         QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
         HX_PXY_URL="http://127.0.0.1:$PORT" HX_PXY_CLIENT_TOKEN_FILE="$dir/token" \
-        HX_PXY_EXIT_IP_URL="http://127.0.0.1:$PORT/mock/geoip" HX_PXY_FRAME_LOG="$dir/frames.log" \
+        HX_PXY_EXIT_IP_URL="http://127.0.0.1:$PORT/mock/geoip" HX_PXY_FRAME_LOG="$frames" HX_PXY_PERF_HIDE_MS="$hide" \
         "$BIN" "${args[@]}" > "$dir/client.log" 2>&1 &
     local cp=$!
     sleep "$WARM"

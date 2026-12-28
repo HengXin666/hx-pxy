@@ -94,6 +94,7 @@ type server struct {
 	imported  bool
 	target    int
 	subs      map[chan [2]string]map[string]bool
+	deltas    map[chan [2]string]*deltaStream
 	tunReason string
 	version   string     // system/info version (-version)
 	schemaNew bool       // system/info schema_newer (-schema-newer)
@@ -127,7 +128,7 @@ func main() {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	s := &server{token: hex.EncodeToString(b), mode: "rule", sysProxy: true, enh: map[string]string{},
-		nodes: map[string]*node{}, subs: map[chan [2]string]map[string]bool{},
+		nodes: map[string]*node{}, subs: map[chan [2]string]map[string]bool{}, deltas: map[chan [2]string]*deltaStream{},
 		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}, pool: newPool(), relay: newRelay(), remotes: newRemotes(), forwards: newForwards(), terminals: newTerminals()}
 	if *foreign {
 		s.foreign = []string{"Meta"}

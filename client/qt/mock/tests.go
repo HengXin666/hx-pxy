@@ -66,7 +66,7 @@ func (s *server) testRoutes(m *http.ServeMux) {
 			if changed {
 				g.Now = best
 			}
-			s.publish("groups", s.groupsView())
+			s.publishGroups()
 			return obj{"group": g.Name, "now": best, "delay": bestDelay, "delays": delays}, changed
 		})(w, r)
 	})

@@ -27,8 +27,9 @@ Decision-ID: client-big-groups-linear-updates
 - `GroupsFeed` 在 QtConcurrent 里解析 `groups` (事件与 GET /groups), 解析中只保留最新一份, 两次应用间隔至少 250 ms;
   窗口不在屏幕上 (隐藏或最小化, QML 绑定 `backend.windowShown`) 时间隔 3 s, 回到屏幕立即应用最新一份。
 - 流式测速结果每 50 ms 合并成一批再进模型。
-- `groups` 单独一路事件流 (主流只剩 state/traffic/logs): 窗口不在屏幕上时停掉, 每 15 s 拉一次 GET /groups 给托盘菜单;
-  回到屏幕立即拉一次并重新订阅。上万成员时每次测速一份几 MB, 隐藏时光收它就要约 18% CPU。
+- 组单独一路事件流 (主流只剩 state/traffic/logs)。#145 起它是 `groups.delta`: `GroupsFeed` 在线程池里解析快照, 增量在
+  GUI 线程合进它持有的列表, 照同样的间隔交给模型 ([组走增量事件流](../feature/2026-12-28-groups-delta-stream.md))。
+  只有不认识增量的旧守护进程才用整份 `groups`, 并在窗口不在屏幕上时停掉流, 每 15 s 拉一次 GET /groups 给托盘菜单。
 
 ## Alternatives considered
 
@@ -42,7 +43,7 @@ Decision-ID: client-big-groups-linear-updates
 ## Consequences
 
 - 需要超过 64 次行移动的换序 (按延迟排序时一轮健康检查) 不再滑动, 直接重排, 网格回到顶部。
-- 窗口隐藏时托盘菜单里的组最多晚 15 s 更新 (别的前端改了选中节点时)。
+- 窗口隐藏时托盘菜单里的组最多晚 3 s 更新 (旧守护进程上是 15 s)。
 
 ## Testing
 

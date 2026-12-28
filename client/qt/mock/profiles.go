@@ -45,6 +45,7 @@ func (s *server) profileRoutes(m *http.ServeMux) {
 			return nil, false
 		}
 		s.active = id
+		s.publishGroups() // like hx-pxyd after an apply: the groups (hidden ones differ per profile)
 		return s.status(), true
 	}))
 	m.HandleFunc("PUT "+prefix+"/profiles/{id}", s.write(func(w http.ResponseWriter, r *http.Request, b obj) (any, bool) {
