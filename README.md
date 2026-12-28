@@ -1,49 +1,32 @@
-<div align="center">
+<p align="center">
+  <img src="docs/assets/hero.svg" width="100%" alt="HX-Pxy: 代理订阅, 节点质量, Proxy Group 与出口的控制平面; 看板娘在配线盘前把订阅节点一根根接到出口端口">
+</p>
 
-<h1>HX-Pxy</h1>
+<p align="center">
+  <a href="https://github.com/HengXin666/hx-pxy/actions/workflows/go.yml"><img alt="go CI" src="https://img.shields.io/github/actions/workflow/status/HengXin666/hx-pxy/go.yml?branch=main&style=flat-square&label=go&labelColor=0a1214&color=2dd4bf"></a>
+  <a href="https://github.com/HengXin666/hx-pxy/actions/workflows/client-qt.yml"><img alt="client-qt CI" src="https://img.shields.io/github/actions/workflow/status/HengXin666/hx-pxy/client-qt.yml?branch=main&style=flat-square&label=client-qt&labelColor=0a1214&color=ff9e64"></a>
+  <a href="https://github.com/HengXin666/hx-pxy/releases"><img alt="release v0.15.2" src="https://img.shields.io/badge/release-v0.15.2-bc8cff?style=flat-square&labelColor=0a1214"></a>
+  <a href="https://go.dev/"><img alt="Go 1.23+" src="https://img.shields.io/badge/Go-1.23%2B-00ADD8?style=flat-square&logo=go&logoColor=white"></a>
+  <a href="https://github.com/MetaCubeX/mihomo"><img alt="Data Plane Mihomo" src="https://img.shields.io/badge/Data_Plane-Mihomo-2F6FEB?style=flat-square"></a>
+  <a href="https://react.dev/"><img alt="React 19 + TypeScript 7" src="https://img.shields.io/badge/React_19-TypeScript_7-3178C6?style=flat-square&logo=react&logoColor=61DAFB"></a>
+  <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square"></a>
+</p>
 
-**面向个人 Linux 服务器的代理订阅、节点质量评估、Proxy Group 编排与多协议出口控制平面。**
+<p align="center"><b>面向个人 Linux 服务器的代理订阅、节点质量评估、Proxy Group 编排与多协议出口控制平面。</b><br>
+让多个订阅、去重节点、质量检测、路由规则、独立 Listener、流量统计和故障恢复进入同一个可审计的管理面。<br>
+<sub>配置可解释 · 失败可恢复 · 桌面上取代 Clash Verge · 一个端口用用户名选出口</sub></p>
 
-让多个订阅、去重节点、质量检测、路由规则、独立 Listener、流量统计和故障恢复进入同一个可审计的管理面。
+<p align="center">
+  <img src="docs/screenshots/global-overview-desktop.png" width="49%" alt="Web 控制台全局总览: 运行状态, 实时流量图与路由拓扑 (明亮主题)">
+  <img src="docs/screenshots/client-servers-dark.png" width="49%" alt="Qt 6 桌面客户端的服务器页: 本机 hx-pxyd 与三台远程服务器的版本, 延迟和今日流量 (黑夜主题)">
+</p>
 
-[![Go](https://img.shields.io/badge/Go-1.23%2B-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev/)
-[![React](https://img.shields.io/badge/React-19-20232A?style=flat-square&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Mihomo](https://img.shields.io/badge/Data_Plane-Mihomo-2F6FEB?style=flat-square)](https://github.com/MetaCubeX/mihomo)
-[![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://sqlite.org/)
-[![systemd](https://img.shields.io/badge/Service-systemd-5A5A5A?style=flat-square&logo=linux&logoColor=white)](https://systemd.io/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square)](LICENSE)
+<p align="center">[快速开始](#快速开始) · [生产安装](#生产安装) · [核心能力](#核心能力) · [架构](#架构) · [兼容性](#订阅与协议兼容性) · [文档](#文档导航) · <a href="#统一入口-推荐的接入方式">统一入口</a> · <a href="#当前状态与路线图">路线图</a></p>
 
-[快速开始](#快速开始) · [生产安装](#生产安装) · [核心能力](#核心能力) · [架构](#架构) · [兼容性](#订阅与协议兼容性) · [文档](#文档导航)
-
-</div>
-
-![HX-Pxy 全局总览](docs/screenshots/global-overview-desktop.png)
+---
 
 > [!IMPORTANT]
 > HX-Pxy 是代理控制平面，不是新的代理协议内核。VMess、VLESS、Trojan、Hysteria、TUIC、SOCKS5、HTTP CONNECT 等协议仍由当前安装的 Mihomo 构建负责。普通 Listener 直接由 Mihomo 提供；Cloudflare / 雷池 WebSocket 拓扑可选经过 HX 的受限 Edge Relay，Relay 只做固定路径的连接转发，不解析或实现代理协议。
-
-## 网络运维与加载
-
-代理服务列表独立加载节点库存，常用列表有 5 秒会话内缓存；刷新与写操作会失效缓存。
-支持住宅频道复用入口、Docker 候选地址复制与按来源分类的当前连接采样。
-TUN 默认关闭，启用权限、Docker 诊断/修复与 30 天日志保留见 [网络运维说明](docs/NETWORK_OPERATIONS.md)。
-生产 systemd 安装要求 >=245；不会自动接管其他 TUN 或清空宿主防火墙。
-
-## 统一入口 (推荐的接入方式)
-
-设置 `HX_PXY_ENTRY_LISTEN` (如 `0.0.0.0:7880`) 后, 一个端口同时讲 HTTP 代理与 SOCKS5, 用户名选出口, 接入方只需要会配代理用户名:
-
-```text
-socks5://租户-pool-resi-cc-us-session-任务名-ttl-30:密码@127.0.0.1:7880
-```
-
-- `pool`: `resi` 真住宅 / `subresi` 订阅里的住宅节点 / `sub` 订阅节点 / `direct` 本机; 或 `group-代理组名` (需授权)
-- `session`: 稳定槽位, 上游刷新删节点时自动换到同条件节点, 槽位名不变; 不带则每连接轮换
-- 住宅平台只需一条用户名模板 (如 `{user}-cc-{country|lower}-sid-{session}-t-{ttl|min}`), 不写代码
-- 人用: 控制台「统一入口」页复制 Clash 订阅, 节点名永远稳定
-
-完整说明见 [docs/ENTRY.md](docs/ENTRY.md)。
 
 ## 为什么使用 HX-Pxy
 
@@ -59,36 +42,68 @@ socks5://租户-pool-resi-cc-us-session-任务名-ttl-30:密码@127.0.0.1:7880
 | 控制面升级时代理不能一起退出 | 控制面与 Mihomo 由两个独立 systemd unit 管理 |
 | 需要知道流量和故障原因 | 秒级总览、30 天分层统计、结构化日志、告警和审计 |
 
-## 界面
+## 它是怎么工作的
 
-<table>
-  <tr>
-    <td width="50%"><strong>订阅来源</strong><br><sub>加密来源、刷新计划、快照、节点与流量集中展示。</sub></td>
-    <td width="50%"><strong>节点库存</strong><br><sub>按订阅分组，支持协议/状态筛选、排序、批量检测和禁用。</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/subscriptions-desktop.png" alt="订阅来源页面"></td>
-    <td><img src="docs/screenshots/nodes-filters-medium.png" alt="节点库存与筛选页面"></td>
-  </tr>
-  <tr>
-    <td><strong>代理服务</strong><br><sub>组合 Proxy Group、Listener、认证、路由和客户端订阅。</sub></td>
-    <td><strong>全局配置</strong><br><sub>检测、DNS、性能、主题与运行参数集中管理。</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/proxy-services-expanded-desktop.png" alt="代理服务页面"></td>
-    <td><img src="docs/screenshots/settings-dark-desktop.png" alt="深色模式全局配置页面"></td>
-  </tr>
-  <tr>
-    <td><strong>浏览器终端</strong><br><sub>本机 PTY Shell、系统监控、文件管理（vscode-icons 图标，目录与 Shell 实时同步）。</sub></td>
-    <td><strong>住宅代理</strong><br><sub>动态住宅 IP 渠道、会话轮换、渠道订阅与控制 URL。</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/terminal-file-panel-desktop.png" alt="浏览器终端与文件面板"></td>
-    <td><img src="docs/screenshots/residential-channel-protocol-desktop.png" alt="住宅代理页面"></td>
-  </tr>
-</table>
+<p align="center"><img src="docs/assets/flow.svg" width="100%" alt="HX-Pxy 数据流: 订阅来源, Web 控制台与 Qt 客户端, Cloudflare 与雷池三路进控制面 hx-pxyd; 控制面编译配置交给 Mihomo 数据面, 状态落 SQLite WAL, 每个服务发自己的订阅"></p>
 
-管理面支持明亮、黑夜、跟随系统和自定义主题色；桌面侧栏可折叠为图标模式，移动端使用紧凑顶部导航。关键页面均有 Playwright 横向溢出与响应式回归测试。
+1. **输入**: 订阅 (Remote, Inline, File) 刷新成不可变快照, 节点按稳定指纹去重并保留来源; Web 控制台与 Qt 客户端只走 hx-pxyd 的 REST + SSE, 不直连 Mihomo
+2. **编译**: 数据库里的 Desired State 每次变更都编译成一份完整候选配置, `mihomo -t` 校验通过才原子发布成 `active.yaml`, 重载失败恢复 `previous.yaml`
+3. **转发**: 只有 Mihomo 转发流量; Cloudflare / 雷池的 WebSocket 拓扑经控制面里的受限 Edge Relay 精确转给环回 Listener, 控制面不解析代理协议
+4. **输出**: 每个代理服务和住宅渠道发布自己的 `/sub/<token>` 订阅; 统计先在内存聚合, 再批量写 SQLite
+
+### 架构
+
+```mermaid
+flowchart LR
+    Admin[管理员浏览器] -->|REST / SSE / WebSocket| CP[Go 控制面]
+    CP --> DB[(SQLite WAL)]
+    CP --> Compiler[Desired State 编译器]
+    Compiler -->|validate + atomic publish| Config[active.yaml]
+    CP <-->|Unix Controller| DP[Mihomo 数据面]
+    Config --> DP
+    DP --> Nodes[订阅节点]
+    DP --> Direct[服务器 DIRECT 出口]
+    Clients[代理客户端] -->|HTTP / SOCKS5 / Mixed / WS| DP
+    RP[Cloudflare / 雷池] -->|fixed WebSocket path| CP
+    CP -->|Edge Relay| DP
+```
+
+```text
+systemd
+├── hx-pxy.service              # Go 控制面、管理 API、静态前端
+├── hx-pxy-dataplane.service    # Mihomo 数据面、真实代理转发
+└── hx-pxy-terminal.service     # 仅经 Unix Socket 提供 root PTY
+```
+
+生产环境只有一个控制面进程和一个数据面进程，root PTY helper 是只处理管理员终端的隔离辅助进程。默认代理入口仍由 Mihomo 直接承载；启用 Cloudflare / 雷池拓扑时，控制面内的 Edge Relay 只接收固定 `/__hx-proxy__/` 前缀下的 WebSocket Upgrade，并把连接转发到环回 Mihomo Listener，不承担协议解析。控制面重启时，直接监听的健康数据面继续使用最后有效配置工作；经 Edge Relay 的新连接会在控制面恢复后继续可用。
+
+详细的模块边界、领域模型和配置事务见 [架构设计](docs/ARCHITECTURE.md)。
+
+## 统一入口 (推荐的接入方式)
+
+<p align="center"><img src="docs/assets/entry.svg" width="100%" alt="统一入口的代理用户名逐段拆开: acme 是租户, pool-resi 是出口池, cc-us 是国家, session-job42 是稳定槽位, ttl-30 是槽位保持 30 分钟"></p>
+
+设置 `HX_PXY_ENTRY_LISTEN` (如 `0.0.0.0:7880`) 后, 一个端口同时讲 HTTP 代理与 SOCKS5, 用户名选出口, 接入方只需要会配代理用户名:
+
+```text
+socks5://租户-pool-resi-cc-us-session-任务名-ttl-30:密码@127.0.0.1:7880
+```
+
+- `pool`: `resi` 真住宅 / `subresi` 订阅里的住宅节点 / `sub` 订阅节点 / `direct` 本机; 或 `group-代理组名` (需授权)
+- `session`: 稳定槽位, 上游刷新删节点时自动换到同条件节点, 槽位名不变; 不带则每连接轮换
+- 住宅平台只需一条用户名模板 (如 `{user}-cc-{country|lower}-sid-{session}-t-{ttl|min}`), 不写代码
+- 人用: 控制台「统一入口」页复制 Clash 订阅, 节点名永远稳定
+
+完整说明见 [docs/ENTRY.md](docs/ENTRY.md)。
+
+## 特性
+
+<p align="center"><img src="docs/assets/features.svg" width="100%" alt="HX-Pxy 六项特性: 订阅与节点库存, 动态 Proxy Group, 统一入口, 住宅代理, 配置事务, 服务端与桌面两种形态"></p>
+
+<p align="center"><img src="docs/assets/metrics.svg" width="100%" alt="HX-Pxy 实测: 解析 10,000 个节点 87.82 ms, 编译 10,000 节点配置 105.65 ms, 控制面加 Mihomo 空闲 RSS 63.0 MiB, 15 秒空闲 CPU 0 tick; 右侧看板娘举着雷达"></p>
+
+<details>
+<summary><b>核心能力的完整清单</b> (订阅与节点库存, Proxy Group 与 Listener, 可观测性与运维, 安全与可靠性)</summary>
 
 ## 核心能力
 
@@ -139,33 +154,38 @@ socks5://租户-pool-resi-cc-us-session-任务名-ttl-30:密码@127.0.0.1:7880
 - SQLite 使用 WAL、外键、busy timeout、短事务和批量统计写入。
 - 所有 goroutine 都有所有者和取消路径；刷新与检测使用有界 worker pool。
 
-## 架构
+</details>
 
-```mermaid
-flowchart LR
-    Admin[管理员浏览器] -->|REST / SSE / WebSocket| CP[Go 控制面]
-    CP --> DB[(SQLite WAL)]
-    CP --> Compiler[Desired State 编译器]
-    Compiler -->|validate + atomic publish| Config[active.yaml]
-    CP <-->|Unix Controller| DP[Mihomo 数据面]
-    Config --> DP
-    DP --> Nodes[订阅节点]
-    DP --> Direct[服务器 DIRECT 出口]
-    Clients[代理客户端] -->|HTTP / SOCKS5 / Mixed / WS| DP
-    RP[Cloudflare / 雷池] -->|fixed WebSocket path| CP
-    CP -->|Edge Relay| DP
-```
+## 界面
 
-```text
-systemd
-├── hx-pxy.service              # Go 控制面、管理 API、静态前端
-├── hx-pxy-dataplane.service    # Mihomo 数据面、真实代理转发
-└── hx-pxy-terminal.service     # 仅经 Unix Socket 提供 root PTY
-```
+<table>
+  <tr>
+    <td width="50%"><strong>订阅来源</strong><br><sub>加密来源、刷新计划、快照、节点与流量集中展示。</sub></td>
+    <td width="50%"><strong>节点库存</strong><br><sub>按订阅分组，支持协议/状态筛选、排序、批量检测和禁用。</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/subscriptions-desktop.png" alt="订阅来源页面"></td>
+    <td><img src="docs/screenshots/nodes-filters-medium.png" alt="节点库存与筛选页面"></td>
+  </tr>
+  <tr>
+    <td><strong>代理服务</strong><br><sub>组合 Proxy Group、Listener、认证、路由和客户端订阅。</sub></td>
+    <td><strong>全局配置</strong><br><sub>检测、DNS、性能、主题与运行参数集中管理。</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/proxy-services-expanded-desktop.png" alt="代理服务页面"></td>
+    <td><img src="docs/screenshots/settings-dark-desktop.png" alt="深色模式全局配置页面"></td>
+  </tr>
+  <tr>
+    <td><strong>浏览器终端</strong><br><sub>本机 PTY Shell、系统监控、文件管理（vscode-icons 图标，目录与 Shell 实时同步）。</sub></td>
+    <td><strong>住宅代理</strong><br><sub>动态住宅 IP 渠道、会话轮换、渠道订阅与控制 URL。</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/terminal-file-panel-desktop.png" alt="浏览器终端与文件面板"></td>
+    <td><img src="docs/screenshots/residential-channel-protocol-desktop.png" alt="住宅代理页面"></td>
+  </tr>
+</table>
 
-生产环境只有一个控制面进程和一个数据面进程，root PTY helper 是只处理管理员终端的隔离辅助进程。默认代理入口仍由 Mihomo 直接承载；启用 Cloudflare / 雷池拓扑时，控制面内的 Edge Relay 只接收固定 `/__hx-proxy__/` 前缀下的 WebSocket Upgrade，并把连接转发到环回 Mihomo Listener，不承担协议解析。控制面重启时，直接监听的健康数据面继续使用最后有效配置工作；经 Edge Relay 的新连接会在控制面恢复后继续可用。
-
-详细的模块边界、领域模型和配置事务见 [架构设计](docs/ARCHITECTURE.md)。
+管理面支持明亮、黑夜、跟随系统和自定义主题色；桌面侧栏可折叠为图标模式，移动端使用紧凑顶部导航。关键页面均有 Playwright 横向溢出与响应式回归测试。
 
 ## 快速开始
 
@@ -199,7 +219,27 @@ http://127.0.0.1:<49152-65535 之间的随机端口>
 `logs/backend.log` 收集 Go 控制面输出；`logs/frontend.log` 收集 Vite 和前端开发进程输出。生产 systemd
 部署仍通过 journald 收集结构化日志，控制面会记录启动、正常退出、异常退出、已知后台任务 panic 及其堆栈。
 
+首次启动会生成：
+
+```text
+.tmp/run-data/admin-setup-token
+```
+
+在初始化页面输入该一次性 Token、管理员用户名和密码即可完成登录。按 `Ctrl+C` 会统一停止本次启动的前后端进程。
+
+常用开发参数：
+
+```bash
+bash run.sh --help
+bash run.sh --mihomo /path/to/mihomo
+bash run.sh --backend-only
+bash run.sh --no-install-frontend-deps
+```
+
 ### 住宅代理（动态住宅 IP）
+
+<details>
+<summary>供应商, 渠道, 客户端订阅, 自动化控制 URL 与链式住宅代理的完整说明</summary>
 
 侧栏「住宅代理」页管理动态住宅 IP 渠道，整体模型是：
 
@@ -308,22 +348,7 @@ Proxy Group，最后在住宅供应商编辑框的「上游海外 Proxy Group」
 浏览器自动化使用客户端受管 Mihomo 提供的环回 HTTP/SOCKS 落地。它不使用控制面 `19090`，
 也不能把 `/sub/` 或 `/ctl/` URL 直接填入 Playwright 的 `proxy` 字段。
 
-首次启动会生成：
-
-```text
-.tmp/run-data/admin-setup-token
-```
-
-在初始化页面输入该一次性 Token、管理员用户名和密码即可完成登录。按 `Ctrl+C` 会统一停止本次启动的前后端进程。
-
-常用开发参数：
-
-```bash
-bash run.sh --help
-bash run.sh --mihomo /path/to/mihomo
-bash run.sh --backend-only
-bash run.sh --no-install-frontend-deps
-```
+</details>
 
 ## 生产安装
 
@@ -468,6 +493,13 @@ WebSocket 只接受同源连接，并在会话存续期间周期性复核数据�
 - Portable Export 默认不导出秘密，用于跨实例迁移配置。
 - 自动 Restore 和加密 Backup Wrapper 仍在后续清单。
 
+### 网络运维与加载
+
+代理服务列表独立加载节点库存，常用列表有 5 秒会话内缓存；刷新与写操作会失效缓存。
+支持住宅频道复用入口、Docker 候选地址复制与按来源分类的当前连接采样。
+TUN 默认关闭，启用权限、Docker 诊断/修复与 30 天日志保留见 [网络运维说明](docs/NETWORK_OPERATIONS.md)。
+生产 systemd 安装要求 >=245；不会自动接管其他 TUN 或清空宿主防火墙。
+
 ## 开发与测试
 
 ```bash
@@ -485,6 +517,44 @@ pnpm run build
 前端关键链路使用 Playwright 验证桌面、窄桌面和移动端布局，包含页面横向溢出、筛选按钮相交、侧栏折叠宽度和 Tooltip 可见性断言。运行截图保存在 [`docs/screenshots/`](docs/screenshots/)。
 
 代码修改应遵守 [AGENTS.md](AGENTS.md) 中的模块边界、并发、安全、测试和本地进程生命周期要求。
+
+## 项目进展
+
+<p align="center"><img src="https://raw.githubusercontent.com/HengXin666/hx-pxy/readme-stats/stats.svg" width="100%" alt="HX-Pxy 进展卡: 提交数, 合入的 PR, 净增代码行, 活跃天数, 以及从第一次提交到今天的净代码行折线与每日提交柱"></p>
+
+<sub>由 `.github/workflows/readme-stats.yml` 在每次合入和每周一从 git 历史重画, 发到孤儿分支 `readme-stats`, 不往 main 加提交</sub>
+
+## 当前状态与路线图
+
+已经形成可运行纵向闭环：
+
+```text
+添加订阅 -> 刷新/展开 Provider -> 节点去重 -> 质量检测
+-> 动态 Proxy Group -> Listener -> Mihomo Apply -> 流量与告警
+```
+
+仍在推进：
+
+- 真实 HTTP CONNECT、SOCKS5 和高并发数据面性能报告。
+- 干净 Debian/Ubuntu VM 的安装、升级、整机重启和断电演练。
+- 自动 Restore、加密灾难备份和 Portable Import。
+- 更多服务端入口、完整资源监控与系统诊断整合页。
+- OpenAPI、CI 发布流水线、签名校验和发行版维护流程。
+
+项目进度以 [`docs/V1_CORE.md`](docs/V1_CORE.md) 为准，不以 README 的概括替代验收清单。
+
+- [x] 桌面客户端统一托管 hx-pxyd, 关窗进托盘, 退出与关机恢复网络 (#87, #88)
+- [x] Agent 能发现并用上 hx-pxy: explain 站点出口, MCP 工具表, skill (#101, #104)
+- [x] 端口映射进客户端, 守护进程托管 `ssh -L` (#100, #103)
+- [x] 无损换版: 暂存文件先授权, 看门狗比对换前状态自动回滚 (#138)
+- [x] 组改为增量推送, 万级节点时代理页不卡 (#142, #145, #151)
+- [x] 发现 Clash Verge 时接管, 停 GUI 与内核并隐藏自启项 (#146, #150)
+- [ ] 服务端升级与迁移: 预检, 数据面不重启, 失败自动回滚 (#110)
+- [ ] 住宅出口纯净度分档, Agent 选出口 (#118)
+- [ ] 部分目的地经 hx-pxy 明显变慢的诊断 (#97)
+- [ ] 完全替代 Clash 的稳定性加固 (#51)
+- [ ] Web 端前端全部用 HX-UI 重构 (#50)
+- [ ] 客户端与服务端合一: 桌面具备全部服务端能力 + 远程管理 (#20)
 
 ## 文档导航
 
@@ -506,25 +576,6 @@ pnpm run build
 | [v2 能力](docs/V2.md) | 规则流水线、认证、告警、调度与浏览器终端 |
 | [安全策略](SECURITY.md) | 漏洞报告、部署边界与浏览器终端威胁模型 |
 
-## 当前状态与路线
-
-已经形成可运行纵向闭环：
-
-```text
-添加订阅 -> 刷新/展开 Provider -> 节点去重 -> 质量检测
--> 动态 Proxy Group -> Listener -> Mihomo Apply -> 流量与告警
-```
-
-仍在推进：
-
-- 真实 HTTP CONNECT、SOCKS5 和高并发数据面性能报告。
-- 干净 Debian/Ubuntu VM 的安装、升级、整机重启和断电演练。
-- 自动 Restore、加密灾难备份和 Portable Import。
-- 更多服务端入口、完整资源监控与系统诊断整合页。
-- OpenAPI、CI 发布流水线、签名校验和发行版维护流程。
-
-项目进度以 [`docs/V1_CORE.md`](docs/V1_CORE.md) 为准，不以 README 的概括替代验收清单。
-
 ## 项目边界
 
 HX-Pxy 明确不做：
@@ -545,6 +596,8 @@ HX-Pxy 明确不做：
 3. 保持 `api -> application service -> domain/interface -> repository/dataplane` 边界。
 4. 新行为需要单元测试；涉及 SQLite、HTTP、Mihomo 或前端主链路时增加集成/E2E 测试。
 5. 提交前运行格式化、`go test ./...`、`go vet ./...` 和前端构建。
+6. 一个 PR 对应一个 issue: 正文写 `## Why` 与 `Closes #N`, CI 绿后 squash 合入。
+7. README 的卡片 (`docs/assets/*.svg`) 由 `docs/assets/showcase.json` 生成, 不手改 SVG: 改 json 后按 HX-Home skill `hx-readme-showcase` 跑 `showcase.py`, 签名卡跑 `python3 docs/assets/signature.py docs/assets/showcase.json --skill <skill 目录>`。
 
 ## 许可
 
@@ -557,3 +610,11 @@ HX-Pxy 自有代码采用 [MIT License](LICENSE)。Mihomo 由其上游独立发�
 HX-Pxy · 一个控制面，一个数据面，配置可解释，失败可恢复。
 
 </div>
+
+---
+
+<p align="center">
+  <img src="docs/assets/art/sticker.png" width="96" alt="看板娘举着雷达, 屏上一颗颗节点在亮">
+  <br><sub>看板娘举着雷达盯节点: 亮着的是健康节点, 暗下去的那颗已经被隔离</sub>
+  <br><sub>HX-Pxy · 一个控制面，一个数据面，配置可解释，失败可恢复。</sub>
+</p>
