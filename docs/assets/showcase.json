@@ -1,0 +1,224 @@
+{
+  "repo": "HengXin666/hx-pxy",
+  "identity": {
+    "verb": "把订阅节点一根根接进代理组, 引到各个出口端口",
+    "pose_key": "plug-node-cables-into-exit-ports",
+    "motif": "orbit",
+    "layout": "art-left",
+    "why": "代理控制面: 节点像轨道上的小球绕着控制面转, 青绿是线路通畅的颜色, 看板娘在配线盘前把节点接到出口; 插画铺左, 和右铺的 HX-Tokei 反着来"
+  },
+  "palette": {
+    "bg": "#0a1214",
+    "card": "#111c1f",
+    "line": "#22353a",
+    "fg": "#e9f5f4",
+    "mute": "#93abad",
+    "a1": "#2dd4bf",
+    "a2": "#ff9e64",
+    "a3": "#bc8cff"
+  },
+  "sticker": "docs/assets/art/sticker.png",
+  "hero": {
+    "layout": "art-left",
+    "motif": "orbit",
+    "motif_opacity": 0.28,
+    "art": "docs/assets/art/hero-art.jpg",
+    "kicker": "PROXY · CONTROL PLANE",
+    "title": "HX-Pxy",
+    "tagline": "订阅, 节点, 代理组, 出口, 一个可审计的管理面",
+    "slogan": "配置可解释 · 失败可恢复",
+    "chips": [
+      "v0.15.2",
+      "client 0.3.18",
+      "Go · Mihomo"
+    ],
+    "seed": 11
+  },
+  "features": {
+    "label": "HX-Pxy 特性",
+    "cols": 2,
+    "items": [
+      {
+        "icon": "layers",
+        "title": "订阅与节点库存",
+        "sub": "Remote · Inline · File",
+        "points": [
+          "稳定指纹跨订阅去重, 刷新失败保留上一版快照",
+          "经 Mihomo 真实 HTTP 检测, 连续失败自动隔离"
+        ]
+      },
+      {
+        "icon": "filter",
+        "title": "动态 Proxy Group",
+        "sub": "Normalize → Score → Bucket → Limit",
+        "points": [
+          "按订阅, 地区, 协议, 延迟, 评分与 Top N 选成员",
+          "manual, url-test, fallback, 轮询, 一致性哈希"
+        ]
+      },
+      {
+        "icon": "link",
+        "title": "统一入口",
+        "sub": "HX_PXY_ENTRY_LISTEN",
+        "points": [
+          "一个端口同时讲 HTTP 代理与 SOCKS5",
+          "用户名选出口, session 槽位名永远不变"
+        ]
+      },
+      {
+        "icon": "globe",
+        "title": "住宅代理",
+        "sub": "供应商 → 渠道 → 声明节点",
+        "points": [
+          "账密网关, API 提取, CF Worker, HX-CF-WsPxy",
+          "独占租约加版本护栏, 并发对接不抢同一个 IP"
+        ]
+      },
+      {
+        "icon": "shield",
+        "title": "配置事务",
+        "sub": "mihomo -t · 原子发布 · 回滚",
+        "points": [
+          "候选配置不通过校验就不会发布",
+          "数据面重载失败自动恢复 previous.yaml"
+        ]
+      },
+      {
+        "icon": "window",
+        "title": "服务端与桌面两种形态",
+        "sub": "HX_PXY_PROFILE=server · client",
+        "points": [
+          "服务器上是控制面, 桌面上 Qt 6 客户端取代 Clash Verge",
+          "一台机器只留 hx-pxy 一个 TUN"
+        ]
+      }
+    ]
+  },
+  "flow": {
+    "label": "HX-Pxy 数据流: 订阅, 控制台与反代入口进控制面 hx-pxyd, 它编译配置交给 Mihomo, 状态落 SQLite, 每个服务发自己的订阅",
+    "style": "hub",
+    "hub": {
+      "title": "hx-pxyd",
+      "sub": "Go 控制面 · Desired State 编译"
+    },
+    "nodes": [
+      {
+        "title": "订阅来源",
+        "sub": "Clash · sing-box · 分享 URI"
+      },
+      {
+        "title": "Mihomo 数据面",
+        "sub": "唯一转发流量的进程",
+        "out": true
+      },
+      {
+        "title": "Web 控制台 · Qt 客户端",
+        "sub": "REST + SSE"
+      },
+      {
+        "title": "SQLite WAL",
+        "sub": "Desired State · 30 天统计",
+        "out": true
+      },
+      {
+        "title": "Cloudflare / 雷池",
+        "sub": "固定 WS 路径 → Edge Relay"
+      },
+      {
+        "title": "服务订阅",
+        "sub": "/sub/<token> 每服务独立",
+        "out": true
+      }
+    ]
+  },
+  "metrics_label": "HX-Pxy 实测: i9-13980HX, Go 1.26, 三次运行中间值; 空闲基线 2026-07-30 连续 15 秒采样 (README 基准一节)",
+  "metrics": [
+    {
+      "value": "87.82 ms",
+      "label": "解析 10,000 个 Mihomo 节点"
+    },
+    {
+      "value": "105.65 ms",
+      "label": "编译 10,000 节点的完整配置"
+    },
+    {
+      "value": "63.0 MiB",
+      "label": "控制面 + Mihomo 空闲 RSS 合计"
+    },
+    {
+      "value": "0 tick",
+      "label": "15 秒空闲 CPU"
+    }
+  ],
+  "signature": {
+    "file": "entry.svg",
+    "label": "统一入口的代理用户名拆开看: 租户, 出口池, 国家, 槽位, 槽位保持分钟数 (docs/ENTRY.md)",
+    "kicker": "ONE PORT · USERNAME PICKS THE EXIT",
+    "prefix": "socks5://",
+    "suffix": ":<租户密码>@127.0.0.1:7880",
+    "segments": [
+      {
+        "text": "acme",
+        "key": "第一段",
+        "note": "租户",
+        "lines": [
+          "密码只在新建时返回一次",
+          "默认只授权 sub 与 subresi"
+        ]
+      },
+      {
+        "text": "-pool-resi",
+        "key": "pool",
+        "note": "出口池",
+        "lines": [
+          "resi · subresi · sub · direct",
+          "或 group-代理组名 (需授权)"
+        ]
+      },
+      {
+        "text": "-cc-us",
+        "key": "cc",
+        "note": "国家",
+        "lines": [
+          "按地区筛选节点",
+          "住宅平台按模板填进用户名"
+        ]
+      },
+      {
+        "text": "-session-job42",
+        "key": "session",
+        "note": "稳定槽位",
+        "lines": [
+          "上游删节点时换到同条件节点",
+          "不带就每连接轮换"
+        ]
+      },
+      {
+        "text": "-ttl-30",
+        "key": "ttl",
+        "note": "槽位保持分钟",
+        "lines": [
+          "1..1440, 缺省 30",
+          "TTL 内每次使用都续期"
+        ]
+      }
+    ]
+  },
+  "stats": {
+    "exclude": [
+      "ref/*",
+      "dist/*",
+      "build/*",
+      "docs/assets/*",
+      "docs/screenshots/*",
+      "docs/openapi/*",
+      "web/pnpm-lock.yaml",
+      "go.sum"
+    ],
+    "labels": {
+      "title": "HX-Pxy 进展",
+      "chart": "净代码行 (折线) 与提交 (柱), 时间轴从第一次提交到今天"
+    }
+  },
+  "metrics_sticker": true
+}
