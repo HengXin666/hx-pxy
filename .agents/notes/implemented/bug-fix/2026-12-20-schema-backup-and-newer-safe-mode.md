@@ -19,7 +19,9 @@ AppImage 自更新可以回到旧版本, 用户也可能手动跑旧 AppImage. �
 
 - `Store.checkSchema` (在 `migrate` 里, 读完已记录版本之后): 库版本取 `schema_migrations` 最大值与
   `PRAGMA user_version` 的较大者.
-  - 比程序新: 记 `SchemaState{Newer: true}`, 不迁移, `Open` 照常成功. 读路径照旧.
+  - 比程序新: 记 `SchemaState{Ahead: true}`, 不迁移, `Open` 照常成功. 读路径照旧. 只有程序落在库的兼容窗口外
+    (`Supported < compat_from`, 或库没记录这个版本的窗口) 才 `Newer: true` 进只读; 窗口内照常读写
+    (#110, `.agents/notes/implemented/feature/2026-12-23-server-upgrade-rollback.md`).
   - 有待执行的迁移且不是空库: 先 `VACUUM INTO <db>.pre-v<目标版本>` (先写 `.tmp`, chmod 0600, 再 rename),
     同名快照已存在 (上次中途失败) 就保留那份较旧的; 之后只留版本号最大的 3 份. 快照在任何迁移事务之外, 不涉及网络.
 - API 层 `Server.schemaGuard` (只在 `SystemInfo.SchemaNewer` 为真时挂上, 位于鉴权之内, `trackWrites` 之内):

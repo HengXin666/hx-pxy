@@ -2,7 +2,9 @@
 Description=HX-Pxy Control Plane
 Documentation=https://github.com/HengXin666/hx-pxy
 Wants=network-online.target
-Requires=hx-pxy-dataplane.service hx-pxy-terminal.service
+# Wants, not Requires: restarting the data plane or the terminal helper must not
+# restart the control plane with it (an upgrade restarts each only when it changed).
+Wants=hx-pxy-dataplane.service hx-pxy-terminal.service
 After=network-online.target hx-pxy-dataplane.service hx-pxy-terminal.service
 StartLimitIntervalSec=300
 StartLimitBurst=10

@@ -17,6 +17,10 @@ type migration struct {
 	// that pins one connection, disables enforcement, runs the migration in a
 	// transaction, re-enables enforcement, and verifies foreign_key_check.
 	disableForeignKeys bool
+	// kind is expand or contract (schema_compat.go). Every migration after
+	// grandfatheredContractThrough must declare it; earlier ones count as
+	// contract.
+	kind migrationKind
 }
 
 var migrations = []migration{
@@ -1354,21 +1358,37 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 		return err
 	}
 	// A newer database (an older program after a downgrade) is opened
-	// without migrating; the daemon then runs in read-only safe mode.
+	// without migrating; outside its compatibility window the daemon then
+	// runs in read-only safe mode.
 	pending, err := s.checkSchema(ctx, currentVersion)
-	if err != nil || !pending {
+	if err != nil {
 		return err
 	}
-
 	for _, migration := range migrations {
-		if migration.version <= currentVersion {
+		if !pending || migration.version <= currentVersion {
 			continue
 		}
 		if err := s.applyMigration(ctx, migration); err != nil {
 			return err
 		}
 	}
-	return nil
+	return s.settleCompat(ctx, pending)
+}
+
+// recordMigration is the bookkeeping both apply paths run inside the
+// migration's transaction: the schema_migrations row, PRAGMA user_version and
+// the compatibility window the new version opens (schema_compat.go).
+func recordMigration(ctx context.Context, transaction *sql.Tx, migration migration) error {
+	if _, err := transaction.ExecContext(ctx, `
+INSERT INTO schema_migrations(version, name, applied_at)
+VALUES (?, ?, ?)
+`, migration.version, migration.name, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		return fmt.Errorf("record migration %d: %w", migration.version, err)
+	}
+	if _, err := transaction.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", migration.version)); err != nil {
+		return fmt.Errorf("set sqlite user_version %d: %w", migration.version, err)
+	}
+	return writeCompat(ctx, transaction, migration.version)
 }
 
 func (s *Store) applyMigration(ctx context.Context, migration migration) error {
@@ -1389,14 +1409,8 @@ func (s *Store) applyMigration(ctx context.Context, migration migration) error {
 	if _, err := transaction.ExecContext(ctx, migration.sql); err != nil {
 		return fmt.Errorf("apply migration %d (%s): %w", migration.version, migration.name, err)
 	}
-	if _, err := transaction.ExecContext(ctx, `
-INSERT INTO schema_migrations(version, name, applied_at)
-VALUES (?, ?, ?)
-`, migration.version, migration.name, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-		return fmt.Errorf("record migration %d: %w", migration.version, err)
-	}
-	if _, err := transaction.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", migration.version)); err != nil {
-		return fmt.Errorf("set sqlite user_version %d: %w", migration.version, err)
+	if err := recordMigration(ctx, transaction, migration); err != nil {
+		return err
 	}
 	if err := transaction.Commit(); err != nil {
 		return fmt.Errorf("commit migration %d: %w", migration.version, err)
@@ -1440,14 +1454,8 @@ func (s *Store) applyMigrationWithoutForeignKeys(ctx context.Context, migration 
 	if _, err := transaction.ExecContext(ctx, migration.sql); err != nil {
 		return fmt.Errorf("apply migration %d (%s): %w", migration.version, migration.name, err)
 	}
-	if _, err := transaction.ExecContext(ctx, `
-INSERT INTO schema_migrations(version, name, applied_at)
-VALUES (?, ?, ?)
-`, migration.version, migration.name, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-		return fmt.Errorf("record migration %d: %w", migration.version, err)
-	}
-	if _, err := transaction.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", migration.version)); err != nil {
-		return fmt.Errorf("set sqlite user_version %d: %w", migration.version, err)
+	if err := recordMigration(ctx, transaction, migration); err != nil {
+		return err
 	}
 	if err := transaction.Commit(); err != nil {
 		return fmt.Errorf("commit migration %d: %w", migration.version, err)

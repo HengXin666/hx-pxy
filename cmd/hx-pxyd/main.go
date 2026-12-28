@@ -59,6 +59,14 @@ func main() {
 		}
 		return
 	}
+	// migrate is the installer's offline schema tool: JSON on stdout.
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if err := runMigrate(os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "hx-pxyd migrate:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	logger.Info("process starting", "component", "hx-pxyd", "version", version, "pid", os.Getpid())
 	defer func() {
