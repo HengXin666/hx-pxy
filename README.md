@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/HengXin666/hx-pxy/actions/workflows/go.yml"><img alt="go CI" src="https://img.shields.io/github/actions/workflow/status/HengXin666/hx-pxy/go.yml?branch=main&style=flat-square&label=go&labelColor=0a1214&color=2dd4bf"></a>
-  <a href="https://github.com/HengXin666/hx-pxy/actions/workflows/client-qt.yml"><img alt="client-qt CI" src="https://img.shields.io/github/actions/workflow/status/HengXin666/hx-pxy/client-qt.yml?branch=main&style=flat-square&label=client-qt&labelColor=0a1214&color=ff9e64"></a>
+  <a href="https://github.com/HengXin666/hx-pxy/releases/tag/client-v0.3.18"><img alt="client 0.3.18" src="https://img.shields.io/badge/client-0.3.18-ff9e64?style=flat-square&labelColor=0a1214"></a>
   <a href="https://github.com/HengXin666/hx-pxy/releases"><img alt="release v0.15.2" src="https://img.shields.io/badge/release-v0.15.2-bc8cff?style=flat-square&labelColor=0a1214"></a>
   <a href="https://go.dev/"><img alt="Go 1.23+" src="https://img.shields.io/badge/Go-1.23%2B-00ADD8?style=flat-square&logo=go&logoColor=white"></a>
   <a href="https://github.com/MetaCubeX/mihomo"><img alt="Data Plane Mihomo" src="https://img.shields.io/badge/Data_Plane-Mihomo-2F6FEB?style=flat-square"></a>
@@ -21,7 +21,7 @@
   <img src="docs/screenshots/client-servers-dark.png" width="49%" alt="Qt 6 桌面客户端的服务器页: 本机 hx-pxyd 与三台远程服务器的版本, 延迟和今日流量 (黑夜主题)">
 </p>
 
-<p align="center">[快速开始](#快速开始) · [生产安装](#生产安装) · [核心能力](#核心能力) · [架构](#架构) · [兼容性](#订阅与协议兼容性) · [文档](#文档导航) · <a href="#统一入口-推荐的接入方式">统一入口</a> · <a href="#当前状态与路线图">路线图</a></p>
+<p align="center"><a href="#快速开始">快速开始</a> · <a href="#生产安装">生产安装</a> · <a href="#核心能力">核心能力</a> · <a href="#架构">架构</a> · <a href="#订阅与协议兼容性">兼容性</a> · <a href="#文档导航">文档</a> · <a href="#统一入口-推荐的接入方式">统一入口</a> · <a href="#当前状态与路线图">路线图</a></p>
 
 ---
 
