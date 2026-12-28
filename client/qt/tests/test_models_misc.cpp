@@ -143,6 +143,21 @@ private slots:
         QCOMPARE(h.ups().first(), qint64(10));
     }
 
+    // #145: off screen the samples are kept but nothing re-evaluates; watched again, one update shows them
+    void trafficUnwatchedHoldsUpdates() {
+        TrafficHistory h;
+        QSignalSpy updated(&h, &TrafficHistory::updated);
+        h.setWatched(false);
+        for (int i = 0; i < 5; ++i) h.push(i, i);
+        QCOMPARE(updated.size(), 0);
+        QCOMPARE(h.ups().size(), 5);
+        h.setWatched(true);
+        QCOMPARE(updated.size(), 1);
+        QCOMPARE(h.up(), qint64(4));
+        h.push(9, 9);
+        QCOMPARE(updated.size(), 2);
+    }
+
     void autostartEntry() {
         const QString e = autostart::desktopEntry("/usr/bin/hx-pxy-client");
         QVERIFY(e.contains("Exec=/usr/bin/hx-pxy-client --hidden"));

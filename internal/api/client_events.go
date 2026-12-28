@@ -25,7 +25,11 @@ func WithClientLogs(logs ProxyLogService) Option {
 	}
 }
 
-type clientTopics struct{ state, traffic, connections, groups, groupsSummary, logs, forwards bool }
+type clientTopics struct {
+	state, traffic, connections, groups, groupsSummary, groupsDelta, logs, forwards bool
+}
+
+func (t clientTopics) anyGroups() bool { return t.groups || t.groupsSummary || t.groupsDelta }
 
 func parseClientTopics(raw string) (clientTopics, error) {
 	if strings.TrimSpace(raw) == "" {
@@ -44,6 +48,8 @@ func parseClientTopics(raw string) (clientTopics, error) {
 			topics.groups = true
 		case "groups.summary":
 			topics.groupsSummary = true
+		case "groups.delta":
+			topics.groupsDelta = true
 		case "log", "logs":
 			topics.logs = true
 		case "forwards":
@@ -130,15 +136,13 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 		}
 		return emit("state", status)
 	}
+	groups := streamGroups{topics: topics, emit: emit, send: send}
 	sendGroups := func() bool {
-		groups, err := s.client.Groups(ctx)
+		list, err := s.client.Groups(ctx)
 		if err != nil {
 			return ctx.Err() == nil
 		}
-		if topics.groups && !emit("groups", groups) {
-			return false
-		}
-		return !topics.groupsSummary || emit("groups.summary", clientprofile.SummarizeGroups(groups))
+		return groups.push(list)
 	}
 	sendForwards := func() bool {
 		list, err := s.forwardList(ctx)
@@ -152,6 +156,10 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	if forwards != nil && !sendForwards() {
+		return
+	}
+	// groups.delta opens with the whole list; the other group topics wait for a change.
+	if topics.groupsDelta && !sendGroups() {
 		return
 	}
 	var samples <-chan time.Time
@@ -175,7 +183,7 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 				return
 			}
 		case <-subscription.Groups:
-			if (topics.groups || topics.groupsSummary) && !sendGroups() {
+			if topics.anyGroups() && !sendGroups() {
 				return
 			}
 		case <-forwards:

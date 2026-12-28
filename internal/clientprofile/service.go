@@ -424,6 +424,8 @@ func (s *Service) apply(ctx context.Context, profileID string) error {
 	if err := s.dataplane.ApplyClient(ctx); err != nil {
 		return err
 	}
+	// a new document may change the group graph, and the event streams carry the groups (groups.delta)
+	defer s.events.notifyGroups()
 	if profileID == "" {
 		settings, err := s.Settings(ctx)
 		if err != nil {
@@ -442,9 +444,6 @@ func (s *Service) apply(ctx context.Context, profileID string) error {
 	for _, selection := range selections {
 		// A group or member the new document no longer has is skipped.
 		_ = s.dataplane.SelectProxy(ctx, selection.GroupName, selection.Now)
-	}
-	if len(selections) > 0 {
-		s.events.notifyGroups()
 	}
 	return nil
 }

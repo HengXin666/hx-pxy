@@ -39,7 +39,19 @@ void TrafficHistory::push(const api::Traffic &t) {
         for (const auto &e : t.top)
             m_top << QVariantMap{{"node", e.node}, {"group", e.group}, {"cls", e.cls}, {"up", e.up}, {"down", e.down}};
     }
+    if (!m_watched) return;
     emit updated();
+}
+
+/**
+ * 窗口和悬浮窗都不在屏幕上时不发 updated, 样本照记
+ * .agents/notes/implemented/bug-fix/2026-12-28-client-hidden-traffic-unwatched.md
+ */
+void TrafficHistory::setWatched(bool on) {
+    if (on == m_watched) return;
+    m_watched = on;
+    if (!on) return;
+    emit updated();  // what was sampled meanwhile shows now
 }
 
 void TrafficHistory::clear() {

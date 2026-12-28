@@ -397,13 +397,30 @@ ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记
 | `state` | 完整 `/status` | 每次 revision 变化; 连接建立时先发一次 |
 | `traffic` | 同 `GET /traffic` (§3.4.1, 含 `direct` `proxy` `reject` `top`) | 每秒 |
 | `connections` | 同 `GET /connections` | 每秒, 只在订阅了该 topic 时 |
-| `groups` | `GET /groups` | 选择或延迟变化时 |
+| `groups` | `GET /groups` | 选择或延迟变化时; 内容和这条流上一份相同就不发 |
 | `groups.summary` | `GET /groups?view=summary` (§3.3.2) | 同 `groups`, 只在订阅了该 topic 时 |
+| `groups.snapshot` | `{"version":1,"groups":[…同 GET /groups…]}` | 订阅了 `groups.delta` 时, 连接建立后先发一次 |
+| `groups.delta` | 见下 | 同 `groups`, 只发变化, 只在订阅了该 topic 时 |
 | `log` | `{"time":"…","level":"info","source":"dataplane","message":"…"}` | 实时, 只在订阅时 |
 | `forwards` | 同 `GET /forwards` (§3.8, 含每条 `status`) | 连接建立时一次, 之后映射或其状态变化时, 只在订阅时 |
 | `restarting` | `{"reason":"shutdown"}` | 守护进程开始停止时发一次, 随后服务端关闭这条流; 不论订阅了哪些 topic |
 
 前端收到 `state` 时用 `revision` 判断本地缓存是否过期; 收到 `groups` 直接替换。
+
+`groups.delta` (#145): 上万成员的组每次测速一份完整 `groups` 有几 MB, 增量只带变化:
+```json
+{"from":4,"version":5,
+ "order":["节点选择","hx-probe","GLOBAL"],
+ "groups":[{"name":"hx-probe","members":[{"name":"a","type":"vless","udp":true,"delay":96,"alive":true}]},
+           {"name":"节点选择","head":{"type":"select","now":"b","hidden":false,"userHidden":false,"icon":""}},
+           {"name":"新组","head":{…},"all":[…]}]}
+```
+- `version` 是这条流自己的序号, 快照为 1, 每个增量加 1; `from` 是它所基于的版本。`from` 和本地不一致 (中间丢了) 就重连这条流拿新快照
+- `groups` 只列新出现或有变化的组: `head` (组的其他字段) 变了才带; 成员名或顺序变了 (新组也是) 带完整的 `all`;
+  否则 `members` 只列值变了的成员, 按 `name` 替换
+- `order` 只在组的集合或顺序变了时带, 是全部组名; 不在里面的组已删除
+- 应用配置 (切换 profile, 改规则或订阅) 后总会推一次; Mihomo 自己的 url-test 健康检查改的延迟不触发推送 (同 `groups`)
+- 不认识这个 topic 的旧守护进程回 400 `invalid_request`, 客户端退回订阅 `groups`
 
 收到 `restarting` 表示守护进程正在退出, 通常是重启 (更新, `systemctl restart`)。客户端应进入「重连中」而不是
 「断开」, 保留最后一次 state, 按短的固定间隔重连 (新进程初始化期间答 503 `starting`, 见 §1)。服务端不再等这条流自己结束, 所以重启不会被开着的事件流
