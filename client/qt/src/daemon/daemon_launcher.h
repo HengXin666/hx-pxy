@@ -6,9 +6,12 @@
 #include <QObject>
 #include <QStringList>
 #include <QThreadPool>
+#include <atomic>
 #include <functional>
+#include <optional>
 
 #include "daemon/launch_plan.h"
+#include "daemon/upgrade_guard.h"
 
 namespace hxpxy::daemon {
 
@@ -25,6 +28,12 @@ public:
     virtual bool canListen(const QString &hostPort);
     // Whether the file's capability xattr (getcap) permits CAP_NET_ADMIN (daemon_tun.cpp).
     virtual bool hasNetAdminCapability(const QString &path);
+    // pkexec <setcap> <setcapArgs...>, both tools by canonical absolute path (daemon_tun.cpp), so the polkit agent
+    // sees one exact program and argv it can allowlist.
+    virtual int runPrivileged(const QStringList &setcapArgs, int timeoutMs, QString *output = nullptr);
+    // One reading of our daemon (daemon_update.cpp): /health/ready, client/status with the token, runtime/mihomo.pid,
+    // and a request through the mixed port. Blocking, bounded (about 12 s at worst).
+    virtual HealthSnapshot readHealth(const QString &baseUrl, const QString &tokenFile, const QString &runtimeDir);
 };
 
 // Probe of one base URL; calls done(result) on the GUI thread.
@@ -43,7 +52,17 @@ class DaemonLauncher : public QObject {
     Q_PROPERTY(QString ownership READ ownership NOTIFY changed)
     Q_PROPERTY(QString ownershipText READ ownershipText NOTIFY changed)
     Q_PROPERTY(bool ensuring READ ensuring NOTIFY changed)
+    // Why the bundle's daemon is not the one running (authorisation declined, a swap rolled back); empty otherwise.
+    Q_PROPERTY(QString updateNote READ updateNote NOTIFY changed)
 public:
+    // How long the post-swap watch waits (daemon_update.cpp); tests shorten it.
+    struct WatchTiming {
+        int recoverMs = 30000;        // for the restarted daemon to be as good as before the swap
+        int pollMs = 2000;            // between readings while recovering
+        int steadyChecks = 3;         // readings that must then stay as good
+        int steadyGapMs = 5000;       // between those readings
+        int mihomoSwapMs = 660000;    // for hx-pxyd to replace a changed Mihomo (its drain is 10 min)
+    };
     // runner: null uses the real one (owned). prober: empty uses defaultProber().
     DaemonLauncher(Inputs in, ProcessRunner *runner = nullptr, Prober prober = {}, QObject *parent = nullptr);
     ~DaemonLauncher() override;
@@ -69,6 +88,8 @@ public:
     QString ownership() const { return daemon::ownership(m_plan); }
     QString ownershipText() const { return daemon::ownershipText(m_plan); }
     bool ensuring() const { return m_ensuring; }
+    QString updateNote() const { return m_updateNote; }
+    void setWatchTiming(const WatchTiming &t) { m_timing = t; }
 
     // 退出: stop the bundled daemon and its Mihomo when they are ours (managed). Blocking, bounded.
     void stopIfManaged();
@@ -89,15 +110,39 @@ signals:
     // The launcher is about to restart the daemon it manages while the UI is connected (emitted from a worker
     // thread; receivers in the GUI thread get it queued): the stream's drop that follows is expected.
     void restartExpected();
+    // The watch after a swap ended: ok, or it rolled back to the previous binaries (message says why).
+    void updateChecked(bool ok, const QString &message);
 
 private:
     void decideAndRun(const Probes &probes);
     // Worker thread: refresh the stable copies, then start the daemon unless it already runs unchanged.
     // Returns an error message; empty on success. *restarted (optional) is set when it (re)started the daemon.
     QString launchBlocking(bool alreadyRunning, bool forceRestart, bool *restarted = nullptr);
+    // The part of launchBlocking after the swap: (re)start the unit, or the detached daemon.
+    QString startOrRestart(bool alreadyRunning, bool restart, bool *restarted);
     void runInWorker(std::function<QString()> work, std::function<void(const QString &error)> then);
-    // Copies src to dst atomically when the content differs; true when it changed dst.
-    static bool refreshCopy(const QString &src, const QString &dst, QString *error);
+    // A swap in progress: which binaries were renamed in, and how the daemon was before.
+    struct SwapRecord {
+        QStringList swapped;
+        HealthSnapshot before;
+        QByteArray bundleKey;
+    };
+    // daemon_update.cpp. Stages the bundle's binaries that differ as <bin>/<name>.new, keeps the current ones as
+    // <name>.old and renames the new ones in, then grants them the capability the current copies had (one pkexec,
+    // the command line HX-ArchGuard allowlists) before anything runs them. *changed when it swapped anything. Declined authorisation or a rejected bundle: swaps nothing, no error.
+    QString stageAndSwap(bool alreadyRunning, bool *changed);
+    // After a launch job: runs the watch in the pool when that job swapped binaries of a running daemon.
+    void startWatchIfSwapped();
+    // Worker thread: compares the daemon with record.before and rolls back when it got worse; returns why.
+    QString watchSwap(const SwapRecord &record);
+    // Waits until nothing regressed, then requires it to stay so; returns the regressions that stuck, or empty.
+    QStringList settle(const HealthSnapshot &before);
+    void rollback(const SwapRecord &record, bool mihomoReplaced);
+    // Renames the kept <name>.old copies back over the swapped ones and records the bundle as rejected.
+    void restoreKept(const QStringList &swapped, const QByteArray &bundleKey);
+    HealthSnapshot readHealthNow() const;
+    QString bundleKey() const;
+    bool sleepUnlessCancelled(int ms) const;
     bool systemdAvailable() const;
     bool unitActive() const;
     void stopDetached();
@@ -124,6 +169,11 @@ private:
     QString m_tunManualCommand;
     bool m_ensuring = false;
     bool m_emitted = false;
+    QString m_updateNote;
+    WatchTiming m_timing;
+    std::optional<SwapRecord> m_swap; // set by a launch job, taken by startWatchIfSwapped
+    QStringList m_lastSwapped;        // what the last stageAndSwap renamed in (worker thread only)
+    std::atomic_bool m_cancel{false};
     QThreadPool m_pool; // worker jobs capture this; the destructor waits for them
 };
 

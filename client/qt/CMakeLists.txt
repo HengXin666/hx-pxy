@@ -93,6 +93,7 @@ add_library(hxpxy_core STATIC
     src/app/instance_protocol.cpp src/app/instance_protocol.h
     src/app/single_instance.cpp src/app/single_instance.h
     src/daemon/daemon_launcher.cpp src/daemon/daemon_launcher.h src/daemon/daemon_tun.cpp
+    src/daemon/daemon_update.cpp src/daemon/upgrade_guard.cpp src/daemon/upgrade_guard.h
 )
 target_include_directories(hxpxy_core PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hxpxy_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Concurrent Qt6::WebSockets)
@@ -141,7 +142,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose tun_cap_notice forwards_page agent_access big_groups handover single_instance soft_restart)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_update daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose tun_cap_notice forwards_page agent_access big_groups handover single_instance soft_restart)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

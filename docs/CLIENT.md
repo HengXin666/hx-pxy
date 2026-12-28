@@ -271,6 +271,20 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
   (`schema_newer`), 客户端不复制, 不重启它, 顶部提示「后台是更新的 vX」或只读横幅; 同版本不同 build (开发构建) 照旧按内容替换。
   设置页显示守护进程自己的版本。守护进程重启时 (更新, 授权) 页面保留最后的数值并置灰, 横幅显示「后台正在重启 / 切换到 vX…」,
   每 250 ms 重连, 20 次后才回到指数退避, 8 秒仍未连上才算断线。
+- **换二进制无损 (暂存, 授权, 看门狗)**: 自带的 hx-pxyd / mihomo 与 `bin/` 里的副本内容不同时, 启动器只把内容变了的复制成
+  `bin/<名>.new`, 现有副本硬链成 `<名>.old` (同 inode, 权限还在), 再把 `.new` rename 到正式名; 正在跑的进程仍用旧 inode,
+  授权核实前什么都不重启。现有副本带 CAP_NET_ADMIN (TUN 在用) 时用一次 pkexec 给新文件授权, 命令行正是 HX-ArchGuard
+  `trust.toml` 放行的两条之一 (mihomo 变了用前者, 只有 hx-pxyd 变了用后者):
+  `/usr/bin/pkexec /usr/bin/setcap cap_net_admin,cap_net_bind_service=+ep <bin>/mihomo cap_net_admin=+ep <bin>/hx-pxyd`,
+  `/usr/bin/pkexec /usr/bin/setcap cap_net_admin=+ep <bin>/hx-pxyd` (`<bin>` 取规范路径)。拒绝, 失败或授权后读不到权限,
+  就把 `.old` rename 回去, 不重启, 旧版照跑, 设置页 `updateNote` 说明。换前记一次快照: `/health/ready`,
+  `client/status` 的 `dataplane.running` / `dataplane.version` / `tun.active` / `ports.mixed`, `runtime/mihomo.pid`, 经 mixed 端口
+  请求 `generate_204`。hx-pxyd 重启后 30 秒内要恢复到快照的水平并连续保持 (只比之前好的项: 之前就失败的代理请求不算);
+  mihomo 也换了时, 等 hx-pxyd 排空后换成新进程 (pid 变了) 再比一次。变差就把 `.old` rename 回去并重启 (mihomo 已换才写停止标记),
+  把这个包记进 `bin/update-rejected`, 之后不再换它。配置变更一直走 `PUT /configs?force=true` 原地重载, 只有换 mihomo 二进制才重启它;
+  容器实测 (上游 v1.19.29 arm64, 无 TUN): 原地重载新连接最多 5 到 19 ms 失败, 已有连接不断; 重启 68 到 83 ms 无法建连, 已有连接全断。
+- **隧道进程直连**: 生成的客户端配置在 hx-pxyd 规则后紧跟 `PROCESS-NAME,hxoad,DIRECT` 与 `PROCESS-NAME,cloudflared,DIRECT`,
+  换节点或节点挂掉都不会切断远程工作区隧道。
 - **登录时启动默认开启**: 第一次运行 (配置里没有 `autostart/decided`) 写 `~/.config/autostart/hx-pxy-client.desktop`
   并记下; 设置页「登录时启动」的开或关都记为用户的决定, 关掉后不会再被默认打开。
 

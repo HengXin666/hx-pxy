@@ -1,7 +1,6 @@
 #include "daemon/daemon_launcher.h"
 
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -35,14 +34,6 @@ const QStringList kAppImageEnv{QStringLiteral("LD_LIBRARY_PATH"), QStringLiteral
                                QStringLiteral("QML_IMPORT_PATH"), QStringLiteral("QML2_IMPORT_PATH"),
                                QStringLiteral("APPDIR"), QStringLiteral("APPIMAGE"), QStringLiteral("ARGV0"),
                                QStringLiteral("OWD")};
-
-QByteArray sha256(const QString &path) {
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    QCryptographicHash h(QCryptographicHash::Sha256);
-    h.addData(&f);
-    return h.result();
-}
 
 QString systemctlError(const QString &what, const QString &out) {
     return QStringLiteral("systemctl --user %1 失败: %2").arg(what, out.trimmed().left(300));
@@ -98,6 +89,7 @@ DaemonLauncher::DaemonLauncher(Inputs in, ProcessRunner *runner, Prober prober, 
       m_prober(prober ? std::move(prober) : defaultProber()) {}
 
 DaemonLauncher::~DaemonLauncher() {
+    m_cancel = true; // a post-swap watch stops at its next tick
     m_pool.waitForDone();
     if (m_ownsRunner) delete m_runner;
 }
@@ -245,6 +237,7 @@ void DaemonLauncher::decideAndRun(const Probes &probes) {
                         qWarning("[daemon] %s", qPrintable(error));
                         return finish();
                     }
+                    startWatchIfSwapped();
                     // Running and left alone: ready now. Restarted (a new bundle) or started: only once it answers,
                     // so Backend's first stream does not land in the restart gap (#109).
                     if (running && !*restarted) return finish();
@@ -268,23 +261,6 @@ void DaemonLauncher::runInWorker(std::function<QString()> work, std::function<vo
     watcher->setFuture(QtConcurrent::run(&m_pool, std::move(work)));
 }
 
-bool DaemonLauncher::refreshCopy(const QString &src, const QString &dst, QString *error) {
-    const QFileInfo s(src), d(dst);
-    if (d.exists() && s.size() == d.size() && sha256(src) == sha256(dst)) return false;
-    // New inode via rename: a running daemon keeps its old file, and setcap is only lost when content changed.
-    const QString tmp = dst + QStringLiteral(".new");
-    QFile::remove(tmp);
-    if (!QFile::copy(src, tmp) ||
-        !QFile::setPermissions(tmp, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner | QFile::ReadGroup |
-                                        QFile::ExeGroup | QFile::ReadOther | QFile::ExeOther) ||
-        ::rename(QFile::encodeName(tmp).constData(), QFile::encodeName(dst).constData()) != 0) {
-        QFile::remove(tmp);
-        *error = QStringLiteral("无法把 %1 复制到 %2").arg(src, dst);
-        return false;
-    }
-    return true;
-}
-
 bool DaemonLauncher::systemdAvailable() const {
     return m_runner->run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("show-environment")},
                          5000) == 0;
@@ -302,12 +278,26 @@ QString DaemonLauncher::launchBlocking(bool alreadyRunning, bool forceRestart, b
     QFile::setPermissions(m_plan.dataDir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     bool changed = false;
     // keepDaemon: the copies belong to a newer daemon (or one whose database is newer): start it, never replace it
-    for (const QString &b : m_plan.keepDaemon ? QStringList() : kBinaries) {
-        QString error;
-        changed |= refreshCopy(QDir(m_in.bundleBinDir).filePath(b), QDir(m_plan.binDir).filePath(b), &error);
+    if (!m_plan.keepDaemon) {
+        const QString error = stageAndSwap(alreadyRunning, &changed);
         if (!error.isEmpty()) return error;
     }
-    const bool restart = forceRestart || changed || !alreadyRunning;
+    const QString error = startOrRestart(alreadyRunning, forceRestart || changed || !alreadyRunning, restarted);
+    if (error.isEmpty() || !changed) return error;
+    // The new binaries do not even start (unit failed, exec error): back to the kept copies right away, and never
+    // try this bundle again; the watch has nothing to compare then.
+    qWarning("[daemon] new daemon did not start (%s); rolling back", qPrintable(error));
+    const QStringList swapped = m_lastSwapped;
+    m_swap.reset();
+    restoreKept(swapped, bundleKey().toLatin1());
+    const QString again = startOrRestart(alreadyRunning, true, restarted);
+    if (!again.isEmpty()) return error + QStringLiteral("; 回滚后也没能启动: ") + again;
+    m_updateNote = QStringLiteral("新版守护进程没能启动, 已自动回滚到之前的版本: ") + error.left(200);
+    qWarning("[daemon] %s", qPrintable(m_updateNote));
+    return {};
+}
+
+QString DaemonLauncher::startOrRestart(bool alreadyRunning, bool restart, bool *restarted) {
     m_viaSystemd = systemdAvailable();
     if (m_viaSystemd) {
         const bool active = unitActive();
@@ -414,6 +404,7 @@ void DaemonLauncher::ensureRunning() {
                 qWarning("[daemon] %s", qPrintable(error));
                 return done(false, error);
             }
+            startWatchIfSwapped();
             waitHealthy(kHealthAttempts, [this, done](bool ok) { done(ok, ok ? QString() : notReadyMessage()); });
         });
 }
@@ -434,6 +425,7 @@ void DaemonLauncher::requestDataPlaneStop() const {
 
 void DaemonLauncher::stopIfManaged() {
     if (!m_plan.managed()) return;
+    m_cancel = true; // the stop below is no regression for a post-swap watch to roll back
     requestDataPlaneStop();
     if (unitActive()) {
         m_runner->run(QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("stop"), QLatin1String(kUnitName)},

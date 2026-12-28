@@ -13,6 +13,11 @@ on:
         description: "Client version without prefix, must equal client/qt/CMakeLists.txt (e.g. 0.1.0)"
         required: true
         type: string
+      publish:
+        description: "Publish the GitHub release (off: build, test and upload the artifact only, e.g. a branch build)"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -90,6 +95,7 @@ jobs:
             dist/SHA256SUMS
 
       - name: Publish release client-v${{ env.VERSION }}
+        if: github.event_name == 'push' || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: client-v${{ env.VERSION }}
