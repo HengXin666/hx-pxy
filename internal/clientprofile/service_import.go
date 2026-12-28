@@ -171,10 +171,11 @@ func (s *Service) setSystemProxyLocked(ctx context.Context, enabled bool) error 
 		return err
 	}
 	if enabled {
-		if settings.Ports.Mixed == 0 {
+		port := s.servedMixedPort(settings)
+		if port == 0 {
 			return fmt.Errorf("%w: the system proxy needs a mixed port", ErrInvalid)
 		}
-		err = s.systemProxy.Enable(ctx, "127.0.0.1", settings.Ports.Mixed)
+		err = s.systemProxy.Enable(ctx, "127.0.0.1", port)
 	} else if s.systemProxy.Pending() {
 		err = s.systemProxy.Disable(ctx)
 	}

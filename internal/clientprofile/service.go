@@ -219,15 +219,27 @@ type SystemProxyStatus struct {
 	Bypass  []string `json:"bypass"`
 }
 
+// StatusPorts: mixed, socks and http are the ports the running data plane
+// serves, which differ from the stored ones when another process held a
+// configured port (it moved to the next free one); Configured keeps the
+// stored ones.
 type StatusPorts struct {
-	Mixed         int `json:"mixed"`
-	Socks         int `json:"socks"`
-	HTTP          int `json:"http"`
-	Probe         int `json:"probe"`
-	Fetch         int `json:"fetch"`
-	Diagnose      int `json:"diagnose"`
-	SharedInbound int `json:"sharedInbound"`
-	Entry         int `json:"entry"`
+	Mixed         int             `json:"mixed"`
+	Socks         int             `json:"socks"`
+	HTTP          int             `json:"http"`
+	Probe         int             `json:"probe"`
+	Fetch         int             `json:"fetch"`
+	Diagnose      int             `json:"diagnose"`
+	SharedInbound int             `json:"sharedInbound"`
+	Entry         int             `json:"entry"`
+	Configured    ConfiguredPorts `json:"configured"`
+}
+
+// ConfiguredPorts are the client ports as stored in the settings.
+type ConfiguredPorts struct {
+	Mixed int `json:"mixed"`
+	Socks int `json:"socks"`
+	HTTP  int `json:"http"`
 }
 
 func (s *Service) Status(ctx context.Context) (Status, error) {
@@ -236,12 +248,14 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	status := Status{
-		Revision:      s.revision.Load(),
-		Mode:          settings.Mode,
-		TUN:           TUNStatus{Enabled: settings.TUN, Available: true},
-		TUNBypass:     settings.TUNBypass.lists(),
-		SystemProxy:   SystemProxyStatus{Enabled: settings.SystemProxy, Desktop: "env", Bypass: []string{}},
-		Ports:         StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP, Probe: settings.Ports.Probe, Fetch: settings.Ports.Fetch, Diagnose: settings.Ports.Diagnose},
+		Revision:    s.revision.Load(),
+		Mode:        settings.Mode,
+		TUN:         TUNStatus{Enabled: settings.TUN, Available: true},
+		TUNBypass:   settings.TUNBypass.lists(),
+		SystemProxy: SystemProxyStatus{Enabled: settings.SystemProxy, Desktop: "env", Bypass: []string{}},
+		Ports: StatusPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP,
+			Probe: settings.Ports.Probe, Fetch: settings.Ports.Fetch, Diagnose: settings.Ports.Diagnose,
+			Configured: ConfiguredPorts{Mixed: settings.Ports.Mixed, Socks: settings.Ports.Socks, HTTP: settings.Ports.HTTP}},
 		ActiveProfile: settings.ActiveProfile,
 		ForeignTUN:    []string{},
 		ForeignProxy:  ForeignProxy{Processes: []ForeignProcess{}, TUN: []string{}},
@@ -257,6 +271,9 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	if s.dataplane != nil {
 		status.Dataplane = s.dataplane.ClientStatus()
+		if bound := status.Dataplane.Ports; bound.Known {
+			status.Ports.Mixed, status.Ports.Socks, status.Ports.HTTP = bound.Mixed, bound.Socks, bound.HTTP
+		}
 		availability := s.dataplane.TUNAvailability(ctx)
 		status.TUN.Available = availability.Available
 		status.TUN.Reason = availability.Reason

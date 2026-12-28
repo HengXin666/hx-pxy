@@ -65,6 +65,10 @@ type Status struct {
 	// profile turns on ("foreign_tun", "no_capability"); empty otherwise.
 	// See compiler_client.go tunBlocker.
 	TUNWithheld string `json:"tun_withheld,omitempty"`
+	// Coexist is how the running client document makes way for a foreign
+	// TUN (no interface-name, no fake-ip); zero otherwise. See
+	// compiler_client_coexist.go.
+	Coexist Coexist `json:"coexist"`
 }
 
 type Manager struct {
@@ -338,6 +342,7 @@ func (m *Manager) applyDesiredLocked(ctx context.Context) error {
 	}
 	m.recordClientLayerLocked(compiled.ClientLayerError)
 	m.recordTUNWithheldLocked(compiled.TUNWithheld)
+	m.recordCoexistLocked(compiled.Coexist)
 	m.bypass.publish(compiled.TUNBypassDomains)
 	m.withheld.set(compiled.WithheldEntries)
 	if m.entrySink != nil {

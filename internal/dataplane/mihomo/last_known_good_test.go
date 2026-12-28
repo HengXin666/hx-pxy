@@ -147,7 +147,9 @@ func TestReadActiveDocumentIncludesTopLevelPorts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Endpoint{{BindAddress: "127.0.0.1", Port: 30001}, {BindAddress: "0.0.0.0", Port: 7890}, {BindAddress: "0.0.0.0", Port: 7891}}
+	want := []Endpoint{{BindAddress: "127.0.0.1", Port: 30001},
+		{ID: "client-mixed", Name: "client mixed", Kind: "mixed", BindAddress: "0.0.0.0", Port: 7890},
+		{ID: "client-socks", Name: "client socks", Kind: "socks", BindAddress: "0.0.0.0", Port: 7891}}
 	if !slices.Equal(endpoints, want) || proxies != 1 {
 		t.Fatalf("endpoints = %+v, proxies = %d; want %+v, 1", endpoints, proxies, want)
 	}
