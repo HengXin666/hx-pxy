@@ -363,3 +363,16 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 
 截图: `--screenshot-pages overview-guide` 拍首次使用清单 (只勾第一步的样子); `overview` 是收起高级组的侧栏,
 任何高级页 (如 `tests`, `exit`) 是展开的侧栏。
+
+## 16. 接管 Clash Verge (#146)
+
+客户端形态的 hx-pxyd 启动时 (第一次 Apply 之前) 发现 Verge 的 unit 或进程, 就接管, 每做成一件事记一条 WARN:
+
+1. 停同一用户的 `clash-verge` GUI 与 `verge-mihomo` 侧车内核 (SIGTERM, 3 秒后仍在则 SIGKILL); GUI 活着会再起内核。
+2. 经 `/run/clash-verge-service/service.sock` 发 `DELETE /clash/stop` 让 root 服务停内核; 套接字不在或被拒只记 WARN。
+3. `$XDG_CONFIG_HOME/autostart` (默认 `~/.config/autostart`) 里文件名或 `Exec=` 提到 Clash Verge 的项
+   (包括 `*.desktop.disabled-*` 这类改名的, systemd 的 xdg-autostart 生成器照样会启动它们) 写 `Hidden=true`, 幂等。
+4. 照常起自己的 TUN 和端口。
+
+`clash-verge-service.service` 本身不动 (没有 GUI 请求就不起内核)。要和 Verge 并用, 给守护进程设
+`HX_PXY_VERGE_TAKEOVER=off`, 只保留启动告警和 `foreignProxy`。

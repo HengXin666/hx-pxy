@@ -35,7 +35,7 @@ const (
 var vergeProcessNames = []string{"verge-mihomo", "verge-mihomo-alpha", "clash-verge", "clash-verge-service"}
 
 // ForeignProxy is what is left of Clash Verge on this host (CLIENT_API §3.1
-// foreignProxy). Detection is read only; nothing here stops or disables it.
+// foreignProxy). Detection is read only; stopping it is VergeTakeover's job.
 type ForeignProxy struct {
 	// Service is the Verge system unit; nil when it is not installed or
 	// systemctl is missing.
@@ -93,6 +93,8 @@ type VergeDetector struct {
 	Timeout  time.Duration
 	TTL      time.Duration
 	Now      func() time.Time
+	// Takeover, when set, runs once at startup after Verge is found.
+	Takeover *VergeTakeover
 
 	mu       sync.Mutex
 	cached   ForeignProxy
@@ -100,9 +102,11 @@ type VergeDetector struct {
 	valid    bool
 }
 
-// NewVergeDetector detects through the real systemctl and /proc.
+// NewVergeDetector detects through the real systemctl and /proc and takes
+// over from Verge unless VergeTakeoverEnv turns that off.
 func NewVergeDetector() *VergeDetector {
-	return &VergeDetector{Run: execCommandRunner, ProcRoot: "/proc", Timeout: vergeCommandTimeout, TTL: vergeDetectTTL, Now: time.Now}
+	return &VergeDetector{Run: execCommandRunner, ProcRoot: "/proc", Timeout: vergeCommandTimeout, TTL: vergeDetectTTL, Now: time.Now,
+		Takeover: NewVergeTakeover()}
 }
 
 // Detect returns the Verge unit and processes; TUN is left empty, the
@@ -203,17 +207,7 @@ func readComm(path string) (string, error) {
 }
 
 // isVergeComm compares against the names as the kernel cuts them.
-func isVergeComm(comm string) bool {
-	for _, name := range vergeProcessNames {
-		if len(name) > commMaxLength {
-			name = name[:commMaxLength]
-		}
-		if comm == name {
-			return true
-		}
-	}
-	return false
-}
+func isVergeComm(comm string) bool { return matchesComm(comm, vergeProcessNames) }
 
 // withTUN fills TUN from the data plane's foreign TUN devices.
 func (f ForeignProxy) withTUN(foreign []string) ForeignProxy {
@@ -254,7 +248,8 @@ func (s *Service) detectForeignProxy(ctx context.Context, foreignTUN []string) F
 	return result.withTUN(foreignTUN)
 }
 
-// warnForeignProxy logs one warning at startup when Verge is still there.
+// warnForeignProxy logs one warning at startup when Verge is still there,
+// then takes over from it (verge_takeover.go).
 func (s *Service) warnForeignProxy(ctx context.Context) {
 	if s.vergeDetector == nil {
 		return
@@ -273,4 +268,5 @@ func (s *Service) warnForeignProxy(ctx context.Context) {
 			"enabled", found.Service.UnitFileState, "active", found.Service.ActiveState)
 	}
 	s.logger.Warn("Clash Verge is still installed/running; it can take ports and the TUN at boot", attributes...)
+	s.takeOverVerge(ctx, found)
 }
