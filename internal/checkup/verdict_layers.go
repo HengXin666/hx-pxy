@@ -162,7 +162,7 @@ func evalConflicts(facts Facts) Check {
 		if len(client.Verge.Processes) > 0 {
 			detail += ": " + strings.Join(client.Verge.Processes, ", ")
 		}
-		return fail(detail, "Clash Verge 和 hx-pxy 抢端口和路由", "退出 Clash Verge 并停掉 clash-verge-service, 或让 hx-pxy 接管", ActionStopVerge)
+		return fail(detail, "Clash Verge 和 hx-pxy 抢端口和路由", "退出 Clash Verge 并停掉 clash-verge-service, 或让 hx-pxy 接管", "")
 	}
 	if clientRead && len(client.ForeignTUN) > 0 && client.Coexist == "" {
 		return fail("别的 TUN: "+strings.Join(client.ForeignTUN, ", "), "另一个程序的 TUN 占着路由",
@@ -190,7 +190,8 @@ func evalConflicts(facts Facts) Check {
 	}
 	switch {
 	case len(others) > 0:
-		return warn("别的 Mihomo: "+strings.Join(others, ", "), "另一个 Mihomo 在跑, 可能抢端口或 TUN", "确认它是谁启动的, 不需要就停掉", "")
+		return warn("别的 Mihomo: "+strings.Join(others, ", "), "另一个 Mihomo 在跑, 可能抢端口或 TUN",
+			"打开修复环境: hx-pxy 自己留下的旧 Mihomo 可以结束, 别人的只列出来", ActionOpenEnvFix)
 	case len(conflicts) > 0:
 		return warn(strings.Join(conflicts, "; "), "有端口被别的程序占着, 那些监听器没开或换了端口", "停掉占端口的程序, 或在设置里换端口", ActionApplyConfig)
 	case clientRead && len(client.ForeignTUN) > 0:

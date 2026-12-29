@@ -336,9 +336,11 @@
 - `cause` / `fix` 只在 `warn` / `fail` 时有, 给人读; 前端只看 `id` `status` `action` `repairable`。所有文字已脱敏:
   URL 只留 scheme 与主机, `token=` 之类的值与长十六进制串换成 `***`, 家目录换成 `~`
 - 某层读超时为 `warn` (`读取超时`), 不算故障; 没有客户端层的守护进程不挂这两个接口 (404)
-- `action` 是修复动作 id (`stop_verge` `reapply_system_proxy` `apply_config` `refresh_sources`); 只有守护进程登记了这个动作的修复者时
-  `repairable` 才为 true (环境修复 #163 登记; 本版没有登记任何动作)。`POST /checkup/repair` `{"action":"apply_config"}` 跑这个修复,
-  再查一遍, 回 `{"action","ok","error","report"}`; 没登记的动作 404 `unknown_action`
+- `action` 是修复动作 id, 登记了才 `repairable`: `apply_config` (重新应用当前 profile, 同在「配置」里选它) 与 `refresh_sources`
+  (只刷新上次失败的远程 profile 和启用的服务端订阅) 由守护进程执行; `open_envfix` (系统代理指向旧端口, 别的 Mihomo, 直连不通时
+  可能的 ip rule 残留) 由客户端执行: 打开 §3.9 的预览, 由人勾选再改, 只在守护进程挂了 `/envfix` 时登记。Clash Verge 的发现没有动作。
+  `POST /checkup/repair` `{"action":"apply_config"}` 跑这个修复, 再查一遍, 回 `{"action","ok","error","report"}`;
+  没登记的动作 404 `unknown_action`, `open_envfix` 400 `client_action`
 - 命令行: `hx-pxyd diagnose` 不带 URL 跑这个体检, 带 URL 仍是 §3.7
 
 ### 3.11 泄露检测 `POST /leak-check` 与严格模式 `PUT /strict-mode`

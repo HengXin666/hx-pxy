@@ -128,33 +128,64 @@ func TestRunOneAtATime(t *testing.T) {
 
 func TestRepairRegistry(t *testing.T) {
 	client := &fakeClient{delays: map[string]int{"DIRECT": 50, "香港01": 90}, exit: "香港01"}
-	client.status.SystemProxy = clientprofile.SystemProxyStatus{Enabled: true, Desktop: "kde"}
+	client.status.Dataplane.LastApplyError = "proxy group 节点选择: unknown member"
 	service := newTestService(client)
-	if _, err := service.Repair(context.Background(), ActionReapplySystemProxy); !errors.Is(err, ErrUnknownAction) {
+	if _, err := service.Repair(context.Background(), ActionApplyConfig); !errors.Is(err, ErrUnknownAction) {
 		t.Fatalf("unregistered repair err = %v", err)
 	}
 	ran := false
-	service.Repairs().Register(ActionReapplySystemProxy, func(context.Context) error {
+	service.Repairs().Register(ActionApplyConfig, func(context.Context) error {
 		ran = true
-		client.status.SystemProxy.Applied = true
+		client.status.Dataplane.LastApplyError = ""
 		return nil
 	})
 	before, _ := service.Run(context.Background())
 	for _, check := range before.Checks {
-		if check.ID == CheckSystemProxy && (!check.Repairable || check.Status != StatusFail) {
-			t.Fatalf("system proxy check = %+v, want a repairable failure", check)
+		if check.ID == CheckConfig && (!check.Repairable || check.Status != StatusFail) {
+			t.Fatalf("config check = %+v, want a repairable failure", check)
 		}
 	}
-	result, err := service.Repair(context.Background(), ActionReapplySystemProxy)
-	if err != nil || !ran || !result.OK || statuses(result.Report)[CheckSystemProxy] != StatusPass {
+	result, err := service.Repair(context.Background(), ActionApplyConfig)
+	if err != nil || !ran || !result.OK || statuses(result.Report)[CheckConfig] != StatusPass {
 		t.Fatalf("repair = %+v, %v (ran %v)", result, err, ran)
 	}
-	service.Repairs().Register(ActionStopVerge, func(context.Context) error { return errors.New("denied in /home/hx/x") })
-	result, err = service.Repair(context.Background(), ActionStopVerge)
+	service.Repairs().Register(ActionRefreshSources, func(context.Context) error { return errors.New("denied in /home/hx/x") })
+	result, err = service.Repair(context.Background(), ActionRefreshSources)
 	if err != nil || result.OK || result.Error != "denied in ~/x" {
 		t.Fatalf("failing repair = %+v, %v", result, err)
 	}
 	if got := service.Repairs().Actions(); len(got) != 2 {
+		t.Fatalf("actions = %v", got)
+	}
+}
+
+// A dead system proxy is the client's to open in the environment repair
+// preview: repairable once offered, never run by the daemon.
+func TestOfferedClientAction(t *testing.T) {
+	client := &fakeClient{delays: map[string]int{"DIRECT": 50, "香港01": 90}, exit: "香港01"}
+	client.status.SystemProxy = clientprofile.SystemProxyStatus{Enabled: true, Desktop: "kde"}
+	service := newTestService(client)
+	check := func() Check {
+		report, _ := service.Run(context.Background())
+		for _, c := range report.Checks {
+			if c.ID == CheckSystemProxy {
+				return c
+			}
+		}
+		t.Fatal("no system proxy check")
+		return Check{}
+	}
+	if c := check(); c.Status != StatusFail || c.Action != ActionOpenEnvFix || c.Repairable {
+		t.Fatalf("before offer: %+v", c)
+	}
+	service.Repairs().Offer(ActionOpenEnvFix)
+	if c := check(); !c.Repairable {
+		t.Fatalf("after offer: %+v", c)
+	}
+	if _, err := service.Repair(context.Background(), ActionOpenEnvFix); !errors.Is(err, ErrClientAction) {
+		t.Fatalf("client action err = %v", err)
+	}
+	if got := service.Repairs().Actions(); len(got) != 1 || got[0] != ActionOpenEnvFix {
 		t.Fatalf("actions = %v", got)
 	}
 }

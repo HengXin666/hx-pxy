@@ -12,11 +12,6 @@ import (
 // The one-click checkup (CLIENT_API §3.10): the whole chain, daemon to
 // remote tunnel, with a cause and a fix per failing link.
 
-/*
-一键诊断: 逐层查链路, 红灯给原因与修复建议
-.agents/notes/implemented/feature/2026-12-29-checkup-chain.md
-*/
-
 // CheckupService runs the checkup and its registered repairs.
 type CheckupService interface {
 	Run(context.Context) (checkup.Report, error)
@@ -24,6 +19,10 @@ type CheckupService interface {
 }
 
 // WithCheckup serves POST /client/checkup and /client/checkup/repair.
+/*
+一键诊断: 逐层查链路, 红灯给原因与修复建议
+.agents/notes/implemented/feature/2026-12-29-checkup-chain.md
+*/
 func WithCheckup(service CheckupService) Option {
 	return func(server *Server) error {
 		if service == nil {
@@ -73,6 +72,8 @@ func (s *Server) writeCheckupError(writer http.ResponseWriter, request *http.Req
 	switch {
 	case errors.Is(err, checkup.ErrBusy):
 		s.writeAPIError(writer, request, http.StatusConflict, "checkup_busy", "another checkup or repair is running")
+	case errors.Is(err, checkup.ErrClientAction):
+		s.writeAPIError(writer, request, http.StatusBadRequest, "client_action", "the client runs this action itself (environment repair preview)")
 	case errors.Is(err, checkup.ErrUnknownAction):
 		s.writeAPIError(writer, request, http.StatusNotFound, "unknown_action", "no repairer offers this action")
 	default:

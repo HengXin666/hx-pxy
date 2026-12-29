@@ -9,7 +9,7 @@ import (
 
 // The one-click checkup (CLIENT_API §3.10), faked: facts from the mock's state, the daemon's own verdict over them.
 // One subscription fails with HTTP 403 until 修复 (refresh_sources) clears it, so the dialog shows a red link and a
-// repair button.
+// repair button; a stale Mihomo of ours (PID 3131) is an amber link until then whose 打开修复环境 opens mock/envfix.go.
 
 func (s *server) checkupRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST "+prefix+"/checkup", s.write(func(http.ResponseWriter, *http.Request, obj) (any, bool) {
@@ -54,10 +54,12 @@ func (s *server) fakeCheckup() checkup.Report {
 	if !s.checkupRepaired {
 		facts.Subscriptions.Value = []checkup.SourceFact{{Kind: "server", Name: "主力机场", Enabled: true, FailureCode: "http_403", ConsecutiveFailures: 3}}
 		facts.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": 41}
+		facts.Processes.Value = append(facts.Processes.Value, checkup.Process{PID: 3131, Comm: "mihomo"})
 	}
 	report := checkup.Evaluate(facts)
 	for index := range report.Checks {
-		report.Checks[index].Repairable = report.Checks[index].Action == checkup.ActionRefreshSources
+		action := report.Checks[index].Action
+		report.Checks[index].Repairable = action == checkup.ActionRefreshSources || action == checkup.ActionOpenEnvFix
 	}
 	report.At, report.DurationMs = time.Now().UTC(), 812
 	return report

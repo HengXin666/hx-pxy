@@ -16,10 +16,7 @@ var checkupMarks = map[string]string{
 	checkup.StatusPass: "正常", checkup.StatusWarn: "注意", checkup.StatusFail: "故障", checkup.StatusSkip: "跳过",
 }
 
-/*
-一键诊断: 逐层查链路, 红灯给原因与修复建议
-.agents/notes/implemented/feature/2026-12-29-checkup-chain.md
-*/
+// runCheckup prints the checkup (cmd/hx-pxyd/checkup.go carries the decision note).
 func runCheckup(ctx context.Context, client *http.Client, daemon, token string, asJSON bool, stdout io.Writer) error {
 	raw, err := postClientAPI(ctx, client, daemon, token, "/api/v1/client/checkup", []byte("{}"))
 	if err != nil {

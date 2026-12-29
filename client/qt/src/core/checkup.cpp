@@ -72,7 +72,8 @@ QVariantList Checkup::checks() const {
     QVariantList out;
     for (const auto &c : m_report.checks)
         out << QVariantMap{{"id", c.id},       {"title", c.title}, {"status", c.status},    {"detail", c.detail},
-                           {"cause", c.cause}, {"fix", c.fix},     {"action", c.action}, {"repairable", c.repairable}};
+                           {"cause", c.cause}, {"fix", c.fix},     {"action", c.action}, {"repairable", c.repairable},
+                           {"opensEnvFix", opensEnvFix(c.action)}};
     return out;
 }
 
@@ -89,6 +90,10 @@ void Checkup::start() {
 
 void Checkup::repair(const QString &action) {
     if (running() || action.isEmpty()) return;
+    if (opensEnvFix(action)) {
+        emit envFixRequested();
+        return;
+    }
     m_repairing = action;
     send(QStringLiteral("/checkup/repair"), QJsonDocument(QJsonObject{{"action", action}}).toJson(QJsonDocument::Compact));
 }
