@@ -36,7 +36,9 @@ type fakeDataplane struct {
 	closedVia   []string
 	// proxyDelays overrides ProxyDelay's 42 per proxy name (0 = timeout)
 	proxyDelays map[string]int
-	dnsAnswers  []string
+	// proxyDelayHook, when set, answers ProxyDelay without the fake's lock
+	proxyDelayHook func(ctx context.Context, proxy string) (int, error)
+	dnsAnswers     []string
 	// connectionLog answers OpenConnectionLog; nil is a stream that will not open
 	connectionLog func(context.Context) (ConnectionLogReader, error)
 	// tunFact and stopped shape ClientStatus (R13 tun.active)
@@ -132,7 +134,10 @@ func (f *fakeDataplane) GroupDelay(context.Context, string, string, time.Duratio
 	}
 	return result, nil
 }
-func (f *fakeDataplane) ProxyDelay(_ context.Context, proxy, _ string, _ time.Duration) (int, error) {
+func (f *fakeDataplane) ProxyDelay(ctx context.Context, proxy, _ string, _ time.Duration) (int, error) {
+	if hook := f.proxyDelayHook; hook != nil {
+		return hook(ctx, proxy)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if delay, set := f.proxyDelays[proxy]; set {

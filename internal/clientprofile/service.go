@@ -78,6 +78,8 @@ type Service struct {
 	revision atomic.Uint64
 	events   *broadcaster
 	traffic  trafficCache
+	// delaySlots is shared by every ProxyDelays batch (delay_batch.go)
+	delaySlots chan struct{}
 }
 
 type Option func(*Service)
@@ -105,6 +107,7 @@ func NewService(repository Repository, cipher Cipher, options ...Option) (*Servi
 		logger:     slog.Default(),
 		now:        time.Now,
 		events:     newBroadcaster(),
+		delaySlots: make(chan struct{}, DelayBatchConcurrency),
 	}
 	for _, option := range options {
 		option(service)
