@@ -66,6 +66,7 @@ type Service struct {
 	systemProxy      SystemProxy
 	staticPorts      StaticPorts
 	vergeDetector    *VergeDetector
+	nodeConverter    NodeConverter
 	logger           *slog.Logger
 	now              func() time.Time
 	// stopOnExitMarker: Shutdown restores the desktop proxy only when this

@@ -21,6 +21,10 @@ func (e *FetchError) Unwrap() error { return e.Err }
 type Fetched struct {
 	Content []byte
 	Usage   *Usage
+	// Title and UpdateHours are the server's suggestions (profile_hints.go);
+	// empty and 0 when it sent none.
+	Title       string
+	UpdateHours int
 }
 
 // Fetcher downloads a remote profile.
@@ -46,7 +50,7 @@ func (f SubscriptionFetcher) Fetch(ctx context.Context, url string) (Fetched, er
 	if err != nil {
 		return Fetched{}, err
 	}
-	return Fetched{Content: result.Content, Usage: ParseUserInfo(result.Metadata.UserInfo)}, nil
+	return fetchedOf(result), nil
 }
 
 func (s *Service) fetch(ctx context.Context, url string) (Fetched, error) {

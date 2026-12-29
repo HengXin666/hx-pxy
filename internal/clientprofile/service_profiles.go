@@ -22,6 +22,14 @@ type ProfileView struct {
 	AutoUpdateMinutes int       `json:"autoUpdateMinutes"`
 	Usage             *Usage    `json:"usage"`
 	LastError         string    `json:"lastError"`
+	// NextUpdateAt is when the interval makes the next automatic update
+	// due; nil when the profile is local or does not update itself. After
+	// a failure the retry (1, 5, 15 minutes) can come sooner.
+	NextUpdateAt *time.Time `json:"nextUpdateAt"`
+	// SourceFormat is "clash", or the node list format the profile was
+	// converted from (convert.go): uri-list, base64-uri-list, sing-box-json,
+	// clash-proxies.
+	SourceFormat string `json:"sourceFormat"`
 }
 
 type ProfileList struct {
@@ -30,12 +38,18 @@ type ProfileList struct {
 }
 
 type CreateProfileRequest struct {
-	Name              string `json:"name"`
-	Type              string `json:"type"`
-	URL               string `json:"url"`
-	Content           string `json:"content"`
-	AutoUpdateMinutes int    `json:"autoUpdateMinutes"`
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	URL     string `json:"url"`
+	Content string `json:"content"`
+	// AutoUpdateMinutes left out: the server's Profile-Update-Interval,
+	// else DefaultAutoUpdateMinutes for a remote profile; 0 turns it off.
+	AutoUpdateMinutes *int `json:"autoUpdateMinutes"`
 }
+
+// DefaultAutoUpdateMinutes is a new remote profile's interval when neither
+// the request nor the subscription server gives one.
+const DefaultAutoUpdateMinutes = 1440
 
 type UpdateProfileRequest struct {
 	Name              *string `json:"name"`
@@ -64,13 +78,13 @@ func (s *Service) ListProfiles(ctx context.Context) (ProfileList, error) {
 
 func (s *Service) CreateProfile(ctx context.Context, request CreateProfileRequest, expected *uint64) (ProfileView, error) {
 	name := strings.TrimSpace(request.Name)
-	if name == "" || len(name) > maxProfileNameLength {
-		return ProfileView{}, fmt.Errorf("%w: name is required (at most %d bytes)", ErrInvalid, maxProfileNameLength)
+	if len(name) > maxProfileNameLength {
+		return ProfileView{}, fmt.Errorf("%w: name is at most %d bytes", ErrInvalid, maxProfileNameLength)
 	}
-	if request.AutoUpdateMinutes < 0 {
+	if request.AutoUpdateMinutes != nil && *request.AutoUpdateMinutes < 0 {
 		return ProfileView{}, fmt.Errorf("%w: autoUpdateMinutes must not be negative", ErrInvalid)
 	}
-	profile := Profile{ID: newProfileID(), Name: name, Type: ProfileType(request.Type), AutoUpdateMinutes: request.AutoUpdateMinutes, UpdatedAt: s.now().UTC()}
+	profile := Profile{ID: newProfileID(), Name: name, Type: ProfileType(request.Type), UpdatedAt: s.now().UTC()}
 	switch profile.Type {
 	case ProfileRemote:
 		if err := validateProfileURL(request.URL); err != nil {
@@ -82,14 +96,34 @@ func (s *Service) CreateProfile(ctx context.Context, request CreateProfileReques
 			return ProfileView{}, err
 		}
 		profile.Content, profile.Usage = fetched.Content, fetched.Usage
+		// An empty name and interval take what the server suggests, as
+		// Clash Verge Rev does (profile_hints.go).
+		if profile.Name == "" {
+			profile.Name = firstNonEmpty(fetched.Title, hostName(profile.URL))
+		}
+		profile.AutoUpdateMinutes = DefaultAutoUpdateMinutes
+		if fetched.UpdateHours > 0 {
+			profile.AutoUpdateMinutes = fetched.UpdateHours * 60
+		}
 	case ProfileLocal:
+		if name == "" {
+			return ProfileView{}, fmt.Errorf("%w: name is required for a local profile", ErrInvalid)
+		}
 		profile.Content = []byte(request.Content)
 	default:
 		return ProfileView{}, fmt.Errorf("%w: type must be remote or local", ErrInvalid)
 	}
-	if _, err := ParseConfig(profile.Content); err != nil {
-		return ProfileView{}, compileFailed(err)
+	if request.AutoUpdateMinutes != nil {
+		profile.AutoUpdateMinutes = *request.AutoUpdateMinutes
 	}
+	if profile.Name == "" {
+		return ProfileView{}, fmt.Errorf("%w: name is required", ErrInvalid)
+	}
+	content, err := s.prepareContent(profile.Content)
+	if err != nil {
+		return ProfileView{}, err
+	}
+	profile.Content = content
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.checkRevision(expected); err != nil {
@@ -150,7 +184,11 @@ func (s *Service) UpdateProfile(ctx context.Context, id string, request UpdatePr
 		if next.Type != ProfileLocal {
 			return ProfileView{}, fmt.Errorf("%w: only a local profile takes content; refresh a remote one", ErrInvalid)
 		}
-		next.Content = []byte(*request.Content)
+		content, err := s.prepareContent([]byte(*request.Content))
+		if err != nil {
+			return ProfileView{}, err
+		}
+		next.Content = content
 		next.UpdatedAt = s.now().UTC()
 		contentChanged = true
 	}
@@ -208,8 +246,10 @@ func (s *Service) RefreshProfile(ctx context.Context, id string, expected *uint6
 	// transaction (AGENTS.md §6).
 	fetched, fetchErr := s.fetch(ctx, existing.URL)
 	if fetchErr == nil {
-		if _, err := ParseConfig(fetched.Content); err != nil {
-			fetchErr = fmt.Errorf("downloaded profile is not a Clash document: %w", err)
+		if content, err := s.prepareContent(fetched.Content); err != nil {
+			fetchErr = fmt.Errorf("downloaded profile is not usable: %w", err)
+		} else {
+			fetched.Content = content
 		}
 	}
 	s.mu.Lock()
@@ -373,11 +413,16 @@ func (s *Service) putProfile(ctx context.Context, profile Profile) error {
 }
 
 func viewOf(profile Profile) ProfileView {
-	return ProfileView{
+	view := ProfileView{
 		ID: profile.ID, Name: profile.Name, Type: string(profile.Type), URLMasked: MaskURL(profile.URL),
 		UpdatedAt: profile.UpdatedAt, AutoUpdateMinutes: profile.AutoUpdateMinutes, Usage: profile.Usage,
-		LastError: profile.LastError,
+		LastError: profile.LastError, SourceFormat: SourceFormatOf(profile.Content),
 	}
+	if profile.Type == ProfileRemote && profile.AutoUpdateMinutes > 0 {
+		next := profile.UpdatedAt.Add(time.Duration(profile.AutoUpdateMinutes) * time.Minute)
+		view.NextUpdateAt = &next
+	}
+	return view
 }
 
 // MaskURL keeps the scheme and host of a subscription URL: the path and
