@@ -400,6 +400,8 @@ type Server struct {
 	// forwards and forwardGuard serve /client/forwards (client_forwards.go).
 	forwards     ForwardService
 	forwardGuard RevisionGuard
+	// envRepair serves /client/envfix (client_envfix.go).
+	envRepair EnvRepairService
 	// mcpLastCall is the Unix ms of the last MCP tools/call (system/info).
 	mcpLastCall atomic.Int64
 	// events is the global revision and change feed (events.go).

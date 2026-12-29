@@ -57,6 +57,7 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("GET "+p+"/usage", s.handleClientUsage)
 	mux.HandleFunc("GET "+p+"/events", s.handleClientEvents)
 	s.forwardRoutes(mux)
+	s.envRepairRoutes(mux)
 	mux.HandleFunc(ClientPrefix, func(w http.ResponseWriter, r *http.Request) {
 		s.writeClientError(w, r, clientprofile.ErrNotFound)
 	})
