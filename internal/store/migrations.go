@@ -1331,6 +1331,25 @@ CREATE TABLE port_forwards (
 ) STRICT;
 `,
 	},
+	{
+		version: 47,
+		name:    "client_ip_audits",
+		// 出口 IP 验货单 (docs/IP_QUALITY.md): one row per node, the summary
+		// columns for listing and tag filters, report the full JSON with every
+		// finding's source and time.
+		sql: `
+CREATE TABLE client_ip_audits (
+    node TEXT PRIMARY KEY,
+    exit_ip TEXT NOT NULL,
+    ip_type TEXT NOT NULL,
+    grade TEXT NOT NULL,
+    score INTEGER NOT NULL,
+    tags TEXT NOT NULL,
+    report TEXT NOT NULL,
+    checked_at TEXT NOT NULL
+) STRICT;
+`,
+	},
 }
 
 /*

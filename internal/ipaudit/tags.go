@@ -1,0 +1,71 @@
+package ipaudit
+
+import (
+	"sort"
+	"strings"
+)
+
+// Tag is a stable id groups filter on; Labels holds what the UI shows
+type Tag string
+
+const (
+	TagDatacenter  Tag = "datacenter"
+	TagPseudo      Tag = "pseudo-residential"
+	TagResidential Tag = "residential"
+	TagMobile      Tag = "mobile"
+	TagNative      Tag = "native"
+	TagBroadcast   Tag = "broadcast"
+	TagClaude      Tag = "claude"
+	TagOpenAI      Tag = "openai"
+	TagGemini      Tag = "gemini"
+	// TagAIClean is every AI service reachable on an exit graded B or better
+	TagAIClean Tag = "ai-clean"
+)
+
+// GradeTag is "grade-a" .. "grade-f"
+func GradeTag(grade Grade) Tag { return Tag("grade-" + strings.ToLower(string(grade))) }
+
+// Labels are the owner-facing names of the tags
+var Labels = map[Tag]string{
+	TagDatacenter: "机房", TagPseudo: "伪家宽", TagResidential: "住宅", TagMobile: "移动",
+	TagNative: "原生", TagBroadcast: "广播",
+	TagClaude: "Claude", TagOpenAI: "OpenAI", TagGemini: "Gemini", TagAIClean: "AI纯净",
+	GradeTag(GradeA): "A", GradeTag(GradeB): "B", GradeTag(GradeC): "C", GradeTag(GradeD): "D", GradeTag(GradeF): "F",
+}
+
+var typeTags = map[IPType]Tag{
+	TypeDatacenter: TagDatacenter, TypePseudo: TagPseudo, TypeResidential: TagResidential, TypeMobile: TagMobile,
+}
+
+var serviceTags = map[Service]Tag{ServiceClaude: TagClaude, ServiceOpenAI: TagOpenAI, ServiceGemini: TagGemini}
+
+// Tags derives the tag set from a judged report, sorted for stable diffs
+// Unknown verdicts add no tag
+func Tags(report Report) []Tag {
+	tags := []Tag{}
+	if tag, ok := typeTags[report.Type.Type]; ok {
+		tags = append(tags, tag)
+	}
+	switch report.Type.Origin {
+	case OriginNative:
+		tags = append(tags, TagNative)
+	case OriginBroadcast:
+		tags = append(tags, TagBroadcast)
+	}
+	if report.Quality.Grade != GradeUnknown && report.Quality.Grade != "" {
+		tags = append(tags, GradeTag(report.Quality.Grade))
+	}
+	allAI := true
+	for _, service := range AIServices {
+		if report.AI[service].Access == AccessYes {
+			tags = append(tags, serviceTags[service])
+		} else {
+			allAI = false
+		}
+	}
+	if allAI && (report.Quality.Grade == GradeA || report.Quality.Grade == GradeB) {
+		tags = append(tags, TagAIClean)
+	}
+	sort.Slice(tags, func(i, j int) bool { return tags[i] < tags[j] })
+	return tags
+}

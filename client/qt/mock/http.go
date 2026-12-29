@@ -148,6 +148,7 @@ func (s *server) routes(m *http.ServeMux) {
 	s.testRoutes(m)
 	s.diagnoseRoutes(m)
 	s.checkupRoutes(m)
+	s.ipAuditRoutes(m)
 	m.HandleFunc("GET "+prefix+"/events", s.events)
 	s.poolRoutes(m)
 	s.remoteRoutes(m)

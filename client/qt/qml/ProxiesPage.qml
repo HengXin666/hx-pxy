@@ -41,6 +41,7 @@ Page {
     function demoGroupMenu() { groupActions.openFor("CLAUDE", false, null); }
     function demoRefused() { backend.deleteGroup("良心云"); }
     // screenshot: the speed test dialog with a finished run from the mock
+    function demoIpAudit() { auditDialog.openForNode("香港 01"); }
     function demoSpeedTest() { speedDialog.openFor(""); backend.speedTest.start(backend.defaultSpeedTarget()); }
     // screenshot: the node menu over the first expanded group
     function demoMenu() {
@@ -191,6 +192,7 @@ Page {
         MenuItem { text: "测试延迟 (URL)"; iconName: "zap"; onTriggered: backend.testNode(menu.node) }
         MenuItem { text: "真延迟"; iconName: "timer"; onTriggered: backend.testNodeReal(menu.node) }
         MenuItem { text: "网速测试"; iconName: "gauge"; onTriggered: speedDialog.openFor(menu.node) }
+        MenuItem { text: "IP 验货单"; iconName: "shield-check"; onTriggered: auditDialog.openForNode(menu.node) }
         MenuSeparator {}
         MenuItem { text: "复制节点名"; iconName: "copy"; onTriggered: backend.copyText(menu.node, "节点名") }
     }
@@ -215,6 +217,7 @@ Page {
             onTriggered: backend.setGroupHidden(groupActions.group, !groupActions.hidden_)
         }
         MenuItem { text: "复制组名"; iconName: "copy"; onTriggered: backend.copyText(groupActions.group, "组名") }
+        MenuItem { text: "整组 IP 验货"; iconName: "shield-check"; onTriggered: auditDialog.openForGroup(groupActions.group) }
         MenuSeparator {}
         MenuItem {
             text: "从配置中删除…"
@@ -284,4 +287,5 @@ Page {
     }
 
     SpeedTestDialog { id: speedDialog }
+    IpAuditDialog { id: auditDialog }
 }

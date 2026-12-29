@@ -14,6 +14,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
+	"github.com/HengXin666/hx-pxy/internal/ipaudit"
 )
 
 // The desktop client API (docs/CLIENT_API.md), registered only in the client
@@ -36,6 +37,13 @@ type ClientService interface {
 	Diagnose(context.Context, clientprofile.DiagnoseRequest) (clientprofile.DiagnoseResult, error)
 	SetStrictMode(context.Context, clientprofile.StrictMode, *uint64) error
 	LeakCheck(context.Context) (clientprofile.LeakCheckResult, error)
+	StartIPAudit(context.Context, clientprofile.IPAuditRequest) (clientprofile.IPAuditRun, error)
+	IPAuditRun(id string) (clientprofile.IPAuditRun, error)
+	CancelIPAudit(id string) (clientprofile.IPAuditRun, error)
+	IPAudits(ctx context.Context, tag string) ([]clientprofile.IPAuditSummary, error)
+	IPAuditReport(ctx context.Context, node string) (ipaudit.Report, error)
+	IPAuditKeys(context.Context) (clientprofile.IPAuditKeyState, error)
+	SetIPAuditKeys(context.Context, clientprofile.IPAuditKeysUpdate) (clientprofile.IPAuditKeyState, error)
 	ExplainRoute(context.Context, clientprofile.ExplainRequest) (clientprofile.RouteExplanation, error)
 	ListProfiles(context.Context) (clientprofile.ProfileList, error)
 	CreateProfile(context.Context, clientprofile.CreateProfileRequest, *uint64) (clientprofile.ProfileView, error)
@@ -195,6 +203,8 @@ func (s *Server) writeClientError(writer http.ResponseWriter, request *http.Requ
 		s.writeAPIError(writer, request, http.StatusConflict, "profile_active", "the active profile cannot be deleted")
 	case errors.Is(err, clientprofile.ErrProbeBusy):
 		s.writeAPIError(writer, request, http.StatusConflict, "probe_busy", "another latency or speed test is running")
+	case errors.Is(err, clientprofile.ErrIPAuditBusy):
+		s.writeAPIError(writer, request, http.StatusConflict, "ip_audit_busy", "another IP audit is running")
 	case errors.Is(err, clientprofile.ErrDiagnoseBusy):
 		s.writeAPIError(writer, request, http.StatusConflict, "diagnose_busy", "another diagnosis is running")
 	case errors.Is(err, clientprofile.ErrLeakCheckBusy):

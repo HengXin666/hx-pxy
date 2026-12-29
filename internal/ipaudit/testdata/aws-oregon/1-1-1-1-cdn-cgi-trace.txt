@@ -1,0 +1,17 @@
+fl=988f144
+h=1.1.1.1
+ip=198.51.100.45
+ts=1798558507.000
+visit_scheme=https
+uag=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36
+colo=PDX
+sliver=none
+http=http/2
+loc=US
+tls=TLSv1.3
+sni=off
+warp=off
+gateway=off
+rbi=off
+bext=off
+kex=X25519Kyber768Draft00

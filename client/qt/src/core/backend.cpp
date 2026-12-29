@@ -47,6 +47,7 @@ Backend::Backend(AppSettings *settings, QObject *parent)
       m_speedTest(new SpeedTest(m_api, m_prefs, this)),
       m_diagnose(new Diagnose(m_api, this)),
       m_checkup(new Checkup(m_api, this)),
+      m_ipAudit(new IpAudit(m_api, this)),
       m_ruleGroups(new RuleGroupModel(this)),
       m_ruleProviders(new RuleProviderModel(this)),
       m_ruleDebounce(new QTimer(this)),

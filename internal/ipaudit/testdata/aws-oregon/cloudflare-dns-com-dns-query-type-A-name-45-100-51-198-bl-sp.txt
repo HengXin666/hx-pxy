@@ -1,0 +1,1 @@
+{"Status":3,"TC":false,"RD":true,"RA":true,"AD":false,"CD":false,"Question":[{"name":"45.100.51.198.bl.spamcop.net","type":1}],"Authority":[{"name":"bl.spamcop.net","type":6,"TTL":0,"data":"bl.spamcop.net. hostmaster.admin.spamcop.net. 1798556791 3600 1800 3600 0"}]}

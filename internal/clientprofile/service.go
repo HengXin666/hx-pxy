@@ -86,6 +86,8 @@ type Service struct {
 	apps     usage.Apps
 	// delaySlots is shared by every ProxyDelays batch (delay_batch.go)
 	delaySlots chan struct{}
+	// ipAudit is nil without WithIPAuditStore (ip_audit.go)
+	ipAudit *ipAuditRunner
 }
 
 type Option func(*Service)

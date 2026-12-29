@@ -30,6 +30,7 @@ struct Extra {
 constexpr Extra kExtras[] = {
     {"proxies-testing", "proxies", "ProxiesPage", "demoTesting"},
     {"proxies-groups", "proxies", "ProxiesPage", "demoGroups"},
+    {"proxies-ipaudit", "proxies", "ProxiesPage", "demoIpAudit"},
     {"connections-detail", "connections", "ConnectionsPage", "demoDetail"},
     {"nodes-open", "nodes", "NodesPage", "demoOpen"},
 };
@@ -75,7 +76,7 @@ QStringList ScreenshotRunner::allShots() {
             "proxies-refused", "proxies-hidden", "profiles", "profiles-editor",
             "profiles-import", "connections", "rules", "rules-expanded", "logs", "settings", "settings-mid", "settings-about", "settings-agent",
             "overview-hover", "topology", "tests", "tests-dialog",
-            "tests-menu", "proxies-testing", "proxies-groups", "connections-detail", "nodes", "nodes-open", "nodes-residential", "nodes-provider", "nodes-channel", "exit", "exit-dialog", "relay", "relay-lan", "relay-secret", "relay-entry",
+            "tests-menu", "proxies-testing", "proxies-groups", "proxies-ipaudit", "connections-detail", "nodes", "nodes-open", "nodes-residential", "nodes-provider", "nodes-channel", "exit", "exit-dialog", "relay", "relay-lan", "relay-secret", "relay-entry",
             "relay-service", "relay-service-edit", "relay-tenant",
             "servers", "servers-add", "servers-remote", "terminal-code", "terminal", "forwards", "forwards-edit"};
 }

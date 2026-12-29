@@ -1,0 +1,32 @@
+{
+    "status": "ok",
+    "198.51.100.45": {
+        "asn": "AS16509",
+        "range": "198.51.100.0/24",
+        "provider": "Amazon.com, Inc.",
+        "organisation": "Amazon Technologies Inc",
+        "continent": "North America",
+        "continentcode": "NA",
+        "country": "United States",
+        "isocode": "US",
+        "region": "Oregon",
+        "regioncode": "OR",
+        "timezone": "America/Los_Angeles",
+        "city": "Boardman",
+        "postcode": "97818",
+        "latitude": 45.8399,
+        "longitude": -119.701,
+        "currency": {
+            "code": "USD",
+            "name": "Dollar",
+            "symbol": "$"
+        },
+        "devices": {
+            "address": 0,
+            "subnet": 2
+        },
+        "proxy": "no",
+        "type": "Hosting",
+        "risk": 33
+    }
+}

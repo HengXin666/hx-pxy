@@ -1,0 +1,1 @@
+{"Status":0,"TC":false,"RD":true,"RA":true,"AD":false,"CD":false,"Question":[{"name":"45.100.51.198.zen.spamhaus.org","type":1}],"Answer":[{"name":"45.100.51.198.zen.spamhaus.org","type":1,"TTL":2100,"data":"127.255.255.254"}]}

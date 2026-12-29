@@ -131,6 +131,7 @@ or kill never gets here; Startup and FollowDataPlane still repair those.
 .agents/notes/implemented/feature/2026-12-23-invisible-daemon-restart.md
 */
 func (s *Service) Shutdown(ctx context.Context) error {
+	s.stopIPAudit()
 	if s.systemProxy == nil || !s.systemProxy.Pending() {
 		return nil
 	}
