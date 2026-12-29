@@ -1,0 +1,12 @@
+{
+  "ip": "198.51.100.45",
+  "hostname": "ec2-198-51-100-45.us-west-2.compute.amazonaws.com",
+  "city": "Boardman",
+  "region": "Oregon",
+  "country": "US",
+  "loc": "45.8399,-119.7006",
+  "org": "AS16509 Amazon.com, Inc.",
+  "postal": "97818",
+  "timezone": "America/Los_Angeles",
+  "readme": "https://ipinfo.io/missingauth"
+}

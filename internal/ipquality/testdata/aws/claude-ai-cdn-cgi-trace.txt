@@ -1,0 +1,17 @@
+fl=745f212
+h=claude.ai
+ip=198.51.100.45
+ts=1798554053.000
+visit_scheme=https
+uag=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36
+colo=SEA
+sliver=none
+http=http/2
+loc=US
+tls=TLSv1.3
+sni=plaintext
+warp=off
+gateway=off
+rbi=off
+bext=off
+kex=X25519MLKEM768
