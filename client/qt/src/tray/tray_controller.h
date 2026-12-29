@@ -19,6 +19,8 @@ public:
     ~TrayController() override;
 
     bool available() const;
+    // 退出 takes the icon away first, so the app looks gone while the network is restored.
+    void hideIcon();
     // The bundled daemon is ours, so "启用 TUN 权限" can setcap its mihomo (daemon/daemon_launcher.h).
     void setDaemonManaged(bool managed);
     // A balloon / desktop notification from the tray icon.

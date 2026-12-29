@@ -66,6 +66,14 @@ func main() {
 		}
 		return
 	}
+	// tun-dns is the data plane's one-shot helper (tun_dns.go).
+	if len(os.Args) > 1 && os.Args[1] == "tun-dns" {
+		if err := runTUNDNS(os.Args[2:], os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "hx-pxyd tun-dns:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	logger.Info("process starting", "component", "hx-pxyd", "version", version, "pid", os.Getpid())
 	defer func() {

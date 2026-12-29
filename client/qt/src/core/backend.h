@@ -16,6 +16,7 @@
 
 #include "api/types.h"
 // Full types: moc needs them for the pointer properties QML reads.
+#include "core/switch_op.h"
 #include "core/app_settings.h"
 #include "core/client_status.h"
 #include "core/checkup.h"
@@ -53,6 +54,8 @@ struct Reply;
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(ClientStatus *status READ status CONSTANT)
+    Q_PROPERTY(SwitchOp *tunOp READ tunOp CONSTANT)
+    Q_PROPERTY(SwitchOp *systemProxyOp READ systemProxyOp CONSTANT)
     Q_PROPERTY(GroupModel *groups READ groups CONSTANT)
     Q_PROPERTY(ConnectionModel *connectionModel READ connectionModel CONSTANT)
     Q_PROPERTY(ConnectionFilter *connections READ connections CONSTANT)
@@ -93,6 +96,8 @@ public:
     void start();
 
     ClientStatus *status() const { return m_status; }
+    SwitchOp *tunOp() const { return m_tunOp; }
+    SwitchOp *systemProxyOp() const { return m_systemProxyOp; }
     GroupModel *groups() const { return m_groups; }
     ConnectionModel *connectionModel() const { return m_connModel; }
     ConnectionFilter *connections() const { return m_connFilter; }
@@ -133,6 +138,8 @@ public:
     // --- actions (backend_actions.cpp) ---
     Q_INVOKABLE void setMode(const QString &mode);
     Q_INVOKABLE void setTun(bool on);
+    // restoreNetwork waits this long at most for the two writes.
+    static constexpr int kRestoreNetworkCapMs = 10000;
     Q_INVOKABLE void setSystemProxy(bool on);
     // PUT /close-on-switch: whether switching a group's member closes the connections through it
     Q_INVOKABLE void setCloseOnSwitch(bool on);
@@ -231,6 +238,8 @@ private:
     api::EventStream *m_connStream;
     api::EventStream *m_groupsStream;
     ClientStatus *m_status;
+    SwitchOp *m_tunOp = new SwitchOp(this);
+    SwitchOp *m_systemProxyOp = new SwitchOp(this);
     GroupModel *m_groups;
     ConnectionModel *m_connModel;
     ConnectionFilter *m_connFilter;
