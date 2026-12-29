@@ -1,4 +1,4 @@
-# Agent Note: TUN 的 resolved DNS 由无能力的 hx-pxyd 子进程设置, 开关显示目标状态, 退出等关 TUN 应答
+# Agent Note: TUN 的 resolved DNS 由 hx-pxyd 子进程设置, 开关显示目标状态, 退出等关 TUN 应答
 
 Status: implemented
 
@@ -28,8 +28,9 @@ Decision-ID: tun-dns-and-switch-latency
 - `WithTUNLinkDNS` (客户端形态, 能找到 `setpriv` 时): Mihomo 以空 `PATH` 运行, sing-tun 找不到 resolvectl, 启停都不碰
   resolved; 受管 TUN 就绪 (`waitReadyLocked`) 后 `tunLinkDNS` 在自己的 goroutine 里跑
   `setpriv --no-new-privs -- <hx-pxyd> tun-dns hx-pxy-tun`, 每个 TUN 链接 (ifindex) 成功一次即止, 失败下次就绪再试,
-  Close 取消并等待。no_new_privs 让子进程不拿文件能力, 进程可 dump, subject 正是稳定路径上的 hx-pxyd, 命中已有的
-  `hx-pxy-dns`。TUN 撤掉时链接消失, resolved 自己忘掉设置, 代替 revert。
+  Close 取消并等待。更正 (0.3.19, 按 VM 证据推断, 未直接确认): 子进程实际仍带 CAP_NET_ADMIN (no_new_privs 只挡
+  exec 时新增的文件能力, 不清掉继承的能力), systemd-resolved 对带 CAP_NET_ADMIN 的调用者直接放行, 不走 polkit;
+  VM 里从启动到退出 polkit / 授权代理请求为 0, 并没有用到 ArchGuard 的 `hx-pxy-dns` 条目。TUN 撤掉时链接消失, resolved 自己忘掉设置, 代替 revert。
 - `tun-dns` 子命令用 `internal/resolved` 的最小 D-Bus 客户端 (EXTERNAL 认证, Hello, 带
   ALLOW_INTERACTIVE_AUTHORIZATION 的方法调用) 依次调 `SetLinkDomains(~.)`, `SetLinkDefaultRoute(true)`, `SetLinkDNS`,
   DNS 取 TUN 自身地址的下一个 (与 sing-tun 相同, 默认 198.18.0.2)。
@@ -51,6 +52,6 @@ Decision-ID: tun-dns-and-switch-latency
 
 ## Consequences
 
-- 有 ArchGuard 且存了密码时, TUN 开关不再弹卡; 没有 setpriv 时回到旧行为 (Mihomo 跑 resolvectl)。
+- hx-pxyd 带 CAP_NET_ADMIN 时 (开 TUN 的一次性授权已给), TUN 开关不再弹卡, 与 ArchGuard 无关 (推断, 见上); 没有 setpriv 时回到旧行为 (Mihomo 跑 resolvectl)。
 - 旧版 hx-pxyd 起的 Mihomo 被新版接管时仍带旧 PATH, 直到它下次重启。
 - 关 TUN 和退出不再等 `resolvectl revert` 的授权。
