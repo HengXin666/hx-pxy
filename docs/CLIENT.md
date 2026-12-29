@@ -172,8 +172,8 @@ Web 控制台 ──────┤                                             
 - `cidrs`: 加进 TUN 的 `route-exclude-address`
 - `uids`: 加进 TUN 的 `exclude-uid` (在 65534 之后)
 - TUN 的 DNS (#174): Mihomo 以空 PATH 运行, sing-tun 不跑 resolvectl; TUN 就绪后 hx-pxyd 经 `setpriv --no-new-privs`
-  跑自己的 `tun-dns` 子命令, 用 D-Bus 给 resolved 设 `~.`, default-route 与 TUN 的 DNS (TUN 地址的下一个); 子进程不带能力,
-  polkit 看到的是稳定路径上的 hx-pxyd, HX-ArchGuard 已有的 `hx-pxy-dns` 信任条目直接批准, 不再每次三张卡。没有 setpriv 时照旧。
+  跑自己的 `tun-dns` 子命令, 用 D-Bus 给 resolved 设 `~.`, default-route 与 TUN 的 DNS (TUN 地址的下一个); 子进程沿用
+  hx-pxyd 的 CAP_NET_ADMIN, resolved 对它直接放行, 不经 polkit, 不再每次三张卡 (按 VM 里 0 次授权请求推断, 未直接确认)。没有 setpriv 时照旧。
 - 写 ip rule 需要 CAP_NET_ADMIN: Qt 客户端"开启 TUN"的一次性 pkexec 授权同时给 Mihomo 和数据目录里的 hx-pxyd 加能力。
   没有能力时 `/status` 的 `tun.bypassReason` 为 `no_capability`, 每 15 秒重试一次, 不空转
   (AppImage 自更新换掉 `dataDir/bin/hx-pxyd` 后能力会丢): 客户端在概览页显示「TUN 权限缺失」横幅 (「重新授权」走同一个
