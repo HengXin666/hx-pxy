@@ -1,0 +1,64 @@
+package main
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/checkup"
+)
+
+// The one-click checkup (CLIENT_API §3.9), faked: facts from the mock's state, the daemon's own verdict over them.
+// One subscription fails with HTTP 403 until 修复 (refresh_sources) clears it, so the dialog shows a red link and a
+// repair button.
+
+func (s *server) checkupRoutes(m *http.ServeMux) {
+	m.HandleFunc("POST "+prefix+"/checkup", s.write(func(http.ResponseWriter, *http.Request, obj) (any, bool) {
+		return s.fakeCheckup(), false
+	}))
+	m.HandleFunc("POST "+prefix+"/checkup/repair", s.write(func(w http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
+		action, _ := b["action"].(string)
+		if action != checkup.ActionRefreshSources {
+			writeErr(w, 404, "unknown_action", "no repairer offers this action")
+			return nil, false
+		}
+		s.checkupRepaired = true
+		return obj{"action": action, "ok": true, "report": s.fakeCheckup()}, false
+	}))
+}
+
+func (s *server) fakeCheckup() checkup.Report {
+	group := s.groups[0]
+	n := s.resolve(group.Name)
+	exitMs := n.Delay
+	if !n.Alive {
+		exitMs = 0
+	}
+	facts := checkup.Facts{
+		Daemon:    checkup.DaemonFacts{Version: "0.3.19", Profile: "client"},
+		Dataplane: checkup.DataplaneFacts{Available: true, Running: true, State: "running", PID: 4242, Version: "v1.19.29"},
+		Client: checkup.Probe[checkup.ClientFacts]{Ran: true, Value: checkup.ClientFacts{
+			MixedPort:   7897,
+			SystemProxy: checkup.SystemProxyFact{Enabled: s.sysProxy, Applied: s.sysProxy, Desktop: "kde"},
+			TUN:         checkup.TUNFact{Enabled: s.tun, Available: s.tunReason == "", Reason: s.tunReason, Active: s.tun && len(s.foreign) == 0 && s.tunReason == ""},
+			ForeignTUN:  s.foreign,
+			Profiles:    []checkup.SourceFact{{Kind: "profile", Name: "机场", Enabled: true, Active: true}},
+		}},
+		Subscriptions: checkup.Probe[[]checkup.SourceFact]{Ran: true},
+		Processes:     checkup.Probe[[]checkup.Process]{Ran: true, Value: []checkup.Process{{PID: 4242, Comm: "mihomo"}, {PID: 900, Comm: "hxoad"}}},
+		RouteDevice:   checkup.Probe[string]{Ran: true, Value: checkup.ManagedTUNDevice},
+		DNS:           checkup.Probe[checkup.DNSFact]{Ran: true, Value: checkup.DNSFact{Host: "www.google.com", Addrs: []string{"198.18.0.42"}, FakeIP: true, Ms: 4}},
+		Direct:        checkup.Probe[int]{Ran: true, Value: 38},
+		Exit: checkup.Probe[checkup.ExitFact]{Ran: true, Value: checkup.ExitFact{Host: "www.google.com", Rule: "MATCH",
+			Chain: []string{group.Name}, Exit: n.Name, Ms: exitMs}},
+	}
+	if !s.checkupRepaired {
+		facts.Subscriptions.Value = []checkup.SourceFact{{Kind: "server", Name: "主力机场", Enabled: true, FailureCode: "http_403", ConsecutiveFailures: 3}}
+		facts.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": 41}
+	}
+	report := checkup.Evaluate(facts)
+	for index := range report.Checks {
+		report.Checks[index].Repairable = report.Checks[index].Action == checkup.ActionRefreshSources
+	}
+	report.At, report.DurationMs = time.Now().UTC(), 812
+	return report
+}

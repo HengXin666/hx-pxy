@@ -79,6 +79,7 @@ void registerTypes() {
     qmlRegisterAnonymousType<UiPrefs>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<SpeedTest>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<Diagnose>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<Checkup>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<RuleGroupModel>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<RuleProviderModel>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<KeyedRowModel>("HxPxy.Backend", 1);

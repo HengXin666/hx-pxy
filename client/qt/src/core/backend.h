@@ -18,6 +18,7 @@
 // Full types: moc needs them for the pointer properties QML reads.
 #include "core/app_settings.h"
 #include "core/client_status.h"
+#include "core/checkup.h"
 #include "core/diagnose.h"
 #include "core/groups_feed.h"
 #include "core/latency_run.h"
@@ -64,6 +65,7 @@ class Backend : public QObject {
     Q_PROPERTY(UiPrefs *prefs READ prefs CONSTANT)
     Q_PROPERTY(SpeedTest *speedTest READ speedTest CONSTANT)
     Q_PROPERTY(Diagnose *diagnose READ diagnose CONSTANT)
+    Q_PROPERTY(Checkup *checkup READ checkup CONSTANT)
     Q_PROPERTY(RuleGroupModel *ruleGroups READ ruleGroups CONSTANT)
     Q_PROPERTY(RuleProviderModel *ruleProviders READ ruleProviders CONSTANT)
     // the group a sequential 真延迟 run is measuring, empty when none (one run at a time, like the daemon's lock)
@@ -103,6 +105,7 @@ public:
     UiPrefs *prefs() const { return m_prefs; }
     SpeedTest *speedTest() const { return m_speedTest; }
     Diagnose *diagnose() const { return m_diagnose; }
+    Checkup *checkup() const { return m_checkup; }
     RuleGroupModel *ruleGroups() const { return m_ruleGroups; }
     RuleProviderModel *ruleProviders() const { return m_ruleProviders; }
     QString realTestGroup() const { return m_realGroup; }
@@ -240,6 +243,7 @@ private:
     UiPrefs *m_prefs;
     SpeedTest *m_speedTest;
     Diagnose *m_diagnose;
+    Checkup *m_checkup;
     RuleGroupModel *m_ruleGroups;
     RuleProviderModel *m_ruleProviders;
     QTimer *m_ruleDebounce;

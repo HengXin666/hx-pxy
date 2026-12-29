@@ -110,6 +110,8 @@ type server struct {
 	// keepOnSwitch is closeOnSwitch off (the zero value is the daemon's default: on)
 	keepOnSwitch bool
 	diag         sync.Mutex // one diagnosis at a time, like hx-pxyd
+	// checkupRepaired: 修复 cleared the faked failing subscription (checkup.go)
+	checkupRepaired bool
 }
 
 const prefix = "/api/v1/client"

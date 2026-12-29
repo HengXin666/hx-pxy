@@ -16,10 +16,19 @@ Page {
     // screenshots: pin the chart's tooltip near the right edge, or clear it
     function demoHover(on) { speed.hoverIndex = on ? 52 : -1; }
     function demoGuide(on) { guide.demo = on; }
+    function demoCheckup(on) { on ? checkupDialog.openAndRun() : checkupDialog.close(); }
 
     title: "概览"
     subtitle: live ? "代理开没开, 走的哪个节点, 网站看到的 IP 是什么, 都在这一页" : "等待 hx-pxyd…"
     actions: [
+        Button {
+            anchors.verticalCenter: parent.verticalCenter
+            kind: "secondary"
+            iconName: "radar"
+            text: "诊断"
+            enabled: backend.connected
+            onClicked: checkupDialog.openAndRun()
+        },
         InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "右边三个按钮是代理模式:\n规则: 按订阅里的规则分流, 国内直连, 国外走代理 (平时用这个)\n"
                 + "全局: 所有流量都走当前节点\n直连: 所有流量都不走代理, 相当于临时关掉\n\n"
                 + "模式只决定「怎么分流」; 程序的流量要先进来: 打开下面「代理开关」里的系统代理或 TUN。" },
@@ -219,4 +228,6 @@ Page {
             }
         }
     }
+
+    CheckupDialog { id: checkupDialog }
 }
