@@ -56,10 +56,6 @@ var udpNativeTypes = map[string]struct{}{
 
 // auditLeaks reads the composed document (before the compiler's merge) and
 // the switches. Every check yields a finding, ok included, in a fixed order.
-/*
-泄露检测: 静态审计 + 经 hx-diag 入口实测, 严格模式开关
-.agents/notes/implemented/feature/2026-12-29-client-leak-check-strict-mode.md
-*/
 func auditLeaks(document Document) []LeakFinding {
 	strict := document.Strict.Active(document.TUN)
 	config := document.Config

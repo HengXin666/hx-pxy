@@ -37,6 +37,7 @@
 #include "core/backend.h"
 #include "core/client_status.h"
 #include "core/agent_access.h"
+#include "core/leak_check.h"
 #include "core/exit_ip.h"
 #include "core/site_test.h"
 #include "daemon/daemon_launcher.h"
@@ -87,6 +88,7 @@ void registerTypes() {
     qmlRegisterType<TopologyModel>("HxPxy.Backend", 1, 0, "TopologyModel");
     qmlRegisterType<ExitIpProbe>("HxPxy.Backend", 1, 0, "ExitIpProbe");
     qmlRegisterType<AgentAccess>("HxPxy.Backend", 1, 0, "AgentAccess");
+    qmlRegisterType<LeakCheck>("HxPxy.Backend", 1, 0, "LeakCheck");
     qmlRegisterAnonymousType<SiteTester>("HxPxy.Backend", 1);
 }
 
@@ -114,7 +116,7 @@ int main(int argc, char *argv[]) {
     cli.addHelpOption();
     cli.addVersionOption();
     const QCommandLineOption hidden("hidden", "Start in the tray without showing the window.");
-    const QCommandLineOption page("page", "Open on page <n>: 0 概览 1 代理 2 配置 3 连接 4 规则 5 日志 6 设置 7 拓扑 8 测试 9 节点 10 出口 11 中转 12 服务器 13 终端 (远程时) 14 端口映射.", "n");
+    const QCommandLineOption page("page", "Open on page <n>: 0 概览 1 代理 2 配置 3 连接 4 规则 5 日志 6 设置 7 拓扑 8 测试 9 节点 10 出口 11 中转 12 服务器 13 终端 (远程时) 14 端口映射 15 泄露检测.", "n");
     const QCommandLineOption theme("theme", "Theme for this session: system, dark or light.", "theme");
     const QCommandLineOption replace("replace", "Take the window over from a running HX-Pxy even of the same build (the daemon keeps running).");
     const QCommandLineOption shotDir("screenshot-dir", "Write page screenshots to <dir>.", "dir");
@@ -363,8 +365,8 @@ int main(int argc, char *argv[]) {
     const bool startHidden = handed && !tookOver ? handed->hidden : cli.isSet(hidden);
     if (screenshot || !startHidden || !tray || !tray->available()) raise(window);
     window->setProperty("trayAvailable", tray && tray->available());
-    if (handed) window->setProperty("page", qBound(0, handed->page, 14));
-    if (cli.isSet(page)) window->setProperty("page", qBound(0, cli.value(page).toInt(), 14));
+    if (handed) window->setProperty("page", qBound(0, handed->page, 15));
+    if (cli.isSet(page)) window->setProperty("page", qBound(0, cli.value(page).toInt(), 15));
     if (handed && !handed->remoteTarget.isEmpty()) {
         // the remote being managed comes back once this daemon answers (it relays the remote)
         auto conn = std::make_shared<QMetaObject::Connection>();

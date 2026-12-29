@@ -48,6 +48,7 @@ add_library(hxpxy_core STATIC
     src/core/speed_test.cpp src/core/speed_test.h src/core/view_prefs.h
     src/core/diagnose.cpp src/core/diagnose.h
     src/core/checkup.cpp src/core/checkup.h
+    src/core/leak_check.cpp src/core/leak_check.h
     src/core/agent_access.cpp src/core/agent_access.h
     src/core/site_items.cpp src/core/site_items.h
     src/core/site_probe.cpp src/core/site_probe.h
@@ -152,4 +153,9 @@ if(HXPXY_TESTS)
         add_test(NAME ${t} COMMAND test_${t})
         set_tests_properties(${t} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endforeach()
+    # 泄露检测 (#165): kept out of the shared list above so parallel page work does not collide on one line
+    add_executable(test_leak_check tests/test_leak_check.cpp)
+    target_link_libraries(test_leak_check PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME leak_check COMMAND test_leak_check)
+    set_tests_properties(leak_check PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

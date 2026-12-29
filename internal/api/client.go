@@ -34,6 +34,8 @@ type ClientService interface {
 	SetSystemProxy(context.Context, bool, *uint64) error
 	SetCloseOnSwitch(context.Context, bool, *uint64) error
 	Diagnose(context.Context, clientprofile.DiagnoseRequest) (clientprofile.DiagnoseResult, error)
+	SetStrictMode(context.Context, clientprofile.StrictMode, *uint64) error
+	LeakCheck(context.Context) (clientprofile.LeakCheckResult, error)
 	ExplainRoute(context.Context, clientprofile.ExplainRequest) (clientprofile.RouteExplanation, error)
 	ListProfiles(context.Context) (clientprofile.ProfileList, error)
 	CreateProfile(context.Context, clientprofile.CreateProfileRequest, *uint64) (clientprofile.ProfileView, error)
@@ -195,6 +197,8 @@ func (s *Server) writeClientError(writer http.ResponseWriter, request *http.Requ
 		s.writeAPIError(writer, request, http.StatusConflict, "probe_busy", "another latency or speed test is running")
 	case errors.Is(err, clientprofile.ErrDiagnoseBusy):
 		s.writeAPIError(writer, request, http.StatusConflict, "diagnose_busy", "another diagnosis is running")
+	case errors.Is(err, clientprofile.ErrLeakCheckBusy):
+		s.writeAPIError(writer, request, http.StatusConflict, "leak_check_busy", "another leak check is running")
 	case errors.Is(err, clientprofile.ErrTUNUnavailable):
 		s.writeAPIError(writer, request, http.StatusConflict, "tun_unavailable", err.Error())
 	case errors.As(err, &compileErr):

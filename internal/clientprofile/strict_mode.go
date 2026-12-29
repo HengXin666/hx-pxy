@@ -43,10 +43,6 @@ func ParseStrictMode(raw StrictMode) (StrictMode, error) {
 }
 
 // SetStrictMode replaces the strict mode; it applies at once when TUN is on.
-/*
-严格模式: TUN 下 UDP 兜底拒绝, IPv6 进 TUN, DNS 全劫持并按规则出站; 关时文档不变
-.agents/notes/implemented/feature/2026-12-29-client-leak-check-strict-mode.md
-*/
 func (s *Service) SetStrictMode(ctx context.Context, raw StrictMode, expected *uint64) error {
 	mode, err := ParseStrictMode(raw)
 	if err != nil {
