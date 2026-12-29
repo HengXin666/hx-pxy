@@ -41,6 +41,7 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("DELETE "+p+"/groups/{name}", s.handleClientDeleteGroup)
 	mux.HandleFunc("POST "+p+"/groups/{name}/delay", s.handleClientGroupDelay)
 	mux.HandleFunc("POST "+p+"/proxies/{name}/delay", s.handleClientProxyDelay)
+	mux.Handle("POST "+p+"/proxies/delay", s.endsOnShutdown(http.HandlerFunc(s.handleClientProxyDelays)))
 	mux.HandleFunc("GET "+p+"/connections", s.handleClientConnections)
 	mux.HandleFunc("DELETE "+p+"/connections", s.handleClientCloseConnections)
 	mux.HandleFunc("DELETE "+p+"/connections/{id}", s.handleClientCloseConnection)

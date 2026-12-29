@@ -47,6 +47,7 @@ type ClientService interface {
 	SelectGroup(context.Context, string, string, *uint64) (clientprofile.Group, error)
 	GroupDelay(context.Context, string, clientprofile.DelayRequest) (map[string]int, error)
 	ProxyDelay(context.Context, string, clientprofile.DelayRequest) (int, error)
+	ProxyDelays(context.Context, clientprofile.DelayBatchRequest, func(clientprofile.DelayBatchResult) error) error
 	Connections(context.Context) (clientprofile.ConnectionsSnapshot, error)
 	Traffic(context.Context) (clientprofile.Traffic, error)
 	CloseConnection(context.Context, string) error

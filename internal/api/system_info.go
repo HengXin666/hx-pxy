@@ -98,6 +98,8 @@ func (s *Server) capabilities() []string {
 		// a restart of this daemon adopts the running Mihomo and port forwards
 		// (#61, #100): the front end may restart it without breaking traffic
 		capabilities = append(capabilities, "handover")
+		// POST /client/proxies/delay tests a whole list in one stream
+		capabilities = append(capabilities, "client.delay-batch")
 		if s.forwards != nil {
 			capabilities = append(capabilities, "client.forwards")
 		}

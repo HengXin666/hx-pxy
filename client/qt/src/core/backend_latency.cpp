@@ -1,9 +1,14 @@
-// Whole-group latency tests that stream: each member is its own request (POST /proxies/{name}/delay, or
-// /real-delay for 真延迟), at most kLatencyConcurrency in flight across every group's run (a shared
-// LatencyBudget; 1 for 真延迟), and its tile updates the moment its answer lands.
+// Whole-group latency tests that stream, each tile updating the moment its answer lands. URL tests are one
+// POST /proxies/delay whose NDJSON lines are the answers, the daemon bounding the concurrency; a daemon without
+// client.delay-batch gets one request per member, at most kLatencyConcurrency in flight across every group's
+// run (a shared LatencyBudget). 真延迟 is one /real-delay per member, one at a time.
 // 优选 is the URL run followed by PUT /groups/{name}, unless the selection moved meanwhile.
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <memory>
 
 #include "api/api_client.h"
 #include "core/app_settings.h"
@@ -65,8 +70,10 @@ void Backend::startRun(const QString &group, RunKind kind) {
             },
             false);
     };
-    auto *run = new LatencyRun(group, members, real ? 1 : kLatencyConcurrency, request, this);
-    if (!real) {
+    const bool batch = !real && m_daemonInfo.capabilities.contains(QStringLiteral("client.delay-batch"));
+    auto *run = batch ? new LatencyRun(group, members, batchRequest(body.object()), this)
+                      : new LatencyRun(group, members, real ? 1 : kLatencyConcurrency, request, this);
+    if (!real && !batch) {
         if (!m_latencyBudget) m_latencyBudget = new LatencyBudget(kLatencyConcurrency, this);
         run->setBudget(m_latencyBudget);
     }
@@ -113,4 +120,59 @@ void Backend::startRun(const QString &group, RunKind kind) {
         }
     });
     run->start();
+}
+
+// One POST /proxies/delay for the whole run (CLIENT_API §3.3): a line per answer, then {"done":true} or
+// {"error":{...}}. The reply is the run's child, so a cancel (the run deleted) aborts it and the daemon stops.
+LatencyRun::BatchRequest Backend::batchRequest(QJsonObject body) {
+    return [this, body](const QStringList &nodes, LatencyRun *run, LatencyRun::Each each, LatencyRun::End end) mutable {
+        body.insert("names", QJsonArray::fromStringList(nodes));
+        QNetworkRequest req = m_api->request(QStringLiteral("/proxies/delay"));
+        req.setHeader(QNetworkRequest::ContentTypeHeader, QByteArrayLiteral("application/json"));
+        req.setRawHeader("Accept", "application/x-ndjson");
+        // no line for this long means the stream is stuck: every test ends within its own timeout
+        req.setTransferTimeout(body.value("timeoutMs").toInt(5000) + kBatchSilenceMs);
+        QNetworkReply *reply = m_api->network()->post(req, QJsonDocument(body).toJson(QJsonDocument::Compact));
+        reply->setParent(run);
+        auto buffer = std::make_shared<QByteArray>();
+        auto ended = std::make_shared<bool>(false);
+        const auto stop = [this, ended, end](const api::Reply &r) {
+            if (*ended) return;
+            *ended = true;
+            if (!r.ok()) check(r);
+            end(!r.ok());
+        };
+        connect(reply, &QNetworkReply::readyRead, run, [reply, buffer, each, stop] {
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status < 200 || status >= 300) return;  // an error body, read whole on finished
+            buffer->append(reply->readAll());
+            for (qsizetype nl = buffer->indexOf('\n'); nl >= 0; nl = buffer->indexOf('\n')) {
+                const QJsonObject line = QJsonDocument::fromJson(buffer->left(nl)).object();
+                buffer->remove(0, nl + 1);
+                if (line.contains("name")) {
+                    each(line.value("name").toString(), line.value("delay").toInt());
+                } else if (line.value("done").toBool()) {
+                    stop(api::Reply{200, {}, {}, {}});
+                } else if (line.value("error").isObject()) {
+                    const QJsonObject e = line.value("error").toObject();
+                    stop(api::Reply{503, e.value("code").toString(), e.value("message").toString(), {}});
+                }
+            }
+        });
+        connect(reply, &QNetworkReply::finished, run, [reply, stop] {
+            api::Reply r;
+            r.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            r.body = reply->readAll();
+            if (r.status != 0 && !r.ok()) {
+                api::Reply::parseError(r.body, &r.code, &r.message);
+                if (r.code.isEmpty()) r.code = QStringLiteral("http_%1").arg(r.status);
+            } else {
+                // ended without its last line: the stream was cut
+                r.status = 0;
+                r.code = QStringLiteral("network");
+                r.message = reply->error() != QNetworkReply::NoError ? reply->errorString() : QStringLiteral("测速流提前结束");
+            }
+            stop(r);
+        });
+    };
 }
