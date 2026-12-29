@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
 )
 
 // trafficReuse is how long one connections snapshot serves every caller;
@@ -167,17 +169,40 @@ func (s *Service) sample(ctx context.Context) (ConnectionsSnapshot, Traffic, err
 		rate.Down = perSecond(fresh.DownloadTotal-cache.snapshot.DownloadTotal, elapsed)
 	}
 	totals := make(map[string]connectionTotals, len(fresh.Items))
+	flows := make([]usage.Flow, len(fresh.Items))
 	for index := range fresh.Items {
 		item := &fresh.Items[index]
-		if before, seen := cache.previous[item.ID]; seen && elapsed > 0 {
+		before, seen := cache.previous[item.ID]
+		if seen && elapsed > 0 {
 			item.UpSpeed = perSecond(item.Upload-before.upload, elapsed)
 			item.DownSpeed = perSecond(item.Download-before.download, elapsed)
 		}
 		totals[item.ID] = connectionTotals{upload: item.Upload, download: item.Download}
+		flows[index] = usageFlow(item, before, seen, !cache.at.IsZero())
+	}
+	if s.usage != nil {
+		s.usage.Observe(now, flows, s.apps)
 	}
 	rate = splitTraffic(rate, fresh.Items)
 	cache.at, cache.snapshot, cache.rate, cache.previous = now, fresh, rate, totals
 	return copySnapshot(fresh), copyTraffic(rate), nil
+}
+
+// usageFlow is a connection as the usage ledger reads it. A connection that opened since the previous sample
+// brings all its bytes; on the first sample nothing is new.
+func usageFlow(item *Connection, before connectionTotals, seen, counted bool) usage.Flow {
+	flow := usage.Flow{
+		ID: item.ID, Process: item.Process, ProcessPath: item.ProcessPath, Inbound: item.Inbound,
+		InboundType: item.InboundType, InboundUser: item.InboundUser, Source: item.Source, Rule: item.Rule,
+		RulePayload: item.RulePayload, Host: item.Host, Chains: item.Chains, UpRate: item.UpSpeed, DownRate: item.DownSpeed,
+	}
+	switch {
+	case seen:
+		flow.UpDelta, flow.DownDelta = item.Upload-before.upload, item.Download-before.download
+	case counted:
+		flow.UpDelta, flow.DownDelta = item.Upload, item.Download
+	}
+	return flow
 }
 
 func copyTraffic(rate Traffic) Traffic {
