@@ -7,11 +7,8 @@ Decision-ID: checkup-chain
 ## Code
 
 - `internal/checkup/service.go`
-- `internal/checkup/verdict.go`
 - `internal/api/client_checkup.go`
 - `cmd/hx-pxyd/checkup.go`
-- `cmd/hx-pxyd/diagnose_checkup.go`
-- `client/qt/src/core/checkup.cpp`
 
 ## Problem
 
@@ -29,8 +26,11 @@ Issue #162。#53 的分阶段诊断只量一个网址, 默认数据面, 配置, 
   `host.go` 读 /proc/*/comm, `ip route get 1.1.1.1`, 系统解析 www.google.com
 - 判定: `verdict.go` 有序表 `chain`, 每项写明依赖; 依赖失败则 `skip` 并指向根因, 只有第一处断点是红的;
   各层判定在 `verdict_layers.go`, `verdict_network.go`, 纯函数, `verdict_test.go` 表驱动
-- 修复: `repair.go` 的 `Registry` 起始为空; 检查只写 `action`, 有登记的修复者才 `repairable`; `POST /checkup/repair`
-  跑修复后再查一遍。环境修复 (#163) 往 `Service.Repairs()` 登记
+- 修复: `repair.go` 的 `Registry`; 检查只写 `action`, 登记了才 `repairable`; `POST /checkup/repair` 跑修复后再查一遍。
+  `cmd/hx-pxyd/checkup.go` 登记 `apply_config` (重新激活当前 profile) 与 `refresh_sources` (只刷新上次失败的远程 profile
+  和启用的服务端订阅); 挂了 `/envfix` 时 `Offer` 客户端动作 `open_envfix`, 守护进程对它回 400 `client_action`
+- 系统层的红灯 (系统代理读回不对, 别的 Mihomo, 直连不通时可能的 ip rule 残留) 的动作是 `open_envfix`: Qt 的
+  `Checkup::repair` 不发请求, 发 `envFixRequested`, `CheckupDialog` 在上面打开修复环境的预览
 - 脱敏: `redact.go` 对所有输出文字: URL 只留 scheme 与主机, `token=` 等值与长十六进制串打码, 家目录换 `~`
 - 接口: `internal/api/client_checkup.go` (`WithCheckup`, 409 `checkup_busy`, 404 `unknown_action`); 接线
   `cmd/hx-pxyd/checkup.go`, 只在有客户端层时挂
@@ -46,4 +46,22 @@ Issue #162。#53 的分阶段诊断只量一个网址, 默认数据面, 配置, 
 - 依赖链让一个原因只亮一盏红灯: Mihomo 不在时配置, 直连, 出口都标「先修好「数据面 Mihomo」」
 - 订阅失败本身是 `warn` (用的还是上次成功的快照); 有监听器被扣下才是 `fail`, 那时走它们的程序确实连不上
 - 别的 TUN 在且数据面已让路共存 (`coexist`) 时冲突与路由都算通过, 不再要求公网走 hx-pxy-tun
-- 本版不登记任何修复者: 修复动作要改桌面与系统状态, 归 #163 带预览与撤销去做, 这里只留挂钩
+- 体检自己只做不碰系统的修复 (应用配置, 刷新订阅); 改桌面与系统状态的一律经修复环境的预览, 由人勾选, 带备份可撤销 (#163)
+- Clash Verge 的发现没有动作 (删掉了 `stop_verge`): 与 Verge 并存时 hx-pxy 只报告; `reapply_system_proxy` 也删掉, 改由预览清理
+
+## Alternatives considered
+
+- **什么都不做, 继续用 #53 的单网址诊断加日志。** 最强理由: 不加代码。否决: 故障在订阅, 冲突, 系统代理这几层时单网址诊断看不出, #162 就是为此开的
+- **复用 #53 的分阶段诊断, 往里加层。** 最强理由: 已有接口与对话框。否决: 它按一个请求的阶段计时, 体检按层取事实再判定, 两者数据形状不同; 只复用了它的出口测速与解释路由
+- **体检直接修系统层 (重写系统代理, 删 ip rule, 结束进程)。** 最强理由: 一步到位。否决: 改系统状态要预览, 备份与撤销, 且不能碰 Clash Verge; 交给修复环境 (#163), 体检只打开它的预览
+
+## Consequences
+
+- 系统层红灯的修复要守护进程挂了 `/envfix` (Linux); 别的平台这些检查没有按钮, 只给文字建议
+- ip rule 残留在体检里没有单独的事实, 只在直连不通时提示打开修复环境; 由修复环境的检测器负责
+- 新的修复动作要先在 `report.go` 定 id, 再在 `cmd/hx-pxyd/checkup.go` 登记或 `Offer`
+
+## Testing
+
+`go test ./internal/checkup ./internal/api -run Checkup ./cmd/hx-pxyd -run 'Checkup|Diagnose'`: 判定表, 时限, 修复登记与客户端动作;
+Qt `ctest -R 'checkup|env_fix'`: 失败链显示修复按钮, `open_envfix` 不发请求而打开修复环境预览

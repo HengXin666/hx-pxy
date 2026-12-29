@@ -37,6 +37,8 @@ type clientProfile struct {
 	forwards *portforward.Service
 	// envRepair is what /client/envfix needs (envfix.go).
 	envRepair envRepairWiring
+	// envRepairServed: apiOptions registered /client/envfix, so the checkup offers open_envfix.
+	envRepairServed bool
 }
 
 /*
@@ -198,6 +200,7 @@ func (c *clientProfile) apiOptions(logs *proxylog.Service, manager *mihomo.Manag
 	options := []api.Option{api.WithClient(c.service, c.token), api.WithClientLogs(logs), api.WithForwards(c.forwards, c.service)}
 	if repair := c.envRepairOption(manager, logger); repair != nil {
 		options = append(options, repair)
+		c.envRepairServed = true
 	}
 	return options
 }

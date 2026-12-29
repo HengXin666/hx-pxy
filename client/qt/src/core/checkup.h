@@ -19,7 +19,7 @@ class Checkup : public QObject {
     Q_PROPERTY(bool running READ running NOTIFY changed)
     Q_PROPERTY(bool done READ done NOTIFY changed)
     Q_PROPERTY(QString repairing READ repairing NOTIFY changed)  // the action being repaired, or ""
-    // [{id, title, status, detail, cause, fix, action, repairable}] in chain order
+    // [{id, title, status, detail, cause, fix, action, repairable, opensEnvFix}] in chain order
     Q_PROPERTY(QVariantList checks READ checks NOTIFY changed)
     Q_PROPERTY(QString verdict READ verdict NOTIFY changed)  // ok | warn | fail
     Q_PROPERTY(QString verdictLabel READ verdictLabel NOTIFY changed)
@@ -42,6 +42,7 @@ public:
     ~Checkup() override;
 
     Q_INVOKABLE void start();
+    // open_envfix is the client's own action: it asks for the 修复环境 preview (envFixRequested) and sends nothing
     Q_INVOKABLE void repair(const QString &action);
     Q_INVOKABLE void cancel();
     // the report as plain text for 导出报告; the daemon already redacted it, the home path is masked again
@@ -61,11 +62,14 @@ public:
     static QString labelForVerdict(const QString &verdict);
     static QString labelForStatus(const QString &status);
     static QString formatReport(const Report &r, const QString &homePath);
+    static bool opensEnvFix(const QString &action) { return action == QLatin1String("open_envfix"); }
     // Shows a parsed answer; public for tests.
     void apply(const Report &r);
 
 signals:
     void changed();
+    // a system-level red link: the system is changed only from the 修复环境 preview, after the person ticks it
+    void envFixRequested();
 
 private:
     void send(const QString &path, const QByteArray &body);

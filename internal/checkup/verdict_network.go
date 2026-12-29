@@ -16,7 +16,7 @@ func evalSystemProxy(facts Facts) Check {
 	case !proxy.Applied:
 		return fail(fmt.Sprintf("桌面 (%s) 读回的代理不是 127.0.0.1:%d", proxy.Desktop, facts.Client.Value.MixedPort),
 			"系统代理开着, 但桌面没在用 hx-pxy 的端口, 浏览器不走代理",
-			"重新应用系统代理; 若被别的程序改回, 先关掉那个程序", ActionReapplySystemProxy)
+			"打开修复环境清掉指向旧端口的代理设置, 再重新打开系统代理; 若被别的程序改回, 先关掉那个程序", ActionOpenEnvFix)
 	}
 	return pass(fmt.Sprintf("桌面 (%s) 指向 127.0.0.1:%d", proxy.Desktop, facts.Client.Value.MixedPort))
 }
@@ -90,7 +90,7 @@ func evalDirect(facts Facts) Check {
 	}
 	if facts.Direct.Value <= 0 {
 		return fail("DIRECT 测 generate_204 无应答", "本机直连上不了网, 问题在本机网络或上游, 不在代理",
-			"检查网线 / Wi-Fi / 路由器; 直连恢复后再看代理", "")
+			"先打开修复环境看有没有代理残留 (指向空表的 ip rule); 没有就检查网线 / Wi-Fi / 路由器", ActionOpenEnvFix)
 	}
 	return pass(fmt.Sprintf("DIRECT %d ms", facts.Direct.Value))
 }

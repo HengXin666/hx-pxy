@@ -12,11 +12,6 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/subscription"
 )
 
-/*
-一键诊断: 逐层查链路, 红灯给原因与修复建议
-.agents/notes/implemented/feature/2026-12-29-checkup-chain.md
-*/
-
 // ErrBusy is a second checkup while one runs.
 var ErrBusy = errors.New("checkup_busy")
 
@@ -75,6 +70,10 @@ type Service struct {
 	budget  time.Duration
 }
 
+/*
+一键诊断: 逐层查链路, 红灯给原因与修复建议
+.agents/notes/implemented/feature/2026-12-29-checkup-chain.md
+*/
 func NewService(sources Sources) *Service {
 	if sources.Host == nil {
 		sources.Host = SystemHost{ProcRoot: "/proc"}

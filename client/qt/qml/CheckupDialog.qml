@@ -1,7 +1,7 @@
 // 一键诊断: hx-pxyd checks the whole chain at once (POST /checkup): daemon, Mihomo, config, subscriptions, conflicts,
 // system proxy, TUN, DNS, direct, the exit the rules pick, the remote tunnel. Only the first broken link is red; what
-// stands on it reads 跳过. Each red or amber link says why and what to do, 修复 when the daemon offers a repair, and
-// 导出报告 copies the redacted text. docs/CLIENT.md 排查, CLIENT_API §3.10.
+// stands on it reads 跳过. Each red or amber link says why and what to do, 修复 when the daemon offers a repair
+// (打开修复环境 for the system-level ones, over this dialog), and 导出报告 copies the redacted text. docs/CLIENT.md 排查, CLIENT_API §3.10.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -9,6 +9,13 @@ import HxUi
 Dialog {
     id: dlg
     readonly property var ck: backend.checkup
+
+    // a system-level red link opens the 修复环境 preview instead of changing anything here
+    Connections {
+        target: dlg.ck
+        function onEnvFixRequested() { envFixDialog.openPreview(); }
+    }
+    EnvFixDialog { id: envFixDialog }
 
     function openAndRun() {
         open();
@@ -78,8 +85,8 @@ Dialog {
                     Button {
                         visible: link.modelData.repairable
                         kind: "secondary"
-                        iconName: "zap"
-                        text: dlg.ck.repairing === link.modelData.action ? "修复中…" : "修复"
+                        iconName: link.modelData.opensEnvFix ? "shield" : "zap"
+                        text: link.modelData.opensEnvFix ? "打开修复环境" : dlg.ck.repairing === link.modelData.action ? "修复中…" : "修复"
                         enabled: !dlg.ck.running
                         onClicked: dlg.ck.repair(link.modelData.action)
                     }

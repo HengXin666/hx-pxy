@@ -22,7 +22,11 @@ func (s *stubCheckup) Run(context.Context) (checkup.Report, error) {
 }
 
 func (s *stubCheckup) Repair(_ context.Context, action string) (checkup.RepairResult, error) {
-	if action != checkup.ActionApplyConfig {
+	switch action {
+	case checkup.ActionOpenEnvFix:
+		return checkup.RepairResult{}, checkup.ErrClientAction
+	case checkup.ActionApplyConfig:
+	default:
 		return checkup.RepairResult{}, checkup.ErrUnknownAction
 	}
 	s.actions = append(s.actions, action)
@@ -68,6 +72,10 @@ func TestClientCheckupRepair(t *testing.T) {
 	got = clientRequest(t, handler, http.MethodPost, "/api/v1/client/checkup/repair", `{"action":"stop_verge"}`, headers)
 	if got.Code != http.StatusNotFound || clientErrorCode(t, got) != "unknown_action" {
 		t.Fatalf("unknown action: %d %s", got.Code, got.Body.String())
+	}
+	got = clientRequest(t, handler, http.MethodPost, "/api/v1/client/checkup/repair", `{"action":"open_envfix"}`, headers)
+	if got.Code != http.StatusBadRequest || clientErrorCode(t, got) != "client_action" {
+		t.Fatalf("client action: %d %s", got.Code, got.Body.String())
 	}
 }
 

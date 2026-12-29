@@ -51,6 +51,7 @@ add_library(hxpxy_core STATIC
     src/core/checkup.cpp src/core/checkup.h
     src/core/leak_check.cpp src/core/leak_check.h
     src/core/ip_audit.cpp src/core/ip_audit.h
+    src/core/env_fix.cpp src/core/env_fix.h
     src/core/agent_access.cpp src/core/agent_access.h
     src/core/site_items.cpp src/core/site_items.h
     src/core/site_probe.cpp src/core/site_probe.h
@@ -160,4 +161,9 @@ if(HXPXY_TESTS)
     target_link_libraries(test_leak_check PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME leak_check COMMAND test_leak_check)
     set_tests_properties(leak_check PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # 修复环境 (#163), apart from the list above so parallel branches adding tests do not collide on one line
+    add_executable(test_env_fix tests/test_env_fix.cpp)
+    target_link_libraries(test_env_fix PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME env_fix COMMAND test_env_fix)
+    set_tests_properties(env_fix PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

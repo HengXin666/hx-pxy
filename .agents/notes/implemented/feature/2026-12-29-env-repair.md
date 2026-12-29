@@ -25,6 +25,7 @@ Decision-ID: env-repair
 - `internal/envrepair/system_linux.go`, `netlink_linux.go`, `proc_linux.go` 真实适配器
 - `internal/sysproxy/local.go` 桌面代理键的读写与本机端口判断
 - `internal/api/client_envfix.go` `/client/envfix`; `cmd/hx-pxyd/envfix.go` 接线与 `hx-pxyd envfix`
+- `client/qt/src/core/env_fix.cpp` 设置 · 网络「修复环境」: 预览, 只勾可执行项, 只发勾选的 id, 结果, 备份与撤销; 界面 `client/qt/qml/EnvFixDialog.qml`
 - `docs/CLIENT.md` §17, `docs/CLIENT_API.md` §3.9
 
 ## Decision
@@ -36,6 +37,7 @@ Decision-ID: env-repair
 - ip rule 按 dump 出来的原始 rtnetlink 负载删除, 撤销时原样 RTM_NEWRULE 加回, 不用自己重建规则字段
 - 每项改动前把原值 (文件内容, 桌面代理键, 规则负载) 写进备份清单并 fsync, 中途崩溃也能撤销; 改动失败从清单里去掉
 - 结束进程按 pid 加 start_time 认, 防 pid 复用; 不能撤销, 预览里标 `undoable: false`
+- Qt 界面不自己判断能不能执行: 开关只给 `privilege` 为 user / net_admin 的项, root 与 report 灰显并给可复制的手动命令; 默认只勾可撤销的可执行项, 结束进程要自己勾
 
 ## Alternatives considered
 
@@ -48,9 +50,9 @@ Decision-ID: env-repair
 ## Consequences
 
 - netlink 收发在 `internal/envrepair` 与 `internal/dataplane/mihomo` 各有一份, 以后抽公共包时一起迁
-- nft 残表与无主 TUN 设备暂不检测 (读 nft 要 root), 留后续; Qt 设置页按钮另开 PR
+- nft 残表与无主 TUN 设备暂不检测 (读 nft 要 root), 留后续
 - 备份留在数据目录 `envfix/`, 不自动清理
 
 ## Testing
 
-`go test ./internal/envrepair ./internal/sysproxy ./internal/api -run EnvRepair ./cmd/hx-pxyd -run EnvFix`: 假系统适配器与临时 /proc, 不碰真实系统代理, ip rule 和文件
+`go test ./internal/envrepair ./internal/sysproxy ./internal/api -run EnvRepair ./cmd/hx-pxyd -run EnvFix`: 假系统适配器与临时 /proc, 不碰真实系统代理, ip rule 和文件。Qt: `ctest -R env_fix` (QTcpServer 假守护进程)

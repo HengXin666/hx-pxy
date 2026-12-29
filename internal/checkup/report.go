@@ -26,12 +26,15 @@ const (
 )
 
 // Repair action ids a failing check may name. A check is Repairable only
-// when a registered repairer offers its action (repair.go).
+// when the registry offers its action (repair.go). Nothing that belongs to
+// Clash Verge has an action: hx-pxy only reports it (#163).
 const (
-	ActionStopVerge          = "stop_verge"
-	ActionReapplySystemProxy = "reapply_system_proxy"
-	ActionApplyConfig        = "apply_config"
-	ActionRefreshSources     = "refresh_sources"
+	ActionApplyConfig    = "apply_config"
+	ActionRefreshSources = "refresh_sources"
+	// ActionOpenEnvFix is run by the client, not the daemon: it opens the
+	// environment repair preview (§3.9), where the person picks what to
+	// change, instead of the checkup changing the system itself.
+	ActionOpenEnvFix = "open_envfix"
 )
 
 // Check is one link of the chain. Cause and Fix are plain words for the

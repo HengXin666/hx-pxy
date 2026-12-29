@@ -240,6 +240,7 @@ Page {
                 onClicked: daemon.enableTun()
             }
         }
+        EnvFixRow {}
     }
 
     SectionTitle { text: "外观"; iconName: "palette" }
