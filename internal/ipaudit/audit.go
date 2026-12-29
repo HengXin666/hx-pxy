@@ -43,12 +43,14 @@ type Auditor struct {
 	Limits   *Limiter
 	Now      func() time.Time
 	Parallel int
+	// TraceURL answers the exit IP; tests point it at a local server
+	TraceURL string
 }
 
 // NewAuditor is the default source set with a cache of 4096 exits.
 func NewAuditor() *Auditor {
 	return &Auditor{Sources: DefaultSources(), Cache: NewCache(DefaultTTL, 4096), Limits: NewLimiter(time.Now),
-		Now: time.Now, Parallel: DefaultParallel}
+		Now: time.Now, Parallel: DefaultParallel, TraceURL: traceURL}
 }
 
 // Options picks how one audit runs.
@@ -67,7 +69,7 @@ type Options struct {
 func (a *Auditor) Audit(ctx context.Context, fetch Fetcher, options Options) Report {
 	bounded := boundedFetcher{fetch}
 	report := Report{Findings: []Finding{}, Tags: []Tag{}, AI: map[Service]AIAccess{}}
-	ip, _, err := trace(ctx, bounded, traceURL)
+	ip, _, err := trace(ctx, bounded, firstNonEmpty(a.TraceURL, traceURL))
 	if err != nil {
 		report.Skipped = []SourceError{{Source: traceSource, Reason: SkipFailed, Detail: errorText(err), At: a.Now().UTC()}}
 		report.Type = TypeVerdict{Type: TypeUnknown, Origin: OriginUnknown, Reasons: []Reason{{Text: "没有拿到出口 IP"}}}

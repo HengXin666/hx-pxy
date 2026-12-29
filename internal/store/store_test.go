@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestOpenMigratesAndPersistsMetadata(t *testing.T) {
@@ -336,5 +337,35 @@ func TestOnlineBackupRefusesExistingDestination(t *testing.T) {
 	}
 	if string(content) != "do not overwrite" {
 		t.Errorf("existing destination was modified: %q", content)
+	}
+}
+
+func TestClientIPAuditRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	database, err := Open(ctx, filepath.Join(t.TempDir(), "hx-pxy.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	at := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	record := ClientIPAuditRecord{Node: "HK 01", ExitIP: "203.0.113.10", Type: "datacenter", Grade: "B", Score: 85,
+		Tags: []string{"datacenter", "grade-b"}, Report: `{"ip":"203.0.113.10"}`, CheckedAt: at}
+	if err := database.PutClientIPAudit(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	record.Grade, record.Score = "C", 75
+	if err := database.PutClientIPAudit(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	list, err := database.ListClientIPAudits(ctx)
+	if err != nil || len(list) != 1 || list[0].Grade != "C" || list[0].Report != "" || len(list[0].Tags) != 2 || !list[0].CheckedAt.Equal(at) {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	full, err := database.GetClientIPAudit(ctx, "HK 01")
+	if err != nil || full.Report != record.Report {
+		t.Fatalf("get = %+v, %v", full, err)
+	}
+	if _, err := database.GetClientIPAudit(ctx, "missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing = %v", err)
 	}
 }

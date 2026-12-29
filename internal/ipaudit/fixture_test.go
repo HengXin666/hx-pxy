@@ -76,11 +76,11 @@ const (
 func cleanGuest(ip string) map[string]Response {
 	reversed := map[string]string{"203.0.113.10": "10.113.0.203", "192.0.2.20": "20.2.0.192"}[ip]
 	return map[string]Response{
-		"https://www.google.com/search?q=weather&hl=en": {Status: 200, Body: []byte(guestOK)},
-		"https://www.reddit.com/r/popular/":             {Status: 200, Body: []byte(guestOK)},
-		"https://www.instagram.com/instagram/":          {Status: 200, Body: []byte(guestOK)},
-		"https://www.threads.com/@instagram":            {Status: 200, Body: []byte(guestOK)},
-		"https://api.greynoise.io/v3/community/" + ip:   {Status: 404, Body: []byte(`{"message":"IP not observed scanning the internet."}`)},
+		"https://www.google.com/search?q=weather&hl=en":                                       {Status: 200, Body: []byte(guestOK)},
+		"https://www.reddit.com/r/popular/":                                                   {Status: 200, Body: []byte(guestOK)},
+		"https://www.instagram.com/instagram/":                                                {Status: 200, Body: []byte(guestOK)},
+		"https://www.threads.com/@instagram":                                                  {Status: 200, Body: []byte(guestOK)},
+		"https://api.greynoise.io/v3/community/" + ip:                                         {Status: 404, Body: []byte(`{"message":"IP not observed scanning the internet."}`)},
 		"https://cloudflare-dns.com/dns-query?type=A&name=" + reversed + ".bl.spamcop.net":    jsonAnswer(notListed),
 		"https://cloudflare-dns.com/dns-query?type=A&name=" + reversed + ".dnsbl.dronebl.org": jsonAnswer(notListed),
 	}
