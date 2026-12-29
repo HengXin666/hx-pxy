@@ -146,6 +146,10 @@ public:
     Q_INVOKABLE void setSystemProxy(bool on);
     // PUT /close-on-switch: whether switching a group's member closes the connections through it
     Q_INVOKABLE void setCloseOnSwitch(bool on);
+    // role: service | desktop (CLIENT.md §18); a switch to the desktop proxy with something to take over asks
+    // first: requestRole emits roleConfirmRequested, the dialog's yes calls setRole(..., true)
+    Q_INVOKABLE void setRole(const QString &role, bool confirm);
+    Q_INVOKABLE void requestRole(const QString &role);
     Q_INVOKABLE void selectNode(const QString &group, const QString &node);
     Q_INVOKABLE void testNode(const QString &node);
     // --- streaming group tests (backend_latency.cpp): every member's result shows as it arrives ---
@@ -203,6 +207,7 @@ signals:
     void importFinished(const QVariantMap &summary, const QString &error);
     // references: [{kind, name}], total may exceed the list
     void groupDeleteRefused(const QString &group, const QVariantList &references, int total);
+    void roleConfirmRequested();
 
 private:
     void applyConnectionSettings();

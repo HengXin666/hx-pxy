@@ -21,6 +21,7 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("PUT "+p+"/tun-bypass", s.handleClientTUNBypass)
 	mux.HandleFunc("PUT "+p+"/system-proxy", s.handleClientSystemProxy)
 	mux.HandleFunc("PUT "+p+"/close-on-switch", s.handleClientCloseOnSwitch)
+	mux.HandleFunc("PUT "+p+"/role", s.handleClientRole)
 	mux.HandleFunc("POST "+p+"/diagnose", s.handleClientDiagnose)
 	mux.HandleFunc("POST "+p+"/leak-check", s.handleClientLeakCheck)
 	mux.HandleFunc("PUT "+p+"/strict-mode", s.handleClientStrictMode)
@@ -120,6 +121,23 @@ func (s *Server) handleClientSystemProxy(writer http.ResponseWriter, request *ht
 		return
 	}
 	if err := s.client.SetSystemProxy(request.Context(), body.Enabled, expected); err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	s.writeStatus(writer, request)
+}
+
+// handleClientRole is PUT /role {role, confirm} (CLIENT_API §3.1).
+func (s *Server) handleClientRole(writer http.ResponseWriter, request *http.Request) {
+	var body struct {
+		Role    clientprofile.Role `json:"role"`
+		Confirm bool               `json:"confirm"`
+	}
+	expected, ok := s.clientRevision(writer, request)
+	if !ok || !s.decodeClientBody(writer, request, &body) {
+		return
+	}
+	if err := s.client.SetRole(request.Context(), body.Role, body.Confirm, expected); err != nil {
 		s.writeClientError(writer, request, err)
 		return
 	}

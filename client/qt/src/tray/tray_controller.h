@@ -46,6 +46,7 @@ private:
     QAction *m_modeRule = nullptr, *m_modeGlobal = nullptr, *m_modeDirect = nullptr;
     QAction *m_sysProxy = nullptr, *m_tun = nullptr, *m_groupsAnchor = nullptr, *m_copyCmd = nullptr;
     QAction *m_tunSetup = nullptr;
+    QAction *m_role = nullptr;  // 角色: switches service <-> desktop proxy (CLIENT.md §18)
     bool m_daemonManaged = false;
     QList<QPointer<QMenu>> m_groupMenus;
     QString m_groupsSignature;

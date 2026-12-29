@@ -18,6 +18,20 @@ func (s *server) diagnoseRoutes(m *http.ServeMux) {
 		s.keepOnSwitch = !on
 		return s.status(), true
 	}))
+	m.HandleFunc("PUT "+prefix+"/role", s.write(func(w http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
+		role, _ := b["role"].(string)
+		confirm, _ := b["confirm"].(bool)
+		switch {
+		case role != "service" && role != "desktop":
+			writeErr(w, 400, "invalid_request", "role must be service or desktop")
+			return nil, false
+		case role == "desktop" && s.service && !confirm:
+			writeErr(w, 409, "confirmation_required", "send confirm: true")
+			return nil, false
+		}
+		s.service = role == "service"
+		return s.status(), true
+	}))
 	m.HandleFunc("POST "+prefix+"/diagnose", s.write(func(w http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
 		if !s.diag.TryLock() {
 			writeErr(w, 409, "diagnose_busy", "another diagnosis is running")

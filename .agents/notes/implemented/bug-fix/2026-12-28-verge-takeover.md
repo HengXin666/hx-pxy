@@ -30,8 +30,16 @@ hx-pxy 里没有任何代码发它, 也没有接管路径.
      Clash Verge 的项 (包括 `*.disabled-*` 这类改名的), 在 `[Desktop Entry]` 写 `Hidden=true`
      (XDG autostart 规范, systemd-xdg-autostart-generator 和 Plasma 都认). 已是 true 不写; 原子替换, 保留权限.
   4. 清掉检测缓存, 照常 Apply 自己的 TUN 和端口.
-- 每做成一件事记一条 WARN; 失败的步骤各记一条 WARN. `HX_PXY_VERGE_TAKEOVER=0|off|false|no` 关掉接管, 回到只告警.
+- 每做成一件事记一条 WARN; 失败的步骤各记一条 WARN. `HX_PXY_VERGE_TAKEOVER=0|off|false|no` 关掉接管, 回到只告警 (2026-12-29 起只在桌面代理角色有意义).
 - 逻辑全在新文件里, `verge_detect.go` 只多一个 `Takeover` 字段和一行调用, 不动 `service*.go` / `dataplane.go`.
+
+## Update 2026-12-29 (#171)
+
+- 接管只在桌面代理角色且是用户切过来的时候跑 (`Role=desktop`, `RoleReason=user`), 见 `2026-12-29-service-role.md`; 服务角色和默认得来的桌面代理都不碰 Verge。
+- GUI 单独先停, SIGTERM 后等 15 秒: Linux 上 Verge 收到 SIGTERM 走退出流程 (clash-verge-signal), 用自己的所有者会话让服务停内核并还原它的系统代理;
+  3 秒就 SIGKILL 会打断它, 内核按 desired state 继续开着 TUN。之后才停剩下的侧车内核 (3 秒)。
+- 只有还有 `verge-mihomo` 活着 (任何 UID) 才发 `DELETE /clash/stop`。clash-verge-service 2.7+ 回 401/403/422 记为 `CoreNeedsOwner`,
+  打一条 WARN 让用户从 Verge 托盘退出或关它的服务模式, 不再当作失败重试。
 
 ## Alternatives considered
 

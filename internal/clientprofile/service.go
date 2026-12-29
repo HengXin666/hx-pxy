@@ -74,16 +74,21 @@ type Service struct {
 	// stopOnExitMarker: Shutdown restores the desktop proxy only when this
 	// file exists (service_runtime.go); empty restores on every exit.
 	stopOnExitMarker string
+	// portFree reports whether a loopback port is free (role_ports.go);
+	// nil tries to listen on it.
+	portFree func(int) bool
 
 	mu       sync.Mutex
 	probeMu  sync.Mutex // one latency or speed test through the probe at a time (probe.go)
 	diagMu   sync.Mutex // one diagnosis at a time (diagnose.go)
 	leakMu   sync.Mutex // one leak check at a time (leak_check.go)
 	revision atomic.Uint64
-	events   *broadcaster
-	traffic  trafficCache
-	usage    *usage.Ledger
-	apps     usage.Apps
+	// serviceRole mirrors Settings.Role == RoleService (role.go).
+	serviceRole atomic.Bool
+	events      *broadcaster
+	traffic     trafficCache
+	usage       *usage.Ledger
+	apps        usage.Apps
 	// delaySlots is shared by every ProxyDelays batch (delay_batch.go)
 	delaySlots chan struct{}
 	// ipAudit is nil without WithIPAuditStore (ip_audit.go)
@@ -214,6 +219,10 @@ type Status struct {
 	// StrictMode is the stored strict mode (strict_mode.go); it is in
 	// effect only while hx-pxy's own TUN is active.
 	StrictMode StrictMode `json:"strictMode"`
+	// Role is service or desktop proxy (role.go). In the service role
+	// tun.enabled and systemProxy.enabled read false and tun.reason is
+	// service_role; the stored switches come back with the desktop role.
+	Role RoleStatus `json:"role"`
 }
 
 type TUNStatus struct {
@@ -267,6 +276,10 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
+	stored := settings
+	if !settings.desktop() {
+		settings.TUN, settings.SystemProxy = false, false
+	}
 	status := Status{
 		Revision:    s.revision.Load(),
 		Mode:        settings.Mode,
@@ -303,6 +316,10 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	status.TUN.Active, status.TUN.ActiveReason = tunActive(settings.TUN, s.dataplane != nil, status.Dataplane)
 	status.ForeignProxy = s.detectForeignProxy(ctx, status.ForeignTUN)
+	status.Role = roleStatus(stored, status.ForeignProxy)
+	if status.Role.Current == RoleService {
+		status.TUN.Available, status.TUN.Reason = false, TUNReasonServiceRole
+	}
 	return status, nil
 }
 

@@ -53,6 +53,11 @@ func (m *Manager) mihomoCanCreateTUN() bool {
 	return m.available && binaryHasCapability(m.binary, capNetAdmin)
 }
 
+// ForeignTUNs lists the TUN devices up now that take over the default route
+// and are not hx-pxy's own: what makes outbound pinned to the egress
+// interface fail (another program's fake-ip answers route back through it).
+func ForeignTUNs() []string { return liveForeignTUNs() }
+
 // liveForeignTUNs lists the TUN devices up on this host now that take over
 // the default route; a TUN that only routes some networks (tailscale0)
 // coexists with ours and is not listed.

@@ -25,7 +25,13 @@ const VergeServiceSocket = "/run/clash-verge-service/service.sock"
 const VergeTakeoverEnv = "HX_PXY_VERGE_TAKEOVER"
 
 const (
-	vergeStopTimeout    = 3 * time.Second
+	vergeStopTimeout = 3 * time.Second
+	// vergeGUIExitWait is how long the GUI gets after SIGTERM: on Linux it
+	// runs its quit flow then (clash-verge-signal), resets its system proxy
+	// and stops its core through clash-verge-service with its own owner
+	// session, which hx-pxy does not have. A SIGKILL before that leaves the
+	// core running with its TUN.
+	vergeGUIExitWait    = 15 * time.Second
 	vergeExitWait       = 3 * time.Second
 	vergeExitPoll       = 100 * time.Millisecond
 	maxAutostartBytes   = 64 << 10
@@ -36,7 +42,12 @@ const (
 // vergeUserProcessNames are the Verge processes that run as the desktop
 // user: the GUI, which restarts the core, and its sidecar core. The root
 // service is asked over its socket instead.
-var vergeUserProcessNames = []string{"clash-verge", "verge-mihomo", "verge-mihomo-alpha"}
+var vergeUserProcessNames = append(append([]string{}, vergeGUINames...), vergeCoreNames...)
+
+var (
+	vergeGUINames  = []string{"clash-verge"}
+	vergeCoreNames = []string{"verge-mihomo", "verge-mihomo-alpha"}
+)
 
 // VergeTakeover stops what is left of Clash Verge so it cannot open its TUN
 // next to hx-pxy's. Every field is replaceable for tests.
@@ -51,8 +62,11 @@ type VergeTakeover struct {
 	// AutostartDir is $XDG_CONFIG_HOME/autostart; empty skips that step.
 	AutostartDir string
 	StopTimeout  time.Duration
-	ExitWait     time.Duration
-	ExitPoll     time.Duration
+	// GUIExitWait is how long the GUI gets to quit after SIGTERM; ExitWait
+	// is the same for a sidecar core left behind.
+	GUIExitWait time.Duration
+	ExitWait    time.Duration
+	ExitPoll    time.Duration
 }
 
 // VergeTakeoverResult is what one takeover did.
@@ -62,6 +76,10 @@ type VergeTakeoverResult struct {
 	Killed  []int
 	// CoreStopped: clash-verge-service answered DELETE /clash/stop with 2xx.
 	CoreStopped bool
+	// CoreNeedsOwner: a Verge core still ran after the GUI quit, and the
+	// service refused to stop it without its owner session (401, 403, 422
+	// from clash-verge-service 2.7+). Only Verge itself can stop it then.
+	CoreNeedsOwner bool
 	// Hidden are the autostart entries this run set Hidden=true in.
 	Hidden []string
 	Errors []error
@@ -77,7 +95,7 @@ func NewVergeTakeover() *VergeTakeover {
 	return &VergeTakeover{
 		ProcRoot: "/proc", UID: os.Getuid(), SelfPID: os.Getpid(), Signal: syscall.Kill,
 		ServiceSocket: VergeServiceSocket, AutostartDir: defaultAutostartDir(),
-		StopTimeout: vergeStopTimeout, ExitWait: vergeExitWait, ExitPoll: vergeExitPoll,
+		StopTimeout: vergeStopTimeout, GUIExitWait: vergeGUIExitWait, ExitWait: vergeExitWait, ExitPoll: vergeExitPoll,
 	}
 }
 
@@ -97,13 +115,22 @@ func defaultAutostartDir() string {
 */
 func (t *VergeTakeover) Run(ctx context.Context) VergeTakeoverResult {
 	var result VergeTakeoverResult
-	// The GUI first: while it runs it starts the core again.
-	result.Stopped, result.Killed = t.stopUserProcesses(ctx)
-	if t.ServiceSocket != "" {
-		if err := t.stopServiceCore(ctx); err != nil {
-			result.Errors = append(result.Errors, err)
-		} else {
+	// The GUI first, alone: while it runs it starts the core again, and its
+	// quit flow stops the core through the service, which needs the core
+	// still there to stop.
+	result.Stopped, result.Killed = t.stopUserProcesses(ctx, vergeGUINames, t.GUIExitWait)
+	stopped, killed := t.stopUserProcesses(ctx, vergeCoreNames, t.ExitWait)
+	result.Stopped, result.Killed = append(result.Stopped, stopped...), append(result.Killed, killed...)
+	if t.ServiceSocket != "" && t.coreRunning() {
+		err := t.stopServiceCore(ctx)
+		var refused *serviceRefusal
+		switch {
+		case err == nil:
 			result.CoreStopped = true
+		case errors.As(err, &refused) && refused.needsOwner():
+			result.CoreNeedsOwner = true
+		default:
+			result.Errors = append(result.Errors, err)
 		}
 	}
 	if t.AutostartDir != "" {
@@ -114,8 +141,48 @@ func (t *VergeTakeover) Run(ctx context.Context) VergeTakeoverResult {
 	return result
 }
 
-// userProcesses lists this UID's GUI and sidecar core, never SelfPID.
-func (t *VergeTakeover) userProcesses() []ForeignProcess {
+// coreRunning reports a Verge core of any user, the service's root one
+// included, still alive.
+func (t *VergeTakeover) coreRunning() bool {
+	entries, err := os.ReadDir(t.ProcRoot)
+	if t.ProcRoot == "" || err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil || pid <= 0 {
+			continue
+		}
+		comm, err := readComm(filepath.Join(t.ProcRoot, entry.Name(), "comm"))
+		if err != nil || !matchesComm(comm, vergeCoreNames) {
+			continue
+		}
+		if _, alive := t.processState(pid); alive {
+			return true
+		}
+	}
+	return false
+}
+
+// serviceRefusal is a non-2xx answer of clash-verge-service.
+type serviceRefusal struct{ status int }
+
+func (e *serviceRefusal) Error() string {
+	return fmt.Sprintf("clash-verge-service DELETE /clash/stop: %d %s", e.status, http.StatusText(e.status))
+}
+
+// needsOwner: clash-verge-service 2.7+ only takes a stop from the owner
+// session that started the core (journal 2026-12-29: 422 every time).
+func (e *serviceRefusal) needsOwner() bool {
+	switch e.status {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity:
+		return true
+	}
+	return false
+}
+
+// userProcesses lists this UID's processes named names, never SelfPID.
+func (t *VergeTakeover) userProcesses(names []string) []ForeignProcess {
 	processes := make([]ForeignProcess, 0)
 	entries, err := os.ReadDir(t.ProcRoot)
 	if t.ProcRoot == "" || err != nil {
@@ -127,7 +194,7 @@ func (t *VergeTakeover) userProcesses() []ForeignProcess {
 			continue
 		}
 		comm, err := readComm(filepath.Join(t.ProcRoot, entry.Name(), "comm"))
-		if err != nil || !matchesComm(comm, vergeUserProcessNames) {
+		if err != nil || !matchesComm(comm, names) {
 			continue
 		}
 		if uid, alive := t.processState(pid); alive && uid == t.UID {
@@ -166,12 +233,13 @@ func (t *VergeTakeover) processState(pid int) (int, bool) {
 	return uid, alive
 }
 
-// stopUserProcesses sends SIGTERM, waits up to ExitWait, then SIGKILLs the rest.
-func (t *VergeTakeover) stopUserProcesses(ctx context.Context) ([]ForeignProcess, []int) {
+// stopUserProcesses sends SIGTERM to this UID's processes named names,
+// waits up to wait, then SIGKILLs the rest.
+func (t *VergeTakeover) stopUserProcesses(ctx context.Context, names []string, wait time.Duration) ([]ForeignProcess, []int) {
 	if t.Signal == nil {
 		return nil, nil
 	}
-	found := t.userProcesses()
+	found := t.userProcesses(names)
 	stopped := make([]ForeignProcess, 0, len(found))
 	for _, process := range found {
 		if err := t.Signal(process.PID, syscall.SIGTERM); err == nil {
@@ -181,7 +249,7 @@ func (t *VergeTakeover) stopUserProcesses(ctx context.Context) ([]ForeignProcess
 	if len(stopped) == 0 {
 		return nil, nil
 	}
-	deadline := time.Now().Add(t.ExitWait)
+	deadline := time.Now().Add(wait)
 	poll := t.ExitPoll
 	if poll <= 0 {
 		poll = vergeExitPoll
@@ -242,7 +310,7 @@ func (t *VergeTakeover) stopServiceCore(ctx context.Context) error {
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, maxVergeAnswerBytes))
 	if response.StatusCode/100 != 2 {
-		return fmt.Errorf("clash-verge-service DELETE /clash/stop: %s", response.Status)
+		return &serviceRefusal{status: response.StatusCode}
 	}
 	return nil
 }
@@ -385,9 +453,16 @@ func matchesComm(comm string, names []string) bool {
 	return false
 }
 
-// takeOverVerge runs the takeover once Verge was found and logs each thing
-// it did at WARN; it then drops the detector cache so /status sees the result.
-func (s *Service) takeOverVerge(ctx context.Context, found ForeignProxy) {
+/*
+takeOverVerge runs the takeover in the desktop proxy role the user chose
+(Settings.RoleReason user) only; the service role, and a desktop role that
+was only a default, never touch Clash Verge. It logs each thing it did at
+WARN and then drops the detector cache so /status sees the result.
+*/
+func (s *Service) takeOverVerge(ctx context.Context, found ForeignProxy, settings Settings) {
+	if settings.Role != RoleDesktop || settings.RoleReason != RoleReasonUser {
+		return
+	}
 	if s.vergeDetector == nil || s.vergeDetector.Takeover == nil || !found.verge() {
 		return
 	}
@@ -402,6 +477,10 @@ func (s *Service) takeOverVerge(ctx context.Context, found ForeignProxy) {
 	}
 	if result.CoreStopped {
 		logger.Warn("asked clash-verge-service to stop its core", "socket", s.vergeDetector.Takeover.ServiceSocket)
+	}
+	if result.CoreNeedsOwner {
+		logger.Warn("Clash Verge's core still runs and clash-verge-service only stops it for Verge itself; quit Verge from its tray or turn off its service mode",
+			"socket", s.vergeDetector.Takeover.ServiceSocket)
 	}
 	for _, path := range result.Hidden {
 		logger.Warn("hid Clash Verge autostart entry (Hidden=true)", "path", path)

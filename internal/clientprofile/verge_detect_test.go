@@ -175,8 +175,10 @@ func TestStatusAndStartupReportVerge(t *testing.T) {
 	if err := service.Startup(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	// Verge here and no role yet: the service role, which only notes it.
 	line := logs.String()
-	if strings.Count(line, "Clash Verge is still installed/running") != 1 || !strings.Contains(line, "pids=4242:verge-mihomo") || !strings.Contains(line, "service="+VergeServiceUnit) {
+	if strings.Count(line, "the service role leaves it alone") != 1 || strings.Contains(line, "level=WARN") ||
+		!strings.Contains(line, "pids=4242:verge-mihomo") || !strings.Contains(line, "service="+VergeServiceUnit) {
 		t.Fatalf("startup log = %s", line)
 	}
 }

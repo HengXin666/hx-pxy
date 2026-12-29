@@ -93,8 +93,12 @@ type VergeDetector struct {
 	Timeout  time.Duration
 	TTL      time.Duration
 	Now      func() time.Time
-	// Takeover, when set, runs once at startup after Verge is found.
+	// Takeover, when set, runs in the desktop proxy role only: at startup
+	// and when the user switches to it (role.go).
 	Takeover *VergeTakeover
+	// Directory is Clash Verge's data directory, read for the ports it
+	// takes; empty is ~/DefaultVergeDirectory.
+	Directory string
 
 	mu       sync.Mutex
 	cached   ForeignProxy
@@ -248,25 +252,21 @@ func (s *Service) detectForeignProxy(ctx context.Context, foreignTUN []string) F
 	return result.withTUN(foreignTUN)
 }
 
-// warnForeignProxy logs one warning at startup when Verge is still there,
-// then takes over from it (verge_takeover.go).
-func (s *Service) warnForeignProxy(ctx context.Context) {
-	if s.vergeDetector == nil {
+// warnForeignProxy logs once at startup what is there of Clash Verge: a
+// warning in the desktop proxy role, which takes it over next; a note in
+// the service role, which runs beside it.
+func (s *Service) warnForeignProxy(found ForeignProxy, settings Settings) {
+	if s.vergeDetector == nil || !found.Found() {
 		return
 	}
-	var foreignTUN []string
-	if s.dataplane != nil {
-		foreignTUN = s.dataplane.TUNAvailability(ctx).Foreign
-	}
-	found := s.detectForeignProxy(ctx, foreignTUN)
-	if !found.Found() {
-		return
-	}
-	attributes := []any{"component", "clientprofile", "pids", found.pidList(), "tun", strings.Join(found.TUN, ",")}
+	attributes := []any{"component", "clientprofile", "pids", found.pidList(), "tun", strings.Join(found.TUN, ","), "role", settings.Role}
 	if found.Service != nil {
 		attributes = append(attributes, "service", found.Service.Name,
 			"enabled", found.Service.UnitFileState, "active", found.Service.ActiveState)
 	}
+	if !settings.desktop() {
+		s.logger.Info("Clash Verge runs here; the service role leaves it alone", attributes...)
+		return
+	}
 	s.logger.Warn("Clash Verge is still installed/running; it can take ports and the TUN at boot", attributes...)
-	s.takeOverVerge(ctx, found)
 }

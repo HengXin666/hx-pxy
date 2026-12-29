@@ -81,12 +81,13 @@ func entryAPIOption(service *entry.Service) api.Option {
 
 // startEntryService builds the unified entry. A failure leaves the entry off
 // and is logged; the control plane and data plane keep starting.
-func startEntryService(ctx context.Context, cfg config.Config, egressInterface string, database *store.Store, cipher entry.Cipher, gateways entry.GatewaySource, logger *slog.Logger) *entry.Service {
+func startEntryService(ctx context.Context, cfg config.Config, egressInterface string, egressPinned func() bool, database *store.Store, cipher entry.Cipher, gateways entry.GatewaySource, logger *slog.Logger) *entry.Service {
 	service, err := entry.NewService(ctx, entry.Config{
 		Listen:          cfg.EntryListen,
 		PublicAddress:   cfg.EntryPublicAddress,
 		ExitProbe:       cfg.EntryExitProbe,
 		EgressInterface: egressInterface,
+		EgressPinned:    egressPinned,
 	}, database, cipher, gateways, logger)
 	if err != nil {
 		logger.Error("unified entry disabled", "component", "entry", "error", err)

@@ -13,6 +13,14 @@ import (
 // without a TUN of its own.
 const CoexistForeignTUN = "foreign_tun"
 
+// CoexistServiceRole is Coexist.Reason in the service role, which makes way
+// for whatever proxy the desktop has, TUN or not (clientprofile/role.go).
+const CoexistServiceRole = "service_role"
+
+// serviceDroppedKeys are host-wide profile keys the service role leaves
+// out: Linux iptables redirection and eBPF hooks take over routing.
+var serviceDroppedKeys = []string{"iptables", "ebpf", "routing-mark"}
+
 // coexistDNSMode is the enhanced-mode the client document resolves with
 // while it coexists with a foreign TUN.
 const coexistDNSMode = "redir-host"
@@ -44,16 +52,27 @@ func (c Coexist) equal(other Coexist) bool {
 /*
 另一个 TUN 占着默认路由时, 客户端文档不绑出口网卡, DNS 不用与之重叠的 fake-ip, 跟系统路由走
 .agents/notes/implemented/bug-fix/2026-12-28-coexist-foreign-tun.md
+服务角色总是这样出文档, 不碰桌面的路由, DNS 与出口网卡
+.agents/notes/implemented/feature/2026-12-29-service-role.md
 */
 func (c *Compiler) coexistWithForeignTUN(document map[string]any, client *clientprofile.Document) Coexist {
-	if client == nil || client.TUN || c.foreignTUNs == nil {
+	if client == nil || client.TUN {
 		return Coexist{}
 	}
-	foreign := c.foreignTUNs()
-	if len(foreign) == 0 {
-		return Coexist{}
+	var foreign []string
+	if c.foreignTUNs != nil {
+		foreign = c.foreignTUNs()
 	}
 	result := Coexist{Reason: CoexistForeignTUN, Foreign: slices.Clone(foreign)}
+	switch {
+	case client.Service:
+		result.Reason = CoexistServiceRole
+		for _, key := range serviceDroppedKeys {
+			delete(document, key)
+		}
+	case len(foreign) == 0:
+		return Coexist{}
+	}
 	// The other TUN answers DNS with its own fake-ip addresses (Clash Verge
 	// hijacks any:53). A dial pinned to the physical interface sends those
 	// addresses to the LAN, where nothing answers, so DIRECT and every node
@@ -85,6 +104,11 @@ func (c *Compiler) coexistWithForeignTUN(document map[string]any, client *client
 			delete(dns, key)
 		}
 	}
+	// The service role answers no DNS for the host: a listen address would
+	// take the port the desktop's own proxy answers on.
+	if result.Reason == CoexistServiceRole {
+		delete(dns, "listen")
+	}
 	document["dns"] = dns
 	return result
 }
@@ -95,7 +119,8 @@ func (c *Compiler) coexistWithForeignTUN(document map[string]any, client *client
 // withhold / restore branches of reconcileWithheldTUNLocked instead.
 func (m *Manager) coexistStaleLocked() bool {
 	compiled := m.lastCompiled
-	if len(compiled.ClientRuleSources) == 0 || compiled.ClientTUN || m.compiler.foreignTUNs == nil {
+	if len(compiled.ClientRuleSources) == 0 || compiled.ClientTUN || m.compiler.foreignTUNs == nil ||
+		compiled.Coexist.Reason == CoexistServiceRole {
 		return false
 	}
 	return compiled.Coexist.active() != (len(m.compiler.foreignTUNs()) > 0)
@@ -108,6 +133,11 @@ func (m *Manager) recordCoexistLocked(coexist Coexist) {
 	previous := m.status.Coexist
 	m.status.Coexist = coexist
 	if coexist.equal(previous) {
+		return
+	}
+	if coexist.Reason == CoexistServiceRole {
+		m.logger.Info("Service role: Mihomo leaves the desktop's routes, DNS and outbound interface alone",
+			"component", "dataplane", "foreign", coexist.Foreign, "skipped_interface", coexist.SkippedInterface)
 		return
 	}
 	if coexist.active() {

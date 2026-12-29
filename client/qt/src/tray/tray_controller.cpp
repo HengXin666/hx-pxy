@@ -83,6 +83,13 @@ void TrayController::buildMenu() {
     m_modeDirect = mode(QStringLiteral("直连模式"), QStringLiteral("direct"));
     m_menu->addSeparator();
 
+    // A switch to the desktop proxy with something to take over opens the window's confirmation first.
+    m_role = m_menu->addAction(QStringLiteral("角色: 服务"));
+    connect(m_role, &QAction::triggered, this, [this] {
+        const bool service = m_backend->status()->serviceRole();
+        if (service && !m_backend->status()->value().roleTakeover.isEmpty()) emit showWindowRequested();
+        m_backend->requestRole(service ? QStringLiteral("desktop") : QStringLiteral("service"));
+    });
     m_sysProxy = m_menu->addAction(QStringLiteral("系统代理"));
     m_sysProxy->setCheckable(true);
     connect(m_sysProxy, &QAction::triggered, this, [this](bool on) { m_backend->setSystemProxy(on); });
@@ -110,7 +117,10 @@ void TrayController::syncState() {
     m_modeDirect->setChecked(s.mode == QLatin1String("direct"));
     // While a switch's PUT runs it shows the asked-for state and takes no click (core/switch_op.h).
     const SwitchOp *proxyOp = m_backend->systemProxyOp(), *tunOp = m_backend->tunOp();
-    m_sysProxy->setEnabled(live && !proxyOp->pending());
+    const bool service = m_backend->status()->serviceRole();
+    m_role->setVisible(live && m_backend->status()->roleKnown());
+    m_role->setText(service ? QStringLiteral("角色: 服务 · 切到桌面代理…") : QStringLiteral("角色: 桌面代理 · 切到服务"));
+    m_sysProxy->setEnabled(live && !service && !proxyOp->pending());
     m_sysProxy->setChecked(proxyOp->shown(s.systemProxyEnabled));
     m_tun->setChecked(tunOp->shown(s.tunEnabled));
     // TUN stays clickable to turn off even when unavailable; turning on needs availability.

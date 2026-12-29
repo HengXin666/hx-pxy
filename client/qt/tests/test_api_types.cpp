@@ -11,6 +11,7 @@
 #include "api/api_client.h"
 #include "api/token_source.h"
 #include "api/types.h"
+#include "core/client_status.h"
 
 using namespace api;
 
@@ -62,6 +63,22 @@ private slots:
         QCOMPARE(s.activeProfile, QString("p_良心云"));
         QCOMPARE(s.foreignTun, QStringList{"Meta"});
         QVERIFY(!Status::fromJson(QJsonObject{}).valid);
+    }
+
+    void roleStatus() {
+        const auto s = Status::fromJson(QJsonDocument::fromJson(QByteArray(R"({"mode":"rule","ports":{"mixed":17897},
+            "role":{"current":"service","reason":"verge_detected","summary":"服务: ...","takeover":["verge_gui","tun","system_proxy"]}})")).object());
+        QCOMPARE(s.role, QString("service"));
+        QCOMPARE(s.roleSummary, QString("服务: ..."));
+        QCOMPARE(s.roleTakeover, (QStringList{"verge_gui", "tun", "system_proxy"}));
+        ClientStatus status;
+        status.set(s);
+        QVERIFY(status.serviceRole() && status.roleKnown());
+        QCOMPARE(status.roleTakeoverText().size(), 3);
+        QVERIFY(status.roleTakeoverText().at(2).contains(":17897"));
+        // a daemon from before roles: no role, the desktop proxy it always was
+        const auto old = Status::fromJson(QJsonDocument::fromJson(fx::k0).object());
+        QVERIFY(old.role.isEmpty() && old.roleTakeover.isEmpty());
     }
 
     void profiles() {

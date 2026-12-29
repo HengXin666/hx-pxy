@@ -391,7 +391,7 @@ func run(logger *slog.Logger) error {
 	}
 	var entryService *entry.Service
 	if strings.TrimSpace(cfg.EntryListen) != "" {
-		entryService = startEntryService(startupContext, cfg, egressInterface, database, secretBox, residentialService, logger)
+		entryService = startEntryService(startupContext, cfg, egressInterface, client.entryEgressPinned(), database, secretBox, residentialService, logger)
 		if entryService != nil {
 			entryCatalogs.attach(entryService.OnCatalog)
 		}

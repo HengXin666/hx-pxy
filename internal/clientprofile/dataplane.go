@@ -90,6 +90,8 @@ type DataplaneTUN struct {
 const (
 	TUNReasonNoCapability = "no_capability"
 	TUNReasonForeignTUN   = "foreign_tun"
+	// TUNReasonServiceRole: the service role never opens a TUN (role.go).
+	TUNReasonServiceRole = "service_role"
 )
 
 // tun.activeReason codes (CLIENT_API §3.1): why a switched-on TUN is not
