@@ -221,21 +221,28 @@ type controllerProxy struct {
 	} `json:"history"`
 }
 
+// ClientProxies is Mihomo's `GET /proxies` answer as the client reads it.
+type ClientProxies struct {
+	Proxies map[string]controllerProxy `json:"proxies"`
+}
+
 // ClientGroups returns the profile's groups in document order, then GLOBAL,
 // with each member's type and last measured delay.
 func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, error) {
-	var payload struct {
-		Proxies map[string]controllerProxy `json:"proxies"`
-	}
+	var payload ClientProxies
 	if _, err := m.controllerCall(ctx, http.MethodGet, "/proxies", nil, 5*time.Second, &payload); err != nil {
 		return nil, err
 	}
 	view, _ := m.currentView()
-	order := append([]string(nil), view.clientGroups...)
-	order = append(order, "GLOBAL")
+	return payload.Groups(view.clientGroups), nil
+}
+
+// Groups lists profileGroups, then GLOBAL, the way ClientGroups answers.
+func (p ClientProxies) Groups(profileGroups []string) []clientprofile.Group {
+	order := append(append([]string(nil), profileGroups...), "GLOBAL")
 	groups := make([]clientprofile.Group, 0, len(order))
 	for _, name := range order {
-		proxy, exists := payload.Proxies[name]
+		proxy, exists := p.Proxies[name]
 		if !exists {
 			continue
 		}
@@ -245,7 +252,7 @@ func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, erro
 				continue // hidden groups of hx-pxy (compiler_client_probe.go, compiler_client_fresh.go) are no choice for the user
 			}
 			member := clientprofile.GroupMember{Name: memberName, Alive: true}
-			if detail, known := payload.Proxies[memberName]; known {
+			if detail, known := p.Proxies[memberName]; known {
 				member.Type = strings.ToLower(detail.Type)
 				member.UDP = detail.UDP
 				if detail.Alive != nil {
@@ -259,7 +266,7 @@ func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, erro
 		}
 		groups = append(groups, group)
 	}
-	return groups, nil
+	return groups
 }
 
 // clientGroupType spells Mihomo's runtime group types (Selector, URLTest,
