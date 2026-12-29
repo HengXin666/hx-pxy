@@ -52,6 +52,13 @@ var version = "dev"
 
 func main() {
 	// diagnose is a client of the running daemon: no process log on stdout.
+	if len(os.Args) > 1 && os.Args[1] == "envfix" {
+		if err := runEnvFix(os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "hx-pxyd envfix:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "diagnose" {
 		if err := runDiagnose(os.Args[2:], os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, "hx-pxyd diagnose:", err)
@@ -551,7 +558,7 @@ func run(logger *slog.Logger) error {
 			Schema:             schemaInfo(databaseStatus.SchemaVersion, database.SchemaState()),
 		}),
 	}
-	apiServer, err := api.NewServer(transfers, logger, append(apiOptions, client.apiOptions(proxyLogService)...)...)
+	apiServer, err := api.NewServer(transfers, logger, append(apiOptions, client.apiOptions(proxyLogService, mihomoManager, logger)...)...)
 	if err != nil {
 		return err
 	}

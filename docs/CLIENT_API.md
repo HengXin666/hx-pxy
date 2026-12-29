@@ -432,6 +432,31 @@ ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记
 - `POST /forwards/{id}/release-systemd` (If-Match, revision++) 撤销接管: 关映射, 等端口空出来,
   `systemctl --user enable --now <adoptedUnit>`, 单元起来后删掉映射; 单元起不来则映射恢复原状并返回错误。没有 `adoptedUnit` 时 400
 
+### 3.9 修复环境 `/envfix` (#163)
+
+切换客户端, 崩溃, SIGKILL 或断电后清理 hx-pxy 自己的残留。只改属于 hx-pxy 的东西; 别的程序 (Clash Verge 的端口, ip rule,
+TUN, 进程, 自启项) 一律只报告, 不动。
+
+`GET /envfix` 只读, 什么都不改 → `{"actions":[…],"checkedAt":"…"}`, 每项:
+```json
+{"id":"ip_rule:inet:9100:1a2b3c4d","kind":"ip_rule","privilege":"net_admin","target":"inet priority 9100 table 2468",
+ "summary":"hx-pxy 留下的 ip rule (...), 表 2468 已空; 删除","manual":"sudo ip rule del priority 9100","undoable":true}
+```
+- `kind`: `system_proxy` (桌面代理指向 hx-pxy 已不在听的端口), `environment_file` (environment.d 里同样的代理变量),
+  `ip_rule` (9100-9110 / 表 2468, 8990 协议 161; Clash 的 9000-9010 / 表 2022 只报告), `stale_mihomo` (服务本数据目录,
+  不是当前托管也不在排空的 Mihomo), `foreign_port` (hx-pxy 的端口被别人占), `resolv_conf` (没有 TUN 时 nameserver 是 198.18 假 IP)
+- `privilege`: `user` 与 `net_admin` 由守护进程自己做 (后者用 TUN 授权时已有的 CAP_NET_ADMIN, 进程内 netlink);
+  `root` 只给 `manual` 命令, 从不新增 sudo / pkexec; `report` 只报告
+- `id` 对同一机器状态稳定, 预览拿到的 id 可直接执行; 诊断按发现调用单条修复也用它
+
+`POST /envfix/apply` `{"ids":["…"]}` (1 到 256 个, 必填; 只执行确认过的) → `{"backupId":"…","results":[{"id","status","manual?","error?"}]}`;
+执行前重新检测, `status`: `done`, `gone` (已不存在), `manual` (root / report 未执行), `no_privilege` (被拒, 附 `manual`), `failed`。
+每项改动前先把原值写进数据目录 `envfix/<backupId>.json`; 没有任何改动时不留备份, 不给 `backupId`。
+
+`GET /envfix/backups` → `{"backups":[{"id","createdAt","entries":[…],"undoneAt?"}]}`, 新的在前。
+`POST /envfix/backups/{id}/undo` 逆序写回: 文件内容, 桌面代理键, 删掉的 ip rule 原样加回; 结束的进程不能撤销。
+未知 id 404 `not_found`; 有项写不回 409 `undo_incomplete` (其余已写回)。
+
 ## 4. 事件流
 
 `GET /events?topics=state,traffic,connections,logs,forwards` (SSE, 默认 `state,traffic`), 15 秒心跳注释行

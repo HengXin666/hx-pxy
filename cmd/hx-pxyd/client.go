@@ -35,6 +35,8 @@ type clientProfile struct {
 	follower  *servingFollower
 	// forwards supervises the SSH port forwards (CLIENT_API §3.8).
 	forwards *portforward.Service
+	// envRepair is what /client/envfix needs (envfix.go).
+	envRepair envRepairWiring
 }
 
 /*
@@ -71,12 +73,14 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 		// unless the same marker stops it too.
 		clientprofile.WithStopOnExitMarker(filepath.Join(cfg.DataDirectory, mihomo.StopOnExitMarkerName)),
 	}
+	var systemProxy *sysproxy.Service
 	if proxyConfig, err := sysproxy.DefaultConfig(); err != nil {
 		logger.Warn("system proxy unavailable", "component", "sysproxy", "error", err)
 	} else if proxy, err := sysproxy.New(proxyConfig.WithLogger(logger)); err != nil {
 		logger.Warn("system proxy unavailable", "component", "sysproxy", "error", err)
 	} else {
 		options = append(options, clientprofile.WithSystemProxy(proxy))
+		systemProxy = proxy
 	}
 	service, err := clientprofile.NewService(database, secretBox, options...)
 	if err != nil {
@@ -106,6 +110,7 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 	return &clientProfile{
 		service: service, token: token, tokenFile: tokenFile, optional: !cfg.IsClient(),
 		follower: newServingFollower(service, logger), forwards: forwards,
+		envRepair: newEnvRepairWiring(cfg, systemProxy),
 	}, nil
 }
 
@@ -170,11 +175,15 @@ func (c *clientProfile) stop(logger *slog.Logger) {
 	}
 }
 
-func (c *clientProfile) apiOptions(logs *proxylog.Service) []api.Option {
+func (c *clientProfile) apiOptions(logs *proxylog.Service, manager *mihomo.Manager, logger *slog.Logger) []api.Option {
 	if c == nil {
 		return nil
 	}
-	return []api.Option{api.WithClient(c.service, c.token), api.WithClientLogs(logs), api.WithForwards(c.forwards, c.service)}
+	options := []api.Option{api.WithClient(c.service, c.token), api.WithClientLogs(logs), api.WithForwards(c.forwards, c.service)}
+	if repair := c.envRepairOption(manager, logger); repair != nil {
+		options = append(options, repair)
+	}
+	return options
 }
 
 // backgroundTask is the remote profile auto update; nil in the server profile.

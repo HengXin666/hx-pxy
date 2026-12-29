@@ -379,3 +379,15 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 
 `clash-verge-service.service` 本身不动 (没有 GUI 请求就不起内核)。要和 Verge 并用, 给守护进程设
 `HX_PXY_VERGE_TAKEOVER=off`, 只保留启动告警和 `foreignProxy`。
+
+## 17. 修复环境 (#163)
+
+`hx-pxyd envfix` (或 `GET /api/v1/client/envfix`) 先列出预览, 什么都不改; 确认后 `--apply <ID>` / `--apply-all` 执行,
+`--undo <备份 ID>` 撤销, `--backups` 列备份。契约见 CLIENT_API §3.9。
+
+- 只清 hx-pxy 自己的残留: 指向自己已不在听的端口的桌面代理与 environment.d 变量, 表 2468 已空且自己的 TUN 不在时的
+  9100-9110 与 8990 ip rule, 服务本数据目录却不是当前托管的 Mihomo
+- 与 Clash Verge 并存: Verge 的端口, ip rule (9000/2022), TUN, 进程, 自启项都不算残留, 最多只报告
+- 需要 root 的 (`/etc/resolv.conf` 假 IP, nft, resolved) 只给手动命令; 不新增 sudo / pkexec
+- 从不结束不属于 hx-pxy 的进程; 端口被外来进程占用只报告
+- 每项改动前先写备份 (数据目录 `envfix/`), 撤销逆序写回; 结束的进程不能撤销
