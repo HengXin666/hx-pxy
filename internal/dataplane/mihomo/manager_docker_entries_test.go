@@ -49,3 +49,17 @@ func TestLogWithheldEntriesIsOneBoundedLine(t *testing.T) {
 		}
 	}
 }
+
+// The checkup reads the withheld listeners counted by reason.
+func TestWithheldByReason(t *testing.T) {
+	manager := &Manager{}
+	manager.withheld.set([]WithheldEntry{
+		{ListenerID: "a", Reason: WithheldPinnedNodeUnavailable},
+		{ListenerID: "b", Reason: WithheldPinnedNodeUnavailable},
+		{ListenerID: "c", Reason: WithheldBridgeAbsent, BindAddress: "172.17.0.1"},
+	})
+	got := manager.WithheldByReason()
+	if got[WithheldPinnedNodeUnavailable] != 2 || got[WithheldBridgeAbsent] != 1 || len(got) != 2 {
+		t.Fatalf("withheld by reason = %v", got)
+	}
+}

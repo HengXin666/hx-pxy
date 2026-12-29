@@ -402,6 +402,8 @@ type Server struct {
 	forwardGuard RevisionGuard
 	// envRepair serves /client/envfix (client_envfix.go).
 	envRepair EnvRepairService
+	// checkup serves /client/checkup (client_checkup.go).
+	checkup CheckupService
 	// mcpLastCall is the Unix ms of the last MCP tools/call (system/info).
 	mcpLastCall atomic.Int64
 	// events is the global revision and change feed (events.go).

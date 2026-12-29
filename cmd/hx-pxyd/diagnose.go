@@ -32,8 +32,9 @@ var diagnoseStageLabels = map[string]string{
 }
 
 // runDiagnose is `hx-pxyd diagnose [--api URL] [--token-file PATH] [--json]
-// <url>`: it asks the running desktop daemon's client API for a staged
-// diagnosis of one URL and prints it (docs/CLIENT.md 排查).
+// [url]`: with a URL it asks the running desktop daemon's client API for a
+// staged diagnosis of that URL; without one it runs the whole-chain checkup
+// (CLIENT_API §3.10). Either is printed (docs/CLIENT.md 排查).
 /*
 切换节点后断开旧连接; 分阶段诊断慢在哪一段
 .agents/notes/implemented/feature/2026-12-20-client-diagnose.md
@@ -45,7 +46,7 @@ func runDiagnose(args []string, stdout, stderr io.Writer) error {
 	tokenFile := flags.String("token-file", os.Getenv("HX_PXY_CLIENT_TOKEN_FILE"), "local client token file (default: what the daemon advertises)")
 	asJSON := flags.Bool("json", false, "print the raw JSON answer")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: hx-pxyd diagnose [--api URL] [--token-file PATH] [--json] <url>")
+		fmt.Fprintln(stderr, "usage: hx-pxyd diagnose [--api URL] [--token-file PATH] [--json] [url]\n  without a url: check the whole chain (daemon, Mihomo, config, subscriptions, conflicts, system proxy, TUN, DNS, direct, proxy, remote)")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -65,21 +66,30 @@ func runDiagnose(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if target == "" {
+		return runCheckup(ctx, client, daemon, token, *asJSON, stdout)
+	}
 	raw, result, err := requestDiagnose(ctx, client, daemon, token, target)
 	if err != nil {
 		return err
 	}
 	if *asJSON {
-		var indented bytes.Buffer
-		if json.Indent(&indented, raw, "", "  ") != nil {
-			indented.Reset()
-			indented.Write(raw)
-		}
-		_, err := fmt.Fprintln(stdout, indented.String())
-		return err
+		return printIndented(stdout, raw)
 	}
 	printDiagnose(stdout, daemon, result)
 	return nil
+}
+
+// printIndented prints a JSON answer indented, or as it came when it is not
+// JSON.
+func printIndented(stdout io.Writer, raw []byte) error {
+	var indented bytes.Buffer
+	if json.Indent(&indented, raw, "", "  ") != nil {
+		indented.Reset()
+		indented.Write(raw)
+	}
+	_, err := fmt.Fprintln(stdout, indented.String())
+	return err
 }
 
 type daemonInfo struct {
@@ -174,20 +184,34 @@ func readClientToken(explicit, advertised string) (string, error) {
 
 func requestDiagnose(ctx context.Context, client *http.Client, base, token, target string) ([]byte, clientprofile.DiagnoseResult, error) {
 	body, _ := json.Marshal(clientprofile.DiagnoseRequest{URL: target})
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/client/diagnose", bytes.NewReader(body))
+	raw, err := postClientAPI(ctx, client, base, token, "/api/v1/client/diagnose", body)
 	if err != nil {
 		return nil, clientprofile.DiagnoseResult{}, err
+	}
+	var result clientprofile.DiagnoseResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, clientprofile.DiagnoseResult{}, fmt.Errorf("decode diagnosis: %w", err)
+	}
+	return raw, result, nil
+}
+
+// postClientAPI posts body to one client API path and answers the raw 200
+// body, or the error code and message the daemon gave.
+func postClientAPI(ctx context.Context, client *http.Client, base, token, path string, body []byte) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", "application/json")
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, clientprofile.DiagnoseResult{}, fmt.Errorf("diagnose request: %w", err)
+		return nil, fmt.Errorf("%s request: %w", path, err)
 	}
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
-		return nil, clientprofile.DiagnoseResult{}, err
+		return nil, err
 	}
 	if response.StatusCode != http.StatusOK {
 		var failure struct {
@@ -197,13 +221,9 @@ func requestDiagnose(ctx context.Context, client *http.Client, base, token, targ
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(raw, &failure)
-		return nil, clientprofile.DiagnoseResult{}, fmt.Errorf("diagnose answered %d %s: %s", response.StatusCode, failure.Error.Code, failure.Error.Message)
+		return nil, fmt.Errorf("%s answered %d %s: %s", path, response.StatusCode, failure.Error.Code, failure.Error.Message)
 	}
-	var result clientprofile.DiagnoseResult
-	if err := json.Unmarshal(raw, &result); err != nil {
-		return nil, clientprofile.DiagnoseResult{}, fmt.Errorf("decode diagnosis: %w", err)
-	}
-	return raw, result, nil
+	return raw, nil
 }
 
 // printDiagnose writes the stage table and the verdict.
