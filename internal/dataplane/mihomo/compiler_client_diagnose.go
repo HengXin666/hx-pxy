@@ -38,7 +38,7 @@ func addClientDiagnose(document map[string]any, client clientprofile.Document, h
 		}
 	}
 	document["listeners"] = append(listeners, map[string]any{
-		"name": clientprofile.DiagnoseListener, "type": "mixed", "listen": "127.0.0.1", "port": port, "udp": false,
+		"name": clientprofile.DiagnoseListener, "type": "mixed", "listen": "127.0.0.1", "port": port, "udp": client.Ports.DiagnoseUDP,
 	})
 	rules, _ := document["rules"].([]string)
 	for index, rule := range rules {

@@ -132,6 +132,9 @@ type Ports struct {
 	// (diagnose.go); unlike the probe it follows the rules. Zero until the
 	// first diagnosis allocates it.
 	Diagnose int `json:"diagnose,omitempty"`
+	// DiagnoseUDP opens UDP on the diagnosis listener, for the leak check's
+	// STUN probe (leak_check.go); false until the first leak check.
+	DiagnoseUDP bool `json:"diagnoseUdp,omitempty"`
 }
 
 // DefaultMixedPort is the client mixed port before anything was imported.
@@ -153,6 +156,8 @@ type Settings struct {
 	// written before the field existed decodes over DefaultSettings, so it
 	// reads true.
 	CloseOnSwitch bool `json:"closeOnSwitch"`
+	// StrictMode closes the TUN's silent DIRECT paths (strict_mode.go).
+	StrictMode StrictMode `json:"strictMode"`
 }
 
 func DefaultSettings() Settings {
@@ -170,6 +175,7 @@ type Document struct {
 	AllowLAN    bool
 	Ports       Ports
 	TUNBypass   TUNBypass
+	Strict      StrictMode
 }
 
 // Rule sources (CLIENT_API §3.4).

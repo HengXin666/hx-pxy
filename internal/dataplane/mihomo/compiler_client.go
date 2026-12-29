@@ -254,6 +254,7 @@ func mergeClientDocument(document map[string]any, client clientprofile.Document,
 		return clientMerge{}, err
 	}
 	document["rules"] = rules
+	result.ruleSources = applyStrictMode(document, client, result.ruleSources)
 	result.endpoints = endpoints
 	result.tun = client.TUN
 	return result, nil
