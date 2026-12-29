@@ -3,13 +3,13 @@
 // verdicts, each built from Findings that name their source, the value read
 // and when, so the owner can re-check every line. Every request goes through
 // the node (a Fetcher the caller builds), never from the daemon's own
-// address. What could not be learned stays unknown; nothing is guessed.
+// address. What could not be learned stays unknown; nothing is guessed
 package ipaudit
 
 import "time"
 
 // Axis is what a finding speaks to. Only reputation and live findings move
-// the quality grade; type and asn findings only feed the type verdict.
+// the quality grade; type and asn findings only feed the type verdict
 type Axis string
 
 const (
@@ -20,7 +20,7 @@ const (
 	AxisAI         Axis = "ai"
 )
 
-// Signal is a finding's direction for quality; info findings are context.
+// Signal is a finding's direction for quality; info findings are context
 type Signal string
 
 const (
@@ -29,7 +29,7 @@ const (
 	SignalInfo Signal = "info"
 )
 
-// Check names what a finding measured; the type verdict reads these.
+// Check names what a finding measured; the type verdict reads these
 type Check string
 
 const (
@@ -53,7 +53,7 @@ const (
 	CheckRegion          Check = "ai.region"
 )
 
-// NetClass is one source's network classification, normalized.
+// NetClass is one source's network classification, normalized
 type NetClass string
 
 const (
@@ -66,7 +66,7 @@ const (
 )
 
 // Kind groups reputation sources into independent evidence families; an A
-// grade needs clean answers from two of them.
+// grade needs clean answers from two of them
 type Kind string
 
 const (
@@ -76,7 +76,7 @@ const (
 	KindProxyIntel Kind = "proxy-intel"
 )
 
-// Finding is one fact read through the node.
+// Finding is one fact read through the node
 type Finding struct {
 	Axis   Axis   `json:"axis"`
 	Source string `json:"source"`
@@ -93,7 +93,7 @@ type Finding struct {
 	At  time.Time `json:"at"`
 }
 
-// SkipReason says why a source gave no findings.
+// SkipReason says why a source gave no findings
 type SkipReason string
 
 const (
@@ -102,7 +102,7 @@ const (
 	SkipFailed      SkipReason = "failed"
 )
 
-// SourceError is a source that answered nothing usable; it is not evidence.
+// SourceError is a source that answered nothing usable; it is not evidence
 type SourceError struct {
 	Source string     `json:"source"`
 	Reason SkipReason `json:"reason"`
@@ -110,7 +110,7 @@ type SourceError struct {
 	At     time.Time  `json:"at"`
 }
 
-// IPType is the type verdict.
+// IPType is the type verdict
 type IPType string
 
 const (
@@ -121,7 +121,7 @@ const (
 	TypeMobile      IPType = "mobile"
 )
 
-// Origin is whether the range is registered where it is located.
+// Origin is whether the range is registered where it is located
 type Origin string
 
 const (
@@ -130,7 +130,7 @@ const (
 	OriginBroadcast Origin = "broadcast" // 广播
 )
 
-// Confidence is how firmly the evidence supports a verdict.
+// Confidence is how firmly the evidence supports a verdict
 type Confidence string
 
 const (
@@ -139,13 +139,13 @@ const (
 	ConfidenceHigh   Confidence = "high"
 )
 
-// Reason is one line behind a verdict; Findings index Report.Findings.
+// Reason is one line behind a verdict; Findings index Report.Findings
 type Reason struct {
 	Text     string `json:"text"`
 	Findings []int  `json:"findings,omitempty"`
 }
 
-// TypeVerdict says what kind of network the exit is.
+// TypeVerdict says what kind of network the exit is
 type TypeVerdict struct {
 	Type       IPType     `json:"type"`
 	Origin     Origin     `json:"origin"`
@@ -153,7 +153,7 @@ type TypeVerdict struct {
 	Reasons    []Reason   `json:"reasons"`
 }
 
-// Grade is the quality verdict; GradeUnknown when evidence is too thin.
+// Grade is the quality verdict; GradeUnknown when evidence is too thin
 type Grade string
 
 const (
@@ -166,7 +166,7 @@ const (
 )
 
 // QualityVerdict says how the exit is treated, from reputation and live
-// guest tests only; the network type never adds or removes points.
+// guest tests only; the network type never adds or removes points
 type QualityVerdict struct {
 	Grade Grade `json:"grade"`
 	// Score is 0..100, -1 with GradeUnknown
@@ -174,7 +174,7 @@ type QualityVerdict struct {
 	Reasons []Reason `json:"reasons"`
 }
 
-// Service is an AI service whose availability is checked through the node.
+// Service is an AI service whose availability is checked through the node
 type Service string
 
 const (
@@ -183,10 +183,10 @@ const (
 	ServiceGemini Service = "gemini"
 )
 
-// AIServices are checked on every audit.
+// AIServices are checked on every audit
 var AIServices = []Service{ServiceClaude, ServiceOpenAI, ServiceGemini}
 
-// Access is one AI service's answer.
+// Access is one AI service's answer
 type Access string
 
 const (
@@ -195,13 +195,13 @@ const (
 	AccessNo      Access = "no"
 )
 
-// AIAccess is one AI service's verdict with the region it saw.
+// AIAccess is one AI service's verdict with the region it saw
 type AIAccess struct {
 	Access Access `json:"access"`
 	Region string `json:"region,omitempty"`
 }
 
-// Report is the 验货单 of one exit.
+// Report is the 验货单 of one exit
 type Report struct {
 	IP string `json:"ip"`
 	// OtherExits are different addresses sources saw: a rotating exit
@@ -219,10 +219,10 @@ type Report struct {
 	Cached     bool                 `json:"cached,omitempty"`
 }
 
-// OK reports whether the audit learned the exit IP at all.
+// OK reports whether the audit learned the exit IP at all
 func (r Report) OK() bool { return r.IP != "" }
 
-// HasTag reports whether the report carries tag.
+// HasTag reports whether the report carries tag
 func (r Report) HasTag(tag Tag) bool {
 	for _, own := range r.Tags {
 		if own == tag {

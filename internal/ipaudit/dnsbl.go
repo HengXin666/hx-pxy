@@ -12,7 +12,7 @@ import (
 
 // Blocklists asked through DNS over HTTPS, from the node. Spamhaus refuses
 // queries from public resolvers (127.255.255.x), so its answer is often a
-// skip; a refusal is never read as "not listed".
+// skip; a refusal is never read as "not listed"
 
 const dohURL = "https://cloudflare-dns.com/dns-query"
 
@@ -72,7 +72,7 @@ func collectDNSBL(ctx context.Context, env Env, out *Notes) error {
 }
 
 // queryBlocklist answers the A records of name; refused is the list's own
-// "you may not query from here" code.
+// "you may not query from here" code
 func queryBlocklist(ctx context.Context, env Env, name string) (listed []string, refused bool, err error) {
 	answer, err := env.Fetch.Get(ctx, Request{URL: dohURL + "?type=A&name=" + name,
 		Header: http.Header{"Accept": {"application/dns-json"}}})

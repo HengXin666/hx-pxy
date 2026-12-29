@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Tag is a stable id groups filter on; Labels holds what the UI shows.
+// Tag is a stable id groups filter on; Labels holds what the UI shows
 type Tag string
 
 const (
@@ -22,10 +22,10 @@ const (
 	TagAIClean Tag = "ai-clean"
 )
 
-// GradeTag is "grade-a" .. "grade-f".
+// GradeTag is "grade-a" .. "grade-f"
 func GradeTag(grade Grade) Tag { return Tag("grade-" + strings.ToLower(string(grade))) }
 
-// Labels are the owner-facing names of the tags.
+// Labels are the owner-facing names of the tags
 var Labels = map[Tag]string{
 	TagDatacenter: "机房", TagPseudo: "伪家宽", TagResidential: "住宅", TagMobile: "移动",
 	TagNative: "原生", TagBroadcast: "广播",
@@ -39,8 +39,8 @@ var typeTags = map[IPType]Tag{
 
 var serviceTags = map[Service]Tag{ServiceClaude: TagClaude, ServiceOpenAI: TagOpenAI, ServiceGemini: TagGemini}
 
-// Tags derives the tag set from a judged report, sorted for stable diffs.
-// Unknown verdicts add no tag.
+// Tags derives the tag set from a judged report, sorted for stable diffs
+// Unknown verdicts add no tag
 func Tags(report Report) []Tag {
 	tags := []Tag{}
 	if tag, ok := typeTags[report.Type.Type]; ok {

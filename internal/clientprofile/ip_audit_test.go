@@ -17,7 +17,7 @@ import (
 
 // exitByNode is a forward proxy that answers as the exit of whichever node
 // the probe group selects: a trace with that node's IP and a guest page
-// that passes for "香港 01" and is blocked for the others.
+// that passes for "香港 01" and is blocked for the others
 func exitByNode(t *testing.T, dataplane *fakeDataplane, release <-chan struct{}) int {
 	t.Helper()
 	exits := map[string]string{"香港 01": "203.0.113.1", "日本 01": "203.0.113.2", "美国 01": "203.0.113.3"}

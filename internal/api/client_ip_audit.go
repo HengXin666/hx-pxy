@@ -7,7 +7,7 @@ import (
 )
 
 // 出口 IP 验货 (CLIENT_API §3.10, docs/IP_QUALITY.md): batches through the
-// probe, stored reports and their tags, and the owner's write-only keys.
+// probe, stored reports and their tags, and the owner's write-only keys
 
 /*
 出口 IP 验货单: 类型与质量分开裁决, 每条发现带来源与时间, 经节点探测

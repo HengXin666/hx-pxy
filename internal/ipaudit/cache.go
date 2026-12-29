@@ -7,17 +7,17 @@ import (
 	"time"
 )
 
-// ErrRateLimited is a source answering 429, or one still resting after it.
+// ErrRateLimited is a source answering 429, or one still resting after it
 var ErrRateLimited = errors.New("rate limited")
 
-// ErrNoKey is a source that needs a key the owner has not set.
+// ErrNoKey is a source that needs a key the owner has not set
 var ErrNoKey = errors.New("no key")
 
-// rateLimitPenalty is how long a source rests after a 429.
+// rateLimitPenalty is how long a source rests after a 429
 const rateLimitPenalty = 10 * time.Minute
 
 // Cache keeps reports by exit IP so nodes sharing an exit, and repeat
-// audits inside TTL, cost one trace request instead of a full audit.
+// audits inside TTL, cost one trace request instead of a full audit
 type Cache struct {
 	mu      sync.Mutex
 	ttl     time.Duration
@@ -25,12 +25,12 @@ type Cache struct {
 	entries map[string]Report
 }
 
-// NewCache holds at most limit reports, each for ttl.
+// NewCache holds at most limit reports, each for ttl
 func NewCache(ttl time.Duration, limit int) *Cache {
 	return &Cache{ttl: ttl, limit: max(limit, 1), entries: map[string]Report{}}
 }
 
-// Get returns a fresh report for ip.
+// Get returns a fresh report for ip
 func (c *Cache) Get(ip string, now time.Time) (Report, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -42,7 +42,7 @@ func (c *Cache) Get(ip string, now time.Time) (Report, bool) {
 }
 
 // Put stores report under its IP, dropping expired and then oldest entries
-// past the limit.
+// past the limit
 func (c *Cache) Put(report Report, now time.Time) {
 	if report.IP == "" {
 		return
@@ -71,7 +71,7 @@ func (c *Cache) Put(report Report, now time.Time) {
 
 // Limiter spaces calls to each source and rests one after a 429. Keyless
 // quotas count per caller IP, which is the node's exit, so the spacing is
-// politeness across a batch rather than a quota guard.
+// politeness across a batch rather than a quota guard
 type Limiter struct {
 	mu      sync.Mutex
 	now     func() time.Time
@@ -95,7 +95,7 @@ func sleep(ctx context.Context, wait time.Duration) error {
 	}
 }
 
-// Wait blocks until name may be called again, or fails while it rests.
+// Wait blocks until name may be called again, or fails while it rests
 func (l *Limiter) Wait(ctx context.Context, name string, interval time.Duration) error {
 	l.mu.Lock()
 	now := l.now()
@@ -115,7 +115,7 @@ func (l *Limiter) Wait(ctx context.Context, name string, interval time.Duration)
 	return nil
 }
 
-// Rest stops calls to name for the penalty.
+// Rest stops calls to name for the penalty
 func (l *Limiter) Rest(name string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

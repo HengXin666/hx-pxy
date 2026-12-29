@@ -1,7 +1,7 @@
 // IP 验货: the daemon audits a node's exit through the node (POST /ip-audit/runs, docs/CLIENT_API.md §3.10) and
 // keeps a report per node: the type verdict (机房 / 伪家宽 / 住宅 / 移动 / 未知, 原生 / 广播) and the quality grade
 // (A-F or 未知) are separate, every finding names its source, the value read and when. One batch at a time; this
-// polls it while it runs. Parsing and labels are static and unit-tested (tests/test_ip_audit.cpp).
+// polls it while it runs. Parsing and labels are static and unit-tested (tests/test_ip_audit.cpp)
 #pragma once
 
 #include <QJsonObject>
@@ -56,10 +56,10 @@ public:
     static QString skipLabel(const QString &reason);
     static QString accessLabel(const QString &access);
     // The report JSON turned into what the dialog draws: labels, the findings grouped by axis in the daemon's
-    // order, each with its source, note, url and local time; unknown values keep a 未知 label, never a guess.
+    // order, each with its source, note, url and local time; unknown values keep a 未知 label, never a guess
     static QVariantMap reportView(const QJsonObject &report);
     static QVariantList runNodes(const QJsonArray &nodes);
-    // Shows a parsed run or report; public for tests.
+    // Shows a parsed run or report; public for tests
     void applyRun(const QJsonObject &run);
     void applyReport(const QString &node, const QJsonObject &report);
 

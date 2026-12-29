@@ -11,7 +11,7 @@ import (
 )
 
 // Reputation sources: what is on record against the exit itself. A source
-// that cannot answer is skipped, never read as clean.
+// that cannot answer is skipped, never read as clean
 
 func proxycheckSource() Source {
 	return Source{Name: "proxycheck", Phase: 1, Interval: 2 * time.Second, Collect: collectProxycheck}
@@ -274,7 +274,7 @@ func radarSource() Source {
 }
 
 // collectRadar reads the ASN's human share and user estimate; ASN-level
-// context only, it never moves the grade.
+// context only, it never moves the grade
 func collectRadar(ctx context.Context, env Env, out *Notes) error {
 	if env.Keys.Cloudflare == "" {
 		return ErrNoKey

@@ -13,7 +13,7 @@ import (
 // AI reachability: each service is asked on its web front and its API host,
 // as a server would ask, so the answer is the service's own region policy
 // rather than what a browser's CORS rules let through. A service answers
-// yes only when nothing said no.
+// yes only when nothing said no
 
 const cloudflareWall = "Just a moment..."
 
@@ -138,7 +138,7 @@ func collectGemini(ctx context.Context, env Env, out *Notes) error {
 	return nil
 }
 
-// judgeAI folds the AI findings: any no wins, then any yes, else unknown.
+// judgeAI folds the AI findings: any no wins, then any yes, else unknown
 func judgeAI(findings []Finding) map[Service]AIAccess {
 	verdicts := map[Service]AIAccess{}
 	for _, service := range AIServices {

@@ -9,43 +9,43 @@ import (
 	"net/url"
 )
 
-// maxBody bounds every answer; the guest pages are the largest we read.
+// maxBody bounds every answer; the guest pages are the largest we read
 const maxBody = 1 << 20
 
 const userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 // Request is one GET through the node; Header carries a user key when a
-// source needs one.
+// source needs one
 type Request struct {
 	URL    string
 	Header http.Header
 }
 
 // Response is one answer read through the node. Redirects are not followed;
-// Location carries the target.
+// Location carries the target
 type Response struct {
 	Status   int
 	Location string
 	Body     []byte
 }
 
-// Fetcher sends one GET through the node under test.
+// Fetcher sends one GET through the node under test
 type Fetcher interface {
 	Get(ctx context.Context, request Request) (Response, error)
 }
 
-// FetcherFunc adapts a function to Fetcher.
+// FetcherFunc adapts a function to Fetcher
 type FetcherFunc func(ctx context.Context, request Request) (Response, error)
 
 func (f FetcherFunc) Get(ctx context.Context, request Request) (Response, error) {
 	return f(ctx, request)
 }
 
-// HTTPFetcher reads through an http.Client whose transport dials the node.
+// HTTPFetcher reads through an http.Client whose transport dials the node
 type HTTPFetcher struct{ Client *http.Client }
 
 // NewHTTPFetcher wraps transport, which must route through the node; the
-// client does not follow redirects.
+// client does not follow redirects
 func NewHTTPFetcher(transport http.RoundTripper) HTTPFetcher {
 	return HTTPFetcher{Client: &http.Client{
 		Transport:     transport,
@@ -76,7 +76,7 @@ func (f HTTPFetcher) Get(ctx context.Context, request Request) (Response, error)
 }
 
 // stripURL drops the request URL from a transport error so a key in the
-// query never reaches a report or a log.
+// query never reaches a report or a log
 func stripURL(err error) error {
 	var urlErr *url.Error
 	if errors.As(err, &urlErr) {

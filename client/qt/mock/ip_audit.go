@@ -7,7 +7,7 @@ import (
 )
 
 // IP 验货 (CLIENT_API §3.10), faked: a run finishes at once and every node gets one canned report, a datacenter
-// exit with two guest blocks, so the dialog shows both verdicts, the findings and a skipped source.
+// exit with two guest blocks, so the dialog shows both verdicts, the findings and a skipped source
 
 func (s *server) ipAuditRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST "+prefix+"/ip-audit/runs", func(w http.ResponseWriter, r *http.Request) {

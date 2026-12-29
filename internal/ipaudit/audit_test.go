@@ -94,7 +94,7 @@ func audit(t *testing.T, net fixtureNet) Report {
 }
 
 // The owner's rule: type and quality are separate. A clean datacenter and a
-// clean pseudo-residential exit earn the same grade.
+// clean pseudo-residential exit earn the same grade
 func TestCleanDatacenterAndCleanPseudoResidentialGradeAlike(t *testing.T) {
 	const ip = "203.0.113.10"
 	datacenter := exitNet(ip, cleanGuest(ip))

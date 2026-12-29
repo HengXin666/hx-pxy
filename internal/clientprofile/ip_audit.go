@@ -15,44 +15,44 @@ import (
 
 // 出口 IP 验货 (docs/IP_QUALITY.md): audit nodes through the probe listener,
 // one batch at a time, and keep each node's report so groups can be built
-// from its tags.
+// from its tags
 
 const (
 	// IPAuditConcurrency is how many nodes a batch audits at once. The probe
 	// is one hidden select group, so nodes take turns on it; the sources of
-	// one node run in parallel (ipaudit.DefaultParallel).
+	// one node run in parallel (ipaudit.DefaultParallel)
 	IPAuditConcurrency = 1
-	// MaxIPAuditNodes bounds one batch.
+	// MaxIPAuditNodes bounds one batch
 	MaxIPAuditNodes        = 500
 	ipAuditKeysMetadataKey = "client_ip_audit_keys"
 	ipAuditKeysAAD         = "client-ip-audit-keys"
 	probeWaitStep          = 300 * time.Millisecond
 )
 
-// ErrIPAuditBusy is a second batch while one runs.
+// ErrIPAuditBusy is a second batch while one runs
 var ErrIPAuditBusy = errors.New("ip_audit_busy")
 
-// IPAuditStore keeps the reports (internal/store).
+// IPAuditStore keeps the reports (internal/store)
 type IPAuditStore interface {
 	PutClientIPAudit(context.Context, store.ClientIPAuditRecord) error
 	ListClientIPAudits(context.Context) ([]store.ClientIPAuditRecord, error)
 	GetClientIPAudit(context.Context, string) (store.ClientIPAuditRecord, error)
 }
 
-// WithIPAuditStore turns the IP audit on.
+// WithIPAuditStore turns the IP audit on
 func WithIPAuditStore(records IPAuditStore) Option {
 	return func(s *Service) { s.ipAudit = &ipAuditRunner{auditor: ipaudit.NewAuditor(), store: records} }
 }
 
 // IPAuditRequest is POST /ip-audit/runs: a group's leaf proxies, named
-// proxies, or both.
+// proxies, or both
 type IPAuditRequest struct {
 	Group   string   `json:"group,omitempty"`
 	Proxies []string `json:"proxies,omitempty"`
 	Fresh   bool     `json:"fresh,omitempty"`
 }
 
-// IPAuditNode is one node's progress inside a run.
+// IPAuditNode is one node's progress inside a run
 type IPAuditNode struct {
 	Node  string `json:"node"`
 	State string `json:"state"` // pending | running | done | failed
@@ -61,7 +61,7 @@ type IPAuditNode struct {
 	Error string `json:"error,omitempty"`
 }
 
-// IPAuditRun is a batch and where it stands.
+// IPAuditRun is a batch and where it stands
 type IPAuditRun struct {
 	ID         string        `json:"id"`
 	State      string        `json:"state"` // running | done | canceled
@@ -72,7 +72,7 @@ type IPAuditRun struct {
 	Nodes      []IPAuditNode `json:"nodes"`
 }
 
-// IPAuditSummary is one stored report without its findings.
+// IPAuditSummary is one stored report without its findings
 type IPAuditSummary struct {
 	Node      string    `json:"node"`
 	ExitIP    string    `json:"exitIp"`
@@ -83,7 +83,7 @@ type IPAuditSummary struct {
 	CheckedAt time.Time `json:"checkedAt"`
 }
 
-// IPAuditKeyState says which optional keys are set; keys are write-only.
+// IPAuditKeyState says which optional keys are set; keys are write-only
 type IPAuditKeyState map[string]bool
 
 type ipAuditRunner struct {
@@ -102,7 +102,7 @@ func (s *Service) requireIPAudit() error {
 	return s.requireDataplane()
 }
 
-// StartIPAudit starts a batch in the background and returns it.
+// StartIPAudit starts a batch in the background and returns it
 /*
 出口 IP 验货单: 类型与质量分开裁决, 每条发现带来源与时间, 经节点探测
 .agents/notes/implemented/feature/2026-12-29-ip-quality.md
@@ -195,7 +195,7 @@ func (s *Service) auditOne(ctx context.Context, run *IPAuditRun, index int, keys
 }
 
 // auditNode takes the probe for one node, waiting while a latency or speed
-// test holds it.
+// test holds it
 func (s *Service) auditNode(ctx context.Context, node string, keys ipaudit.Keys, fresh bool) (ipaudit.Report, error) {
 	release, err := s.waitProbe(ctx)
 	if err != nil {
@@ -246,7 +246,7 @@ func (s *Service) saveIPAudit(ctx context.Context, node string, report ipaudit.R
 	})
 }
 
-// auditTargets expands the request to unique leaf proxies.
+// auditTargets expands the request to unique leaf proxies
 func (s *Service) auditTargets(ctx context.Context, request IPAuditRequest) ([]string, error) {
 	groups, err := s.dataplane.ClientGroups(ctx)
 	if err != nil {
@@ -299,7 +299,7 @@ func builtinProxy(name string) bool {
 	return false
 }
 
-// IPAuditRun reports the current or last batch.
+// IPAuditRun reports the current or last batch
 func (s *Service) IPAuditRun(id string) (IPAuditRun, error) {
 	if s.ipAudit == nil {
 		return IPAuditRun{}, ErrNotFound
@@ -312,7 +312,7 @@ func (s *Service) IPAuditRun(id string) (IPAuditRun, error) {
 	return cloneRun(s.ipAudit.run), nil
 }
 
-// CancelIPAudit stops the running batch; finished nodes keep their reports.
+// CancelIPAudit stops the running batch; finished nodes keep their reports
 func (s *Service) CancelIPAudit(id string) (IPAuditRun, error) {
 	run, err := s.IPAuditRun(id)
 	if err != nil {
@@ -345,7 +345,7 @@ func cloneRun(run *IPAuditRun) IPAuditRun {
 	return copied
 }
 
-// IPAudits lists stored summaries, only those carrying tag when it is set.
+// IPAudits lists stored summaries, only those carrying tag when it is set
 func (s *Service) IPAudits(ctx context.Context, tag string) ([]IPAuditSummary, error) {
 	if s.ipAudit == nil {
 		return []IPAuditSummary{}, nil
@@ -365,7 +365,7 @@ func (s *Service) IPAudits(ctx context.Context, tag string) ([]IPAuditSummary, e
 	return summaries, nil
 }
 
-// IPAuditReport is one node's full 验货单.
+// IPAuditReport is one node's full 验货单
 func (s *Service) IPAuditReport(ctx context.Context, node string) (ipaudit.Report, error) {
 	if s.ipAudit == nil {
 		return ipaudit.Report{}, ErrNotFound

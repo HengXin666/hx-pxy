@@ -8,7 +8,7 @@ import (
 
 // Quality bands and the rule for the top grade. An A is not a reward for a
 // network type: it needs clean answers from two independent reputation
-// families and two passed guest tests, with nothing bad on record.
+// families and two passed guest tests, with nothing bad on record
 const (
 	bandA, bandB, bandC, bandD = 90, 80, 70, 55
 	topNeedsKinds              = 2
@@ -17,7 +17,7 @@ const (
 
 // judgeQuality grades reputation and live findings only. Unknown is not a
 // defect: a missing source costs nothing, but with no reputation or live
-// answer at all there is no grade.
+// answer at all there is no grade
 func judgeQuality(findings []Finding) QualityVerdict {
 	verdict := QualityVerdict{Grade: GradeUnknown, Score: -1, Reasons: []Reason{}}
 	kinds := map[Kind]bool{}
@@ -77,7 +77,7 @@ func gradeOf(score int) Grade {
 	return GradeF
 }
 
-// votes counts the classes sources gave for one check.
+// votes counts the classes sources gave for one check
 type votes struct {
 	byClass map[NetClass][]int
 	sources map[string]bool
@@ -97,7 +97,7 @@ func countVotes(findings []Finding, check Check) votes {
 
 func (v votes) hosting() []int { return v.byClass[NetHosting] }
 
-// access is every class that means an access network rather than a host.
+// access is every class that means an access network rather than a host
 func (v votes) access() []int {
 	all := []int{}
 	for _, class := range []NetClass{NetISP, NetResidential, NetMobile, NetBusiness, NetEducation} {
@@ -111,7 +111,7 @@ func (v votes) empty() bool { return len(v.sources) == 0 }
 // judgeType reads the ASN-level and IP-level classifications. An access
 // ASN whose IP-level answers say hosting is the usual pseudo-residential
 // shape; residential stays at medium confidence at most because no public
-// source can prove where the cable ends.
+// source can prove where the cable ends
 func judgeType(findings []Finding) TypeVerdict {
 	verdict := TypeVerdict{Type: TypeUnknown, Reasons: []Reason{}}
 	verdict.Origin = judgeOrigin(findings, &verdict.Reasons)
@@ -189,7 +189,7 @@ func typeConfidence(kind IPType, asn, ip votes) Confidence {
 }
 
 // judgeOrigin compares the registry's country with where sources locate the
-// exit; a range registered elsewhere is broadcast (广播).
+// exit; a range registered elsewhere is broadcast (广播)
 func judgeOrigin(findings []Finding, reasons *[]Reason) Origin {
 	registry, broadcast := -1, -1
 	geo := map[string][]int{}
@@ -226,7 +226,7 @@ func judgeOrigin(findings []Finding, reasons *[]Reason) Origin {
 	return OriginUnknown
 }
 
-// country returns the most common located country.
+// country returns the most common located country
 func country(findings []Finding) string {
 	counts := map[string]int{}
 	best := ""

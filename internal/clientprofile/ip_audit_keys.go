@@ -13,10 +13,10 @@ import (
 )
 
 // The owner's optional IP audit keys are sealed at rest and never read back
-// through the API; GET answers only which ones are set.
+// through the API; GET answers only which ones are set
 
 // IPAuditKeysUpdate is PUT /ip-audit/keys: a non-empty field sets that key,
-// Clear names keys to remove, everything else stays.
+// Clear names keys to remove, everything else stays
 type IPAuditKeysUpdate struct {
 	ipaudit.Keys
 	Clear []string `json:"clear,omitempty"`
@@ -45,7 +45,7 @@ func (s *Service) ipAuditKeys(ctx context.Context) (ipaudit.Keys, error) {
 	return keys, nil
 }
 
-// IPAuditKeys reports which keys are set.
+// IPAuditKeys reports which keys are set
 func (s *Service) IPAuditKeys(ctx context.Context) (IPAuditKeyState, error) {
 	keys, err := s.ipAuditKeys(ctx)
 	if err != nil {
@@ -54,7 +54,7 @@ func (s *Service) IPAuditKeys(ctx context.Context) (IPAuditKeyState, error) {
 	return keyState(keys), nil
 }
 
-// SetIPAuditKeys applies an update and reports which keys are set.
+// SetIPAuditKeys applies an update and reports which keys are set
 func (s *Service) SetIPAuditKeys(ctx context.Context, update IPAuditKeysUpdate) (IPAuditKeyState, error) {
 	keys, err := s.ipAuditKeys(ctx)
 	if err != nil {
@@ -87,7 +87,7 @@ func (s *Service) SetIPAuditKeys(ctx context.Context, update IPAuditKeysUpdate) 
 	return keyState(keys), nil
 }
 
-// keyFields names every key by its JSON name.
+// keyFields names every key by its JSON name
 func keyFields(keys *ipaudit.Keys) map[string]*string {
 	return map[string]*string{
 		"ipinfo": &keys.IPInfo, "ip2location": &keys.IP2Location, "proxycheck": &keys.ProxyCheck,

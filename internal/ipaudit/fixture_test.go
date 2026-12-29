@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// fixtureNet answers from a URL map; any other URL is a network error.
+// fixtureNet answers from a URL map; any other URL is a network error
 type fixtureNet map[string]Response
 
 func (f fixtureNet) Get(_ context.Context, request Request) (Response, error) {
@@ -57,7 +57,7 @@ func testAuditor() *Auditor {
 	return &Auditor{Sources: DefaultSources(), Cache: NewCache(DefaultTTL, 16), Limits: limiter, Now: now, Parallel: 4}
 }
 
-// exitNet is a hand-written exit: the trace plus whatever the scenario adds.
+// exitNet is a hand-written exit: the trace plus whatever the scenario adds
 func exitNet(ip string, extra map[string]Response) fixtureNet {
 	net := fixtureNet{"https://1.1.1.1/cdn-cgi/trace": {Status: 200, Body: []byte("ip=" + ip + "\nloc=US\n")}}
 	for url, answer := range extra {
@@ -72,7 +72,7 @@ const (
 )
 
 // cleanGuest is every guest test passing and every keyless reputation
-// source answering clean for ip.
+// source answering clean for ip
 func cleanGuest(ip string) map[string]Response {
 	reversed := map[string]string{"203.0.113.10": "10.113.0.203", "192.0.2.20": "20.2.0.192"}[ip]
 	return map[string]Response{

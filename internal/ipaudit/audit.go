@@ -26,7 +26,7 @@ const (
 )
 
 // DefaultSources is every source in report order: type, reputation, guest
-// tests, AI, then the ASN context that needs an ASN.
+// tests, AI, then the ASN context that needs an ASN
 func DefaultSources() []Source {
 	sources := []Source{ipinfoSource(), ip2locationSource(), ipapiIsSource(), ipAPISource(), ippureSource(), rdapSource(),
 		proxycheckSource(), layer3Source(), greynoiseSource(), dnsblSource(), abuseIPDBSource(), scamalyticsSource(), shodanSource()}
@@ -36,7 +36,7 @@ func DefaultSources() []Source {
 }
 
 // Auditor runs the sources through one node at a time; the caller owns how
-// many nodes run at once.
+// many nodes run at once
 type Auditor struct {
 	Sources  []Source
 	Cache    *Cache
@@ -47,13 +47,13 @@ type Auditor struct {
 	TraceURL string
 }
 
-// NewAuditor is the default source set with a cache of 4096 exits.
+// NewAuditor is the default source set with a cache of 4096 exits
 func NewAuditor() *Auditor {
 	return &Auditor{Sources: DefaultSources(), Cache: NewCache(DefaultTTL, 4096), Limits: NewLimiter(time.Now),
 		Now: time.Now, Parallel: DefaultParallel, TraceURL: traceURL}
 }
 
-// Options picks how one audit runs.
+// Options picks how one audit runs
 type Options struct {
 	// Fresh ignores the cache
 	Fresh bool
@@ -61,7 +61,7 @@ type Options struct {
 }
 
 // Audit writes the report of the exit behind fetch. It never fails: what
-// could not be learned is in Skipped and stays unknown.
+// could not be learned is in Skipped and stays unknown
 /*
 出口 IP 验货单: 类型与质量分开裁决, 每条发现带来源与时间, 经节点探测
 .agents/notes/implemented/feature/2026-12-29-ip-quality.md
@@ -190,7 +190,7 @@ func (a *Auditor) assemble(report *Report, ip string, results []sourceResult) {
 	report.Tags = Tags(*report)
 }
 
-// trace reads Cloudflare's trace page: the exit IP and its country.
+// trace reads Cloudflare's trace page: the exit IP and its country
 func trace(ctx context.Context, fetch Fetcher, address string) (ip, country string, err error) {
 	answer, err := fetch.Get(ctx, Request{URL: address})
 	if err != nil {
@@ -212,7 +212,7 @@ func trace(ctx context.Context, fetch Fetcher, address string) (ip, country stri
 	return values["ip"], strings.ToUpper(values["loc"]), nil
 }
 
-// boundedFetcher gives every request its own deadline.
+// boundedFetcher gives every request its own deadline
 type boundedFetcher struct{ next Fetcher }
 
 func (b boundedFetcher) Get(ctx context.Context, request Request) (Response, error) {

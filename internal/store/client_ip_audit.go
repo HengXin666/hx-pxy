@@ -10,7 +10,7 @@ import (
 )
 
 // ClientIPAuditRecord is the stored 验货单 of one node. Report is the full
-// JSON the caller wrote; List leaves it empty.
+// JSON the caller wrote; List leaves it empty
 type ClientIPAuditRecord struct {
 	Node      string
 	ExitIP    string
@@ -22,7 +22,7 @@ type ClientIPAuditRecord struct {
 	CheckedAt time.Time
 }
 
-// PutClientIPAudit stores or replaces the report of one node.
+// PutClientIPAudit stores or replaces the report of one node
 /*
 出口 IP 验货单按节点落库, 列表只读摘要列
 .agents/notes/implemented/feature/2026-12-29-ip-quality.md
@@ -45,7 +45,7 @@ ON CONFLICT(node) DO UPDATE SET exit_ip = excluded.exit_ip, ip_type = excluded.i
 	return nil
 }
 
-// ListClientIPAudits lists every node's summary, by node name.
+// ListClientIPAudits lists every node's summary, by node name
 func (s *Store) ListClientIPAudits(ctx context.Context) ([]ClientIPAuditRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT node, exit_ip, ip_type, grade, score, tags, checked_at FROM client_ip_audits ORDER BY node`)
@@ -67,7 +67,7 @@ SELECT node, exit_ip, ip_type, grade, score, tags, checked_at FROM client_ip_aud
 	return records, rows.Err()
 }
 
-// GetClientIPAudit reads one node's full report.
+// GetClientIPAudit reads one node's full report
 func (s *Store) GetClientIPAudit(ctx context.Context, node string) (ClientIPAuditRecord, error) {
 	var record ClientIPAuditRecord
 	var tags, checked string

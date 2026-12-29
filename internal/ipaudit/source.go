@@ -13,7 +13,7 @@ import (
 
 // Keys are the owner's optional API keys; every source works without them
 // or reports SkipNoKey. They travel in headers or queries of requests only,
-// never in a Finding.
+// never in a Finding
 type Keys struct {
 	IPInfo          string `json:"ipinfo,omitempty"`
 	IP2Location     string `json:"ip2location,omitempty"`
@@ -26,7 +26,7 @@ type Keys struct {
 }
 
 // Env is what a source gets: the fetcher through the node, the exit IP the
-// trace saw, the ASN earlier sources found (second phase only) and keys.
+// trace saw, the ASN earlier sources found (second phase only) and keys
 type Env struct {
 	Fetch Fetcher
 	IP    string
@@ -36,7 +36,7 @@ type Env struct {
 }
 
 // Source is one evidence source. Phase 2 sources run after phase 1 and see
-// Env.ASN.
+// Env.ASN
 type Source struct {
 	Name     string
 	Phase    int
@@ -44,7 +44,7 @@ type Source struct {
 	Collect  func(ctx context.Context, env Env, out *Notes) error
 }
 
-// Notes collects one source's findings.
+// Notes collects one source's findings
 type Notes struct {
 	env      Env
 	source   string
@@ -55,10 +55,10 @@ type Notes struct {
 
 func newNotes(env Env, source string) *Notes { return &Notes{env: env, source: source} }
 
-// At sets the re-check page for the findings added after it.
+// At sets the re-check page for the findings added after it
 func (n *Notes) At(page string) *Notes { n.url = page; return n }
 
-// Saw records the exit address the source saw.
+// Saw records the exit address the source saw
 func (n *Notes) Saw(ip string) { n.seen = strings.TrimSpace(ip) }
 
 func (n *Notes) add(finding Finding) {
@@ -66,12 +66,12 @@ func (n *Notes) add(finding Finding) {
 	n.findings = append(n.findings, finding)
 }
 
-// Info is context that moves no grade.
+// Info is context that moves no grade
 func (n *Notes) Info(axis Axis, check Check, value, note string) {
 	n.add(Finding{Axis: axis, Check: check, Value: value, Signal: SignalInfo, Note: note})
 }
 
-// Class is one network classification vote for the type verdict.
+// Class is one network classification vote for the type verdict
 func (n *Notes) Class(check Check, class NetClass, raw string) {
 	if class == "" {
 		return
@@ -80,19 +80,19 @@ func (n *Notes) Class(check Check, class NetClass, raw string) {
 		Note: fmt.Sprintf("%s 分类: %s", checkLabel(check), raw)})
 }
 
-// Country records where the source locates the exit.
+// Country records where the source locates the exit
 func (n *Notes) Country(code string) {
 	if code = strings.ToUpper(strings.TrimSpace(code)); len(code) == 2 {
 		n.add(Finding{Axis: AxisType, Check: CheckGeoCountry, Value: code, Signal: SignalInfo, Note: "定位国家 " + code})
 	}
 }
 
-// Good is a clean reputation or a passed guest test.
+// Good is a clean reputation or a passed guest test
 func (n *Notes) Good(axis Axis, kind Kind, check Check, value, note string) {
 	n.add(Finding{Axis: axis, Kind: kind, Check: check, Value: value, Signal: SignalGood, Note: note})
 }
 
-// Bad is a record against the exit that costs penalty quality points.
+// Bad is a record against the exit that costs penalty quality points
 func (n *Notes) Bad(axis Axis, kind Kind, check Check, value string, penalty int, note string) {
 	n.add(Finding{Axis: axis, Kind: kind, Check: check, Value: value, Signal: SignalBad, Penalty: penalty, Note: note})
 }
@@ -104,7 +104,7 @@ func checkLabel(check Check) string {
 	return "IP"
 }
 
-// getJSON reads one JSON answer; 429 is ErrRateLimited.
+// getJSON reads one JSON answer; 429 is ErrRateLimited
 func getJSON(ctx context.Context, env Env, address string, header http.Header, target any) error {
 	answer, err := env.Fetch.Get(ctx, Request{URL: address, Header: header})
 	if err != nil {
@@ -122,7 +122,7 @@ func getJSON(ctx context.Context, env Env, address string, header http.Header, t
 	return nil
 }
 
-// splitAS parses "AS15169 Google LLC".
+// splitAS parses "AS15169 Google LLC"
 func splitAS(value string) (int, string) {
 	head, rest, _ := strings.Cut(strings.TrimSpace(value), " ")
 	if !strings.HasPrefix(strings.ToUpper(head), "AS") {
@@ -135,7 +135,7 @@ func splitAS(value string) (int, string) {
 	return number, strings.TrimSpace(rest)
 }
 
-// asnNote records the ASN and its holder.
+// asnNote records the ASN and its holder
 func (n *Notes) ASN(number int, org string) {
 	if number > 0 {
 		n.add(Finding{Axis: AxisASN, Check: CheckASN, Value: strconv.Itoa(number), Signal: SignalInfo,
@@ -143,7 +143,7 @@ func (n *Notes) ASN(number int, org string) {
 	}
 }
 
-// classOf normalizes the class words sources use.
+// classOf normalizes the class words sources use
 func classOf(word string) NetClass {
 	switch strings.ToLower(strings.TrimSpace(word)) {
 	case "hosting", "datacenter", "data center", "dch", "cdn", "ses", "vpn":
@@ -162,7 +162,7 @@ func classOf(word string) NetClass {
 	return ""
 }
 
-// withKey appends key=value to a URL when the key is set.
+// withKey appends key=value to a URL when the key is set
 func withKey(address, name, key string) string {
 	if key == "" {
 		return address

@@ -11,7 +11,7 @@ import (
 
 // Guest tests: the pages a logged-out browser would open, read as plain
 // HTTP through the node. How big sites treat an anonymous visitor is the
-// strongest signal of how the exit is seen. No browser runs anywhere.
+// strongest signal of how the exit is seen. No browser runs anywhere
 
 type guestTest struct {
 	name    string

@@ -9,7 +9,7 @@ import (
 
 // Type sources: who holds the range and what kind of network each database
 // thinks it is, at ASN level and IP level. An ASN label is an organization
-// class, not proof of a home line; the verdict weighs both levels.
+// class, not proof of a home line; the verdict weighs both levels
 
 func ipinfoSource() Source {
 	return Source{Name: "ipinfo", Phase: 1, Interval: time.Second, Collect: collectIPInfo}
@@ -60,7 +60,7 @@ func collectIPInfo(ctx context.Context, env Env, out *Notes) error {
 }
 
 // flagPrivacy turns a source's anonymizer flags into one proxy-intel
-// finding: being listed as a proxy is what risk controls act on.
+// finding: being listed as a proxy is what risk controls act on
 func flagPrivacy(out *Notes, vpn, proxy, tor, relay bool) {
 	switch {
 	case tor:
@@ -233,7 +233,7 @@ func collectIPPure(ctx context.Context, env Env, out *Notes) error {
 }
 
 // rdapHosts are the registries rdap.org redirects to; anything else is not
-// followed.
+// followed
 var rdapHosts = []string{"rdap.arin.net", "rdap.db.ripe.net", "rdap.apnic.net", "rdap.lacnic.net", "rdap.afrinic.net"}
 
 func rdapSource() Source {

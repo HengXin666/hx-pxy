@@ -1,5 +1,5 @@
 // IP 验货单: a daemon report turned into the dialog's view (labels, findings grouped by axis with source, url and
-// time, unknown kept as 未知) and a run's progress rows.
+// time, unknown kept as 未知) and a run's progress rows
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSignalSpy>

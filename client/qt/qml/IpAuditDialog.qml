@@ -1,6 +1,6 @@
 // IP 验货单: one node's exit audited through the node. Type (机房 / 伪家宽 / 住宅 / 移动) and quality (A-F) are two
 // verdicts; the grade comes from reputation and guest tests only. Every finding shows its source and time and
-// opens the page it was read from, so a line can be re-checked. A group run lists its nodes; pick one to read it.
+// opens the page it was read from, so a line can be re-checked. A group run lists its nodes; pick one to read it
 //   IpAuditDialog { id: dlg }   dlg.openForNode(name)   dlg.openForGroup(group)
 import QtQuick
 import QtQuick.Controls.Basic as B
