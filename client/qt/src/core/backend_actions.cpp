@@ -25,14 +25,21 @@ void Backend::setMode(const QString &mode) {
                     [this](const Reply &r) { applyStatusReply(r); });
 }
 
+// A switch shows the asked-for state until the daemon answers and drops clicks meanwhile (core/switch_op.h).
 void Backend::setTun(bool on) {
-    m_api->sendJson("PUT", "/tun", QJsonDocument(QJsonObject{{"enabled", on}}), this,
-                    [this](const Reply &r) { applyStatusReply(r); });
+    if (!m_tunOp->begin(on)) return;
+    m_api->sendJson("PUT", "/tun", QJsonDocument(QJsonObject{{"enabled", on}}), this, [this](const Reply &r) {
+        applyStatusReply(r);
+        m_tunOp->finish();
+    });
 }
 
 void Backend::setSystemProxy(bool on) {
-    m_api->sendJson("PUT", "/system-proxy", QJsonDocument(QJsonObject{{"enabled", on}}), this,
-                    [this](const Reply &r) { applyStatusReply(r); });
+    if (!m_systemProxyOp->begin(on)) return;
+    m_api->sendJson("PUT", "/system-proxy", QJsonDocument(QJsonObject{{"enabled", on}}), this, [this](const Reply &r) {
+        applyStatusReply(r);
+        m_systemProxyOp->finish();
+    });
 }
 
 void Backend::setCloseOnSwitch(bool on) {
@@ -190,8 +197,9 @@ void Backend::copyText(const QString &text, const QString &what) {
 }
 
 void Backend::restoreNetwork(std::function<void()> done) {
-    // Two writes without If-Match: quitting must not fail on a revision race. Each is capped so a dead
-    // daemon cannot hold the quit; `done` runs once.
+    // Two writes without If-Match: quitting must not fail on a revision race. `done` runs once both answered:
+    // turning TUN off is a full Apply (2 to 3 s), and stopping the daemon before it answers cut that Apply short
+    // (issue #174). The cap only keeps a hung daemon from holding the quit.
     auto remaining = std::make_shared<int>(2);
     auto fired = std::make_shared<bool>(false);
     auto finish = [done, fired] {
@@ -204,5 +212,5 @@ void Backend::restoreNetwork(std::function<void()> done) {
     };
     m_api->sendJson("PUT", "/system-proxy", QJsonDocument(QJsonObject{{"enabled", false}}), this, one, false);
     m_api->sendJson("PUT", "/tun", QJsonDocument(QJsonObject{{"enabled", false}}), this, one, false);
-    QTimer::singleShot(3000, this, finish);
+    QTimer::singleShot(kRestoreNetworkCapMs, this, finish);
 }

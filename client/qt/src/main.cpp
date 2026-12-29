@@ -301,9 +301,13 @@ int main(int argc, char *argv[]) {
     if (!screenshot) {
         tray = new TrayController(&backend, &app);
         // 退出 (tray, or closing the window without a tray): restore the network, stop our daemon, quit. Once.
-        const auto quitAll = [&backend, &launcher, quitting] {
+        // The window and icon go first: restoring waits for the TUN-off Apply (issue #174), and the user should
+        // not watch a frozen window while it and the unit stop run.
+        const auto quitAll = [&backend, &launcher, quitting, window, tray] {
             if (*quitting) return;
             *quitting = true;
+            window->hide();
+            tray->hideIcon();
             backend.restoreNetwork([&launcher] {
                 launcher.stopIfManaged();
                 QCoreApplication::quit();

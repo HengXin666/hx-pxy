@@ -65,30 +65,35 @@ Card {
     SwitchRow {
         iconName: "monitor"
         label: "系统代理"
+        // while the PUT runs the switch shows the asked-for state and takes no click (core/switch_op.h)
+        readonly property var op: backend.systemProxyOp
         tone: card.st.systemProxyEnabled ? "success" : "neutral"
-        statusText: card.st.systemProxyEnabled ? "已开启 · :" + card.st.mixedPort : "已关闭"
+        statusText: op.pending ? (op.target ? "正在开启…" : "正在关闭…")
+                  : card.st.systemProxyEnabled ? "已开启 · :" + card.st.mixedPort : "已关闭"
         hint: card.live ? "浏览器等认系统代理的程序走代理; 写入 " + card.st.desktopText + ", 关闭时还原" : ""
-        toggle.enabled: card.live
-        toggle.checked: card.st.systemProxyEnabled
+        toggle.enabled: card.live && !op.pending
+        toggle.checked: (op.pending ? op.target : card.st.systemProxyEnabled)
         onToggled: on => {
             backend.setSystemProxy(on);
-            toggle.checked = Qt.binding(() => card.st.systemProxyEnabled);
+            toggle.checked = Qt.binding(() => (op.pending ? op.target : card.st.systemProxyEnabled));
         }
     }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
     SwitchRow {
         iconName: "shield"
         label: "TUN 全局接管"
+        readonly property var op: backend.tunOp
         tone: card.st.tunEnabled ? "success" : card.live && !card.st.tunAvailable ? "warning" : "neutral"
-        statusText: card.st.tunEnabled ? "已开启" : !card.live || card.st.tunAvailable ? "已关闭"
+        statusText: op.pending ? (op.target ? "正在开启…" : "正在关闭…")
+             : card.st.tunEnabled ? "已开启" : !card.live || card.st.tunAvailable ? "已关闭"
              : card.st.tunReasonText || "不可用"
         hint: "TUN (虚拟网卡): 接管全部流量, 包括不认系统代理的程序"
         // turning off stays possible even when unavailable
-        toggle.enabled: card.live && (card.st.tunAvailable || card.st.tunEnabled)
-        toggle.checked: card.st.tunEnabled
+        toggle.enabled: card.live && !op.pending && (card.st.tunAvailable || card.st.tunEnabled)
+        toggle.checked: (op.pending ? op.target : card.st.tunEnabled)
         onToggled: on => {
             backend.setTun(on);
-            toggle.checked = Qt.binding(() => card.st.tunEnabled);
+            toggle.checked = Qt.binding(() => (op.pending ? op.target : card.st.tunEnabled));
         }
     }
     // A daemon this client did not start is the user's to grant; the button says so instead.

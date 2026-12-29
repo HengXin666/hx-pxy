@@ -39,6 +39,7 @@ add_library(hxpxy_core STATIC
     src/core/format.cpp src/core/format.h
     src/core/error_text.cpp src/core/error_text.h
     src/core/client_status.cpp src/core/client_status.h
+    src/core/switch_op.cpp src/core/switch_op.h
     src/core/app_settings.cpp src/core/app_settings.h
     src/core/autostart.cpp src/core/autostart.h
     src/core/backend.cpp src/core/backend_actions.cpp src/core/backend.h
@@ -144,7 +145,7 @@ option(HXPXY_TESTS "build unit tests (ctest)" ON)
 if(HXPXY_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     enable_testing()
-    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_update daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose checkup tun_cap_notice forwards_page agent_access big_groups groups_feed handover single_instance soft_restart)
+    foreach(t api_types sse_parser connection_model tray_icon models_misc backend_live daemon_launcher daemon_update daemon_ownership window_close autostart_default round2 client021 topology exit_ip site_test c4_brands_filter server_nodes exit_page relay_page remotes_page remote_terminal residential_edit service_edit diagnose checkup tun_cap_notice forwards_page agent_access big_groups groups_feed handover single_instance soft_restart switch_op)
         add_executable(test_${t} tests/test_${t}.cpp)
         if(t STREQUAL "api_types")
             target_sources(test_${t} PRIVATE tests/api_fixtures.cpp)

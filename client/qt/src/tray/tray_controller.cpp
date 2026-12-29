@@ -27,6 +27,8 @@ TrayController::TrayController(Backend *backend, QObject *parent) : QObject(pare
     });
     connect(backend->status(), &ClientStatus::changed, this, &TrayController::syncState);
     connect(backend, &Backend::connectedChanged, this, &TrayController::syncState);
+    connect(backend->tunOp(), &SwitchOp::changed, this, &TrayController::syncState);
+    connect(backend->systemProxyOp(), &SwitchOp::changed, this, &TrayController::syncState);
     connect(backend, &Backend::groupsReplaced, this, &TrayController::rebuildGroups);
     // The menu may be open when groups change; rebuild once it closes so items never vanish under the cursor.
     connect(m_menu, &QMenu::aboutToHide, this, [this] { QTimer::singleShot(0, this, &TrayController::rebuildGroups); });
@@ -50,6 +52,10 @@ void TrayController::showMessage(const QString &title, const QString &text) {
 }
 
 bool TrayController::available() const { return QSystemTrayIcon::isSystemTrayAvailable(); }
+
+void TrayController::hideIcon() {
+    if (m_tray) m_tray->hide();
+}
 
 bool TrayController::darkPanel() const {
     const QString env = qEnvironmentVariable("HX_PXY_TRAY_THEME");
@@ -102,11 +108,13 @@ void TrayController::syncState() {
     m_modeRule->setChecked(s.mode == QLatin1String("rule"));
     m_modeGlobal->setChecked(s.mode == QLatin1String("global"));
     m_modeDirect->setChecked(s.mode == QLatin1String("direct"));
-    m_sysProxy->setEnabled(live);
-    m_sysProxy->setChecked(s.systemProxyEnabled);
-    m_tun->setChecked(s.tunEnabled);
+    // While a switch's PUT runs it shows the asked-for state and takes no click (core/switch_op.h).
+    const SwitchOp *proxyOp = m_backend->systemProxyOp(), *tunOp = m_backend->tunOp();
+    m_sysProxy->setEnabled(live && !proxyOp->pending());
+    m_sysProxy->setChecked(proxyOp->shown(s.systemProxyEnabled));
+    m_tun->setChecked(tunOp->shown(s.tunEnabled));
     // TUN stays clickable to turn off even when unavailable; turning on needs availability.
-    m_tun->setEnabled(live && (s.tunAvailable || s.tunEnabled));
+    m_tun->setEnabled(live && !tunOp->pending() && (s.tunAvailable || s.tunEnabled));
     m_tun->setText(live && !s.tunAvailable
                        ? QStringLiteral("TUN 模式 (%1)").arg(ClientStatus::reasonText(s.tunReason, s.foreignTun))
                        : QStringLiteral("TUN 模式"));

@@ -82,6 +82,7 @@ type Manager struct {
 	logPath          string
 	controllerSocket string
 	logger           *slog.Logger
+	linkDNS          *tunLinkDNS // client TUN DNS set by hx-pxyd, not resolvectl (tun_link_dns.go)
 	available        bool
 	version          string
 	mu               sync.Mutex
@@ -510,6 +511,7 @@ func (m *Manager) publishCompiledLocked(ctx context.Context, compiled Compiled) 
 // then removes.
 func (m *Manager) Close(ctx context.Context) error {
 	m.StopSupervisor()
+	m.linkDNS.close()
 	m.mu.Lock()
 	defer m.unlock()
 	if m.externalProcess {
@@ -631,7 +633,7 @@ func (m *Manager) commandEnvironment() []string {
 		}
 		environment = append(environment, value)
 	}
-	return append(environment, prefix+strconv.Itoa(m.maxProcs))
+	return m.linkDNS.environment(append(environment, prefix+strconv.Itoa(m.maxProcs)))
 }
 
 func (m *Manager) waitReadyLocked(ctx context.Context, endpoints []Endpoint, proxyCount int, tunDevice ...string) error {
@@ -662,6 +664,9 @@ func (m *Manager) waitReadyLocked(ctx context.Context, endpoints []Endpoint, pro
 			}
 		}
 		if allReady {
+			if len(tunDevice) > 0 && tunDevice[0] != "" && !m.externalProcess {
+				m.linkDNS.kick()
+			}
 			return nil
 		}
 		select {

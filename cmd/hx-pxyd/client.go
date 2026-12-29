@@ -126,6 +126,9 @@ func (c *clientProfile) managerOption() mihomo.ManagerOption {
 	if c.optional {
 		options = append(options, mihomo.WithClientLayerOptional())
 	}
+	if helper := tunDNSHelper(); helper != nil {
+		options = append(options, mihomo.WithTUNLinkDNS(helper...))
+	}
 	return func(manager *mihomo.Manager) error {
 		for _, option := range options {
 			if err := option(manager); err != nil {

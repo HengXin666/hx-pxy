@@ -171,6 +171,9 @@ Web 控制台 ──────┤                                             
   第一条连接仍走 TUN (规则 DIRECT), 之后的连接才绕过
 - `cidrs`: 加进 TUN 的 `route-exclude-address`
 - `uids`: 加进 TUN 的 `exclude-uid` (在 65534 之后)
+- TUN 的 DNS (#174): Mihomo 以空 PATH 运行, sing-tun 不跑 resolvectl; TUN 就绪后 hx-pxyd 经 `setpriv --no-new-privs`
+  跑自己的 `tun-dns` 子命令, 用 D-Bus 给 resolved 设 `~.`, default-route 与 TUN 的 DNS (TUN 地址的下一个); 子进程不带能力,
+  polkit 看到的是稳定路径上的 hx-pxyd, HX-ArchGuard 已有的 `hx-pxy-dns` 信任条目直接批准, 不再每次三张卡。没有 setpriv 时照旧。
 - 写 ip rule 需要 CAP_NET_ADMIN: Qt 客户端"开启 TUN"的一次性 pkexec 授权同时给 Mihomo 和数据目录里的 hx-pxyd 加能力。
   没有能力时 `/status` 的 `tun.bypassReason` 为 `no_capability`, 每 15 秒重试一次, 不空转
   (AppImage 自更新换掉 `dataDir/bin/hx-pxyd` 后能力会丢): 客户端在概览页显示「TUN 权限缺失」横幅 (「重新授权」走同一个
@@ -280,7 +283,8 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
   「HX-Pxy 仍在托盘运行, 右键「退出」可停止代理并恢复网络」(记在 `~/.config/HX/hx-pxy-client.conf` 的 `ui/trayHintShown`)。
   没有系统托盘时窗口藏起来就回不来, 所以关窗口直接等于「退出」。
 - **退出 / 注销 / 关机 = 停代理并恢复网络**:
-  - 托盘「退出」: 把系统代理与 TUN 开关置关 (`PUT /system-proxy`, `PUT /tun`, 各最多 3 秒), 写停止标记,
+  - 托盘「退出」: 先藏窗口与托盘图标, 把系统代理与 TUN 开关置关 (`PUT /system-proxy`, `PUT /tun`, 等两个都应答, 上限 10 秒;
+    关 TUN 是一次完整 Apply, 不能在它中途停单元, #174), 写停止标记,
     `systemctl --user stop` 单元, 再退出界面。下次启动这两个开关保持关闭。
   - 注销 / 关机: 用户的 systemd 管理器进入 `stopping`, 单元的 `ExecStop` 只在这时写停止标记
     (`systemctl --user is-system-running` 为 `stopping`), 随后 `KillMode=process` 给 hx-pxyd 发 SIGTERM。hx-pxyd 退出时有标记才
