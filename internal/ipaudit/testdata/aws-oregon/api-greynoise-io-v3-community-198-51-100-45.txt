@@ -1,0 +1,6 @@
+{
+    "ip": "198.51.100.45",
+    "noise": false,
+    "riot": false,
+    "message": "IP not observed scanning the internet."
+}

@@ -1,0 +1,132 @@
+{
+ "http://ip-api.com/json/?fields=status,message,countryCode,as,mobile,proxy,hosting,query": {
+  "body": "ip-api-com-json-fields-status-message-countryCode-as-mobile-.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://1.1.1.1/cdn-cgi/trace": {
+  "body": "1-1-1-1-cdn-cgi-trace.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://api.anthropic.com/v1/messages": {
+  "body": "api-anthropic-com-v1-messages.txt",
+  "location": "",
+  "status": 405
+ },
+ "https://api.greynoise.io/v3/community/198.51.100.45": {
+  "body": "api-greynoise-io-v3-community-198-51-100-45.txt",
+  "location": "",
+  "status": 404
+ },
+ "https://api.ip2location.io/": {
+  "body": "api-ip2location-io.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://api.layer3intel.com/open/198.51.100.45": {
+  "body": "api-layer3intel-com-open-198-51-100-45.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://api.openai.com/v1/models": {
+  "body": "api-openai-com-v1-models.txt",
+  "location": "",
+  "status": 401
+ },
+ "https://chatgpt.com/cdn-cgi/trace": {
+  "body": "chatgpt-com-cdn-cgi-trace.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://claude.ai/": {
+  "body": "claude-ai.txt",
+  "location": "",
+  "status": 403
+ },
+ "https://claude.ai/cdn-cgi/trace": {
+  "body": "claude-ai-cdn-cgi-trace.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://cloudflare-dns.com/dns-query?type=A&name=45.100.51.198.bl.spamcop.net": {
+  "body": "cloudflare-dns-com-dns-query-type-A-name-45-100-51-198-bl-sp.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://cloudflare-dns.com/dns-query?type=A&name=45.100.51.198.dnsbl.dronebl.org": {
+  "body": "cloudflare-dns-com-dns-query-type-A-name-45-100-51-198-dnsbl.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://cloudflare-dns.com/dns-query?type=A&name=45.100.51.198.zen.spamhaus.org": {
+  "body": "cloudflare-dns-com-dns-query-type-A-name-45-100-51-198-zen-s.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://gemini.google.com/": {
+  "body": "gemini-google-com.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://generativelanguage.googleapis.com/v1beta/models?key=hx-pxy-audit": {
+  "body": "generativelanguage-googleapis-com-v1beta-models-key-hx-pxy-a.txt",
+  "location": "",
+  "status": 400
+ },
+ "https://internetdb.shodan.io/198.51.100.45": {
+  "body": "internetdb-shodan-io-198-51-100-45.txt",
+  "location": "",
+  "status": 404
+ },
+ "https://ios.chat.openai.com/": {
+  "body": "ios-chat-openai-com.txt",
+  "location": "",
+  "status": 403
+ },
+ "https://ipinfo.io/json": {
+  "body": "ipinfo-io-json.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://my.ippure.com/v1/info": {
+  "body": "my-ippure-com-v1-info.txt",
+  "location": "",
+  "status": 403
+ },
+ "https://proxycheck.io/v2/198.51.100.45?vpn=1&asn=1&risk=1": {
+  "body": "proxycheck-io-v2-198-51-100-45-vpn-1-asn-1-risk-1.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://rdap.arin.net/registry/ip/198.51.100.45": {
+  "body": "rdap-arin-net-registry-ip-198-51-100-45.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://rdap.org/ip/198.51.100.45": {
+  "body": "rdap-org-ip-198-51-100-45.txt",
+  "location": "https://rdap.arin.net/registry/ip/198.51.100.45",
+  "status": 302
+ },
+ "https://www.google.com/search?q=weather&hl=en": {
+  "body": "www-google-com-search-q-weather-hl-en.txt",
+  "location": "",
+  "status": 200
+ },
+ "https://www.instagram.com/instagram/": {
+  "body": "www-instagram-com-instagram.txt",
+  "location": "https://www.instagram.com/accounts/login/?next=https%3A%2F%2Fwww.instagram.com%2Finstagram%2F&is_from_rle",
+  "status": 302
+ },
+ "https://www.reddit.com/r/popular/": {
+  "body": "www-reddit-com-r-popular.txt",
+  "location": "",
+  "status": 403
+ },
+ "https://www.threads.com/@instagram": {
+  "body": "www-threads-com-instagram.txt",
+  "location": "",
+  "status": 200
+ }
+}
