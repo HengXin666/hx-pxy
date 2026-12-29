@@ -95,7 +95,7 @@ func writeAutostart(t *testing.T, dir, name, content string) string {
 
 func newTestTakeover(proc *takeoverProc, socket, autostart string) *VergeTakeover {
 	return &VergeTakeover{ProcRoot: proc.root, UID: 1000, SelfPID: 1, Signal: proc.signal, ServiceSocket: socket,
-		AutostartDir: autostart, StopTimeout: time.Second, ExitWait: 300 * time.Millisecond, ExitPoll: 10 * time.Millisecond}
+		AutostartDir: autostart, StopTimeout: time.Second, GUIExitWait: 300 * time.Millisecond, ExitWait: 300 * time.Millisecond, ExitPoll: 10 * time.Millisecond}
 }
 
 func TestVergeTakeoverStopsGUIAndCoreAndHidesAutostart(t *testing.T) {
@@ -174,15 +174,40 @@ func TestVergeTakeoverKillsAfterExitWait(t *testing.T) {
 
 func TestVergeTakeoverToleratesServiceErrors(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "none.sock")
-	refused, _ := fakeVergeService(t, http.StatusForbidden)
-	for name, socket := range map[string]string{"missing socket": missing, "refused": refused} {
+	for name, test := range map[string]struct {
+		status               int
+		socket               string
+		needsOwner, hasError bool
+	}{
+		"missing socket": {socket: missing, hasError: true},
+		// clash-verge-service 2.7+ answers 422 to a stop without its owner session.
+		"needs owner 422": {status: http.StatusUnprocessableEntity, needsOwner: true},
+		"needs owner 403": {status: http.StatusForbidden, needsOwner: true},
+		"server error":    {status: http.StatusInternalServerError, hasError: true},
+	} {
 		t.Run(name, func(t *testing.T) {
+			socket := test.socket
+			if socket == "" {
+				socket, _ = fakeVergeService(t, test.status)
+			}
 			proc := newTakeoverProc(t)
+			proc.add(7025, "verge-mihomo", 0, "S") // the service's root core still runs
 			result := newTestTakeover(proc, socket, filepath.Join(t.TempDir(), "no-autostart")).Run(context.Background())
-			if result.CoreStopped || len(result.Errors) != 1 || len(result.Hidden) != 0 {
+			if result.CoreStopped || result.CoreNeedsOwner != test.needsOwner || (len(result.Errors) == 1) != test.hasError || len(result.Hidden) != 0 {
 				t.Fatalf("result = %+v", result)
 			}
 		})
+	}
+}
+
+// The GUI's own quit flow stopped the core: the service is not asked.
+func TestVergeTakeoverSkipsServiceWithoutCore(t *testing.T) {
+	proc := newTakeoverProc(t)
+	proc.add(5089, "clash-verge", 1000, "S")
+	socket, stops := fakeVergeService(t, http.StatusUnprocessableEntity)
+	result := newTestTakeover(proc, socket, "").Run(context.Background())
+	if *stops != 0 || result.CoreNeedsOwner || len(result.Errors) != 0 || len(result.Stopped) != 1 {
+		t.Fatalf("stops = %d result = %+v", *stops, result)
 	}
 }
 
@@ -240,9 +265,10 @@ func TestNewVergeTakeoverEnv(t *testing.T) {
 	}
 }
 
-func TestStartupTakesOverVerge(t *testing.T) {
+func TestStartupInChosenDesktopRoleTakesOverVerge(t *testing.T) {
 	proc := newTakeoverProc(t)
 	proc.add(5089, "clash-verge", 1000, "S")
+	proc.add(7025, "verge-mihomo", 0, "S") // the service's root core
 	socket, stops := fakeVergeService(t, http.StatusOK)
 	autostart := t.TempDir()
 	entry := writeAutostart(t, autostart, "Clash Verge.desktop", "[Desktop Entry]\nExec=clash-verge\n")
@@ -250,6 +276,10 @@ func TestStartupTakesOverVerge(t *testing.T) {
 		Takeover: newTestTakeover(proc, socket, autostart)}
 	var logs bytes.Buffer
 	service, _, _ := newTestService(t, WithVergeDetector(detector), WithLogger(slog.New(slog.NewTextHandler(&logs, nil))))
+	// The user switched to the desktop proxy earlier.
+	if err := service.saveSettings(context.Background(), Settings{Mode: ModeRule, Role: RoleDesktop, RoleReason: RoleReasonUser}); err != nil {
+		t.Fatal(err)
+	}
 	if err := service.Startup(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +300,7 @@ func TestStartupTakesOverVerge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(status.ForeignProxy.Processes) != 0 {
+	if len(status.ForeignProxy.Processes) != 1 || status.ForeignProxy.Processes[0].PID != 7025 {
 		t.Fatalf("processes = %+v", status.ForeignProxy.Processes)
 	}
 }

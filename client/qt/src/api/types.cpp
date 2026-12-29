@@ -51,6 +51,10 @@ Status Status::fromJson(const QJsonObject &o) {
     s.lastApplyError = dp.value("lastApplyError").toString();
     s.foreignTun = strings(o.value("foreignTun"));
     s.closeOnSwitch = o.value("closeOnSwitch").toBool(true);  // older daemons always kept them
+    const auto role = o.value("role").toObject();
+    s.role = role.value("current").toString();
+    s.roleSummary = role.value("summary").toString();
+    s.roleTakeover = strings(role.value("takeover"));
     s.valid = o.contains("mode");
     return s;
 }

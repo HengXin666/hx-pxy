@@ -109,6 +109,13 @@
     GNOME: `mode='manual'` 且 http/https 的 host/port 匹配; `env`: 环境文件里 `http_proxy`/`https_proxy` 匹配);
     `enabled=false` 或读不回来时为 false。用户在桌面设置里改掉后它变 false, KDE/GNOME 的读回缓存 5 秒
 
+- `role`: `{"current":"service","reason":"verge_detected","summary":"服务: ...","takeover":["verge_gui","verge_core","verge_autostart","tun"]}`。
+  `current` 为 `service` | `desktop` (`CLIENT.md` §18); `reason` 为 `user` | `verge_detected` | `foreign_tun` | `no_other_proxy`;
+  `takeover` 是切到桌面代理会接管的东西, 取值 `verge_gui` `verge_core` `verge_autostart` `foreign_tun` `tun` `system_proxy`, 桌面代理角色里为空数组。
+  服务角色里 `tun.enabled` 与 `systemProxy.enabled` 读作 false, `tun.available=false`, `tun.reason=service_role`
+
+`PUT /role` `{"role":"desktop","confirm":true}` → 新的 `/status`; 切到桌面代理且 `role.takeover` 非空而没有 `confirm` 时 409
+`{"code":"confirmation_required"}`, 什么都不改; 非法值 400 `invalid_request`。服务角色里 `PUT /tun` / `PUT /system-proxy` 打开时 409 `{"code":"service_role"}`
 `PUT /mode` `{"mode":"global"}` → 新的 `/status`
 `PUT /tun` `{"enabled":true}` → 新的 `/status`; 不可用时 409 `{"code":"tun_unavailable"}`
 `PUT /tun-bypass` `{"domains":["wetype.weixin.qq.com"],"cidrs":["203.0.113.0/24"],"uids":[1001]}` → 新的 `/status`; 整表替换,

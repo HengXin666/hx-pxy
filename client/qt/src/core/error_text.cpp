@@ -6,6 +6,8 @@ QString forCode(const QString &code, const QString &message) {
     if (code == QLatin1String("revision_conflict")) return QStringLiteral("状态已在另一个前端修改, 已刷新, 请确认后再试");
     if (code == QLatin1String("tun_unavailable"))
         return QStringLiteral("TUN 不可用") + (message.isEmpty() ? QString() : QStringLiteral(": ") + message);
+    if (code == QLatin1String("service_role")) return QStringLiteral("服务角色不开 TUN 和系统代理, 先在概览切到桌面代理");
+    if (code == QLatin1String("confirmation_required")) return QStringLiteral("切到桌面代理需要先确认要接管的内容");
     if (code == QLatin1String("profile_active")) return QStringLiteral("不能删除正在使用的配置, 先切换到别的配置");
     if (code == QLatin1String("compile_failed"))
         return message.isEmpty() ? QStringLiteral("编译失败, 已回滚") : message;

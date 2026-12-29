@@ -91,6 +91,7 @@ AppWindow {
         target: backend
         function onToast(text, error) { win.toast(text, error ? "error" : "success"); }
     }
+    RoleConfirmDialog {}
     Connections {
         target: serverResidential
         function onResult(text, error) { win.toast(text, error ? "error" : "success"); }

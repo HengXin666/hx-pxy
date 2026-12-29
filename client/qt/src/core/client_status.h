@@ -31,6 +31,10 @@ class ClientStatus : public QObject {
     Q_PROPERTY(QString lastApplyError READ lastApplyError NOTIFY changed)
     Q_PROPERTY(QStringList foreignTun READ foreignTun NOTIFY changed)
     Q_PROPERTY(bool closeOnSwitch READ closeOnSwitch NOTIFY changed)
+    Q_PROPERTY(bool serviceRole READ serviceRole NOTIFY changed)
+    Q_PROPERTY(bool roleKnown READ roleKnown NOTIFY changed)
+    Q_PROPERTY(QString roleSummary READ roleSummary NOTIFY changed)
+    Q_PROPERTY(QStringList roleTakeoverText READ roleTakeoverText NOTIFY changed)
 public:
     explicit ClientStatus(QObject *parent = nullptr) : QObject(parent) {}
 
@@ -61,6 +65,10 @@ public:
     QString lastApplyError() const { return m_s.lastApplyError; }
     QStringList foreignTun() const { return m_s.foreignTun; }
     bool closeOnSwitch() const { return m_s.closeOnSwitch; }
+    bool serviceRole() const { return m_s.role == QLatin1String("service"); }
+    bool roleKnown() const { return !m_s.role.isEmpty(); }  // false: a daemon from before roles
+    QString roleSummary() const { return m_s.roleSummary; }
+    QStringList roleTakeoverText() const;
 
     // Human text for tun.reason (the code is what logic looks at).
     static QString reasonText(const QString &reason, const QStringList &foreign);

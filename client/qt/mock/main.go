@@ -112,6 +112,8 @@ type server struct {
 	diag         sync.Mutex // one diagnosis at a time, like hx-pxyd
 	// checkupRepaired: 修复 cleared the faked failing subscription (checkup.go)
 	checkupRepaired bool
+	// service is the service role (CLIENT.md §18); the zero value is the desktop proxy
+	service bool
 }
 
 const prefix = "/api/v1/client"

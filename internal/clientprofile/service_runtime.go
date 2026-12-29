@@ -24,8 +24,13 @@ func (s *Service) SetMode(ctx context.Context, mode Mode, expected *uint64) erro
 }
 
 // SetTUN turns the client TUN on or off; turning it on while it is
-// unavailable is ErrTUNUnavailable.
+// unavailable is ErrTUNUnavailable, and in the service role ErrServiceRole.
 func (s *Service) SetTUN(ctx context.Context, enabled bool, expected *uint64) error {
+	if enabled {
+		if err := s.requireDesktop(ctx); err != nil {
+			return err
+		}
+	}
 	if enabled && s.dataplane != nil {
 		if availability := s.dataplane.TUNAvailability(ctx); !availability.Available {
 			return fmt.Errorf("%w: %s", ErrTUNUnavailable, availability.Reason)
@@ -35,6 +40,18 @@ func (s *Service) SetTUN(ctx context.Context, enabled bool, expected *uint64) er
 		settings.TUN = enabled
 		return nil
 	})
+}
+
+// requireDesktop refuses a desktop switch (TUN, system proxy) in the service role.
+func (s *Service) requireDesktop(ctx context.Context) error {
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if !settings.desktop() {
+		return fmt.Errorf("%w: switch to the desktop proxy role first", ErrServiceRole)
+	}
+	return nil
 }
 
 func (s *Service) updateSettings(ctx context.Context, expected *uint64, change func(*Settings) error) error {
@@ -62,6 +79,11 @@ func (s *Service) SetSystemProxy(ctx context.Context, enabled bool, expected *ui
 	if s.systemProxy == nil {
 		return fmt.Errorf("%w: system proxy is not available", ErrInvalid)
 	}
+	if enabled {
+		if err := s.requireDesktop(ctx); err != nil {
+			return err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.checkRevision(expected); err != nil {
@@ -70,12 +92,32 @@ func (s *Service) SetSystemProxy(ctx context.Context, enabled bool, expected *ui
 	return s.setSystemProxyLocked(ctx, enabled)
 }
 
-// Startup reconciles the system proxy with the stored switch: a restore
-// record left behind while the switch is off is the trace of a crash and is
-// restored; a switch that is on is written again. It first warns once when
-// Clash Verge is still installed or running.
+// Startup runs once before the first Apply: it gives an install without a
+// role its default, warns once when Clash Verge is there and, in the
+// desktop proxy role only, takes over from it; then it reconciles the
+// system proxy with the stored switch.
 func (s *Service) Startup(ctx context.Context) error {
-	s.warnForeignProxy(ctx)
+	var foreignTUN []string
+	if s.dataplane != nil {
+		foreignTUN = s.dataplane.TUNAvailability(ctx).Foreign
+	}
+	found := s.detectForeignProxy(ctx, foreignTUN)
+	settings, err := s.resolveRole(ctx, found, foreignTUN)
+	if err != nil {
+		// Unknown role: act as the service, which touches nothing.
+		s.logger.Warn("resolve client role failed", "component", "clientprofile", "error", err)
+		settings.Role = RoleService
+	}
+	s.warnForeignProxy(found, settings)
+	s.takeOverVerge(ctx, found, settings)
+	return s.reconcileSystemProxy(ctx)
+}
+
+// reconcileSystemProxy restores a restore record left behind while the
+// switch is off or the role is the service (the trace of a crash, or of the
+// desktop role before); a switch that is on in the desktop role is written
+// again.
+func (s *Service) reconcileSystemProxy(ctx context.Context) error {
 	if s.systemProxy == nil {
 		return nil
 	}
@@ -83,7 +125,7 @@ func (s *Service) Startup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !settings.SystemProxy {
+	if !settings.SystemProxy || !settings.desktop() {
 		if s.systemProxy.Pending() {
 			return s.systemProxy.Disable(ctx)
 		}
@@ -98,8 +140,8 @@ func (s *Service) Startup(ctx context.Context) error {
 
 // FollowDataPlane keeps the desktop proxy off a dead port (issue #51 R7):
 // with no data plane serving it restores what the desktop had, and once one
-// serves again it reconciles with the stored switch as Startup does. The
-// stored switch itself never changes.
+// serves again it reconciles with the stored switch. The stored switch
+// itself never changes, and nothing here touches Clash Verge.
 func (s *Service) FollowDataPlane(ctx context.Context, serving bool) error {
 	if s.systemProxy == nil {
 		return nil
@@ -107,7 +149,7 @@ func (s *Service) FollowDataPlane(ctx context.Context, serving bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if serving {
-		return s.Startup(ctx)
+		return s.reconcileSystemProxy(ctx)
 	}
 	if !s.systemProxy.Pending() {
 		return nil

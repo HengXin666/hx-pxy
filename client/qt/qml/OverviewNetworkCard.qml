@@ -62,6 +62,29 @@ Card {
         Item { implicitWidth: 1; implicitHeight: 32 }
     ]
 
+    // 角色 (CLIENT.md §18): 服务 runs beside another proxy and touches nothing; 桌面代理 takes the desktop over.
+    RowLayout {
+        visible: card.live && card.st.roleKnown
+        Layout.fillWidth: true
+        spacing: Theme.space3
+        StatusLine {
+            Layout.fillWidth: true
+            iconName: card.st.serviceRole ? "server" : "monitor"
+            tone: card.st.serviceRole ? "neutral" : "success"
+            text: card.st.serviceRole ? "角色: 服务" : "角色: 桌面代理"
+            HoverHandler { id: roleHover }
+            Tooltip { text: card.st.roleSummary; shown: roleHover.hovered && card.st.roleSummary !== "" }
+        }
+        Button {
+            size: "sm"
+            kind: "soft"
+            text: card.st.serviceRole ? "切到桌面代理…" : "切到服务"
+            tip: card.st.serviceRole ? "hx-pxy 接管本机上网; 先列出要接管的东西再确认"
+                                     : "只跑 hx-pxy 自己的服务, TUN 与系统代理停用 (开关保留), 不碰 Clash Verge"
+            onClicked: backend.requestRole(card.st.serviceRole ? "desktop" : "service")
+        }
+    }
+    Rectangle { visible: card.live && card.st.roleKnown; Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
     SwitchRow {
         iconName: "monitor"
         label: "系统代理"
@@ -70,8 +93,9 @@ Card {
         tone: card.st.systemProxyEnabled ? "success" : "neutral"
         statusText: op.pending ? (op.target ? "正在开启…" : "正在关闭…")
                   : card.st.systemProxyEnabled ? "已开启 · :" + card.st.mixedPort : "已关闭"
-        hint: card.live ? "浏览器等认系统代理的程序走代理; 写入 " + card.st.desktopText + ", 关闭时还原" : ""
-        toggle.enabled: card.live && !op.pending
+        hint: card.st.serviceRole ? "服务角色不写系统代理; 切到桌面代理后可用"
+            : card.live ? "浏览器等认系统代理的程序走代理; 写入 " + card.st.desktopText + ", 关闭时还原" : ""
+        toggle.enabled: card.live && !op.pending && !card.st.serviceRole
         toggle.checked: (op.pending ? op.target : card.st.systemProxyEnabled)
         onToggled: on => {
             backend.setSystemProxy(on);

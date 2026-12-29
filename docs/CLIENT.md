@@ -377,18 +377,20 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 截图: `--screenshot-pages overview-guide` 拍首次使用清单 (只勾第一步的样子); `overview` 是收起高级组的侧栏,
 任何高级页 (如 `tests`, `exit`) 是展开的侧栏。
 
-## 16. 接管 Clash Verge (#146)
+## 16. 接管 Clash Verge (#146, #171)
 
-客户端形态的 hx-pxyd 启动时 (第一次 Apply 之前) 发现 Verge 的 unit 或进程, 就接管, 每做成一件事记一条 WARN:
+只在 **桌面代理** 角色、且是用户自己切过来的时候 (§18) 接管; 服务角色和默认得来的桌面代理都不碰 Verge。
+接管在守护进程启动时 (第一次 Apply 之前) 和确认切到桌面代理时各跑一次, 每做成一件事记一条 WARN:
 
-1. 停同一用户的 `clash-verge` GUI 与 `verge-mihomo` 侧车内核 (SIGTERM, 3 秒后仍在则 SIGKILL); GUI 活着会再起内核。
-2. 经 `/run/clash-verge-service/service.sock` 发 `DELETE /clash/stop` 让 root 服务停内核; 套接字不在或被拒只记 WARN。
-3. `$XDG_CONFIG_HOME/autostart` (默认 `~/.config/autostart`) 里文件名或 `Exec=` 提到 Clash Verge 的项
+1. 先单独停同一用户的 `clash-verge` GUI: SIGTERM 后等 15 秒。Linux 上 Verge 收到 SIGTERM 走自己的退出流程,
+   用它的所有者会话让 clash-verge-service 停内核, 并还原它的系统代理; 提前 SIGKILL 会让内核和 TUN 留下。仍在才 SIGKILL。
+2. 再停剩下的 `verge-mihomo` 侧车内核 (SIGTERM, 3 秒后 SIGKILL)。
+3. 还有 `verge-mihomo` 活着 (如 root 服务的内核) 才经 `/run/clash-verge-service/service.sock` 发 `DELETE /clash/stop`。
+   clash-verge-service 2.7+ 只认启动内核的那个会话, 回 401/403/422 时记一条 WARN: 请从 Verge 托盘退出或关掉它的服务模式。
+4. `$XDG_CONFIG_HOME/autostart` (默认 `~/.config/autostart`) 里文件名或 `Exec=` 提到 Clash Verge 的项
    (包括 `*.desktop.disabled-*` 这类改名的, systemd 的 xdg-autostart 生成器照样会启动它们) 写 `Hidden=true`, 幂等。
-4. 照常起自己的 TUN 和端口。
 
-`clash-verge-service.service` 本身不动 (没有 GUI 请求就不起内核)。要和 Verge 并用, 给守护进程设
-`HX_PXY_VERGE_TAKEOVER=off`, 只保留启动告警和 `foreignProxy`。
+`clash-verge-service.service` 本身不动。`HX_PXY_VERGE_TAKEOVER=off` 在桌面代理角色里也关掉接管, 只保留告警和 `foreignProxy`。
 
 ## 17. 修复环境 (#163)
 
@@ -401,3 +403,23 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
 - 需要 root 的 (`/etc/resolv.conf` 假 IP, nft, resolved) 只给手动命令; 不新增 sudo / pkexec
 - 从不结束不属于 hx-pxy 的进程; 端口被外来进程占用只报告
 - 每项改动前先写备份 (数据目录 `envfix/`), 撤销逆序写回; 结束的进程不能撤销
+
+## 18. 服务与桌面代理两种角色 (#171)
+
+客户端形态的 hx-pxyd 有两种角色, 存在客户端设置里 (`role`), 概览卡与托盘菜单可切, API 是 `PUT /role` (`CLIENT_API.md` §3.1):
+
+| | 服务 (`service`) | 桌面代理 (`desktop`) |
+|---|---|---|
+| hx-pxy 自己的监听器, 代理服务, Agent/MCP, 客户端 API, 订阅, 测速 | 跑 | 跑 |
+| TUN | 不开 (开关保留, 切回桌面代理时恢复) | 按开关 |
+| 桌面系统代理 | 不写, 只还原自己以前写过的 | 按开关 |
+| DNS | 不监听, 不劫持, 不用 fake-ip | 按配置 |
+| 出站 / unified entry | 不绑网卡, 走系统路由 | 绑出口网卡 (别的 TUN 在时不绑) |
+| Clash Verge | 一概不碰 | 确认切过来后接管 (§16) |
+| 端口 | 避开 Clash 默认 (7890-7899, 9090, 9097) 与 Verge `verge.yaml` 里的, 改用 17897 起的空闲端口 | 按设置 |
+
+- 默认: 没有角色的安装 (新装, 或从 0.3.18 及以前升级) 启动时定一次: 发现 Clash Verge (unit 或进程) 或别的接管默认路由的 TUN
+  就是服务, 否则桌面代理; 之后不再自动改。
+- 切到桌面代理时, 若 `status.role.takeover` 非空 (Verge GUI / 内核 / 自启项, 外来 TUN, 将打开的 TUN 或系统代理),
+  客户端先列出这些让用户确认, 再带 `confirm: true` 提交。切回服务不用确认, 也不碰 Verge。
+- 状态: `/status.role.summary` 与诊断结果的 `role` 用一句话说明当前角色。

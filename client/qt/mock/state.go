@@ -107,7 +107,23 @@ func (s *server) status() obj {
 		"systemProxy":   obj{"enabled": s.sysProxy, "applied": s.sysProxy, "desktop": "kde", "bypass": []string{"localhost", "127.0.0.0/8", "::1"}},
 		"ports":         obj{"mixed": 7897, "socks": 0, "http": 0, "probe": 41871, "sharedInbound": 7890, "entry": 7880},
 		"activeProfile": s.active, "dataplane": obj{"running": true, "version": "v1.19.29", "lastApplyError": ""}, "foreignTun": foreign,
-		"closeOnSwitch": !s.keepOnSwitch}
+		"closeOnSwitch": !s.keepOnSwitch, "role": s.roleView()}
+}
+
+// roleView is /status.role (CLIENT_API §3.1).
+func (s *server) roleView() obj {
+	if !s.service {
+		return obj{"current": "desktop", "reason": "user", "summary": "桌面代理: hx-pxy 接管本机上网 (TUN / 系统代理按开关)", "takeover": []string{}}
+	}
+	takeover := []string{"verge_gui", "verge_core", "verge_autostart"}
+	if s.tun {
+		takeover = append(takeover, "tun")
+	}
+	if s.sysProxy {
+		takeover = append(takeover, "system_proxy")
+	}
+	return obj{"current": "service", "reason": "verge_detected",
+		"summary": "服务: 只跑 hx-pxy 自己的监听器, 代理服务和 Agent 接口; 不开 TUN, 不改系统代理和 DNS, 不碰 Clash Verge", "takeover": takeover}
 }
 
 func (s *server) groupView(g *group) groupsdelta.Group {

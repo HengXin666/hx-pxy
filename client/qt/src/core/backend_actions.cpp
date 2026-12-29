@@ -47,6 +47,19 @@ void Backend::setCloseOnSwitch(bool on) {
                     [this](const Reply &r) { applyStatusReply(r); });
 }
 
+void Backend::setRole(const QString &role, bool confirm) {
+    m_api->sendJson("PUT", "/role", QJsonDocument(QJsonObject{{"role", role}, {"confirm", confirm}}), this,
+                    [this](const Reply &r) { applyStatusReply(r); });
+}
+
+void Backend::requestRole(const QString &role) {
+    if (role == QLatin1String("desktop") && !m_status->value().roleTakeover.isEmpty()) {
+        emit roleConfirmRequested();
+        return;
+    }
+    setRole(role, false);
+}
+
 void Backend::selectNode(const QString &group, const QString &node) {
     m_api->sendJson("PUT", "/groups/" + ApiClient::seg(group), QJsonDocument(QJsonObject{{"now", node}}), this,
                     [this](const Reply &r) {

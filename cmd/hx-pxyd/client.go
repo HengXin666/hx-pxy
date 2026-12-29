@@ -140,6 +140,18 @@ func (c *clientProfile) managerOption() mihomo.ManagerOption {
 	}
 }
 
+// entryEgressPinned is whether a unified entry dial leaving the host binds
+// the egress interface: not while another TUN owns the default route, and
+// never in the client's service role (clientprofile/role.go).
+func (c *clientProfile) entryEgressPinned() func() bool {
+	return func() bool {
+		if c != nil && c.service.ServiceRole() {
+			return false
+		}
+		return len(mihomo.ForeignTUNs()) == 0
+	}
+}
+
 // advertisedTokenFile is the token path /api/v1/system/info tells local
 // callers about; empty without the client layer.
 func (c *clientProfile) advertisedTokenFile() string {

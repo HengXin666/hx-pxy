@@ -34,6 +34,7 @@ type ClientService interface {
 	SetTUNBypass(context.Context, clientprofile.TUNBypass, *uint64) error
 	SetSystemProxy(context.Context, bool, *uint64) error
 	SetCloseOnSwitch(context.Context, bool, *uint64) error
+	SetRole(context.Context, clientprofile.Role, bool, *uint64) error
 	Diagnose(context.Context, clientprofile.DiagnoseRequest) (clientprofile.DiagnoseResult, error)
 	SetStrictMode(context.Context, clientprofile.StrictMode, *uint64) error
 	LeakCheck(context.Context) (clientprofile.LeakCheckResult, error)
@@ -209,6 +210,11 @@ func (s *Server) writeClientError(writer http.ResponseWriter, request *http.Requ
 		s.writeAPIError(writer, request, http.StatusConflict, "diagnose_busy", "another diagnosis is running")
 	case errors.Is(err, clientprofile.ErrLeakCheckBusy):
 		s.writeAPIError(writer, request, http.StatusConflict, "leak_check_busy", "another leak check is running")
+	case errors.Is(err, clientprofile.ErrConfirmRequired):
+		s.writeAPIError(writer, request, http.StatusConflict, "confirmation_required",
+			"switching to the desktop proxy takes over what status.role.takeover lists; send confirm: true")
+	case errors.Is(err, clientprofile.ErrServiceRole):
+		s.writeAPIError(writer, request, http.StatusConflict, "service_role", err.Error())
 	case errors.Is(err, clientprofile.ErrTUNUnavailable):
 		s.writeAPIError(writer, request, http.StatusConflict, "tun_unavailable", err.Error())
 	case errors.As(err, &compileErr):

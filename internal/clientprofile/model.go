@@ -155,6 +155,10 @@ type Settings struct {
 	CloseOnSwitch bool `json:"closeOnSwitch"`
 	// StrictMode closes the TUN's silent DIRECT paths (strict_mode.go).
 	StrictMode StrictMode `json:"strictMode"`
+	// Role is service or desktop (role.go); empty until Startup resolves it,
+	// which reads as desktop. RoleReason is why (RoleReason*).
+	Role       Role   `json:"role,omitempty"`
+	RoleReason string `json:"roleReason,omitempty"`
 }
 
 func DefaultSettings() Settings {
@@ -173,6 +177,9 @@ type Document struct {
 	Ports       Ports
 	TUNBypass   TUNBypass
 	Strict      StrictMode
+	// Service: the service role (role.go). TUN is then false, and the data
+	// plane compiler leaves the desktop's outbound, DNS and routes alone.
+	Service bool
 }
 
 // Rule sources (CLIENT_API §3.4).

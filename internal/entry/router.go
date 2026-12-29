@@ -296,13 +296,30 @@ func (r *Router) ReleaseSlot(tenant, name string) {
 }
 
 // SetEgressInterface binds dials that leave the host to one interface, so a
-// host TUN does not capture them; empty keeps the default route.
-func (r *Router) SetEgressInterface(name string) {
+// host TUN does not capture them; empty keeps the default route. pinned,
+// when set, is asked on every dial: false dials by the default route, as
+// while another program's TUN owns it (its fake-ip answers only route back
+// through it) or in the client's service role.
+/*
+入口路由在服务角色或别的 TUN 占默认路由时不绑网卡
+.agents/notes/implemented/feature/2026-12-29-service-role.md
+*/
+func (r *Router) SetEgressInterface(name string, pinned func() bool) {
 	if strings.TrimSpace(name) == "" {
 		return
 	}
-	dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second, Control: bindToDevice(name)}
-	r.egress = dialer.DialContext
+	bound := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second, Control: bindToDevice(name)}
+	if pinned == nil {
+		r.egress = bound.DialContext
+		return
+	}
+	free := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
+	r.egress = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if pinned() {
+			return bound.DialContext(ctx, network, address)
+		}
+		return free.DialContext(ctx, network, address)
+	}
 }
 
 // ReleaseTenant drops every slot of one tenant.

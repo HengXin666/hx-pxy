@@ -35,8 +35,10 @@ type Config struct {
 	// PublicAddress is the host:port written into Clash profiles.
 	PublicAddress string
 	ExitProbe     bool
-	// EgressInterface pins dials that leave the host to one interface.
+	// EgressInterface pins dials that leave the host to one interface;
+	// EgressPinned, when set, decides per dial whether it does (router.go).
 	EgressInterface string
+	EgressPinned    func() bool
 }
 
 // Service owns the entry server, the routing snapshot and the background work.
@@ -79,7 +81,7 @@ func NewService(ctx context.Context, config Config, entryStore Store, cipher Cip
 	}
 	snapshots := &snapshotHolder{}
 	router := NewRouter(snapshots, gateways)
-	router.SetEgressInterface(config.EgressInterface)
+	router.SetEgressInterface(config.EgressInterface, config.EgressPinned)
 	server := NewServer(tenants, router, logger)
 	tenants.changed = func(id string, deleted bool) {
 		server.CloseTenant(id)

@@ -31,6 +31,11 @@ hx-pxy 0.3.15 的 TUN 已因 `foreign_tun` 让出, 但:
   last-known-good 文档的顶层端口也带上这些 ID。`/status` 的 `ports.mixed/socks/http` 报实际端口, `ports.configured` 报设置值,
   `dataplane.coexist` 报共存原因。系统代理的写入, 读回与诊断用 `servedMixedPort` (实际端口, 没在跑时用设置值)。
 
+## Update 2026-12-29 (#171)
+
+服务角色 (`Document.Service`) 不论有无外来 TUN 都按共存出文档, `Coexist.Reason` = `service_role`, 另去掉 `dns.listen` / `iptables` / `ebpf` / `routing-mark`;
+`coexistStaleLocked` 对它恒 false。见 `2026-12-29-service-role.md`。
+
 ## Alternatives considered
 
 - **什么都不做, 让用户自己关掉一边.** 最强理由: 一台机器只该有一个代理客户端 (`docs/CLIENT.md`), 共存不是目标形态。

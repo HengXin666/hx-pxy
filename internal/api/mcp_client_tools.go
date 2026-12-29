@@ -182,6 +182,7 @@ func (s *Server) mcpStatus(ctx context.Context, _ map[string]any) (any, error) {
 		"systemProxy": map[string]any{"enabled": status.SystemProxy.Enabled, "applied": status.SystemProxy.Applied},
 		"dataplane":   map[string]any{"serving": status.Dataplane.Running, "version": status.Dataplane.Version, "lastApplyError": status.Dataplane.LastApplyError},
 		"mixedPort":   status.Ports.Mixed, "closeOnSwitch": status.CloseOnSwitch,
+		"role": map[string]any{"current": status.Role.Current, "reason": status.Role.Reason, "summary": status.Role.Summary},
 	}, nil
 }
 

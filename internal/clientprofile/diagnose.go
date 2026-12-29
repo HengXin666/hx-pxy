@@ -81,6 +81,9 @@ type DiagnoseResult struct {
 	Node        string   `json:"node"`
 	Verdict     string   `json:"verdict"`
 	Summary     string   `json:"summary"`
+	// Role says in plain words which role the daemon runs in (role.go): in
+	// the service role the desktop's own traffic is not hx-pxy's.
+	Role string `json:"role"`
 }
 
 // Diagnose measures one URL stage by stage. Only one runs at a time.
@@ -107,6 +110,11 @@ func (s *Service) Diagnose(ctx context.Context, request DiagnoseRequest) (Diagno
 		return DiagnoseResult{}, err
 	}
 	result := DiagnoseResult{URL: target, Host: host, Stages: []Stage{}, Chains: []string{}}
+	if settings.desktop() {
+		result.Role = roleSummary(RoleDesktop)
+	} else {
+		result.Role = roleSummary(RoleService)
+	}
 	var facts diagnoseFacts
 	// Opened first: the stages before the request give the subscription
 	// time to be in place when the request's lines are written.
