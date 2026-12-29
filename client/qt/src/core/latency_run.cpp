@@ -1,6 +1,7 @@
 #include "core/latency_run.h"
 
 #include <QPointer>
+#include <utility>
 
 LatencyRun::LatencyRun(QString group, QStringList nodes, int cap, Request request, QObject *parent)
     : QObject(parent),
@@ -8,6 +9,14 @@ LatencyRun::LatencyRun(QString group, QStringList nodes, int cap, Request reques
       m_queue(std::move(nodes)),
       m_cap(qMax(1, cap)),
       m_request(std::move(request)),
+      m_total(int(m_queue.size())) {}
+
+LatencyRun::LatencyRun(QString group, QStringList nodes, BatchRequest batch, QObject *parent)
+    : QObject(parent),
+      m_group(std::move(group)),
+      m_queue(std::move(nodes)),
+      m_cap(1),
+      m_batch(std::move(batch)),
       m_total(int(m_queue.size())) {}
 
 QString LatencyRun::progressText() const { return QStringLiteral("%1/%2").arg(m_done).arg(m_total); }
@@ -20,7 +29,35 @@ void LatencyRun::setBudget(LatencyBudget *budget) {
 void LatencyRun::start() {
     if (m_running) return;
     m_running = true;
-    pump();
+    if (m_batch) startBatch();
+    else pump();
+}
+
+void LatencyRun::startBatch() {
+    const QStringList nodes = std::exchange(m_queue, {});
+    m_pending = QSet<QString>(nodes.cbegin(), nodes.cend());
+    m_total = int(m_pending.size());
+    QPointer<LatencyRun> self(this);
+    m_batch(
+        nodes, this,
+        [self](const QString &node, int delay) {
+            if (self) self->answer(node, {delay, false});
+        },
+        [self](bool fatal) {
+            if (!self || !self->m_running) return;
+            self->m_fatal = fatal;
+            self->m_pending.clear();
+            self->finish(false);
+        });
+    if (m_running) emit progressed();
+}
+
+void LatencyRun::answer(const QString &node, Outcome o) {
+    if (!m_running || !m_pending.remove(node)) return;  // canceled meanwhile, or not asked
+    ++m_done;
+    m_results.insert(node, o.delay);
+    emit result(node, o.delay);
+    emit progressed();
 }
 
 void LatencyRun::pump() {

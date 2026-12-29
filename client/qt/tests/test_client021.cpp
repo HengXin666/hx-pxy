@@ -98,6 +98,69 @@ private slots:
         QCOMPARE(p.calls.size(), 0);
     }
 
+    void batchRunStreamsOneRequestAndEndsOnItsLastLine() {
+        QStringList asked;
+        int requests = 0;
+        LatencyRun::Each each;
+        LatencyRun::End end;
+        const auto batch = [&](const QStringList &nodes, LatencyRun *, LatencyRun::Each e, LatencyRun::End en) {
+            ++requests;
+            asked = nodes;
+            each = e;
+            end = en;
+        };
+        LatencyRun run("g", {"a", "b", "c"}, batch);
+        QSignalSpy results(&run, &LatencyRun::result);
+        QSignalSpy finished(&run, &LatencyRun::finished);
+        run.start();
+        QCOMPARE(requests, 1);
+        QCOMPARE(asked, QStringList({"a", "b", "c"}));
+        QCOMPARE(run.pending(), QSet<QString>({"a", "b", "c"}));
+        each("c", 90);
+        each("c", 91);  // a repeated line counts once
+        each("x", 10);  // and a node never asked for not at all
+        QCOMPARE(results.size(), 1);
+        QCOMPARE(run.progressText(), QString("1/3"));
+        each("a", 0);
+        each("b", 40);
+        QCOMPARE(finished.size(), 0);  // the stream decides when it is over
+        end(false);
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished.at(0).at(1).toBool(), false);
+        QCOMPARE(run.results().value("b"), 40);
+        end(true);  // a second end changes nothing
+        QCOMPARE(finished.size(), 1);
+    }
+
+    void batchRunCutShortIsFatalAndCancelIgnoresLateLines() {
+        LatencyRun::Each each;
+        LatencyRun::End end;
+        const auto batch = [&](const QStringList &, LatencyRun *, LatencyRun::Each e, LatencyRun::End en) {
+            each = e;
+            end = en;
+        };
+        LatencyRun cut("g", {"a", "b"}, batch);
+        QSignalSpy cutDone(&cut, &LatencyRun::finished);
+        cut.start();
+        each("a", 30);
+        end(true);
+        QCOMPARE(cutDone.size(), 1);
+        QCOMPARE(cutDone.at(0).at(1).toBool(), true);
+        QVERIFY(cut.pending().isEmpty());
+
+        LatencyRun canceled("g", {"a", "b"}, batch);
+        QSignalSpy results(&canceled, &LatencyRun::result);
+        QSignalSpy canceledDone(&canceled, &LatencyRun::finished);
+        canceled.start();
+        canceled.cancel();
+        QCOMPARE(canceledDone.size(), 1);
+        QCOMPARE(canceledDone.at(0).at(0).toBool(), true);
+        each("a", 30);
+        end(false);
+        QCOMPARE(results.size(), 0);
+        QCOMPARE(canceledDone.size(), 1);
+    }
+
     void trafficSplit() {
         const auto t = api::Traffic::fromJson(QJsonDocument::fromJson(R"({"up":300,"down":6000,
             "direct":{"up":15,"down":150},"proxy":{"up":201,"down":4901},"reject":{"up":3,"down":0},

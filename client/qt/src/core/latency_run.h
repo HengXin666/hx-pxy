@@ -1,7 +1,8 @@
-// One streaming latency run over a group's members: at most `cap` requests in flight, each result reported
-// the moment it arrives (the tile updates, the header counts "n/m"), cancel drops the queue at once.
-// Used by 整组测速 (URL test, cap 8), 优选 (the same, then select), and 真延迟 (cap 1: the daemon holds one
-// probe lock). Why client-side: .agents/notes/implemented/feature/2026-12-19-client-latency-streaming.md
+// One streaming latency run over a group's members, each result reported the moment it arrives (the tile
+// updates, the header counts "n/m"), cancel drops the rest at once. Per-node mode keeps at most `cap` requests
+// in flight: 真延迟 (cap 1: the daemon holds one probe lock), and URL tests on a daemon without
+// client.delay-batch (cap 8). Batch mode hands every node to one streamed request and the daemon bounds it:
+// 整组测速 and 优选. Why: .agents/notes/implemented/feature/2026-12-19-client-latency-streaming.md
 #pragma once
 
 #include <QHash>
@@ -48,7 +49,14 @@ public:
     // Starts one request for `node`; calls done exactly once (or never, when the run was destroyed first).
     using Request = std::function<void(const QString &node, LatencyRun *run, Done done)>;
 
+    using Each = std::function<void(const QString &node, int delay)>;
+    using End = std::function<void(bool fatal)>;
+    // Starts one request for every node; calls each per answer and end once when the stream stops. Objects it
+    // parents to `run` die with the run, which is how a cancel aborts the stream.
+    using BatchRequest = std::function<void(const QStringList &nodes, LatencyRun *run, Each each, End end)>;
+
     LatencyRun(QString group, QStringList nodes, int cap, Request request, QObject *parent = nullptr);
+    LatencyRun(QString group, QStringList nodes, BatchRequest batch, QObject *parent = nullptr);
 
     // Shares `budget` with other runs (nullptr: only this run's own cap applies). Call before start().
     void setBudget(LatencyBudget *budget);
@@ -71,6 +79,8 @@ signals:
 
 private:
     void pump();
+    void startBatch();
+    void answer(const QString &node, Outcome o);
     void finish(bool canceled);
 
     QString m_group;
@@ -78,6 +88,7 @@ private:
     QStringList m_queue;
     int m_cap;
     Request m_request;
+    BatchRequest m_batch;
     QSet<QString> m_pending;
     QHash<QString, int> m_results;
     int m_done = 0, m_total = 0;

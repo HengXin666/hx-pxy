@@ -7,6 +7,7 @@
 
 #include <QFutureWatcher>
 #include <QHash>
+#include <QJsonObject>
 #include <QTimer>
 #include <QUrl>
 #include <QObject>
@@ -19,6 +20,7 @@
 #include "core/client_status.h"
 #include "core/diagnose.h"
 #include "core/groups_feed.h"
+#include "core/latency_run.h"
 #include "core/speed_test.h"
 #include "core/view_prefs.h"
 #include "models/connection_filter.h"
@@ -30,14 +32,13 @@
 #include "models/rule_model.h"
 #include "models/traffic_history.h"
 
-class LatencyRun;
-class LatencyBudget;
-
-// Whole-group URL tests run this many requests at once (Mihomo itself tests a group with no limit; 8 keeps the
-// tiles visibly streaming and the daemon's controller calls bounded).
+// Whole-group URL tests against a daemon without client.delay-batch run this many requests at once (Qt opens at
+// most 6 connections to the daemon and the event streams hold some of them).
 inline constexpr int kLatencyConcurrency = 8;
 // streamed latency results are applied to the models at most this often
 inline constexpr int kDelayBatchMs = 50;
+// POST /proxies/delay: how long past one test's timeout the stream may stay silent before it counts as stuck
+inline constexpr int kBatchSilenceMs = 15000;
 // an older daemon without groups.delta: while the window is off screen its `groups` topic is not streamed
 // (megabytes per latency test with ten thousand members); the tray menu reads a fresh copy this often instead
 inline constexpr int kHiddenGroupsPollMs = 15000;
@@ -203,6 +204,7 @@ private:
     void refreshRules();
     enum class RunKind { Url, Real, Best };
     void startRun(const QString &group, RunKind kind);
+    LatencyRun::BatchRequest batchRequest(QJsonObject body);
     void parseConnectionsAsync(const QByteArray &data);
     void applyGroups(const QList<api::Group> &groups);
     // latency results land in batches: one model pass per batch, not one per member of a group of thousands
