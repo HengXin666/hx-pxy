@@ -334,7 +334,7 @@
   再查一遍, 回 `{"action","ok","error","report"}`; 没登记的动作 404 `unknown_action`
 - 命令行: `hx-pxyd diagnose` 不带 URL 跑这个体检, 带 URL 仍是 §3.7
 
-### 3.9 泄露检测 `POST /leak-check` 与严格模式 `PUT /strict-mode`
+### 3.11 泄露检测 `POST /leak-check` 与严格模式 `PUT /strict-mode`
 
 `POST /leak-check` (无 body) → 总时限 12 秒, 一次只跑一个 (忙时 409 `leak_check_busy`), 不带 If-Match, 不改 revision。
 **只读**: 不分配端口, 不应用文档, 不改路由; Clash Verge 一类别的客户端占着 TUN 时照样能跑, 报告的是它的路径。

@@ -6,7 +6,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 )
 
-// The leak check and strict mode (CLIENT_API §3.9).
+// The leak check and strict mode (CLIENT_API §3.11).
 
 // handleClientLeakCheck answers a finished leak check. The check only reads,
 // so it takes no If-Match and bumps no revision.

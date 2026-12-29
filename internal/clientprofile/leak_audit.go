@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The static half of the leak check (POST /leak-check, CLIENT_API §3.9):
+// The static half of the leak check (POST /leak-check, CLIENT_API §3.11):
 // what the active document and the client switches let leave without the
 // proxy, read without touching the network. The live half is leak_check.go.
 

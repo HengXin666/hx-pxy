@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// The leak check (POST /leak-check, CLIENT_API §3.9): the static audit
+// The leak check (POST /leak-check, CLIENT_API §3.11): the static audit
 // (leak_audit.go) plus live probes (leak_probe.go), folded into findings
 // and the path app → TUN → rule → group → node → exit. It only reads: no
 // setting, listener or route changes, so it also runs while another

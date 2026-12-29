@@ -1,4 +1,4 @@
-// 泄露检测 (docs/CLIENT_API.md §3.9): hx-pxyd checks once, read-only, whether traffic leaves without the proxy (UDP a
+// 泄露检测 (docs/CLIENT_API.md §3.11): hx-pxyd checks once, read-only, whether traffic leaves without the proxy (UDP a
 // node cannot carry falling to DIRECT, IPv6 skipping the TUN, DNS upstreams dialed directly, time zone vs exit). The
 // path app → TUN → rule → group → node → exit carries a red dot where a leak sits. While Clash Verge owns the TUN
 // the page reports Clash's path and changes nothing; strict mode is stored and takes effect only under hx-pxy's TUN.

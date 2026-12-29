@@ -6,7 +6,7 @@ import (
 )
 
 // StrictMode closes the paths by which TUN traffic silently leaves without
-// the proxy (CLIENT_API §3.9): UDP a node cannot carry falls through to
+// the proxy (CLIENT_API §3.11): UDP a node cannot carry falls through to
 // DIRECT, IPv6 skips a TUN without an inet6 address, and the DNS upstreams
 // are dialed directly. It only takes effect while TUN is on; off, the
 // compiled document is exactly the one without it.

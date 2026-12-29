@@ -1,4 +1,4 @@
-// 泄露检测: POST /leak-check and PUT /strict-mode (docs/CLIENT_API.md §3.9). The daemon only reads when it checks, so
+// 泄露检测: POST /leak-check and PUT /strict-mode (docs/CLIENT_API.md §3.11). The daemon only reads when it checks, so
 // the page also works while Clash Verge owns the TUN; strict mode is stored and takes effect only under hx-pxy's own
 // TUN. Created by LeakPage.qml with the backend; the parsing is static and unit-tested (tests/test_leak_check.cpp).
 #pragma once
