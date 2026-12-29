@@ -21,7 +21,12 @@ Clash Verge 默认 1500。profile 为某个网段 (例如 100.64.0.0/10) 写的�
   `auto-detect-interface` 也归 hx-pxy, 因为出口 `auto` 在只有我们的 TUN 时不写 `interface-name` (#51 R10), 靠它跟随默认网卡。
 - 并集: `route-exclude-address` (hx-pxy 的私有网段减去规则送代理的网段, 再并 profile 的), `exclude-interface` (libvirt 网桥),
   `exclude-uid` (65534), `dns-hijack` (至少 `any:53`, fake-ip 劫持靠它)。共存 TUN 的网段在编译末尾再并入 (#51 R12)。
-- 其余键全部沿用 profile; profile 没写时 `mtu: 1500`, `stack: mixed`。`strict-route` 与 `auto-redirect` 由 hx-pxy 拥有, 固定为 false (与改动前相同): 绕过路由 (8990) 和排除的虚拟机/局域网路径都要求流量能走 TUN 之外。
+- 其余键全部沿用 profile, `auto-redirect` 也是; profile 没写时 `mtu: 1500`, `stack: system`, `auto-redirect: false`, 和 Clash Verge 的 TUN 一样 (#156)。
+  `system` 栈的 UDP 也查得到进程, `mixed` 的 UDP 走 gvisor, 进程名为空, `PROCESS-NAME` 规则对 QUIC 失效。
+- `strict-route` 由 hx-pxy 拥有, 固定为 false: 绕过路由 (8990), 绑网卡地址的套接字和排除的虚拟机/局域网路径都要求流量能走 TUN 之外。
+  `auto-redirect` 不影响这些: 没有 `route-address-set` / `route-exclude-address-set` 时 sing-tun 的 nft 输出链只重定向 `oifname` 为 TUN 的包,
+  也就是 ip 规则已经送进 TUN 的那些 (sing-tun `redirect_nftables.go`); 有这两项时进入标记模式, 输出链按网段集合重定向, 8990 的地址会先进 Mihomo,
+  再由绕过域名的 `DOMAIN-SUFFIX,...,DIRECT` 直连, 仍不经代理, 只是不再独立于数据面。
 
 ## Alternatives considered
 
@@ -33,12 +38,12 @@ Clash Verge 默认 1500。profile 为某个网段 (例如 100.64.0.0/10) 写的�
 
 ## Consequences
 
-- profile 写的 `stack: gvisor` 等会生效, 行为随 profile 变化; 这和 Verge 一致。
+- profile 写的 `stack: gvisor`, `auto-redirect: true` 等会生效, 行为随 profile 变化; 这和 Verge 一致。
 - 状态里报告 IPv6 是否进 TUN (issue 中的附带项) 没有做。
 
 ## Testing
 
 `internal/dataplane/mihomo/compiler_client_tun_test.go`: profile `tun` 写 `mtu: 1400`, `stack: gvisor`, `inet6-address`,
 `route-exclude-address: [100.64.0.0/10, 192.168.0.0/16]`, `exclude-uid`, `exclude-interface`, `dns-hijack`, 冲突的
-`device` / `iproute2-*` / `enable: false`: 拥有的键是 hx-pxy 的, 其余保留, 排除列表为并集且不重复, 并用本机 `mihomo -t` 校验;
-profile 不写 `tun` 时 `mtu=1500`。
+`device` / `iproute2-*` / `enable: false`, `auto-redirect: true`: 拥有的键是 hx-pxy 的, 其余保留, 排除列表为并集且不重复, 并用本机 `mihomo -t` 校验;
+profile 不写 `tun` 时 `mtu=1500`, `stack=system`, `auto-redirect=false` (`TestClientTUNDefaultsMatchClashVerge`)。

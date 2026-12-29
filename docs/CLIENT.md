@@ -48,8 +48,11 @@ Web 控制台 ──────┤                                             
   访问按规则分流的域名会在宿主里绕圈出不了网关。
 - 私有网段: TUN 默认把 10/8, 172.16/12, 192.168/16 等留给系统路由 (局域网, Docker, 本机虚拟机), 但规则用 `IP-CIDR` 把某段
   送去代理时 (如 `IP-CIDR,10.0.0.0/8,IOA-VM`), 该段从排除列表里减掉, 否则包不进 TUN, 规则永远不生效。
-- 嗅探: 订阅没写 `sniffer` 时 TUN 打开 TLS / HTTP / QUIC 嗅探。浏览器自带 DoH (火狐 TRR) 时按 IP 连接, 不经 fake-ip,
-  靠 SNI 还原域名, 域名规则 (如 `DOMAIN-SUFFIX,example.com,IOA-VM`) 才能命中。
+- 嗅探: 和 Clash Verge 一样, 客户端不加 `sniffer`, 订阅写了才有。浏览器自带 DoH (火狐 TRR) 时按 IP 连接, 不经 fake-ip,
+  这类连接只按 IP 规则分流; 要按域名分流就在订阅里写 `sniffer`, 或关掉浏览器的 DoH。
+- 协议栈默认 `system` (与 Verge 相同): UDP 也查得到进程, `PROCESS-NAME` 规则对 QUIC 同样有效; `mixed` 的 UDP 走 gvisor, 进程名为空。
+- 绑了网卡地址的套接字不进 TUN: sing-tun 的 ip 规则只把源地址为 `0.0.0.0` 或 TUN 地址的本机包送进 TUN,
+  `cloudflared --edge-bind-address <网卡地址>` 这类直连连接器直接走 main 表, 与 Verge 下相同。
 
 ## 4. 客户端功能 (对标 Clash Verge)
 
@@ -302,8 +305,8 @@ hx-pxyd diagnose --api http://127.0.0.1:19090 --json example.com
   mihomo 也换了时, 等 hx-pxyd 排空后换成新进程 (pid 变了) 再比一次。变差就把 `.old` rename 回去并重启 (mihomo 已换才写停止标记),
   把这个包记进 `bin/update-rejected`, 之后不再换它。配置变更一直走 `PUT /configs?force=true` 原地重载, 只有换 mihomo 二进制才重启它;
   容器实测 (上游 v1.19.29 arm64, 无 TUN): 原地重载新连接最多 5 到 19 ms 失败, 已有连接不断; 重启 68 到 83 ms 无法建连, 已有连接全断。
-- **隧道进程直连**: 生成的客户端配置在 hx-pxyd 规则后紧跟 `PROCESS-NAME,hxoad,DIRECT` 与 `PROCESS-NAME,cloudflared,DIRECT`,
-  换节点或节点挂掉都不会切断远程工作区隧道。
+- **隧道进程直连**: 生成的客户端配置在 hx-pxyd 规则后紧跟 `PROCESS-NAME,hxoad,DIRECT`, 换节点或节点挂掉都不会切断 hxoad。
+  cloudflared 没有进程规则: 直连连接器绑网卡地址, 不进 TUN; 代理连接器按订阅的规则 (如 `argotunnel.com` / `198.41.192.0/24` 送 `CF-Tunnel`) 出去, 与 Verge 相同。
 - **登录时启动默认开启**: 第一次运行 (配置里没有 `autostart/decided`) 写 `~/.config/autostart/hx-pxy-client.desktop`
   并记下; 设置页「登录时启动」的开或关都记为用户的决定, 关掉后不会再被默认打开。
 

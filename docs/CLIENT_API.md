@@ -450,8 +450,9 @@ ssh 在独立会话里跑, stderr 写数据目录的 `forwards/<id>.log`, 并记
 - `mode` 取 §3.1
 - TUN 开: hx-pxy 拥有 `enable=true, device=hx-pxy-tun, auto-route=true, auto-detect-interface=true` 与 `iproute2-*` (表 2468 / 规则 9100);
   `route-exclude-address`, `exclude-interface`, `exclude-uid`, `dns-hijack` 取 profile 与 hx-pxy 的并集 (至少 `any:53`, 私有网段, libvirt, 共存 TUN 的网段);
-  `strict-route`, `auto-redirect` 固定为 false; 其余键 (`mtu`, `stack`, `inet6-address`, `route-address` ...) 沿用 profile 的 `tun`, 没写时 `mtu=1500, stack=mixed`
-- 规则表最前插入 `PROCESS-NAME,hx-pxyd,DIRECT` (控制面自己的外连不进代理); 有诊断监听器 (§3.7) 时为
+  `strict-route` 固定为 false; 其余键 (`mtu`, `stack`, `auto-redirect`, `inet6-address`, `route-address` ...) 沿用 profile 的 `tun`,
+  没写时 `mtu=1500, stack=system, auto-redirect=false`; 不加 `sniffer`, 订阅写了才有
+- 规则表最前插入 `PROCESS-NAME,hx-pxyd,DIRECT` (控制面自己的外连不进代理) 与 `PROCESS-NAME,hxoad,DIRECT`; 有诊断监听器 (§3.7) 时为
   `AND,((PROCESS-NAME,hx-pxyd),(NOT,((IN-NAME,hx-diag)))),DIRECT`, 诊断请求照常过规则
 - hx-pxy 自有的监听器, 共享入口, 统一入口 hub 与它们的 `sub-rules` 原样保留, 与 profile 合并;
   profile 里的节点或组与 hx-pxy 自有名字冲突时编译失败 (`name_conflict`), 不静默覆盖
