@@ -13,7 +13,7 @@ func TestClientTUNKeepsTheProfileTUNKeys(t *testing.T) {
 	document := clientTestDocument()
 	document.Config["tun"] = map[string]any{
 		"enable": false, "device": "Meta", "auto-route": false, "auto-detect-interface": false,
-		"mtu": 1400, "stack": "gvisor", "strict-route": true,
+		"mtu": 1400, "stack": "gvisor", "strict-route": true, "auto-redirect": true,
 		"inet6-address":         []any{"fdfe:dcba:9876::1/126"},
 		"route-exclude-address": []any{"100.64.0.0/10", "192.168.0.0/16"},
 		"exclude-interface":     []any{"tailscale0"},
@@ -28,8 +28,9 @@ func TestClientTUNKeepsTheProfileTUNKeys(t *testing.T) {
 		t.Fatalf("owned keys = %v, want hx-pxy's", tun)
 	}
 	assertOwnTUNRouting(t, tun)
-	if tun["mtu"] != 1400 || tun["stack"] != "gvisor" || tun["strict-route"] != false {
-		t.Fatalf("mtu/stack/strict-route = %v/%v/%v, want the profile's mtu and stack, strict-route kept off", tun["mtu"], tun["stack"], tun["strict-route"])
+	if tun["mtu"] != 1400 || tun["stack"] != "gvisor" || tun["auto-redirect"] != true || tun["strict-route"] != false {
+		t.Fatalf("mtu/stack/auto-redirect/strict-route = %v/%v/%v/%v, want the profile's mtu, stack and auto-redirect, strict-route kept off",
+			tun["mtu"], tun["stack"], tun["auto-redirect"], tun["strict-route"])
 	}
 	if fmt.Sprint(tun["inet6-address"]) != "[fdfe:dcba:9876::1/126]" {
 		t.Fatalf("inet6-address = %v, want the profile's", tun["inet6-address"])
@@ -55,13 +56,16 @@ func TestClientTUNKeepsTheProfileTUNKeys(t *testing.T) {
 	validateWithMihomo(t, compiled.YAML)
 }
 
-func TestClientTUNDefaultsToMTU1500(t *testing.T) {
-	got, _ := compileFresh(t, clientTestDocument())
+// Without a tun section the client TUN runs like Clash Verge's: the system
+// stack, MTU 1500, auto-redirect and strict-route off.
+func TestClientTUNDefaultsMatchClashVerge(t *testing.T) {
+	got, compiled := compileFresh(t, clientTestDocument())
 	tun := got["tun"].(map[string]any)
-	if tun["mtu"] != clientTUNMTU || clientTUNMTU != 1500 || tun["stack"] != "mixed" || tun["strict-route"] != false {
-		t.Fatalf("tun = %v, want mtu 1500, stack mixed, strict-route off", tun)
+	if tun["mtu"] != clientTUNMTU || clientTUNMTU != 1500 || tun["stack"] != "system" || tun["auto-redirect"] != false || tun["strict-route"] != false {
+		t.Fatalf("tun = %v, want mtu 1500, stack system, auto-redirect and strict-route off", tun)
 	}
 	if _, set := clientTestDocument().Config["tun"]; set {
 		t.Fatal("fixture grew a tun section")
 	}
+	validateWithMihomo(t, compiled.YAML)
 }

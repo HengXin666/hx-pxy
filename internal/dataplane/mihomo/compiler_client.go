@@ -108,11 +108,14 @@ func (c *Compiler) tunBlocker() string {
 // downloads, probes) out of the profile's proxies (CLIENT_API §5).
 const clientProcessRule = "PROCESS-NAME,hx-pxyd,DIRECT"
 
-// clientTunnelRules keep the programs that carry the desktop's remote
-// workspace tunnel (hxoad, and cloudflared which links it to the edge) out
-// of the profile's proxies: a proxy switch or a dead node must never cut
-// the tunnel an agent uses to repair this very machine.
-var clientTunnelRules = []string{"PROCESS-NAME,hxoad,DIRECT", "PROCESS-NAME,cloudflared,DIRECT"}
+// clientTunnelRule keeps hxoad, which carries the desktop's remote
+// workspace tunnel, out of the profile's proxies: a proxy switch or a dead
+// node must never cut the tunnel an agent uses to repair this very machine.
+// cloudflared gets no such rule: its direct connector binds the NIC's
+// address, which the TUN's ip rules never route into the TUN, and its proxy
+// connector reaches the edge the way the profile's rules say, as under
+// Clash Verge.
+const clientTunnelRule = "PROCESS-NAME,hxoad,DIRECT"
 
 // clientManagedKeys are top-level keys the control plane owns in the client
 // profile; a profile's value for them is dropped. The client overrides
@@ -287,17 +290,17 @@ func mergeSubRules(hx, profile any) (map[string]any, error) {
 	return merged, nil
 }
 
+/*
+cloudflared 不再有直连进程规则, 隧道边缘按订阅的规则走
+.agents/notes/implemented/bug-fix/2026-12-29-client-tunnel-edge-follows-profile.md
+*/
 func mergeClientRules(hx, profile any, profileSources []string) ([]string, []string) {
 	hxRules, _ := hx.([]string)
 	profileRules := listOf(profile)
-	rules := make([]string, 0, 1+len(clientTunnelRules)+len(hxRules)+len(profileRules)+1)
+	rules := make([]string, 0, 2+len(hxRules)+len(profileRules)+1)
 	sources := make([]string, 0, cap(rules))
-	rules = append(rules, clientProcessRule)
-	sources = append(sources, clientprofile.SourceClient)
-	for _, rule := range clientTunnelRules {
-		rules = append(rules, rule)
-		sources = append(sources, clientprofile.SourceClient)
-	}
+	rules = append(rules, clientProcessRule, clientTunnelRule)
+	sources = append(sources, clientprofile.SourceClient, clientprofile.SourceClient)
 	for _, rule := range hxRules {
 		if inboundScoped(rule) {
 			rules = append(rules, rule)
@@ -376,12 +379,6 @@ func applyClientOverrides(document map[string]any, client clientprofile.Document
 		return endpoints, nil
 	}
 	document["tun"] = clientTUNBlock(client.Config["tun"], clientRules(document))
-	// Browsers with their own DNS over HTTPS (Firefox TRR) connect by IP and
-	// bypass the fake-ip mapping; sniffing TLS / HTTP / QUIC recovers the host
-	// so domain rules still match. A profile's own sniffer is kept.
-	if _, set := document["sniffer"]; !set {
-		document["sniffer"] = clientTUNSniffer()
-	}
 	// TUN mode hijacks DNS, so the DNS module has to be on.
 	if dns, ok := document["dns"].(map[string]any); ok {
 		// A copy: the map may be the profile document's own.

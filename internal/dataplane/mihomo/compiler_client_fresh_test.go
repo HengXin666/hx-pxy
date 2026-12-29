@@ -30,13 +30,13 @@ func TestFreshRulesGoLastBeforeMatch(t *testing.T) {
 	document.RuleSources = []string{"profile", "profile", "enhancement:rules", "profile"}
 	got, compiled := compileFresh(t, document)
 	rules := strings.Join(toStringList(got["rules"]), "|")
-	want := strings.Join([]string{clientProcessRule, clientTunnelRules[0], clientTunnelRules[1], "DOMAIN-SUFFIX,ads.example,REJECT", "DOMAIN-KEYWORD,track,REJECT-DROP,no-resolve",
+	want := strings.Join([]string{clientProcessRule, "PROCESS-NAME,hxoad,DIRECT", "DOMAIN-SUFFIX,ads.example,REJECT", "DOMAIN-KEYWORD,track,REJECT-DROP,no-resolve",
 		"DOMAIN-SUFFIX,example.com,节点选择", "RULE-SET,hx-private,DIRECT", "RULE-SET,hx-cn,DIRECT",
 		"RULE-SET,hx-cn-ip,DIRECT,no-resolve", "MATCH,节点选择"}, "|")
 	if rules != want {
 		t.Fatalf("rules = %v\nwant    %v", rules, want)
 	}
-	if sources := strings.Join(compiled.ClientRuleSources, "|"); sources != "client|client|client|profile|profile|enhancement:rules|client|client|client|profile" {
+	if sources := strings.Join(compiled.ClientRuleSources, "|"); sources != "client|client|profile|profile|enhancement:rules|client|client|client|profile" {
 		t.Fatalf("rule sources = %v", sources)
 	}
 	providers := got["rule-providers"].(map[string]any)

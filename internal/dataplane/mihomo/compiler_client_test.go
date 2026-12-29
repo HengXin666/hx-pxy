@@ -91,7 +91,7 @@ func TestCompileMergesClientDocument(t *testing.T) {
 		t.Fatal("a profile key the control plane does not own was dropped")
 	}
 	tun := document["tun"].(map[string]any)
-	if tun["enable"] != true || tun["device"] != managedTUNDevice || tun["stack"] != "mixed" || compiled.TUNDevice != managedTUNDevice {
+	if tun["enable"] != true || tun["device"] != managedTUNDevice || tun["stack"] != "system" || compiled.TUNDevice != managedTUNDevice {
 		t.Fatalf("tun = %v device=%q", tun, compiled.TUNDevice)
 	}
 	if !slices.Contains(toStringList(tun["exclude-interface"]), "virbr0") {
@@ -104,12 +104,12 @@ func TestCompileMergesClientDocument(t *testing.T) {
 		t.Fatalf("dns = %v, want the profile dns with TUN forcing enable", dns)
 	}
 	rules := toStringList(document["rules"])
-	want := []string{clientProcessRule, clientTunnelRules[0], clientTunnelRules[1], "DOMAIN-SUFFIX,example.com,节点选择", "RULE-SET,hx-private,DIRECT", "RULE-SET,hx-cn,DIRECT",
+	want := []string{clientProcessRule, "PROCESS-NAME,hxoad,DIRECT", "DOMAIN-SUFFIX,example.com,节点选择", "RULE-SET,hx-private,DIRECT", "RULE-SET,hx-cn,DIRECT",
 		"RULE-SET,hx-cn-ip,DIRECT,no-resolve", "MATCH,节点选择"}
 	if strings.Join(rules, "|") != strings.Join(want, "|") {
 		t.Fatalf("rules = %v, want %v (the server TUN rule and MATCH,DIRECT dropped)", rules, want)
 	}
-	if strings.Join(compiled.ClientRuleSources, "|") != "client|client|client|enhancement:rules|client|client|client|profile" {
+	if strings.Join(compiled.ClientRuleSources, "|") != "client|client|enhancement:rules|client|client|client|profile" {
 		t.Fatalf("rule sources = %v", compiled.ClientRuleSources)
 	}
 	if strings.Join(compiled.ClientGroups, "|") != "节点选择" {
@@ -178,13 +178,13 @@ func TestMergeClientRulesKeepsOnlyInboundScopedRules(t *testing.T) {
 	}
 	rules, sources := mergeClientRules(hx, []any{"GEOIP,CN,DIRECT"}, nil)
 	want := []string{
-		clientProcessRule, clientTunnelRules[0], clientTunnelRules[1], "SUB-RULE,(IN-NAME,hxe-hub),hxe-hub", "AND,((IN-NAME,hx-in-a),(IN-USER,u)),exit",
+		clientProcessRule, "PROCESS-NAME,hxoad,DIRECT", "SUB-RULE,(IN-NAME,hxe-hub),hxe-hub", "AND,((IN-NAME,hx-in-a),(IN-USER,u)),exit",
 		"IN-NAME,hx-in-b,exit", "GEOIP,CN,DIRECT", "MATCH,DIRECT",
 	}
 	if strings.Join(rules, "|") != strings.Join(want, "|") || len(sources) != len(rules) {
 		t.Fatalf("rules = %v sources = %v", rules, sources)
 	}
-	if sources[6] != clientprofile.SourceProfile || sources[7] != clientprofile.SourceClient {
+	if sources[5] != clientprofile.SourceProfile || sources[6] != clientprofile.SourceClient {
 		t.Fatalf("sources = %v", sources)
 	}
 }
@@ -219,4 +219,34 @@ func toStringList(value any) []string {
 		}
 	}
 	return out
+}
+
+// The proxy connector of the Cloudflare tunnel reaches the edge the way the
+// profile says (its CF-Tunnel group under Clash Verge), whichever socket
+// carries it: no process rule sends cloudflared DIRECT ahead of the profile.
+// hxoad still goes DIRECT before any profile rule.
+func TestClientRulesLeaveTheTunnelEdgeToTheProfile(t *testing.T) {
+	document := clientTestDocument()
+	document.Config["proxy-groups"] = []any{
+		map[string]any{"name": "节点选择", "type": "select", "proxies": []any{"香港01"}},
+		map[string]any{"name": "CF-Tunnel", "type": "select", "proxies": []any{"香港01"}},
+	}
+	document.Config["rules"] = []any{
+		"DOMAIN-SUFFIX,argotunnel.com,CF-Tunnel", "IP-CIDR,198.41.192.0/24,CF-Tunnel,no-resolve",
+		"IP-CIDR6,2606:4700:a0::/44,CF-Tunnel,no-resolve", "MATCH,节点选择",
+	}
+	document.RuleSources = nil
+	got, compiled := compileFresh(t, document)
+	rules := toStringList(got["rules"])
+	hxoad := slices.Index(rules, "PROCESS-NAME,hxoad,DIRECT")
+	edge := slices.Index(rules, "IP-CIDR,198.41.192.0/24,CF-Tunnel,no-resolve")
+	if hxoad < 0 || edge < 0 || hxoad > slices.Index(rules, "DOMAIN-SUFFIX,argotunnel.com,CF-Tunnel") {
+		t.Fatalf("rules = %v, want hxoad DIRECT ahead of the profile's tunnel rules", rules)
+	}
+	for _, rule := range rules[:edge] {
+		if strings.Contains(strings.ToLower(rule), "cloudflared") {
+			t.Fatalf("rule %q catches the tunnel connector before the profile's CF-Tunnel rules: %v", rule, rules)
+		}
+	}
+	validateWithMihomo(t, compiled.YAML)
 }
