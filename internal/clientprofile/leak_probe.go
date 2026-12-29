@@ -302,15 +302,6 @@ func zoneCountry(table []byte, zone string) string {
 	return ""
 }
 
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
-}
-
 func describeExit(exit LeakExit) string {
 	switch {
 	case exit.Skipped:
