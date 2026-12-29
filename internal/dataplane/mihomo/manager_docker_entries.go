@@ -37,6 +37,17 @@ func (s *dockerEntryState) get(id string) (WithheldEntry, bool) {
 	return entry, ok
 }
 
+// byReason counts the withheld entries by reason.
+func (s *dockerEntryState) byReason() map[string]int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	counts := make(map[string]int, len(s.entries))
+	for _, entry := range s.entries {
+		counts[entry.Reason]++
+	}
+	return counts
+}
+
 // waitingAddresses lists the bind addresses of bridge entries withheld only
 // because their address is not on the host yet.
 func (s *dockerEntryState) waitingAddresses() []string {
@@ -78,6 +89,10 @@ func (m *Manager) DockerEntryWithheld(listenerID string) (string, bool) {
 	entry, ok := m.withheld.get(listenerID)
 	return entry.Reason, ok
 }
+
+// WithheldByReason counts the enabled listeners the running document leaves
+// out, by reason; the checkup reports them (internal/checkup).
+func (m *Manager) WithheldByReason() map[string]int { return m.withheld.byReason() }
 
 // RunDockerEntryWatch re-applies the configuration when the address of a
 // withheld bridge entry appears on the host. It returns when ctx ends.
