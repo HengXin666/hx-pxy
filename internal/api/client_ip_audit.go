@@ -6,7 +6,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 )
 
-// 出口 IP 验货 (CLIENT_API §3.10, docs/IP_QUALITY.md): batches through the
+// 出口 IP 验货 (CLIENT_API §3.12, docs/IP_QUALITY.md): batches through the
 // probe, stored reports and their tags, and the owner's write-only keys
 
 /*

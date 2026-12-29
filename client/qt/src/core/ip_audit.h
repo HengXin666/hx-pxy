@@ -1,4 +1,4 @@
-// IP 验货: the daemon audits a node's exit through the node (POST /ip-audit/runs, docs/CLIENT_API.md §3.10) and
+// IP 验货: the daemon audits a node's exit through the node (POST /ip-audit/runs, docs/CLIENT_API.md §3.12) and
 // keeps a report per node: the type verdict (机房 / 伪家宽 / 住宅 / 移动 / 未知, 原生 / 广播) and the quality grade
 // (A-F or 未知) are separate, every finding names its source, the value read and when. One batch at a time; this
 // polls it while it runs. Parsing and labels are static and unit-tested (tests/test_ip_audit.cpp)

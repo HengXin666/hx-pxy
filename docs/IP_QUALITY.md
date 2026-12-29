@@ -97,7 +97,7 @@ AbuseIPDB 与 Scamalytics 的条款不许抓网页, 只走官方 API; 没有密�
 
 ## 客户端
 
-API 见 `docs/CLIENT_API.md` §3.10。Qt 代理页: 节点菜单「IP 验货单」看一个节点并可重新验货, 分组菜单「整组 IP 验货」跑整组。按标签自动建组还没做, 先用 `GET /ip-audit?tag=ai-clean` 拿节点列表。
+API 见 `docs/CLIENT_API.md` §3.12。Qt 代理页: 节点菜单「IP 验货单」看一个节点并可重新验货, 分组菜单「整组 IP 验货」跑整组。按标签自动建组还没做, 先用 `GET /ip-audit?tag=ai-clean` 拿节点列表。
 
 ## 测试
 

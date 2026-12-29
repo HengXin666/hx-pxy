@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// IP 验货 (CLIENT_API §3.10), faked: a run finishes at once and every node gets one canned report, a datacenter
+// IP 验货 (CLIENT_API §3.12), faked: a run finishes at once and every node gets one canned report, a datacenter
 // exit with two guest blocks, so the dialog shows both verdicts, the findings and a skipped source
 
 func (s *server) ipAuditRoutes(m *http.ServeMux) {
