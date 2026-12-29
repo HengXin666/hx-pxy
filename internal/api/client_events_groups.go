@@ -3,13 +3,12 @@ package api
 import (
 	"bytes"
 
-	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/groupsdelta"
 )
 
 // streamGroups is one event stream's group topics. It belongs to the
-// stream's handler goroutine: what it remembers is what this stream last
-// sent, so nothing is shared between streams.
+// stream's handler goroutine and remembers what this stream last sent; the
+// frames it sends are shared by every stream (client_groups_feed.go).
 type streamGroups struct {
 	topics clientTopics
 	emit   func(name string, value any) bool
@@ -17,40 +16,44 @@ type streamGroups struct {
 
 	sentFull, sentSummary []byte
 	version               uint64
-	last                  []clientprofile.Group
+	last                  *groupsFrame // the frame this stream last pushed
 }
 
 /**
  * 同一份内容不重复推; groups.delta 先发快照, 之后只发变化
  * .agents/notes/implemented/feature/2026-12-28-groups-delta-stream.md
  */
-func (g *streamGroups) push(list []clientprofile.Group) bool {
-	if g.topics.groups && !g.once("groups", list, &g.sentFull) {
+func (g *streamGroups) push(frame *groupsFrame) bool {
+	if frame == g.last {
+		return true
+	}
+	last := g.last
+	g.last = frame
+	if g.topics.groups && !g.once(frame.fullEvent(), &g.sentFull) {
 		return false
 	}
-	if g.topics.groupsSummary && !g.once("groups.summary", clientprofile.SummarizeGroups(list), &g.sentSummary) {
+	if g.topics.groupsSummary && !g.once(frame.summaryEvent(), &g.sentSummary) {
 		return false
 	}
 	if !g.topics.groupsDelta {
 		return true
 	}
-	if g.version == 0 {
-		g.version, g.last = 1, list
-		return g.emit("groups.snapshot", groupsdelta.Snapshot{Version: g.version, Groups: list})
+	if last == nil {
+		g.version = 1
+		return g.emit("groups.snapshot", groupsdelta.Snapshot{Version: g.version, Groups: frame.groups})
 	}
-	changes, order := groupsdelta.Diff(g.last, list)
+	changes, order := frame.diffFrom(last)
 	if len(changes) == 0 && order == nil {
 		return true
 	}
 	delta := groupsdelta.Delta{From: g.version, Version: g.version + 1, Order: order, Changes: changes}
-	g.version, g.last = delta.Version, list
+	g.version = delta.Version
 	return g.emit("groups.delta", delta)
 }
 
-// once sends an event unless its encoding equals the one this stream sent last.
-func (g *streamGroups) once(name string, value any, sent *[]byte) bool {
-	chunk, err := encodeEvent(name, value)
-	if err != nil {
+// once sends an encoded event unless it equals the one this stream sent last.
+func (g *streamGroups) once(chunk []byte, sent *[]byte) bool {
+	if chunk == nil {
 		return false
 	}
 	if bytes.Equal(chunk, *sent) {

@@ -133,6 +133,9 @@ func (s *Service) Revision() uint64 { return s.revision.Load() }
 // Subscribe opens change signals for one event stream.
 func (s *Service) Subscribe() (*Subscription, error) { return s.events.subscribe() }
 
+// GroupsGeneration counts the groups change signals sent so far.
+func (s *Service) GroupsGeneration() uint64 { return s.events.groupsGeneration.Load() }
+
 func (s *Service) bump() {
 	s.revision.Add(1)
 	s.events.notifyState()

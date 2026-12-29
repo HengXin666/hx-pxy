@@ -24,7 +24,8 @@ issue #145。机主的订阅有一个 10388 成员的组 (也进 GLOBAL), 一份
 
 - 新 topic `groups.delta` (按需订阅, `groups` / `groups.summary` 照旧): 流开始先发 `groups.snapshot {version, groups}`,
   之后只发 `groups.delta {from, version, order?, groups:[{name, head?, all?, members?}]}` (CLIENT_API §4)。
-  版本是每条流自己的序号: 流由一个 handler goroutine 独占, 它记住自己上次发出的列表 (`streamGroups`), 流之间不共享状态。
+  版本是每条流自己的序号: 流由一个 handler goroutine 独占, 它记住自己上次发出的帧 (`streamGroups`); 帧本身和它的编码, 差分由各流共享
+  (2026-12-29, [各条事件流共用一次组读取](2026-12-29-shared-groups-feed.md))。
 - 差分与应用是 `internal/clientprofile/groupsdelta` 里的纯函数, 组的类型也搬到那里 (clientprofile 用别名), 这样 Qt 客户端的
   mock 不必带上 clientprofile 的依赖就能发和 hx-pxyd 一样的增量。
 - `groups` 与 `groups.summary` 在内容 (编码后字节) 与这条流上一份相同时不发。
@@ -39,8 +40,8 @@ issue #145。机主的订阅有一个 10388 成员的组 (也进 GLOBAL), 一份
 - **什么都不做 / 复用现有 (`groups` + 隐藏时 15 s 轮询)。** 最强理由: #142 刚上线, 协议简单, 其他前端也在用。否决: 隐藏空闲
   仍为一份不会变的 1.9 MB 列表每 15 s 付一次解析, 显示时每次测速一份全量; 增量把两者都降到 "只为变化付费"。
 - **复用 `groups.summary`。** 最强理由: 已有, 体积小。否决: 代理页要每个成员的延迟, 摘要没有成员。
-- **守护进程全局单调版本号 + 共享的上一份列表。** 最强理由: 多条流可以共用一次差分。否决: 要加锁的共享状态; 每条流本来就各自
-  从 Mihomo 取一次列表, 按流记住上一份更简单, 版本只在一条流内有意义。
+- **守护进程全局单调版本号。** 最强理由: 多条流可以共用同一条 delta 事件。否决: 版本只在一条流内有意义, 改全局要动客户端协议;
+  共享读取与差分后来由 `groupsFeed` 做了, 版本仍按流 (2026-12-29)。
 - **JSON Patch (RFC 6902)。** 最强理由: 标准格式。否决: 成员按下标定位会因换序失效, 客户端还要通用的 patch 实现; 按组名 /
   成员名替换更贴合数据。
 

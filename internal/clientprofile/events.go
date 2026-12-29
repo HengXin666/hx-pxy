@@ -3,6 +3,7 @@ package clientprofile
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 )
 
 // ErrTooManySubscribers bounds the number of open event streams.
@@ -31,6 +32,9 @@ type subscriber struct {
 type broadcaster struct {
 	mu          sync.Mutex
 	subscribers map[*subscriber]struct{}
+	// groupsGeneration counts groups changes; it moves before the signal
+	// goes out, so a reader woken by the signal sees the new value.
+	groupsGeneration atomic.Uint64
 }
 
 func newBroadcaster() *broadcaster {
@@ -59,8 +63,11 @@ func (b *broadcaster) subscribe() (*Subscription, error) {
 	}, nil
 }
 
-func (b *broadcaster) notifyState()  { b.notify(func(s *subscriber) chan struct{} { return s.state }) }
-func (b *broadcaster) notifyGroups() { b.notify(func(s *subscriber) chan struct{} { return s.groups }) }
+func (b *broadcaster) notifyState() { b.notify(func(s *subscriber) chan struct{} { return s.state }) }
+func (b *broadcaster) notifyGroups() {
+	b.groupsGeneration.Add(1)
+	b.notify(func(s *subscriber) chan struct{} { return s.groups })
+}
 
 func (b *broadcaster) notify(pick func(*subscriber) chan struct{}) {
 	b.mu.Lock()
