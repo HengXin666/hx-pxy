@@ -35,14 +35,18 @@ func TestTUNRouteExcludesWithoutRules(t *testing.T) {
 	}
 }
 
-func TestClientTUNSniffsUnlessTheProfileHasASniffer(t *testing.T) {
+// Clash Verge runs its TUN without a sniffer, and a sniffer that rewrites a
+// pure-IP destination to the sniffed host would also reroute connections the
+// rules send DIRECT or to the Cloudflare tunnel edge; the client TUN keeps
+// whatever the profile says and adds none.
+func TestClientTUNLeavesTheSnifferToTheProfile(t *testing.T) {
 	document := clientTestDocument()
 	delete(document.Config, "sniffer")
-	got, _ := compileFresh(t, document)
-	sniffer, _ := got["sniffer"].(map[string]any)
-	if sniffer["enable"] != true || sniffer["parse-pure-ip"] != true || sniffer["override-destination"] != true {
-		t.Fatalf("sniffer = %v, want TLS / HTTP sniffing on for the TUN", got["sniffer"])
+	got, compiled := compileFresh(t, document)
+	if sniffer, set := got["sniffer"]; set {
+		t.Fatalf("sniffer = %v, want none added when the profile has none", sniffer)
 	}
+	validateWithMihomo(t, compiled.YAML)
 	document = clientTestDocument()
 	document.Config["sniffer"] = map[string]any{"enable": false}
 	got, _ = compileFresh(t, document)
