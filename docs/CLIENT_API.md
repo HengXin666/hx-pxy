@@ -309,6 +309,31 @@
   `match`/`dial ... error` 行补 (日志只有规则目标与出口两级; 拨号失败时只有规则目标), 都没有时为 `[]`
 - 请求经隐藏环回监听器 `hx-diag` (`ports.diagnose`, 第一次诊断时分配并应用一次), 它照常过规则; 见 §5
 
+### 3.9 一键诊断 `POST /checkup`, `POST /checkup/repair`
+
+`POST /checkup` (无请求体, 不带 If-Match, 不改 revision) 一次查整条链路, 各层同时读、各有时限, 总时限 9 秒;
+一次只跑一个 (忙时 409 `checkup_busy`, 修复也算):
+```json
+{"verdict":"fail","first":"subscriptions","summary":"订阅: 订阅刷新失败, 节点缺失, 41 个监听器被扣下 (pinned_node_unavailable)",
+ "at":"2026-12-29T15:00:00Z","durationMs":812,
+ "checks":[{"id":"daemon","title":"守护进程","status":"pass","detail":"hx-pxyd 0.3.19 在运行 (client 形态)","repairable":false},
+           {"id":"subscriptions","title":"订阅","status":"fail","detail":"41 个监听器被扣下 (pinned_node_unavailable); 刷新失败: 主力 (http_403)",
+            "cause":"订阅刷新失败, 节点缺失, ...","fix":"在「订阅」里看失败原因 ...","action":"refresh_sources","repairable":false}, ...]}
+```
+- `checks` 固定顺序: `daemon` `mihomo` `config` `subscriptions` (服务端订阅 + 客户端 profile, 按原因数被扣下的监听器)
+  `conflicts` (Clash Verge, 别的 TUN, 别的 Mihomo, 端口冲突) `system_proxy` (读回) `tun` (开关, 实际生效, `ip route get 1.1.1.1` 的网卡)
+  `dns` (系统解析 www.google.com: fake-ip 还是真实地址) `direct` (DIRECT 测 generate_204) `proxy` (规则给 www.google.com 选的出口再测一次)
+  `remote` (hxoad / cloudflared 进程)
+- `status`: `pass` | `warn` | `fail` | `skip`; 一层依赖的层失败时它为 `skip`, `detail` 写「先修好「...」」, 所以只有第一处断点是红的;
+  `verdict` 是最差的状态 (`ok` | `warn` | `fail`), `first` / `summary` 是链上第一个 `fail` (没有时第一个 `warn`)
+- `cause` / `fix` 只在 `warn` / `fail` 时有, 给人读; 前端只看 `id` `status` `action` `repairable`。所有文字已脱敏:
+  URL 只留 scheme 与主机, `token=` 之类的值与长十六进制串换成 `***`, 家目录换成 `~`
+- 某层读超时为 `warn` (`读取超时`), 不算故障; 没有客户端层的守护进程不挂这两个接口 (404)
+- `action` 是修复动作 id (`stop_verge` `reapply_system_proxy` `apply_config` `refresh_sources`); 只有守护进程登记了这个动作的修复者时
+  `repairable` 才为 true (环境修复 #163 登记; 本版没有登记任何动作)。`POST /checkup/repair` `{"action":"apply_config"}` 跑这个修复,
+  再查一遍, 回 `{"action","ok","error","report"}`; 没登记的动作 404 `unknown_action`
+- 命令行: `hx-pxyd diagnose` 不带 URL 跑这个体检, 带 URL 仍是 §3.7
+
 ### 3.8 站点出口解释 `GET /explain?host=<主机或 URL>[&probe=0]`
 
 回答 "这个站点现在走哪条规则, 哪个组, 哪个出口节点, 那个节点活不活": 不改任何状态, 不带 If-Match, 不改 revision; 总时限 12 秒。

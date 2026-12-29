@@ -558,7 +558,9 @@ func run(logger *slog.Logger) error {
 			Schema:             schemaInfo(databaseStatus.SchemaVersion, database.SchemaState()),
 		}),
 	}
-	apiServer, err := api.NewServer(transfers, logger, append(apiOptions, client.apiOptions(proxyLogService, mihomoManager, logger)...)...)
+	apiOptions = append(apiOptions, client.apiOptions(proxyLogService, mihomoManager, logger)...)
+	apiOptions = append(apiOptions, checkupOption(client, mihomoManager, subscriptionService, cfg.ProfileName())...)
+	apiServer, err := api.NewServer(transfers, logger, apiOptions...)
 	if err != nil {
 		return err
 	}
