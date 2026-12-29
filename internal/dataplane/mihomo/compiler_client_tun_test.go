@@ -57,8 +57,7 @@ func TestClientTUNKeepsTheProfileTUNKeys(t *testing.T) {
 }
 
 // Without a tun section the client TUN runs like Clash Verge's: the system
-// stack, whose UDP keeps the process lookup that PROCESS-NAME rules need,
-// MTU 1500, auto-redirect and strict-route off.
+// stack, MTU 1500, auto-redirect and strict-route off.
 func TestClientTUNDefaultsMatchClashVerge(t *testing.T) {
 	got, compiled := compileFresh(t, clientTestDocument())
 	tun := got["tun"].(map[string]any)

@@ -50,7 +50,7 @@ Web 控制台 ──────┤                                             
   送去代理时 (如 `IP-CIDR,10.0.0.0/8,IOA-VM`), 该段从排除列表里减掉, 否则包不进 TUN, 规则永远不生效。
 - 嗅探: 和 Clash Verge 一样, 客户端不加 `sniffer`, 订阅写了才有。浏览器自带 DoH (火狐 TRR) 时按 IP 连接, 不经 fake-ip,
   这类连接只按 IP 规则分流; 要按域名分流就在订阅里写 `sniffer`, 或关掉浏览器的 DoH。
-- 协议栈默认 `system` (与 Verge 相同): UDP 也查得到进程, `PROCESS-NAME` 规则对 QUIC 同样有效; `mixed` 的 UDP 走 gvisor, 进程名为空。
+- 协议栈默认 `system`, 与 Verge 相同。经 TUN 的 UDP 连接查不到进程 (Verge 下 QUIC 的 UDP 7844 也是), 不要靠 `PROCESS-NAME` 分流 UDP。
 - 绑了网卡地址的套接字不进 TUN: sing-tun 的 ip 规则只把源地址为 `0.0.0.0` 或 TUN 地址的本机包送进 TUN,
   `cloudflared --edge-bind-address <网卡地址>` 这类直连连接器直接走 main 表, 与 Verge 下相同。
 

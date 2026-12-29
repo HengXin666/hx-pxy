@@ -14,9 +14,8 @@ import (
 const clientTUNMTU = 1500
 
 // clientTUNDefaults are the values the client TUN takes unless the profile
-// sets them, those of Clash Verge's TUN: the system stack keeps the process
-// lookup on UDP too, which mixed (UDP through gvisor) loses, so PROCESS-NAME
-// rules hold for QUIC as well.
+// sets them: those of Clash Verge's TUN, which runs fine on the same
+// network and nodes.
 func clientTUNDefaults() map[string]any {
 	return map[string]any{
 		"stack": "system", "mtu": clientTUNMTU, "auto-redirect": false,

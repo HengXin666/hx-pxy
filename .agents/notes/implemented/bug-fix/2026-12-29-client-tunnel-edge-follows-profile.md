@@ -13,7 +13,7 @@ Decision-ID: client-tunnel-edge-follows-profile
 #156。主人开 Clash Verge TUN 时本机与 hxoa 都在线, 换成 hx-pxy 的 TUN 后掉线。#138 在客户端规则最前写死了
 `PROCESS-NAME,hxoad,DIRECT` 与 `PROCESS-NAME,cloudflared,DIRECT`。本机三个 cloudflared 同名同路径:
 直连连接器 (`--edge-bind-address <网卡地址>`), 代理连接器, 以及一个 `--protocol quic` 的连接器。进程规则分不开它们,
-`mixed` 栈的 UDP 又查不到进程: QUIC 的 UDP 7844 落到订阅的 `CF-Tunnel`, TCP 7844 却被送 DIRECT。
+经 TUN 的 UDP 又查不到进程 (Verge 的 `system` 栈下也一样): QUIC 的 UDP 7844 落到订阅的 `CF-Tunnel`, TCP 7844 却被送 DIRECT。
 
 只读对比 (2026-12-29, Verge 控制器 `/rules` `/connections`, hx-pxy `runtime/active.yaml`):
 

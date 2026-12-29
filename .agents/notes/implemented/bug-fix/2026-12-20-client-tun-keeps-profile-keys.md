@@ -22,7 +22,7 @@ Clash Verge 默认 1500。profile 为某个网段 (例如 100.64.0.0/10) 写的�
 - 并集: `route-exclude-address` (hx-pxy 的私有网段减去规则送代理的网段, 再并 profile 的), `exclude-interface` (libvirt 网桥),
   `exclude-uid` (65534), `dns-hijack` (至少 `any:53`, fake-ip 劫持靠它)。共存 TUN 的网段在编译末尾再并入 (#51 R12)。
 - 其余键全部沿用 profile, `auto-redirect` 也是; profile 没写时 `mtu: 1500`, `stack: system`, `auto-redirect: false`, 和 Clash Verge 的 TUN 一样 (#156)。
-  `system` 栈的 UDP 也查得到进程, `mixed` 的 UDP 走 gvisor, 进程名为空, `PROCESS-NAME` 规则对 QUIC 失效。
+  只是对齐: Verge 的 `system` 栈下经 TUN 的 UDP 7844 同样查不到进程 (2026-12-29 Verge `/connections`), 进程规则本来就管不住 UDP。
 - `strict-route` 由 hx-pxy 拥有, 固定为 false: 绕过路由 (8990), 绑网卡地址的套接字和排除的虚拟机/局域网路径都要求流量能走 TUN 之外。
   `auto-redirect` 不影响这些: 没有 `route-address-set` / `route-exclude-address-set` 时 sing-tun 的 nft 输出链只重定向 `oifname` 为 TUN 的包,
   也就是 ip 规则已经送进 TUN 的那些 (sing-tun `redirect_nftables.go`); 有这两项时进入标记模式, 输出链按网段集合重定向, 8990 的地址会先进 Mihomo,
