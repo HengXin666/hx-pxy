@@ -515,6 +515,20 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 `POST /envfix/backups/{id}/undo` 逆序写回: 文件内容, 桌面代理键, 删掉的 ip rule 原样加回; 结束的进程不能撤销。
 未知 id 404 `not_found`; 有项写不回 409 `undo_incomplete` (其余已写回)。
 
+### 3.12 出口 IP 验货 `/ip-audit`
+
+经隐藏测试入口逐个节点验出口, 报告形状与判定见 `docs/IP_QUALITY.md`。一次只跑一批, 节点轮流用测试入口; 跑的时候真延迟和网速测试会等它让出入口。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/ip-audit/runs` | `{"group": "节点选择", "proxies": ["香港 01"], "fresh": false}`, 组展开到叶子节点并去重, 跳过 DIRECT 等内置; 最多 500 个; 202 回 run; 已有一批在跑回 409 `ip_audit_busy` |
+| GET | `/ip-audit/runs/{id}` | run: `id`, `state` (running, done, canceled), `total`, `done`, `nodes[]` (`node`, `state` pending / running / done / failed, `type`, `grade`, `error`); `id` 可写 `current` |
+| DELETE | `/ip-audit/runs/{id}` | 停止; 已完成的节点保留报告 |
+| GET | `/ip-audit?tag=ai-clean` | 已存的摘要: `node`, `exitIp`, `type`, `grade`, `score`, `tags`, `checkedAt`; 不带 tag 列全部 |
+| GET | `/ip-audit/report?node=<名>` | 一个节点的完整验货单; 没有回 404 |
+| GET | `/ip-audit/keys` | 哪些密钥已设: `{"abuseipdb": true, "ipinfo": false, ...}`; 不回密钥本身 |
+| PUT | `/ip-audit/keys` | `{"abuseipdb": "...", "clear": ["ipinfo"]}`: 非空字段设置, `clear` 删除, 其余不变 |
+
 ## 4. 事件流
 
 `GET /events?topics=state,traffic,connections,logs,forwards` (SSE, 默认 `state,traffic`), 15 秒心跳注释行
