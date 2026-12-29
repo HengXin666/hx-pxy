@@ -73,7 +73,7 @@ func TestSystemInfoAdvertisesLevelCapabilitiesAndSchema(t *testing.T) {
 	if !slices.Contains(body.Features, "forwards") || !slices.Contains(body.Features, "client") {
 		t.Fatalf("features = %v, want client and forwards", body.Features)
 	}
-	want := []string{"client.forwards", "client.restart-event", "handover"}
+	want := []string{"client.delay-batch", "client.forwards", "client.restart-event", "handover"}
 	if !slices.Equal(body.Capabilities, want) {
 		t.Fatalf("capabilities = %v, want %v", body.Capabilities, want)
 	}

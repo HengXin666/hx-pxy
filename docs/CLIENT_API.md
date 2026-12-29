@@ -32,7 +32,7 @@
   "features": ["auth","client","dataplane","events","listeners","nodes","proxy-groups","settings","subscriptions","…"],
   "revision": 1797663994992,
   "api_level": 2,
-  "capabilities": ["client.forwards", "client.restart-event", "handover"],
+  "capabilities": ["client.delay-batch", "client.forwards", "client.restart-event", "handover"],
   "schema_newer": false,
   "schema": {"version": 46, "supported": 46},
   "client_token_file": "/home/hx/…/rundata/client-token",
@@ -43,7 +43,7 @@
 - `features` 是已注册的服务族, `client` 表示有客户端层, `forwards` 表示有端口映射 (§3.8); 老版本没有 `features` 字段 (前端退回探测 `/api/v1/client/status`, 404 即无客户端层)
 - `api_level` (#111): 整数, API 每有前端必须先知道的增改就加一; 没有这个字段的守护进程按 1。当前为 2
 - `capabilities` (#111): 比 features 细的能力, 排序。`client.restart-event`: 事件流在关闭前发 `restarting` (§4);
-  `handover`: 有客户端层, 重启时接管在跑的 Mihomo 与端口映射, 前端可以重启它而不断流量; `client.forwards`: 有 §3.8。
+  `handover`: 有客户端层, 重启时接管在跑的 Mihomo 与端口映射, 前端可以重启它而不断流量; `client.forwards`: 有 §3.8; `client.delay-batch`: 有 `POST /proxies/delay` (§3.3)。
   前端按能力而不是 404 判断, 不认识的能力忽略
 - `schema` (#111): `version` 是数据库的 schema 版本 (迁移之后; 比程序新时不迁移, 即库自己的), `supported` 是程序认识的
   最新版本; `compat_from` (仍能读写当前库的最老程序版本) 在 store 记录 expand/contract 迁移之前省略。Qt 客户端在
@@ -161,14 +161,19 @@
 - `PUT /groups/{name}` `{"now":"节点名"}` → 该组; 选择持久化 (按 profile 记住, 切回时恢复); 成员变了且 `closeOnSwitch` 时关闭经过该组的连接 (§3.1)
 - `POST /groups/{name}/delay` `{"url":"https://www.gstatic.com/generate_204","timeoutMs":5000}` → `{"节点名":182,"另一个":0}` (0 = 超时)
 - `POST /proxies/{name}/delay` 同上 → `{"delay":182}`。这两个是 Mihomo 的 URL 测试: 每次新建到节点的连接, 含握手 (Verge 的「延迟」)
+- `POST /proxies/delay` `{"names":["a","b"],"url":"…","timeoutMs":5000}` → `application/x-ndjson`, 一行一个结果
+  `{"name":"a","delay":182}` (0 = 超时, 未知节点也是 0), 到一个写一个, 顺序不定; 最后一行 `{"done":true}`, 或中途停下时
+  `{"error":{"code":"dataplane_not_running","message":"…"}}`。守护进程用 64 个 worker 跑 (所有批次共享), 断开即取消,
+  整批结束才推一次 groups。`names` 去重, 1 到 20000 个, body 最大 4 MiB; 开始前的错误照常是 4xx/5xx 错误体。
+  能力 `client.delay-batch` (§1.1)
 - `POST /proxies/{name}/real-delay` 同上 → `{"node":"🇺🇸美国01","delay":96,"cold":231,"error":""}`: 真延迟。经测试入口 (§3.5)
   对该节点发两次请求, `cold` 是第一次 (握手 + 请求), `delay` 是复用隧道的第二次, 即连上之后的往返; 0 + `error` 为失败。
   `name` 是组时测它当前选中的节点 (`node` 给出实际节点)。同一时刻只跑一个测试, 忙时 409 `probe_busy`
 - `POST /groups/{name}/best` 同 delay 的 body, 带 If-Match → `{"group":"节点选择","now":"🇯🇵日本03","delay":89,"delays":{…}}`:
   优选, 测整组后选中最快的可用成员 (并列取靠前的); 全部超时则 `now` 为空且不改选择; 只对 `select` 组, 其余 400
 
-前端的「整组测速 / 优选 / 真延迟整组」逐个节点调用 `POST /proxies/{name}/delay` (URL 测试, 客户端并发上限 8) 或
-`/real-delay` (一次一个), 每个结果一到就更新对应节点; 优选在全部结果回来后由前端 `PUT /groups/{name}` 选中最快者。
+前端的「整组测速 / 优选」在守护进程有 `client.delay-batch` 时一次调用 `POST /proxies/delay`, 否则逐个节点调用
+`POST /proxies/{name}/delay` (客户端并发上限 8); 「真延迟整组」逐个调用 `/real-delay` (一次一个); 每个结果一到就更新对应节点; 优选在全部结果回来后由前端 `PUT /groups/{name}` 选中最快者。
 `/groups/{name}/delay` 与 `/best` 保留给一次拿全量结果的调用方。
 
 #### 3.3.1 隐藏与删除代理组
