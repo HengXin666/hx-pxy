@@ -137,12 +137,14 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 		return emit("state", status)
 	}
 	groups := streamGroups{topics: topics, emit: emit, send: send}
-	sendGroups := func() bool {
-		list, err := s.client.Groups(ctx)
+	// fresh reads the data plane now instead of taking the frame of the
+	// last change: a stream opening wants what Mihomo has at this moment.
+	sendGroups := func(fresh bool) bool {
+		frame, err := s.clientGroups.frame(ctx, fresh)
 		if err != nil {
 			return ctx.Err() == nil
 		}
-		return groups.push(list)
+		return groups.push(frame)
 	}
 	sendForwards := func() bool {
 		list, err := s.forwardList(ctx)
@@ -159,7 +161,7 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	// groups.delta opens with the whole list; the other group topics wait for a change.
-	if topics.groupsDelta && !sendGroups() {
+	if topics.groupsDelta && !sendGroups(true) {
 		return
 	}
 	var samples <-chan time.Time
@@ -183,7 +185,7 @@ func (s *Server) handleClientEvents(writer http.ResponseWriter, request *http.Re
 				return
 			}
 		case <-subscription.Groups:
-			if topics.anyGroups() && !sendGroups() {
+			if topics.anyGroups() && !sendGroups(false) {
 				return
 			}
 		case <-forwards:

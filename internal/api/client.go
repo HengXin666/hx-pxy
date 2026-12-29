@@ -26,6 +26,7 @@ const ClientPrefix = "/api/v1/client/"
 type ClientService interface {
 	Revision() uint64
 	Subscribe() (*clientprofile.Subscription, error)
+	GroupsGeneration() uint64
 	Status(context.Context) (clientprofile.Status, error)
 	SetMode(context.Context, clientprofile.Mode, *uint64) error
 	SetTUN(context.Context, bool, *uint64) error
@@ -83,6 +84,7 @@ func WithClient(service ClientService, token string) Option {
 			return errors.New("client token is required")
 		}
 		server.client = service
+		server.clientGroups = newGroupsFeed(service.Groups, service.GroupsGeneration)
 		server.clientToken = strings.TrimSpace(token)
 		return nil
 	}

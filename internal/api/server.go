@@ -393,9 +393,10 @@ type Server struct {
 	dataplaneReady DataplaneReadiness
 	// client, clientToken and clientLogs serve /api/v1/client/* in the
 	// client profile only; see client.go.
-	client      ClientService
-	clientToken string
-	clientLogs  ProxyLogService
+	client       ClientService
+	clientGroups *groupsFeed // the group list every event stream shares (client_groups_feed.go)
+	clientToken  string
+	clientLogs   ProxyLogService
 	// forwards and forwardGuard serve /client/forwards (client_forwards.go).
 	forwards     ForwardService
 	forwardGuard RevisionGuard

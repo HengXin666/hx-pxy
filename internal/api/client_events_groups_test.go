@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -26,6 +27,28 @@ func recordingGroups(topics clientTopics) (*streamGroups, *[]sentEvent) {
 	return &streamGroups{topics: topics, emit: emit, send: send}, &sent
 }
 
+// framesOf reads each list through one feed, one change apart, so the
+// frames chain the way a running daemon's do.
+func framesOf(t *testing.T, lists ...[]clientprofile.Group) []*groupsFrame {
+	t.Helper()
+	var generation uint64
+	next := 0
+	feed := newGroupsFeed(func(context.Context) ([]clientprofile.Group, error) {
+		next++
+		return lists[next-1], nil
+	}, func() uint64 { return generation })
+	frames := make([]*groupsFrame, len(lists))
+	for i := range lists {
+		generation++
+		frame, err := feed.frame(context.Background(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames[i] = frame
+	}
+	return frames
+}
+
 func pool(delays ...int) []clientprofile.Group {
 	members := make([]clientprofile.GroupMember, len(delays))
 	for i, delay := range delays {
@@ -37,8 +60,8 @@ func pool(delays ...int) []clientprofile.Group {
 func TestGroupsDeltaStreamSnapshotThenChangesOnly(t *testing.T) {
 	groups, sent := recordingGroups(clientTopics{groupsDelta: true})
 	states := [][]clientprofile.Group{pool(10, 20, 30), pool(10, 20, 30), pool(10, 99, 30), pool(10, 99, 0)}
-	for _, state := range states {
-		if !groups.push(state) {
+	for _, frame := range framesOf(t, states...) {
+		if !groups.push(frame) {
 			t.Fatal("push failed")
 		}
 	}
@@ -68,8 +91,8 @@ func TestGroupsDeltaStreamSnapshotThenChangesOnly(t *testing.T) {
 
 func TestGroupsFullAndSummarySkipUnchangedContent(t *testing.T) {
 	groups, sent := recordingGroups(clientTopics{groups: true, groupsSummary: true})
-	for _, state := range [][]clientprofile.Group{pool(10, 20), pool(10, 20), pool(10, 30)} {
-		groups.push(state)
+	for _, frame := range framesOf(t, pool(10, 20), pool(10, 20), pool(10, 30)) {
+		groups.push(frame)
 	}
 	var names []string
 	for _, event := range *sent {
