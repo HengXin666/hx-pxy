@@ -153,6 +153,8 @@ type Settings struct {
 	// written before the field existed decodes over DefaultSettings, so it
 	// reads true.
 	CloseOnSwitch bool `json:"closeOnSwitch"`
+	// StrictMode closes the TUN's silent DIRECT paths (strict_mode.go).
+	StrictMode StrictMode `json:"strictMode"`
 }
 
 func DefaultSettings() Settings {
@@ -170,6 +172,7 @@ type Document struct {
 	AllowLAN    bool
 	Ports       Ports
 	TUNBypass   TUNBypass
+	Strict      StrictMode
 }
 
 // Rule sources (CLIENT_API §3.4).

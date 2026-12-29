@@ -53,7 +53,7 @@ AppWindow {
     }
     // 远程终端 (13) is the managed remote's shell: it exists only while the target is a remote; 端口映射 (14) is this
     // machine's (the client API is never routed to a remote), so it hides like the other local pages
-    onRemoteChanged: if (remote && page !== 6 && (page < 9 || page === 14)) page = 12; else if (!remote && page === 13) page = 12
+    onRemoteChanged: if (remote && page !== 6 && (page < 9 || page === 14 || page === 15)) page = 12; else if (!remote && page === 13) page = 12
     property Item navTarget: null // the selected sidebar row (null: 设置 in the footer)
 
     closeHides: trayAvailable
@@ -137,7 +137,7 @@ AppWindow {
                       exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11, "relay-service": 11,
                       "relay-service-edit": 11, "relay-tenant": 11,
                       servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13,
-                      forwards: 14, "forwards-edit": 14 };
+                      forwards: 14, "forwards-edit": 14, leak: 15 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
@@ -471,6 +471,7 @@ AppWindow {
             PageHost { id: serversHost; current: win.page === 12; sourceComponent: Component { ServersPage { onNavigate: p => win.page = p } } }
             PageHost { id: terminalHost; lazy: true; current: win.page === 13; sourceComponent: Component { TerminalPage {} } }
             PageHost { id: forwardsHost; current: win.page === 14; sourceComponent: Component { ForwardsPage {} } }
+            PageHost { current: win.page === 15; sourceComponent: Component { LeakPage {} } }
         }
     }
 }

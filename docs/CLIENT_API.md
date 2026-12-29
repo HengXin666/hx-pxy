@@ -334,6 +334,39 @@
   再查一遍, 回 `{"action","ok","error","report"}`; 没登记的动作 404 `unknown_action`
 - 命令行: `hx-pxyd diagnose` 不带 URL 跑这个体检, 带 URL 仍是 §3.7
 
+### 3.11 泄露检测 `POST /leak-check` 与严格模式 `PUT /strict-mode`
+
+`POST /leak-check` (无 body) → 总时限 12 秒, 一次只跑一个 (忙时 409 `leak_check_busy`), 不带 If-Match, 不改 revision。
+**只读**: 不分配端口, 不应用文档, 不改路由; Clash Verge 一类别的客户端占着 TUN 时照样能跑, 报告的是它的路径。
+```json
+{"leaking":true,"tunOwner":"hx-pxy","foreignTun":[],"strictMode":{"enabled":false,"ipv6":"block"},"strictActive":false,
+ "path":[{"hop":"app","label":"程序","severity":"leak"},{"hop":"tun","label":"hx-pxy TUN","severity":"leak"},
+         {"hop":"rule","label":"DomainSuffix claude.ai","severity":"leak"},{"hop":"group","label":"节点选择","severity":"ok"},
+         {"hop":"node","label":"日本01","severity":"ok"},{"hop":"exit","label":"203.0.113.9 (JP)","severity":"ok"}],
+ "findings":[{"id":"udp_fallback_direct","hop":"rule","severity":"leak","title":"UDP 会落到直连","detail":"…"}],
+ "exits":{"self":{"ip":"198.51.100.1","location":"CN","ok":true},"selfIpv6":{…},"selfUdp":{…},
+          "proxy":{"ip":"203.0.113.9","location":"JP","ok":true},"dnsResolver":"…"},
+ "routes":[{"target":"1.1.1.1:53","source":"198.18.0.1","interface":"hx-pxy-tun"},{…}],
+ "locale":{"timeZone":"Asia/Shanghai","country":"CN","language":"zh_CN.UTF-8"},
+ "processes":[{"process":"chrome","connections":40,"direct":3,"udpFallback":1}],"checkedAt":"2026-12-29T15:00:00Z"}
+```
+- `tunOwner`: `hx-pxy` (本机 TUN 在跑), `foreign` (`foreignTun` 里的别的 TUN), `none`; `severity`: `ok` `warn` `leak`;
+  前端只看 `id` / `severity` / `hop`, `title` `detail` 给人读。`path` 固定六跳, 每跳是挂在它上面最坏的 finding (dns 的算在 rule 上)
+- 静态 finding (读当前 profile 与开关): `tun_off` `udp_fallback_direct` (节点没开 UDP 时 Mihomo 跳过规则, 落到内置 DIRECT)
+  `ipv6_bypass` `dns_upstream_direct` `dns_tcp_unhijacked` `match_direct`; 别的 TUN 占着时只留与它无关的几条
+- 实测 finding: `route_v4` / `route_v6` (UDP connect 只查内核路由, 不发包), `udp_exit` (守护进程自己的 STUN), `proxy_exit`
+  (经 `hx-diag` 取 `claude.ai/cdn-cgi/trace`; 入口没开时 `skipped`, 检查不会去开它), `dns_resolver` (数据面解析器查
+  `whoami.akamai.net`), `timezone` (系统时区的国家 vs 出口国家), `process_udp_direct` (连接表里 UDP 落到 DIRECT 的程序)
+- hx-pxy 的 TUN 下 hx-pxyd 自己按规则 DIRECT, 所以 `self*` 是真实出口基线; 别的 TUN 下它就是那个客户端给普通程序的路径
+
+`PUT /strict-mode` `{"enabled":true,"ipv6":"block"|"proxy"}` (`ipv6` 空 = `block`; 其他值 400) → 同 `GET /status`, `status.strictMode`
+回显。只在 hx-pxy 自己的 TUN 打开时改编译结果 (§5); TUN 关着, 被别的 TUN 让路, 或 hx-pxy 不当桌面代理时存着不生效, 文档与没有它时逐字节相同:
+- `tun.strict-route: true`, `dns-hijack` 加 `tcp://any:53`, 没写 `inet6-address` 时加 `fdfe:dcba:9876::1/126` (IPv6 进 TUN)
+- `dns.respect-rules: true` (上游按规则出站), 没有 `proxy-server-nameserver` 时取 `default-nameserver` / `nameserver` / `223.5.5.5, 119.29.29.29`
+- 规则表最后 (终结 MATCH 之后) 加 `NETWORK,UDP,REJECT`: 只有被跳过的 UDP 能走到这里, 不再落到内置 DIRECT
+- `ipv6: block`: 顶层与 DNS `ipv6: false`, hxoad 规则后插 `IP-CIDR6,::/0,REJECT,no-resolve`; `proxy`: `ipv6: true`, IPv6 照规则走
+- `PROCESS-NAME,hx-pxyd` 与 `PROCESS-NAME,hxoad,DIRECT` 仍在最前, 控制面与远程工作区隧道的路径不变
+
 ### 3.8 站点出口解释 `GET /explain?host=<主机或 URL>[&probe=0]`
 
 回答 "这个站点现在走哪条规则, 哪个组, 哪个出口节点, 那个节点活不活": 不改任何状态, 不带 If-Match, 不改 revision; 总时限 12 秒。

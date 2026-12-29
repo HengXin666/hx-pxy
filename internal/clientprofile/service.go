@@ -78,6 +78,7 @@ type Service struct {
 	mu       sync.Mutex
 	probeMu  sync.Mutex // one latency or speed test through the probe at a time (probe.go)
 	diagMu   sync.Mutex // one diagnosis at a time (diagnose.go)
+	leakMu   sync.Mutex // one leak check at a time (leak_check.go)
 	revision atomic.Uint64
 	events   *broadcaster
 	traffic  trafficCache
@@ -208,6 +209,9 @@ type Status struct {
 	// CloseOnSwitch: selecting another member of a group closes the
 	// connections through it (Settings.CloseOnSwitch).
 	CloseOnSwitch bool `json:"closeOnSwitch"`
+	// StrictMode is the stored strict mode (strict_mode.go); it is in
+	// effect only while hx-pxy's own TUN is active.
+	StrictMode StrictMode `json:"strictMode"`
 }
 
 type TUNStatus struct {
@@ -274,6 +278,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		ForeignTUN:    []string{},
 		ForeignProxy:  ForeignProxy{Processes: []ForeignProcess{}, TUN: []string{}},
 		CloseOnSwitch: settings.CloseOnSwitch,
+		StrictMode:    settings.StrictMode,
 	}
 	if s.systemProxy != nil {
 		status.SystemProxy.Desktop = s.systemProxy.Desktop()

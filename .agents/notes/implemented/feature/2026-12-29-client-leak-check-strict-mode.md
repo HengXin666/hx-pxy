@@ -1,0 +1,53 @@
+# Agent Note: 泄露检测与严格模式
+
+Status: implemented
+
+Decision-ID: client-leak-check-strict-mode
+
+## Code
+
+- `internal/clientprofile/leak_check.go`
+- `internal/dataplane/mihomo/compiler_client_strict.go`
+- `internal/api/client_leak.go`
+- `client/qt/src/core/leak_check.cpp`
+
+## Problem
+
+Issue #165。Claude 一类服务会对照出口 IP, DNS 解析器, WebRTC/STUN 看到的地址, IPv6 与时区。#158 的 TUN (对齐 Clash Verge)
+有几条静默直连: Mihomo 对 UDP 在节点不支持 UDP 时跳过规则, 循环结束落到内置 DIRECT (tunnel.go `match`), QUIC/STUN 直连,
+WebRTC 露出真实 IP; TUN 不带 inet6 地址时主机的 IPv6 走 main 表; DNS 上游从网卡直连, TCP 53 不劫持。用户看不到这些,
+也没有一键堵住的办法。机主 12-29 23:18 补充: hx-pxy 与 Clash Verge 并存不碰它, 严格模式只在 hx-pxy 当桌面代理时生效,
+泄露检测在 Clash 占着 TUN 时也要能只读地跑。
+
+## Decision
+
+- 设置: `Settings.StrictMode {enabled, ipv6: block|proxy}` (`strict_mode.go`), `PUT /api/v1/client/strict-mode`,
+  `/status.strictMode` 回显。`StrictMode.Active(tun)`: 只有开关打开且这次编译 hx-pxy 自己的 TUN 打开时才生效;
+  别的 TUN 在时编译器本来就让出 TUN (`document.TUN=false`), 所以严格模式随之不生效
+- 编译 (`compiler_client_strict.go`, 在客户端合并的最后一步): `tun.strict-route: true`, `dns-hijack` 加 `tcp://any:53`,
+  缺 `inet6-address` 时加 sing-tun 默认的 `fdfe:dcba:9876::1/126`; `dns.respect-rules: true`, 缺
+  `proxy-server-nameserver` 时依次取 `default-nameserver` / `nameserver` / 223.5.5.5, 119.29.29.29 (Mihomo 要求);
+  规则表终结 MATCH 之后追加 `NETWORK,UDP,REJECT` (只有被跳过的 UDP 走得到); `ipv6: block` 时顶层与 DNS `ipv6: false`
+  并在 hxoad 规则后插 `IP-CIDR6,::/0,REJECT,no-resolve`, `proxy` 时 `ipv6: true`。hx-pxyd / hxoad 两条进程规则仍在最前。
+  关时不进任何分支, 单测逐字节比较 (`TestStrictModeOffKeepsTheDocument`)
+- 检查 (`POST /api/v1/client/leak-check`) 完全只读: 不分配端口, 不应用文档, 不改路由, 一次一个 (`leak_check_busy`)。
+  静态审计 (`leak_audit.go`) 读组合后的 profile 与开关; 实测 (`leak_probe.go`) 是守护进程自己的 TCP / IPv6 / STUN 出口
+  (hx-pxy 的 TUN 下 hx-pxyd 按规则 DIRECT = 真实出口基线; Clash 的 TUN 下 = Clash 给普通程序的路径), UDP connect 只查
+  内核路由, `hx-diag` 已存在时经它取 `claude.ai/cdn-cgi/trace` 得代理出口与规则链, 数据面解析器查 `whoami.akamai.net`,
+  连接表里 UDP 落到 DIRECT 的程序, 系统时区 (zone1970.tab 映射国家) 对出口国家。`foldLeakCheck` 是纯函数, 给出六跳路径
+  app → tun → rule → group → node → exit, 每跳取挂在它上面最坏的 finding
+- Qt: `LeakCheck` (C++, QML 里 `LeakCheck { backend: backend }` 创建, 不改 Backend) 与 `LeakPage.qml` (侧栏 高级 · 泄露检测,
+  页 15): 链路图红点, 检查项 (泄露在前), 严格模式开关与 IPv6 拒绝/代理, 每进程路径。只调 hx-pxyd API
+
+## Alternatives considered
+
+- 什么都不做: 最强理由是 #158 刚和 Clash Verge 对齐, 改 TUN 有回归风险。否决: 静默直连是真实泄露, 用户无从察觉; 严格模式默认关且关时字节不变, 风险只落在主动打开的人身上
+- 复用现有诊断 (`POST /diagnose`) 加几个阶段: 最强理由是已有 hx-diag 入口与连接表查找。否决: 诊断回答"慢在哪", 泄露回答"哪条路没走代理", 输入 (无 URL) 与判定完全不同, 合在一起两边的 verdict 都变含糊; 仍复用 `findDiagnoseConnection` 与入口
+- 检查时为 STUN 打开 hx-diag 的 UDP 或自动分配诊断端口: 最强理由是能测"经代理的 UDP"。否决: 要应用一次新文档, 违背"检查只读"与 Clash 并存时不改动; 改用连接表里真实程序的 UDP 兜底直连作证据
+- 在 strict-route 之外逐规则判断节点是否支持 UDP 再改写: 最强理由是更精确。否决: 订阅提供者里的节点编译期看不到, 终结规则之后的 REJECT 用 Mihomo 自己的跳过语义, 一条规则覆盖全部情况
+
+## Consequences
+
+- 严格模式下节点不支持 UDP 的 QUIC 被拒, 浏览器退回 TCP; 走 MATCH,DIRECT 的 UDP 仍是用户自己的规则, 只报 warn
+- strict-route 打开后 sing-tun 不让未匹配的流量回落 main 表; TUN 绕过 (8990 优先级规则), `route-exclude-address` 与 exclude-uid 仍由 sing-tun 自己处理, 需在机主机器上实测确认 (PR 记为未验证)
+- 代理出口实测依赖已有的 hx-diag 入口; 没跑过诊断时该项 `skipped`
