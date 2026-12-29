@@ -34,6 +34,12 @@ type FetchMetadata struct {
 	// UserInfo is the Subscription-Userinfo header (traffic and expiry) that
 	// Clash subscription servers send; the client profile shows it as usage.
 	UserInfo string `json:"user_info,omitempty"`
+	// ProfileHints are the headers Clash clients name and schedule a
+	// subscription by: Profile-Title, Content-Disposition and
+	// Profile-Update-Interval (hours).
+	ProfileTitle          string `json:"profile_title,omitempty"`
+	ContentDisposition    string `json:"content_disposition,omitempty"`
+	ProfileUpdateInterval string `json:"profile_update_interval,omitempty"`
 }
 
 type FetchResult struct {
@@ -174,6 +180,10 @@ func (loader *DefaultSourceLoader) loadRemote(
 		ContentType:  response.Header.Get("Content-Type"),
 		StatusCode:   response.StatusCode,
 		UserInfo:     response.Header.Get("Subscription-Userinfo"),
+
+		ProfileTitle:          response.Header.Get("Profile-Title"),
+		ContentDisposition:    response.Header.Get("Content-Disposition"),
+		ProfileUpdateInterval: response.Header.Get("Profile-Update-Interval"),
 	}
 	if response.StatusCode == http.StatusNotModified {
 		return FetchResult{Metadata: metadata, NotModified: true}, nil

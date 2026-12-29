@@ -137,9 +137,17 @@
 ```json
 {"active":"p_1","items":[{"id":"p_1","name":"良心云","type":"remote","urlMasked":"https://example.com/…","updatedAt":"2026-12-18T23:32:00Z",
   "autoUpdateMinutes":1440,"usage":{"upload":12805313808,"download":11086932053,"total":549755813888,"expire":"2027-01-03T00:00:00Z"},
-  "lastError":""}]}
+  "lastError":"","nextUpdateAt":"2026-12-19T23:32:00Z","sourceFormat":"clash"}]}
 ```
 - `POST /profiles` `{"name":"vps","type":"remote","url":"https://…","autoUpdateMinutes":1440}` 或 `{"name":"x","type":"local","content":"<yaml>"}` → 新条目
+  - 远程订阅的 `name` 可以留空: 依次取响应头 `Profile-Title` (可写成 `base64:<文本>`), `Content-Disposition` 的文件名 (去掉 `.yaml` 等扩展名), 链接的域名 (去掉 `www.`), 与 Clash Verge Rev 相同; 本地配置仍必须给名字
+  - 不带 `autoUpdateMinutes` 时远程订阅取响应头 `Profile-Update-Interval` (小时) × 60, 没有就 1440; 显式 `0` 是不自动更新
+  - 内容不必是完整 Clash 配置: 没有 `proxy-groups` / `rules` / `proxy-providers` 的订阅 (base64 v2ray 链接, 一行一个分享链接, sing-box JSON,
+    只有 `proxies:` 的 YAML) 用服务端节点池同一个解析器 (`nodeparse`) 转成 Clash 文档再保存: 两个组「节点选择」(select: 自动选择, 全部节点, DIRECT) 与
+    「自动选择」(url-test, gstatic 204, 300 s, 容差 50), 规则 `GEOSITE,private` / `GEOIP,private` / `GEOSITE,cn` / `GEOIP,CN` 直连, 其余 `MATCH,节点选择`;
+    重名节点改成 `名字 2`。只有 `proxies:` 的 YAML 原样保留节点字段和其他键 (如 `dns`)。转换后一个可用节点都没有时 422 `compile_failed`, 刷新时保留上一份
+  - `sourceFormat`: `clash` (原样保存) 或转换来源 `uri-list` / `base64-uri-list` / `sing-box-json` / `clash-proxies`; 存的文本首行 `# hx-pxy: converted from <格式>, <n> nodes`
+  - `nextUpdateAt`: `updatedAt + autoUpdateMinutes`, 本地或不自动更新时为 `null`; 上次失败时按 1, 5, 15 分钟重试, 会比它早
 - `PUT /profiles/{id}` 改名, 地址, 间隔; `DELETE /profiles/{id}` (不能删 active, 409 `profile_active`)
 - `POST /profiles/{id}/refresh` → 条目; 先直连下载, 失败且有 active profile 时经 `hx-fastest` 抓取监听再试一次; 都失败保留上一份, `lastError` 写原因. `autoUpdateMinutes` 到期的自动更新失败后按 1, 5, 15 分钟重试, 之后按间隔
 - `PUT /profiles/active` `{"id":"p_2"}` → `/status`; 编译或应用失败回滚并 422 `{"code":"compile_failed","message":"…"}`

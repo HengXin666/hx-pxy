@@ -58,7 +58,7 @@ func newRemoteProfile(t *testing.T, fetcher *scriptedFetcher, now func() time.Ti
 	fetcher.direct = answer(remoteV1)
 	service, _, _ := newTestService(t, WithFetcher(fetcher), WithClock(now))
 	ctx := context.Background()
-	view, err := service.CreateProfile(ctx, CreateProfileRequest{Name: "r", Type: "remote", URL: "https://example.com/sub", AutoUpdateMinutes: 60}, nil)
+	view, err := service.CreateProfile(ctx, CreateProfileRequest{Name: "r", Type: "remote", URL: "https://example.com/sub", AutoUpdateMinutes: intPtr(60)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,3 +175,4 @@ func TestAutoUpdateBacksOffThenReturnsToTheInterval(t *testing.T) {
 	tick(59*time.Minute, false) // success: back to the interval
 	tick(time.Minute, true)
 }
+func intPtr(v int) *int { return &v }

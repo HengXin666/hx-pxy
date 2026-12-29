@@ -66,6 +66,7 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 		clientprofile.WithStaticPorts(staticPorts(cfg, database)),
 		clientprofile.WithGeoDataDirectory(filepath.Dir(cfg.RuntimeConfigPath)),
 		clientprofile.WithVergeDetector(clientprofile.NewVergeDetector()),
+		clientprofile.WithNodeConverter(mihomo.ClientNodeConverter{}),
 		// A restart leaves the desktop proxy on: Mihomo outlives this process
 		// unless the same marker stops it too.
 		clientprofile.WithStopOnExitMarker(filepath.Join(cfg.DataDirectory, mihomo.StopOnExitMarkerName)),

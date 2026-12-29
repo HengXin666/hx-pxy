@@ -31,7 +31,7 @@ func (f SubscriptionFetcher) FetchVia(ctx context.Context, url, proxyAddress str
 	if err != nil {
 		return Fetched{}, err
 	}
-	return Fetched{Content: result.Content, Usage: ParseUserInfo(result.Metadata.UserInfo)}, nil
+	return fetchedOf(result), nil
 }
 
 /*

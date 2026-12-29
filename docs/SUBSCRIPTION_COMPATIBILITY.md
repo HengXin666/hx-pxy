@@ -55,6 +55,11 @@ Provider 展开上限为 3 层、32 个 Provider、累计 32 MiB。单个 Provid
 协议与 Provider 矩阵由 `internal/nodeparse/parser_test.go`、`internal/subscription/parsed_refresh_test.go`、
 `internal/nodeparse/proxylist_test.go` 与 `internal/subscription/proxylist_test.go` 持续回归。
 
+### 客户端订阅 (Qt 客户端的「订阅」页)
+
+客户端 profile 是完整 Clash 配置。粘贴的链接下载回来不是完整配置时 (上表除 Clash YAML 完整配置外的格式), 经同一个 `nodeparse.Parse`
+与节点池同一套 Mihomo 字段映射转成带默认组与规则的 Clash 文档, 见 `CLIENT_API.md` §3.2。
+
 ### 代理列表池（HTTP/SOCKS 列表）
 
 一份「很多 HTTP / SOCKS 代理」的清单**不是新的来源类型**：它就是一条 Inline 订阅。
