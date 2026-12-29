@@ -339,6 +339,8 @@ type controllerConnections struct {
 			DestinationPort string `json:"destinationPort"`
 			Host            string `json:"host"`
 			Process         string `json:"process"`
+			ProcessPath     string `json:"processPath"`
+			InboundUser     string `json:"inboundUser"`
 			Type            string `json:"type"`
 			InboundName     string `json:"inboundName"`
 			InboundPort     string `json:"inboundPort"`
@@ -346,6 +348,10 @@ type controllerConnections struct {
 	} `json:"connections"`
 }
 
+/*
+连接带上 processPath 与 inboundUser, 用量页据此识别使用者
+.agents/notes/implemented/feature/2026-12-29-client-usage-ledger.md
+*/
 func (m *Manager) Connections(ctx context.Context) (clientprofile.ConnectionsSnapshot, error) {
 	var payload controllerConnections
 	if _, err := m.controllerCall(ctx, http.MethodGet, "/connections", nil, 4*time.Second, &payload); err != nil {
@@ -366,9 +372,9 @@ func (m *Manager) Connections(ctx context.Context) (clientprofile.ConnectionsSna
 		}
 		snapshot.Items = append(snapshot.Items, clientprofile.Connection{
 			ID: item.ID, Host: item.Metadata.Host, Destination: destination, Network: item.Metadata.Network,
-			Process: item.Metadata.Process, Rule: item.Rule, RulePayload: item.RulePayload,
+			Process: item.Metadata.Process, ProcessPath: item.Metadata.ProcessPath, Rule: item.Rule, RulePayload: item.RulePayload,
 			Chains: append([]string{}, item.Chains...), Upload: item.Upload, Download: item.Download, Start: item.Start,
-			Inbound: item.Metadata.InboundName, InboundType: item.Metadata.Type, InboundPort: inboundPort,
+			Inbound: item.Metadata.InboundName, InboundUser: item.Metadata.InboundUser, InboundType: item.Metadata.Type, InboundPort: inboundPort,
 			Source: hostPort(item.Metadata.SourceIP, item.Metadata.SourcePort),
 		})
 	}
@@ -425,3 +431,6 @@ func (m *Manager) ClientRules(ctx context.Context) ([]clientprofile.Rule, error)
 	}
 	return rules, nil
 }
+
+// ListenerInboundName is the inbound name Mihomo reports for the connections of an hx-pxy listener.
+func ListenerInboundName(listenerID string) string { return listenerConfigName(listenerID) }

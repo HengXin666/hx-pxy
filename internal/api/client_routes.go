@@ -54,6 +54,7 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.Handle("GET "+p+"/speedtest", s.endsOnShutdown(http.HandlerFunc(s.handleClientSpeedTest)))
 	mux.HandleFunc("POST "+p+"/fetch-proxy", s.handleClientFetchProxy)
 	mux.HandleFunc("GET "+p+"/traffic", s.handleClientTraffic)
+	mux.HandleFunc("GET "+p+"/usage", s.handleClientUsage)
 	mux.HandleFunc("GET "+p+"/events", s.handleClientEvents)
 	s.forwardRoutes(mux)
 	mux.HandleFunc(ClientPrefix, func(w http.ResponseWriter, r *http.Request) {

@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/store"
+
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
 )
 
 // SettingsMetadataKey holds the client Settings document.
@@ -79,6 +81,8 @@ type Service struct {
 	revision atomic.Uint64
 	events   *broadcaster
 	traffic  trafficCache
+	usage    *usage.Ledger
+	apps     usage.Apps
 	// delaySlots is shared by every ProxyDelays batch (delay_batch.go)
 	delaySlots chan struct{}
 }
@@ -91,6 +95,7 @@ func WithStaticPorts(ports StaticPorts) Option { return func(s *Service) { s.sta
 func WithLogger(logger *slog.Logger) Option    { return func(s *Service) { s.logger = logger } }
 func WithClock(now func() time.Time) Option    { return func(s *Service) { s.now = now } }
 func WithDataplane(dataplane Dataplane) Option { return func(s *Service) { s.dataplane = dataplane } }
+func WithApps(apps usage.Apps) Option          { return func(s *Service) { s.apps = apps } }
 
 // WithVergeDetector turns on the Clash Verge leftover detection behind
 // Status.ForeignProxy and the startup warning; without it both find nothing.
@@ -109,6 +114,8 @@ func NewService(repository Repository, cipher Cipher, options ...Option) (*Servi
 		now:        time.Now,
 		events:     newBroadcaster(),
 		delaySlots: make(chan struct{}, DelayBatchConcurrency),
+		usage:      usage.NewLedger(),
+		apps:       usage.NewDesktopApps(),
 	}
 	for _, option := range options {
 		option(service)

@@ -222,7 +222,8 @@
 ### 3.4 连接与规则
 
 - `GET /connections` (`chains` 为 Mihomo 顺序: `chains[0]` 是最终出口) → `{"uploadTotal":0,"downloadTotal":0,"items":[{"id":"…","host":"…","destination":"1.2.3.4:443","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com","chains":["节点","组"],"inbound":"DEFAULT-MIXED","inboundType":"HTTP","inboundPort":7897,"source":"192.168.1.20:51234","upload":0,"download":0,"upSpeed":0,"downSpeed":0,"start":"…"}]}`
-  `inbound` / `inboundType` / `inboundPort` (可选, 旧守护进程不给) 是 Mihomo 连接元数据的 `inboundName` / `type` / `inboundPort`: 连接从哪个监听器进来 (如 `DEFAULT-TUN` + `Tun`, `DEFAULT-MIXED` + `HTTP` + 混合端口); 客户端拓扑页据此分入口
+  `inbound` / `inboundType` / `inboundPort` (可选, 旧守护进程不给) 是 Mihomo 连接元数据的 `inboundName` / `type` / `inboundPort`: 连接从哪个监听器进来 (如 `DEFAULT-TUN` + `Tun`, `DEFAULT-MIXED` + `HTTP` + 混合端口); 客户端拓扑页据此分入口。
+  `processPath` (Mihomo 认出的可执行文件) 与 `inboundUser` (在该监听器上认证用的用户名, 共享入口的槽位) 可选, 没有时不给
 - `DELETE /connections/{id}`, `DELETE /connections`
 - `GET /rules` → `[{"type":"DOMAIN-SUFFIX","payload":"bilibili.com","proxy":"DIRECT","source":"enhancement:rules"}]` (`source`: `profile` | `enhancement:<kind>` | `global:<kind>` | `client`)
 - `GET /rules/groups?by=segment|source|proxy|type&q=<搜索>` → 折叠后的规则表:
@@ -253,6 +254,36 @@
   两次采样之间开了又关的短连接只计入总量不计入分类, 所以三类之和可能小于 `up` `down`
 - `top`: 按 (出口节点, 规则选中的组) 合并, 按 up+down 降序最多 5 条; `class` 同上; 没有流量时为 `[]`
 - `GET /connections` 每条连接的 `chains` 同样可以用这条规则在前端分类 (直连 / 代理 / 拒绝)
+
+#### 3.4.2 用量 `GET /usage?window=15m|1h|24h`
+
+谁 (使用者) 经哪个组, 哪个节点用了多少。`window` 默认 `1h`, 其他值 400 `invalid_request`:
+```json
+{"window":"1h","stepSeconds":60,"sampledAt":"…","total":{"up":1200,"down":98000},
+ "series":[{"at":"…","up":20,"down":1600}],
+ "consumers":[{"key":"app:/usr/lib/firefox/firefox","kind":"app","label":"Firefox","app":"Firefox","process":"firefox",
+               "path":"/usr/lib/firefox/firefox","icon":"firefox","source":"198.18.0.1",
+               "bytes":{"up":900,"down":70000},"rate":{"up":10,"down":800},"connections":12,"spark":[0,1600],
+               "groups":["节点选择"],"nodes":["🇭🇰香港01"],
+               "chains":[{"hops":["节点选择","🇭🇰香港01"],"rule":"Match","connections":12}]}],
+ "groups":[{"name":"节点选择","type":"Selector","now":"🇭🇰香港01","icon":"","hidden":false,
+            "bytes":{…},"rate":{…},"connections":12,"spark":[…],"consumers":["app:/usr/lib/firefox/firefox"],"nodes":["🇭🇰香港01"],
+            "health":{"size":6739,"alive":5100,"dead":900,"untested":739,"aliveRatio":0.85,"p50":180,"p90":620,
+                      "latency":[{"max":100,"count":800},{"max":200,"count":2000},{"max":300,"count":1200},
+                                 {"max":500,"count":700},{"max":1000,"count":300},{"max":0,"count":100}]}}],
+ "nodes":[{"name":"🇭🇰香港01","bytes":{…},"rate":{…},"connections":12,"spark":[…],"consumers":["…"],"groups":["节点选择"]}]}
+```
+- 使用者 `kind` 与 `key` 的识别顺序: 从 hx-pxy 的 Listener (`hx-in-*`) 进来 → `service`, `label` 为服务名, `user` 为槽位,
+  `app` `process` 为背后的进程 (有时); 有进程 → `app`, `label` 取 XDG `.desktop` 的 `Name[zh_CN]` / `Name`, 没有就是进程名;
+  来源地址不是本机 → `device`; 其余 → `local` (按入口类型)
+- `chains[].hops` 从使用者往外读: 规则选中的组在前, 节点在后 (与 `/connections` 的 `chains` 顺序相反); 只列当前活跃连接的前 3 条
+- `bytes` `spark` `series`: 窗口内的字节; `15m` `1h` 每步 1 分钟, `24h` 每步 1 小时。`rate` `connections` `groups` `nodes`
+  `chains` 来自最新一次采样, 采样超过 5 秒就为空
+- 字节在已有的流量采样里累计 (只在有人订阅 `traffic` 或调用 `/traffic` `/connections` `/usage` 时采样, 托盘一直在订阅),
+  只在内存里, 守护进程重启清零; 每步每维最多 128 个键, 多出的并进 `key` 为 `~other` 的「其他」;
+  `consumers` `nodes` 最多 100 条, `groups` 全给 (配置顺序, 只有流量知道的组排在后面)
+- `health`: `alive` 测过且有延迟, `dead` 上次测失败, `untested` 没测过; `aliveRatio` = alive / (alive + dead);
+  `latency` 为存活成员的延迟分布, `max` 为上界毫秒, `0` 表示最后一档 (>1000)
 
 
 ### 3.7 诊断 `POST /diagnose`

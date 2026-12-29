@@ -118,11 +118,13 @@ type (
 )
 
 type Connection struct {
-	ID          string   `json:"id"`
-	Host        string   `json:"host"`
-	Destination string   `json:"destination"`
-	Network     string   `json:"network"`
-	Process     string   `json:"process"`
+	ID          string `json:"id"`
+	Host        string `json:"host"`
+	Destination string `json:"destination"`
+	Network     string `json:"network"`
+	Process     string `json:"process"`
+	// ProcessPath: the executable Mihomo matched the connection to; the 用量 page names the app from it.
+	ProcessPath string   `json:"processPath,omitempty"`
 	Rule        string   `json:"rule"`
 	RulePayload string   `json:"rulePayload"`
 	Chains      []string `json:"chains"`
@@ -130,6 +132,8 @@ type Connection struct {
 	// entered by (inboundName, metadata type such as Tun or HTTP, inboundPort);
 	// the client's 拓扑 page groups its 入口 column by them (CLIENT_API §3.4).
 	Inbound string `json:"inbound,omitempty"`
+	// InboundUser: the username the connection authenticated with on that listener (a shared inbound slot).
+	InboundUser string `json:"inboundUser,omitempty"`
 	// Source: where the connection came from, host:port as Mihomo saw it (a LAN device, a container, or this
 	// machine); empty when Mihomo reports none.
 	Source      string    `json:"source,omitempty"`

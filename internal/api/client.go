@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
 )
 
@@ -49,6 +50,7 @@ type ClientService interface {
 	ProxyDelay(context.Context, string, clientprofile.DelayRequest) (int, error)
 	ProxyDelays(context.Context, clientprofile.DelayBatchRequest, func(clientprofile.DelayBatchResult) error) error
 	Connections(context.Context) (clientprofile.ConnectionsSnapshot, error)
+	Usage(context.Context, usage.Window) (clientprofile.UsageView, error)
 	Traffic(context.Context) (clientprofile.Traffic, error)
 	CloseConnection(context.Context, string) error
 	CloseConnections(context.Context) error
