@@ -1,0 +1,40 @@
+{
+ "http://ip-api.com/json/?fields=status,message,countryCode,city,isp,org,as,mobile,proxy,hosting,query": {
+  "file": "ip-api.json",
+  "status": 200
+ },
+ "https://1.1.1.1/cdn-cgi/trace": {
+  "file": "trace.txt",
+  "status": 200
+ },
+ "https://api.ipapi.is/": {
+  "file": "ipapi-is.json",
+  "status": 200
+ },
+ "https://api.openai.com/compliance/cookie_requirements": {
+  "file": "openai-comply.json",
+  "status": 403
+ },
+ "https://chatgpt.com/cdn-cgi/trace": {
+  "file": "chatgpt-trace.txt",
+  "status": 200
+ },
+ "https://claude.ai/": {
+  "file": "claude.txt",
+  "location": "https://claude.ai/app-unavailable-in-region",
+  "status": 307
+ },
+ "https://claude.ai/cdn-cgi/trace": {
+  "file": "claude-trace.txt",
+  "status": 200
+ },
+ "https://gemini.google.com/": {
+  "file": "gemini.txt",
+  "location": "https://gemini.google.com/faq?hl=en",
+  "status": 302
+ },
+ "https://ipinfo.io/json": {
+  "file": "ipinfo.json",
+  "status": 200
+ }
+}
