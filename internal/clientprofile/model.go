@@ -132,9 +132,6 @@ type Ports struct {
 	// (diagnose.go); unlike the probe it follows the rules. Zero until the
 	// first diagnosis allocates it.
 	Diagnose int `json:"diagnose,omitempty"`
-	// DiagnoseUDP opens UDP on the diagnosis listener, for the leak check's
-	// STUN probe (leak_check.go); false until the first leak check.
-	DiagnoseUDP bool `json:"diagnoseUdp,omitempty"`
 }
 
 // DefaultMixedPort is the client mixed port before anything was imported.
