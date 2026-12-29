@@ -10,7 +10,7 @@ const (
 	StatusFail = "fail"
 )
 
-// Check ids, in chain order (docs/CLIENT_API.md §3.9).
+// Check ids, in chain order (docs/CLIENT_API.md §3.10).
 const (
 	CheckDaemon        = "daemon"
 	CheckMihomo        = "mihomo"

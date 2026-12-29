@@ -1,4 +1,4 @@
-// 一键诊断: POST /checkup (docs/CLIENT_API.md §3.9) checks the whole chain, the daemon out to the remote tunnel, and
+// 一键诊断: POST /checkup (docs/CLIENT_API.md §3.10) checks the whole chain, the daemon out to the remote tunnel, and
 // answers it in order with a plain cause and fix for each red link; POST /checkup/repair runs a registered repair
 // and checks again. Parsing and the exported report are static and unit-tested (tests/test_checkup.cpp).
 #pragma once

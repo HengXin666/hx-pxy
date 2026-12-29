@@ -9,7 +9,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/checkup"
 )
 
-// The one-click checkup (CLIENT_API §3.9): the whole chain, daemon to
+// The one-click checkup (CLIENT_API §3.10): the whole chain, daemon to
 // remote tunnel, with a cause and a fix per failing link.
 
 /*

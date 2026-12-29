@@ -37,7 +37,7 @@ Issue #162。#53 的分阶段诊断只量一个网址, 默认数据面, 配置, 
 - 命令行: `hx-pxyd diagnose` 不带 URL 跑体检 (`diagnose_checkup.go`), 带 URL 仍是 #53
 - Qt: `client/qt/src/core/checkup.cpp` (请求, 解析, 导出文本, `tests/test_checkup.cpp`), `qml/CheckupDialog.qml`,
   概览页标题栏「诊断」; mock `client/qt/mock/checkup.go` 用同一个 `checkup.Evaluate`; 截图 `overview-checkup`
-- 文档: `docs/CLIENT_API.md` §3.9, `docs/CLIENT.md` §13
+- 文档: `docs/CLIENT_API.md` §3.10, `docs/CLIENT.md` §13
 
 ## Decision
 

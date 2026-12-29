@@ -34,7 +34,7 @@ var diagnoseStageLabels = map[string]string{
 // runDiagnose is `hx-pxyd diagnose [--api URL] [--token-file PATH] [--json]
 // [url]`: with a URL it asks the running desktop daemon's client API for a
 // staged diagnosis of that URL; without one it runs the whole-chain checkup
-// (CLIENT_API §3.9). Either is printed (docs/CLIENT.md 排查).
+// (CLIENT_API §3.10). Either is printed (docs/CLIENT.md 排查).
 /*
 切换节点后断开旧连接; 分阶段诊断慢在哪一段
 .agents/notes/implemented/feature/2026-12-20-client-diagnose.md

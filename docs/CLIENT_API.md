@@ -309,7 +309,7 @@
   `match`/`dial ... error` 行补 (日志只有规则目标与出口两级; 拨号失败时只有规则目标), 都没有时为 `[]`
 - 请求经隐藏环回监听器 `hx-diag` (`ports.diagnose`, 第一次诊断时分配并应用一次), 它照常过规则; 见 §5
 
-### 3.9 一键诊断 `POST /checkup`, `POST /checkup/repair`
+### 3.10 一键诊断 `POST /checkup`, `POST /checkup/repair`
 
 `POST /checkup` (无请求体, 不带 If-Match, 不改 revision) 一次查整条链路, 各层同时读、各有时限, 总时限 9 秒;
 一次只跑一个 (忙时 409 `checkup_busy`, 修复也算):

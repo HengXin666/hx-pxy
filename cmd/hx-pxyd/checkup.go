@@ -6,7 +6,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
 )
 
-// checkupOption serves the one-click checkup (CLIENT_API §3.9) on a daemon
+// checkupOption serves the one-click checkup (CLIENT_API §3.10) on a daemon
 // with the client layer; nil without it. Its repair registry starts empty:
 // environment repair (Track 6) registers its actions on it.
 /*

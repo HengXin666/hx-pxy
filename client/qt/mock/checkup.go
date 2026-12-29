@@ -7,7 +7,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/checkup"
 )
 
-// The one-click checkup (CLIENT_API §3.9), faked: facts from the mock's state, the daemon's own verdict over them.
+// The one-click checkup (CLIENT_API §3.10), faked: facts from the mock's state, the daemon's own verdict over them.
 // One subscription fails with HTTP 403 until 修复 (refresh_sources) clears it, so the dialog shows a red link and a
 // repair button.
 

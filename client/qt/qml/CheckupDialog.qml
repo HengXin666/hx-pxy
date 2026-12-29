@@ -1,7 +1,7 @@
 // 一键诊断: hx-pxyd checks the whole chain at once (POST /checkup): daemon, Mihomo, config, subscriptions, conflicts,
 // system proxy, TUN, DNS, direct, the exit the rules pick, the remote tunnel. Only the first broken link is red; what
 // stands on it reads 跳过. Each red or amber link says why and what to do, 修复 when the daemon offers a repair, and
-// 导出报告 copies the redacted text. docs/CLIENT.md 排查, CLIENT_API §3.9.
+// 导出报告 copies the redacted text. docs/CLIENT.md 排查, CLIENT_API §3.10.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
