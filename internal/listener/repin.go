@@ -39,7 +39,8 @@ func (s *Service) RepinPlan(ctx context.Context) ([]Repin, error) {
 	return plan, err
 }
 
-// Repin moves every planned listener that has a replacement onto it, with one
+// Repin moves the planned listeners named by ids (every planned listener when
+// ids is nil) that have a replacement onto it, with one
 // data plane apply; when the apply fails every row is put back. The compiler
 // never does this on its own (compiler_pinned.go): changing a pinned exit is
 // the owner's decision, so this only runs when they ask for it.
@@ -47,11 +48,12 @@ func (s *Service) RepinPlan(ctx context.Context) ([]Repin, error) {
 钉住的节点被订阅下线后, 体检说实话并给一键改钉
 .agents/notes/implemented/bug-fix/2026-12-30-retired-pins-repin.md
 */
-func (s *Service) Repin(ctx context.Context) ([]Repin, error) {
+func (s *Service) Repin(ctx context.Context, ids []string) ([]Repin, error) {
 	plan, records, err := s.repinPlan(ctx)
 	if err != nil {
 		return nil, err
 	}
+	plan = selectRepins(plan, ids)
 	var originals, updated []store.ListenerRecord
 	restore := func() error {
 		for index, original := range originals {
@@ -88,6 +90,69 @@ func (s *Service) Repin(ctx context.Context) ([]Repin, error) {
 		return nil, fmt.Errorf("%w: %v (previous pins restored)", ErrApplyFailed, err)
 	}
 	return plan, nil
+}
+
+// DeleteWithheld deletes the listeners named by ids that are withheld with no
+// replacement (Reason set): the pins nothing can carry, such as test listeners
+// on a JP node after the last JP node left. Ids outside that set are refused
+// whole, so a stale client list never deletes a listener that is working or
+// could still be repinned. One data plane apply follows the deletes.
+func (s *Service) DeleteWithheld(ctx context.Context, ids []string) ([]Repin, error) {
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("%w: no listener ids", ErrInvalid)
+	}
+	plan, records, err := s.repinPlan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	deletable := map[string]Repin{}
+	for _, item := range plan {
+		if item.NewNodeID == "" {
+			deletable[item.ListenerID] = item
+		}
+	}
+	targets := make([]Repin, 0, len(ids))
+	for _, id := range ids {
+		item, ok := deletable[id]
+		if !ok {
+			return nil, fmt.Errorf("%w: listener %s is not withheld without a replacement", ErrInvalid, id)
+		}
+		targets = append(targets, item)
+	}
+	for index, item := range targets {
+		record := records[item.ListenerID]
+		if err := s.repository.DeleteListener(ctx, record.ID, record.Version); err != nil {
+			err = mapStoreError(err)
+			if index > 0 {
+				if applyErr := s.reconciler.Apply(ctx); applyErr != nil {
+					return targets[:index], fmt.Errorf("delete %s: %w; applying the earlier deletes also failed: %v", item.ListenerName, err, applyErr)
+				}
+			}
+			return targets[:index], fmt.Errorf("delete %s: %w", item.ListenerName, err)
+		}
+	}
+	if err := s.reconciler.Apply(ctx); err != nil {
+		return targets, fmt.Errorf("%w: %v", ErrApplyFailed, err)
+	}
+	return targets, nil
+}
+
+// selectRepins keeps the plan rows whose listener is in ids; nil keeps all.
+func selectRepins(plan []Repin, ids []string) []Repin {
+	if ids == nil {
+		return plan
+	}
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	kept := plan[:0:0]
+	for _, item := range plan {
+		if want[item.ListenerID] {
+			kept = append(kept, item)
+		}
+	}
+	return kept
 }
 
 func (s *Service) repinPlan(ctx context.Context) ([]Repin, map[string]store.ListenerRecord, error) {

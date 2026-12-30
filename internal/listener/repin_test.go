@@ -17,6 +17,7 @@ type repinRepository struct {
 	nodes      map[string]store.NodeConfigRecord
 	candidates []store.GroupNodeCandidate
 	writes     []store.ListenerRecord
+	deleted    []string
 }
 
 func (r *repinRepository) ListListeners(context.Context) ([]store.ListenerRecord, error) {
@@ -152,7 +153,7 @@ func TestRepinWritesThePlanAndAppliesOnce(t *testing.T) {
 	reconciler := &testReconciler{}
 	service := &Service{repository: repository, reconciler: reconciler, now: time.Now}
 
-	if _, err := service.Repin(context.Background()); err != nil {
+	if _, err := service.Repin(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if reconciler.calls != 1 {
@@ -178,7 +179,7 @@ func TestRepinRestoresEveryPinWhenTheApplyFails(t *testing.T) {
 	repository := ownerShape()
 	service := &Service{repository: repository, reconciler: &failingReconciler{err: errors.New("mihomo refused the document")}, now: time.Now}
 
-	if _, err := service.Repin(context.Background()); !errors.Is(err, ErrApplyFailed) {
+	if _, err := service.Repin(context.Background(), nil); !errors.Is(err, ErrApplyFailed) {
 		t.Fatalf("err = %v, want ErrApplyFailed", err)
 	}
 	for _, record := range repository.listeners {
@@ -195,4 +196,77 @@ func ownerPin(name string) string {
 		}
 	}
 	return ""
+}
+
+func (r *repinRepository) DeleteListener(_ context.Context, id string, _ int) error {
+	for index := range r.listeners {
+		if r.listeners[index].ID == id {
+			r.deleted = append(r.deleted, id)
+			r.listeners = append(r.listeners[:index], r.listeners[index+1:]...)
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func TestRepinOnlyMovesTheSelectedListeners(t *testing.T) {
+	t.Parallel()
+	repository := ownerShape()
+	reconciler := &testReconciler{}
+	service := &Service{repository: repository, reconciler: reconciler, now: time.Now}
+
+	moved, err := service.Repin(context.Background(), []string{"l-c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(moved) != 1 || moved[0].ListenerID != "l-c" || reconciler.calls != 1 {
+		t.Fatalf("moved = %+v, applies = %d", moved, reconciler.calls)
+	}
+	for _, record := range repository.listeners {
+		want := ownerPin(record.Name)
+		if record.ID == "l-c" {
+			want = "node-us-slow"
+		}
+		if record.NodeID != want {
+			t.Fatalf("%s on %q, want %q", record.Name, record.NodeID, want)
+		}
+	}
+}
+
+func TestRepinWithAnEmptySelectionChangesNothing(t *testing.T) {
+	t.Parallel()
+	repository := ownerShape()
+	reconciler := &testReconciler{}
+	service := &Service{repository: repository, reconciler: reconciler, now: time.Now}
+
+	if _, err := service.Repin(context.Background(), []string{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(repository.writes) != 0 || reconciler.calls != 0 {
+		t.Fatalf("writes = %d, applies = %d", len(repository.writes), reconciler.calls)
+	}
+}
+
+func TestDeleteWithheldDeletesOnlyPinsWithoutAReplacement(t *testing.T) {
+	t.Parallel()
+	repository := ownerShape()
+	reconciler := &testReconciler{}
+	service := &Service{repository: repository, reconciler: reconciler, now: time.Now}
+
+	if _, err := service.DeleteWithheld(context.Background(), []string{"l-d", "l-a"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v: l-a can still be repinned, the whole request is refused", err)
+	}
+	if len(repository.deleted) != 0 || reconciler.calls != 0 {
+		t.Fatal("a refused request deletes nothing")
+	}
+	if _, err := service.DeleteWithheld(context.Background(), []string{"l-f"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v: a listener on a live node is never deleted here", err)
+	}
+	deleted, err := service.DeleteWithheld(context.Background(), []string{"l-d", "l-g"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(deleted) != 2 || len(repository.deleted) != 2 || reconciler.calls != 1 {
+		t.Fatalf("deleted = %+v, store = %v, applies = %d", deleted, repository.deleted, reconciler.calls)
+	}
 }

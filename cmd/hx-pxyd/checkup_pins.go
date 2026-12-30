@@ -11,7 +11,8 @@ import (
 // for listeners pinned to a node that went away, and carrying it out.
 type checkupListeners interface {
 	RepinPlan(context.Context) ([]listener.Repin, error)
-	Repin(context.Context) ([]listener.Repin, error)
+	Repin(context.Context, []string) ([]listener.Repin, error)
+	DeleteWithheld(context.Context, []string) ([]listener.Repin, error)
 }
 
 // pinFacts reads the repin plan as the checkup's Pins layer.
@@ -41,7 +42,7 @@ func (p pinFacts) PinFacts(ctx context.Context) ([]checkup.PinFact, error) {
 */
 func registerPinRepairs(registry *checkup.Registry, listeners checkupListeners) {
 	registry.Register(checkup.ActionRepinListeners, func(ctx context.Context) error {
-		_, err := listeners.Repin(ctx)
+		_, err := listeners.Repin(ctx, nil)
 		return err
 	})
 }
