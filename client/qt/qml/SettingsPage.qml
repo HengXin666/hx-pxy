@@ -243,6 +243,7 @@ Page {
         EnvFixRow {}
     }
 
+    IpAuditSettings {}
     SectionTitle { text: "外观"; iconName: "palette" }
     Card {
         spacing: Theme.space4

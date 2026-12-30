@@ -159,7 +159,8 @@ func (a *Auditor) runSource(ctx context.Context, env Env, source Source) sourceR
 	skip := func(reason SkipReason, err error) sourceResult {
 		return sourceResult{skipped: &SourceError{Source: source.Name, Reason: reason, Detail: errorText(err), At: a.Now().UTC()}}
 	}
-	if err := a.Limits.Wait(ctx, source.Name, source.Interval); err != nil {
+	limit := limiterKey(source.Name, env)
+	if err := a.Limits.Wait(ctx, limit, source.Interval); err != nil {
 		return skip(SkipRateLimited, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
@@ -169,12 +170,24 @@ func (a *Auditor) runSource(ctx context.Context, env Env, source Source) sourceR
 	case errors.Is(err, ErrNoKey):
 		return skip(SkipNoKey, err)
 	case errors.Is(err, ErrRateLimited):
-		a.Limits.Rest(source.Name)
+		a.Limits.Rest(limit)
 		return skip(SkipRateLimited, err)
 	case err != nil && len(notes.findings) == 0:
 		return skip(SkipFailed, err)
 	}
 	return sourceResult{findings: notes.findings, seen: notes.seen}
+}
+
+// limiterKey spaces a source per exit: keyless quotas count per caller IP,
+// which is the exit, so exits do not wait on each other; a source called
+// with the owner's key shares that key's quota across every exit
+func limiterKey(source string, env Env) string {
+	keyed := map[string]string{"ipinfo": env.Keys.IPInfo, "ip2location": env.Keys.IP2Location, "proxycheck": env.Keys.ProxyCheck,
+		"abuseipdb": env.Keys.AbuseIPDB, "scamalytics": env.Keys.Scamalytics, "cloudflare-radar": env.Keys.Cloudflare}
+	if keyed[source] != "" {
+		return source
+	}
+	return source + "@" + env.IP
 }
 
 func (a *Auditor) assemble(report *Report, ip string, results []sourceResult) {

@@ -25,6 +25,7 @@ Decision-ID: ip-quality
 - `internal/ipaudit/dnsbl.go` DoH 查 Spamhaus, SpamCop, DroneBL
 - `internal/ipaudit/live.go` 游客实测: Google, Reddit, Instagram, Threads
 - `internal/ipaudit/ai.go` Claude, OpenAI, Gemini 的网页与 API 端点
+- `internal/ipaudit/stream.go` Netflix 授权片, YouTube Premium
 - `internal/ipaudit/verdict.go`, `tags.go` 两个裁决与标签
 - `internal/clientprofile/ip_audit.go`, `ip_audit_keys.go` 批量, 落库, 密钥
 - `internal/store/client_ip_audit.go`, 迁移 47 `client_ip_audits`
@@ -40,7 +41,7 @@ Decision-ID: ip-quality
 - 质量: 只看信誉 (reputation) 和游客实测 (live); 类型和 ASN 画像不加不减分; 每条坏发现按表扣分, 起点 100; 一条都没读到就是 未知; A 需要至少两类独立信誉家族 (黑名单, 举报, 威胁观测, 代理情报) 干净且两项实测通过, 否则封顶 B; 商业模型分 (IPPure fraudScore, ipapi.is abuser_score, proxycheck 风险分 66 以下) 只记录不计分; 同段统计只作背景
 - AI 可用单独一栏, 按服务的地区政策判断, 不影响质量等级; ai-clean = 三家都可用且等级 A 或 B
 - 来源失败, 限流, 缺密钥都进 skipped, 不当干净也不扣分; Spamhaus 拒绝公共解析器 (127.255.255.x) 记为未知
-- 每源限速, 429 后休息 10 分钟; 按出口 IP 缓存 24 h, 共用出口的节点只花一个 trace 请求
+- 每源限速, 429 后休息 10 分钟; 免密钥来源按 来源 + 出口 限速 (额度按调用方 IP 计, 出口之间不互等), 用了机主密钥的来源按密钥共用; 按出口 IP 缓存 24 h, 共用出口的节点只花一个 trace 请求
 - 密钥可选, 用 AEAD 封存在 system_metadata, API 只回答哪些已设; 密钥只进请求头或请求地址, Finding 的地址是给人复查的公开页面
 - 一次只跑一批; 节点级并发 1 (只有一个 hx-probe 选择组), 节点内来源并发 4
 - 只读公开 API 与游客页面; 条款不许抓网页的 (Scamalytics, AbuseIPDB) 只走官方 API 且要主人自己的密钥; IP-Checkup (提示词) 与 xykt/IPQuality (AGPL) 只借思路, 不拷代码

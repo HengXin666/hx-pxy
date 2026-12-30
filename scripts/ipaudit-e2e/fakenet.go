@@ -127,6 +127,9 @@ func (f *fakeNet) lookup(url, ip string, index int) answer {
 		return answer{Status: http.StatusNotFound, Body: "not recorded"}
 	}
 	recorded.Body = strings.ReplaceAll(recorded.Body, recordedIP, ip)
+	if kind == "residential" && strings.HasPrefix(url, "https://proxycheck.io/") {
+		recorded.Body = strings.ReplaceAll(recorded.Body, `"Hosting"`, `"Residential"`)
+	}
 	recorded.Location = strings.ReplaceAll(recorded.Location, recordedIP, ip)
 	return recorded
 }

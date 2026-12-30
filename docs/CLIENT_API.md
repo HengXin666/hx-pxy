@@ -546,10 +546,16 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 | POST | `/ip-audit/runs` | `{"group": "节点选择", "proxies": ["香港 01"], "fresh": false}`, 组展开到叶子节点并去重, 跳过 DIRECT 等内置; 最多 500 个; 202 回 run; 已有一批在跑回 409 `ip_audit_busy` |
 | GET | `/ip-audit/runs/{id}` | run: `id`, `state` (running, done, canceled), `total`, `done`, `nodes[]` (`node`, `state` pending / running / done / failed, `type`, `grade`, `error`); `id` 可写 `current` |
 | DELETE | `/ip-audit/runs/{id}` | 停止; 已完成的节点保留报告 |
-| GET | `/ip-audit?tag=ai-clean` | 已存的摘要: `node`, `exitIp`, `type`, `grade`, `score`, `tags`, `checkedAt`; 不带 tag 列全部 |
+| GET | `/ip-audit?tag=ai-clean&class=ai` | 已存的摘要: `node`, `exitIp`, `type`, `grade`, `score`, `tags`, `classes` (所在的自动分类组 id), `checkedAt`; 不带 tag / class 列全部 |
 | GET | `/ip-audit/report?node=<名>` | 一个节点的完整验货单; 没有回 404 |
 | GET | `/ip-audit/keys` | 哪些密钥已设: `{"abuseipdb": true, "ipinfo": false, ...}`; 不回密钥本身 |
 | PUT | `/ip-audit/keys` | `{"abuseipdb": "...", "clear": ["ipinfo"]}`: 非空字段设置, `clear` 删除, 其余不变 |
+| GET | `/ip-audit/auto` | 自动验货: `auto`, `everyHours`, `slots`, `state` (off, idle, running, paused), `pausedFor` (latency_test, manual_run), `error`, `current` / `last` (一遍的计数: `nodes`, `traced`, `traceFailed`, `uniqueExits`, `audited`, `auditFailed`, `cacheHits`, `shared`, `startedAt`, `finishedAt`), `nextAt` |
+| PUT | `/ip-audit/auto` | `{"auto": false, "everyHours": 12}`: 缺的字段不变; `everyHours` 1..168, 否则 400; 回同 GET |
+| POST | `/ip-audit/auto/run` | 现在就检查一遍到期节点; 202 回同 GET |
+| GET | `/ip-audit/classes` | 自动分类组: `[{"id": "ai", "group": "AI 可用", "rule": "...", "count": 12}]`, 顺序固定 |
+
+自动验货 (`docs/IP_QUALITY.md`「自动验货」): 守护进程启动 30 s 后跑第一遍, 之后每 10 分钟看一次; 每个到期节点经 4 个隐藏验货入口 (`hx-audit-1..4`, 与测试入口分开) 之一 trace 一次拿出口 IP, 同一出口只验一次, 新出口先验; 用户测延迟/网速时以及之后 15 s 暂停。分类组 `住宅干净`, `机房干净`, `AI 可用`, `流媒体可用`, `已污染` 出现在 `/groups` 里, 可以选, 规则可以指向它们; 成员变了才重新应用配置。给看板等前端的稳定字段是分类 `id` (`residential-clean`, `datacenter-clean`, `ai`, `streaming`, `polluted`), 组名只用于显示和规则
 
 ## 4. 事件流
 

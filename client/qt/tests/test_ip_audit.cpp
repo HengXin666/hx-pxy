@@ -86,6 +86,20 @@ private slots:
         audit.applyRun(QJsonObject{{"id", "r1"}, {"state", "canceled"}, {"total", 2}, {"done", 1}});
         QVERIFY(!audit.running());
     }
+
+    void autoStatusLine() {
+        QCOMPARE(IpAudit::autoTextFrom(QJsonObject{{"auto", false}, {"state", "off"}}), QString("已关闭; 已有的分类组保留"));
+        const QJsonObject running{{"auto", true}, {"state", "running"},
+                                  {"current", QJsonObject{{"nodes", 7000}, {"traced", 1200}, {"uniqueExits", 300}, {"audited", 120}}}};
+        QCOMPARE(IpAudit::autoTextFrom(running), QString("正在验货: 已看 1200 / 7000 个节点, 300 个出口, 验了 120 个"));
+        QVERIFY(IpAudit::autoTextFrom(QJsonObject{{"auto", true}, {"state", "paused"}, {"pausedFor", "latency_test"}}).contains("暂停"));
+        const QJsonObject idle{{"auto", true}, {"state", "idle"},
+                               {"last", QJsonObject{{"traced", 7000}, {"uniqueExits", 350}, {"audited", 0}, {"cacheHits", 6860}, {"traceFailed", 140}}}};
+        QVERIFY(IpAudit::autoTextFrom(idle).contains("350 个出口, 验了 0 个, 命中缓存 6860 个, 140 个连不上"));
+        const QVariantList classes = IpAudit::classesFrom(QJsonArray{QJsonObject{{"id", "ai"}, {"group", "AI 可用"}, {"count", 12}}});
+        QCOMPARE(classes[0].toMap().value("group").toString(), QString("AI 可用"));
+        QCOMPARE(classes[0].toMap().value("count").toInt(), 12);
+    }
 };
 
 QTEST_MAIN(TestIpAudit)

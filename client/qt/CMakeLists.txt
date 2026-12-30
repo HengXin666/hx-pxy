@@ -50,7 +50,7 @@ add_library(hxpxy_core STATIC
     src/core/diagnose.cpp src/core/diagnose.h
     src/core/checkup.cpp src/core/checkup.h
     src/core/leak_check.cpp src/core/leak_check.h
-    src/core/ip_audit.cpp src/core/ip_audit.h
+    src/core/ip_audit.cpp src/core/ip_audit_auto.cpp src/core/ip_audit.h
     src/core/env_fix.cpp src/core/env_fix.h
     src/core/agent_access.cpp src/core/agent_access.h
     src/core/site_items.cpp src/core/site_items.h
