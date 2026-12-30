@@ -26,6 +26,8 @@ Page {
         }
         if (backend.connections.count > 0) drawer.show(backend.connections.idAt(0));
     }
+    // screenshot: 诊断 running on one URL against the mock
+    function demoDiagnose() { diagnoseDialog.openFor("https://www.google.com"); backend.diagnose.start("https://www.google.com"); }
     function closeOverlays() { demoing = false; drawer.hide(); rowMenu.close(); diagnoseDialog.close(); }
     actions: [
         // by final hop (CLIENT_API §3.4.1): 直连 = DIRECT, 代理 = a node, 拒绝 = REJECT
@@ -139,7 +141,7 @@ Page {
     ConfirmDialog {
         id: confirm
         title: "关闭全部连接"
-        text: "立即断开当前 " + backend.connectionModel.count + " 条连接, 程序会自动重连。"
+        text: "立即断开当前 " + backend.connectionModel.count + " 条连接, 程序会自动重连"
         confirmText: "全部关闭"
         danger: true
         onAccepted: backend.closeAllConnections()

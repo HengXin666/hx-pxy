@@ -2,6 +2,7 @@
 // so it stays readable at 22/24/32 px, and gets a soft contrasting halo so it reads on light and dark panels.
 #pragma once
 
+#include <QColor>
 #include <QIcon>
 #include <QImage>
 
@@ -11,6 +12,10 @@ struct IconStyle {
     bool darkPanel = true;  // panel background is dark -> light text
     bool connected = true;
 };
+
+// Upload amber and download teal, darker on a light panel: the tray, the indicator and the speed bar.
+QColor upColor(bool darkPanel);
+QColor downColor(bool darkPanel);
 
 QImage renderSpeedIcon(qint64 up, qint64 down, int size, const IconStyle &style, qreal dpr = 1.0);
 

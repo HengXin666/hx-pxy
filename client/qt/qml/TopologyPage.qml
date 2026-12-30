@@ -72,7 +72,7 @@ Page {
             onNodeClicked: id => page.open(id)
             emptyState: Component {
                 EmptyState {
-                    iconName: backend.connected ? "route" : "unplug"
+                    iconName: backend.connected ? "network" : "unplug"
                     title: !backend.connected ? "未连接" : topo.metric === "rate" ? "暂无流量" : "暂无连接"
                     text: backend.connected ? "有连接经过时这里显示路径" : ""
                 }

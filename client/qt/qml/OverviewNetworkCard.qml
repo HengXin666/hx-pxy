@@ -56,7 +56,7 @@ Card {
     actions: [
         InfoTip {
             anchors.verticalCenter: parent.verticalCenter
-            text: "决定这台电脑的哪些流量交给代理 (接管)。开一个就够:\n系统代理: 改桌面的代理设置, 浏览器等认它的程序走代理, 不需要权限\n"
+            text: "决定这台电脑的哪些流量交给代理 (接管); 开一个就够:\n系统代理: 改桌面的代理设置, 浏览器等认它的程序走代理, 不需要权限\n"
                   + "TUN: 建一块虚拟网卡接管所有程序, 包括终端, 游戏等不认系统代理的; 第一次要授权"
         },
         Item { implicitWidth: 1; implicitHeight: 32 }

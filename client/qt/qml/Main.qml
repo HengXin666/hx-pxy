@@ -77,9 +77,9 @@ AppWindow {
         downValues: backend.traffic.downSeries
         showGraph: backend.prefs.speedBarGraph
         offline: !backend.connected
-        // the Plasma widget's colours (upload amber, download teal), darker on the light pill
-        upColor: Theme.dark ? "#f5a524" : "#b45309"
-        downColor: Theme.dark ? "#2dd4bf" : "#0f766e"
+        // the tray's colours (tray::upColor / downColor): upload amber, download teal, darker on the light pill
+        upColor: Theme.dark ? "#f5a524" : "#92400e"
+        downColor: Theme.dark ? "#2dd4bf" : "#115e59"
         tintedText: true
         clickThrough: backend.prefs.speedBarClickThrough
         barOpacity: backend.prefs.speedBarOpacity
@@ -321,7 +321,7 @@ AppWindow {
                 Rectangle {
                     width: 3
                     height: parent.height * 0.5
-                    radius: 2
+                    radius: width / 2
                     anchors.verticalCenter: parent.verticalCenter
                     color: Theme.brand
                 }
@@ -363,7 +363,7 @@ AppWindow {
         }
         footer: [
             SidebarItem {
-                text: backend.connected ? "已连接" : backend.restarting ? "重连中" : "未连接"
+                text: backend.connected ? "已连接" : backend.restarting ? "正在重连…" : "未连接"
                 iconName: backend.connected ? "plug" : "unplug"
                 badge: backend.connected ? "" : "!"
                 badgeTone: "danger"

@@ -16,6 +16,22 @@ Dialog {
     property string inlineFor: ""
     EnvFixDialog { id: envFixDialog }
 
+    // screenshots overview-checkup-envfix / -repair: once the report is in, press the first link that opens
+    // 修复环境 inline, or the first one hx-pxyd repairs itself
+    property string demoPress: ""
+    function demoEnvFix() { demoPress = "envfix"; }
+    function demoRepair() { demoPress = "repair"; }
+    Connections {
+        target: dlg.ck
+        function onChanged() {
+            if (dlg.demoPress.length === 0 || !dlg.ck.done || dlg.ck.running) return;
+            const kind = dlg.demoPress;
+            dlg.demoPress = "";
+            for (const c of dlg.ck.checks)
+                if (kind === "envfix" ? c.opensEnvFix : c.repairable && !c.opensEnvFix) { dlg.press(c); return; }
+        }
+    }
+
     function openAndRun() {
         open();
         inlineFor = "";
@@ -41,7 +57,7 @@ Dialog {
     text: "从守护进程一路查到出口, 第一条红线就是原因; 10 秒内出结果"
     iconName: "radar"
     dialogWidth: 680
-    onClosed: if (ck.running) ck.cancel()
+    onClosed: { demoPress = ""; if (ck.running) ck.cancel(); }
 
     RowLayout {
         Layout.fillWidth: true
@@ -76,7 +92,7 @@ Dialog {
                     Rectangle {
                         implicitWidth: 8
                         implicitHeight: 8
-                        radius: 4
+                        radius: height / 2
                         color: dlg.colorOf(link.modelData.status)
                     }
                     Text {
@@ -99,7 +115,7 @@ Dialog {
                         size: "sm"
                         kind: link.modelData.status === "fail" && !copies ? "primary" : "secondary"
                         iconName: copies ? "copy" : link.modelData.opensEnvFix ? "shield" : "zap"
-                        text: copies ? "复制命令" : dlg.ck.repairing === link.modelData.action ? "修复中…"
+                        text: copies ? "复制命令" : dlg.ck.repairing === link.modelData.action ? "正在修复…"
                             : link.modelData.opensEnvFix && dlg.inlineFor === link.modelData.id ? "收起" : "修复"
                         enabled: !dlg.ck.running
                         onClicked: dlg.press(link.modelData)

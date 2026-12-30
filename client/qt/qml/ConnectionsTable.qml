@@ -160,7 +160,7 @@ Rectangle {
                     width: tbl.w.cls; height: parent.height
                     Rectangle {
                         anchors.centerIn: parent
-                        width: clsText.implicitWidth + 12; height: 18; radius: 9
+                        width: clsText.implicitWidth + 12; height: 18; radius: height / 2
                         color: Qt.rgba(row.clsTone.r, row.clsTone.g, row.clsTone.b, 0.14)
                         Text {
                             id: clsText

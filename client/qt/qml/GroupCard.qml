@@ -142,7 +142,7 @@ Card {
                     Rectangle {
                         implicitWidth: kindText.implicitWidth + 10
                         implicitHeight: 17
-                        radius: 5
+                        radius: height / 2
                         color: Theme.muted
                         border.color: Theme.border
                         Text {
@@ -150,7 +150,7 @@ Card {
                             anchors.centerIn: parent
                             text: card.kind[0]
                             color: Theme.mutedForeground
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.fontCaption
                             font.family: Theme.fontMono
                         }
                         HoverHandler { id: kindHover }

@@ -50,7 +50,7 @@ B.AbstractButton {
         Rectangle {
             x: 0
             width: 3
-            radius: 1.5
+            radius: width / 2
             anchors.verticalCenter: parent.verticalCenter
             height: tile.selected ? parent.height - 18 : 0
             color: Theme.brand
@@ -113,7 +113,7 @@ B.AbstractButton {
                 Rectangle {
                     width: typeText.implicitWidth + 8
                     height: 15
-                    radius: 4
+                    radius: height / 2
                     color: Theme.muted
                     border.color: Theme.border
                     Text {
@@ -121,7 +121,7 @@ B.AbstractButton {
                         anchors.centerIn: parent
                         text: tile.type
                         color: Theme.mutedForeground
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.fontCaption
                         font.family: Theme.fontMono
                     }
                 }
@@ -130,7 +130,7 @@ B.AbstractButton {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "UDP"
                     color: Theme.textFaint
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.fontCaption
                     font.family: Theme.fontMono
                 }
             }

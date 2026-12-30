@@ -10,6 +10,7 @@ import (
 // exit with two guest blocks, so the dialog shows both verdicts, the findings and a skipped source
 
 func (s *server) ipAuditRoutes(m *http.ServeMux) {
+	s.ipAutoRoutes(m)
 	m.HandleFunc("POST "+prefix+"/ip-audit/runs", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Group   string   `json:"group"`

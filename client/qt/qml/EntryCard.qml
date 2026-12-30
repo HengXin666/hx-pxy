@@ -28,7 +28,7 @@ Card {
     Text {
         visible: serverEntry.available
         Layout.fillWidth: true
-        text: "用户名选出口: 租户-pool-sub-cc-us-session-任务名-ttl-30; 去掉 session 每个连接换一次出口。"
+        text: "用户名选出口: 租户-pool-sub-cc-us-session-任务名-ttl-30; 去掉 session 每个连接换一次出口"
         wrapMode: Text.Wrap
         color: Theme.textFaint
         font.pixelSize: Theme.fontCaption

@@ -114,13 +114,12 @@ Card {
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.space2
-        Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 4; color: ed.error.length > 0 ? Theme.destructive : ed.dirty ? Theme.warning : ed.loading ? Theme.textFaint : Theme.success }
-        Text {
-            Layout.fillWidth: true
-            text: ed.loading ? "读取中…" : ed.error.length > 0 ? "编译失败, 没有保存" : ed.dirty ? "未保存" : "已同步"
-            color: ed.error.length > 0 ? Theme.destructive : ed.dirty ? Theme.warning : Theme.textFaint
-            font.pixelSize: Theme.fontSmall
+        Badge {
+            dot: true
+            text: ed.loading ? "正在读取…" : ed.error.length > 0 ? "编译失败, 没有保存" : ed.dirty ? "未保存" : "已同步"
+            tone: ed.error.length > 0 ? "danger" : ed.dirty ? "warning" : ed.loading ? "neutral" : "success"
         }
+        Item { Layout.fillWidth: true }
         Button { size: "sm"; kind: "ghost"; iconName: "rotate-ccw"; text: "还原"; enabled: ed.dirty; onClicked: ed.load() }
         Button {
             size: "sm"

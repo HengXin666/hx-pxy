@@ -38,8 +38,8 @@ Dialog {
         spacing: Theme.space1
         Text { text: "Verge 数据目录"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
         InfoTip {
-            text: "读取 profiles.yaml (订阅与增强链), 全局 Merge.yaml / Script.js 与 verge.yaml (端口, 系统代理)。\n"
-                  + "默认 ~/.local/share/io.github.clash-verge-rev.clash-verge-rev; 重复导入按 Verge uid 覆盖。"
+            text: "读取 profiles.yaml (订阅与增强链), 全局 Merge.yaml / Script.js 与 verge.yaml (端口, 系统代理)\n"
+                  + "默认 ~/.local/share/io.github.clash-verge-rev.clash-verge-rev; 重复导入按 Verge uid 覆盖"
         }
     }
     TextField {

@@ -28,7 +28,7 @@ Page {
 
     title: "网站测试"
     subtitle: "一键检查常用网站经代理或直连能不能打开, 要多久; 怀疑「是不是代理坏了」时先点这里\n"
-              + (tester.running ? "测试中 · 剩 " + tester.pending
+              + (tester.running ? "正在测试 · 剩 " + tester.pending
                : tester.testedCount > 0 ? tester.okCount + " / " + tester.count + " 可达" : tester.count + " 项")
               + " · " + route
 
@@ -162,7 +162,7 @@ Page {
     ConfirmDialog {
         id: confirmRestore
         title: "恢复默认列表?"
-        text: "自定义的测试项会被删除。"
+        text: "自定义的测试项会被删除"
         confirmText: "恢复"
         danger: true
         onAccepted: page.tester.restoreDefaults()

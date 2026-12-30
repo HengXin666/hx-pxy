@@ -21,7 +21,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 include(FetchContent)
 FetchContent_Declare(HxUiQt
     GIT_REPOSITORY https://github.com/HengXin666/HX-UI-Qt.git
-    GIT_TAG        v0.3.2
+    GIT_TAG        v0.9.0
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(HxUiQt)
 
