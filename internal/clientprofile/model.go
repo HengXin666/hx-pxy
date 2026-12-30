@@ -170,6 +170,11 @@ type Settings struct {
 	RoleReason string `json:"roleReason,omitempty"`
 	// IPAudit is the automatic IP audit (ip_audit_auto.go)
 	IPAudit IPAuditSettings `json:"ipAudit"`
+	// ModeChosen: the user picked the mode (SetMode). ModeNotice is what
+	// Startup changed without asking (mode_migrate.go), shown until the
+	// user picks a mode.
+	ModeChosen bool   `json:"modeChosen,omitempty"`
+	ModeNotice string `json:"modeNotice,omitempty"`
 }
 
 // IPAuditSettings: Auto audits every node in the background; EveryHours is

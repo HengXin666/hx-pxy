@@ -82,10 +82,20 @@
   "foreignTun": [],
   "foreignProxy": {"processes": [], "tun": []},
   "closeOnSwitch": true,
+  "modeNotice": "",
   "schemaNewer": false
 }
 ```
 - `mode`: `rule` | `global` | `direct`
+- `modeNotice`: 守护进程没问用户就改了什么, 平时为空。`left_global`: 启动时设置里存着 `global` 但从没有人经 `PUT /mode` 选过,
+  于是在第一次应用前改回 `rule`, 只做一次 (老库落在全局, 国内站也绕代理)。任何一次 `PUT /mode` (选全局也算) 记下「用户选过」并清空它,
+  之后不再改。前端据此提示一次并给「切回全局」(#192)
+- 应用一份文档后 (启用, 刷新, Mihomo 重启后跟上) 守护进程检查入口组: `MATCH` 规则指向的组, 全局模式下还有 `GLOBAL`。
+  入口组是 select, 用户没选过 (没有记下的选择), 当前成员对 `gstatic 204` 3 秒内不回时, 换到能回的成员里延迟最低的 (DIRECT / REJECT 不选);
+  这次换不记成用户选择, 下次应用再查一遍。全局模式下 `GLOBAL` 停在 `DIRECT` 且用户没选过时指向入口组 (否则全局一个字节都不走代理)。
+  用户经 `PUT /groups/{name}` 选的成员原样恢复, 不再改 (#192)
+- 前端「已连接」看事实不看开关: `tun.enabled && tun.active` 或 `systemProxy.enabled && systemProxy.applied`, 且 `dataplane.running`,
+  `lastApplyError` 为空; 否则给出原因 (客户端 `ClientStatus::connectionOf`)
 - `ports.mixed` / `socks` / `http` 是数据面**实际在听**的客户端端口: 配置的端口被别的进程 (如旁边的 Clash Verge) 占着时,
   数据面挪到下一个空闲端口 (`/dataplane` 的 `conflicts[].moved_to`), 这里报挪后的端口; 运行的文档没带上的端口为 0。
   数据面没在跑时等于配置值。`ports.configured` 恒为设置里存的值。系统代理, 它的读回 (`systemProxy.applied`) 与诊断都走实际端口
@@ -121,7 +131,7 @@
 
 `PUT /role` `{"role":"desktop","confirm":true}` → 新的 `/status`; 切到桌面代理且 `role.takeover` 非空而没有 `confirm` 时 409
 `{"code":"confirmation_required"}`, 什么都不改; 非法值 400 `invalid_request`。服务角色里 `PUT /tun` / `PUT /system-proxy` 打开时 409 `{"code":"service_role"}`
-`PUT /mode` `{"mode":"global"}` → 新的 `/status`
+`PUT /mode` `{"mode":"global"}` → 新的 `/status`; 记下用户选过模式, 清空 `modeNotice`
 `PUT /tun` `{"enabled":true}` → 新的 `/status`; 不可用时 409 `{"code":"tun_unavailable"}`
 `PUT /tun-bypass` `{"domains":["wetype.weixin.qq.com"],"cidrs":["203.0.113.0/24"],"uids":[1001]}` → 新的 `/status`; 整表替换,
 域名按后缀匹配 (含子域), 规范化为小写去重排序; 非法值 400 `invalid_request`。只在 TUN 打开时生效, 见 `CLIENT.md` §12。
@@ -153,7 +163,13 @@
 ```
 - `POST /profiles` `{"name":"vps","type":"remote","url":"https://…","autoUpdateMinutes":1440}` 或 `{"name":"x","type":"local","content":"<yaml>"}` → 新条目
   - 远程订阅的 `name` 可以留空: 依次取响应头 `Profile-Title` (可写成 `base64:<文本>`), `Content-Disposition` 的文件名 (去掉 `.yaml` 等扩展名), 链接的域名 (去掉 `www.`), 与 Clash Verge Rev 相同; 本地配置仍必须给名字
-  - 不带 `autoUpdateMinutes` 时远程订阅取响应头 `Profile-Update-Interval` (小时) × 60, 没有就 1440; 显式 `0` 是不自动更新
+  - 不带 `autoUpdateMinutes` 时远程订阅取响应头 `Profile-Update-Interval` (小时) × 60, 没有就 1440; 显式 `0` 是不自动更新。
+    桌面客户端的添加框默认「跟随订阅」(不带这个字段), 另有每 6 小时 / 每天 / 不自动更新
+  - 还没有启用的配置时 (`activeProfile` 为空), 新建的第一个配置同时启用, 等于随后 `PUT /profiles/active`; 启用失败时配置照样保存,
+    仍不启用, 响应照常 201 (#192)
+  - 下载或转换失败的 `message` / `lastError` 是中文的原因加该怎么办, 原文放在末尾括号里, 如
+    `订阅服务器找不到这个链接 (404): 链接可能复制错了或已被重置, 去机场网站重新复制 (direct: subscription server returned HTTP 404; …)`;
+    既不是 Clash 配置也不是节点列表时说「这不是一份订阅」。前端原样显示, 不拆字符串
   - 内容不必是完整 Clash 配置: 没有 `proxy-groups` / `rules` / `proxy-providers` 的订阅 (base64 v2ray 链接, 一行一个分享链接, sing-box JSON,
     只有 `proxies:` 的 YAML) 用服务端节点池同一个解析器 (`nodeparse`) 转成 Clash 文档再保存: 两个组「节点选择」(select: 自动选择, 全部节点, DIRECT) 与
     「自动选择」(url-test, gstatic 204, 300 s, 容差 50), 规则 `GEOSITE,private` / `GEOIP,private` / `GEOSITE,cn` / `GEOIP,CN` 直连, 其余 `MATCH,节点选择`;

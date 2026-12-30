@@ -34,8 +34,12 @@ Status Status::fromJson(const QJsonObject &o) {
     s.tunAvailable = tun.value("available").toBool();
     s.tunReason = tun.value("reason").toString();
     s.tunBypassReason = tun.value("bypassReason").toString();  // absent on older daemons
+    // older daemons send neither fact: read the switch as the fact, as they did
+    s.tunActive = tun.value("active").toBool(s.tunEnabled);
+    s.tunActiveReason = tun.value("activeReason").toString();
     const auto sp = o.value("systemProxy").toObject();
     s.systemProxyEnabled = sp.value("enabled").toBool();
+    s.systemProxyApplied = sp.value("applied").toBool(s.systemProxyEnabled);
     s.desktop = sp.value("desktop").toString();
     s.bypass = strings(sp.value("bypass"));
     const auto ports = o.value("ports").toObject();
@@ -55,6 +59,7 @@ Status Status::fromJson(const QJsonObject &o) {
     s.role = role.value("current").toString();
     s.roleSummary = role.value("summary").toString();
     s.roleTakeover = strings(role.value("takeover"));
+    s.modeNotice = o.value("modeNotice").toString();
     s.valid = o.contains("mode");
     return s;
 }

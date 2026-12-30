@@ -111,7 +111,9 @@ void Backend::closeAllConnections() {
 }
 
 void Backend::addRemoteProfile(const QString &name, const QString &url, int autoUpdateMinutes) {
-    const QJsonObject body{{"name", name}, {"type", "remote"}, {"url", url}, {"autoUpdateMinutes", autoUpdateMinutes}};
+    QJsonObject body{{"name", name}, {"type", "remote"}, {"url", url}};
+    // negative: leave it to hx-pxyd, which takes the server's Profile-Update-Interval, else a day (CLIENT_API §3.2)
+    if (autoUpdateMinutes >= 0) body.insert("autoUpdateMinutes", autoUpdateMinutes);
     m_api->sendJson("POST", "/profiles", QJsonDocument(body), this, [this](const Reply &r) {
         emit profileAdded(r.ok(), r.ok() ? QString() : errtext::forCode(r.code, r.message));
         if (r.ok()) {

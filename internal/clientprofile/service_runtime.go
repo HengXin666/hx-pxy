@@ -18,7 +18,7 @@ func (s *Service) SetMode(ctx context.Context, mode Mode, expected *uint64) erro
 		return fmt.Errorf("%w: mode must be rule, global or direct", ErrInvalid)
 	}
 	return s.updateSettings(ctx, expected, func(settings *Settings) error {
-		settings.Mode = mode
+		settings.Mode, settings.ModeChosen, settings.ModeNotice = mode, true, ""
 		return nil
 	})
 }
@@ -108,6 +108,7 @@ func (s *Service) Startup(ctx context.Context) error {
 		s.logger.Warn("resolve client role failed", "component", "clientprofile", "error", err)
 		settings.Role = RoleService
 	}
+	s.leaveUnchosenGlobal(ctx)
 	s.warnForeignProxy(found, settings)
 	s.takeOverVerge(ctx, found, settings)
 	s.startAutoAudit()
@@ -140,10 +141,15 @@ func (s *Service) reconcileSystemProxy(ctx context.Context) error {
 }
 
 // FollowDataPlane keeps the desktop proxy off a dead port (issue #51 R7):
+// once Mihomo serves (again) it also restores the selections (autopick.go);
 // with no data plane serving it restores what the desktop had, and once one
 // serves again it reconciles with the stored switch. The stored switch
 // itself never changes, and nothing here touches Clash Verge.
 func (s *Service) FollowDataPlane(ctx context.Context, serving bool) error {
+	if serving && s.dataplane != nil {
+		// a (re)started Mihomo starts select groups on their first member
+		defer s.restoreSelections(ctx, "")
+	}
 	if s.systemProxy == nil {
 		return nil
 	}

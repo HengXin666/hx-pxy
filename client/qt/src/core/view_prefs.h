@@ -41,6 +41,8 @@ class UiPrefs : public QObject {
     // sidebar: the 高级 group unfolded; 概览's first-run checklist closed with 不再显示
     HXPXY_PREF(bool, navAdvancedOpen, setNavAdvancedOpen, false)
     HXPXY_PREF(bool, guideDismissed, setGuideDismissed, false)
+    // 首次向导 (FirstRunDialog, #192) was shown once; it does not open by itself again
+    HXPXY_PREF(bool, firstRunShown, setFirstRunShown, false)
 public:
     explicit UiPrefs(QObject *parent = nullptr)
         : QObject(parent), m_s(QSettings::IniFormat, QSettings::UserScope, "HX", "hx-pxy-client") {}

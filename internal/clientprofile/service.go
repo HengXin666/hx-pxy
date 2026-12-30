@@ -2,8 +2,6 @@ package clientprofile
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -225,6 +223,9 @@ type Status struct {
 	// tun.enabled and systemProxy.enabled read false and tun.reason is
 	// service_role; the stored switches come back with the desktop role.
 	Role RoleStatus `json:"role"`
+	// ModeNotice is left_global after Startup moved a mode nobody chose off
+	// global (mode_migrate.go); empty once the user picks a mode.
+	ModeNotice string `json:"modeNotice"`
 }
 
 type TUNStatus struct {
@@ -298,6 +299,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		ForeignProxy:  ForeignProxy{Processes: []ForeignProcess{}, TUN: []string{}},
 		CloseOnSwitch: settings.CloseOnSwitch,
 		StrictMode:    settings.StrictMode,
+		ModeNotice:    settings.ModeNotice,
 	}
 	if s.systemProxy != nil {
 		status.SystemProxy.Desktop = s.systemProxy.Desktop()
@@ -476,32 +478,6 @@ func (s *Service) apply(ctx context.Context, profileID string) error {
 	}
 	// a new document may change the group graph, and the event streams carry the groups (groups.delta)
 	defer s.events.notifyGroups()
-	if profileID == "" {
-		settings, err := s.Settings(ctx)
-		if err != nil {
-			return nil
-		}
-		profileID = settings.ActiveProfile
-	}
-	if profileID == "" {
-		return nil
-	}
-	selections, err := s.repository.ListClientSelections(ctx, profileID)
-	if err != nil {
-		s.logger.Warn("load client selections failed", "component", "clientprofile", "error", err)
-		return nil
-	}
-	for _, selection := range selections {
-		// A group or member the new document no longer has is skipped.
-		_ = s.dataplane.SelectProxy(ctx, selection.GroupName, selection.Now)
-	}
+	s.restoreSelections(ctx, profileID)
 	return nil
-}
-
-func newProfileID() string {
-	var data [6]byte
-	if _, err := rand.Read(data[:]); err != nil {
-		return fmt.Sprintf("p_%x", time.Now().UnixNano())
-	}
-	return "p_" + hex.EncodeToString(data[:])
 }

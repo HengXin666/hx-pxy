@@ -85,12 +85,12 @@ func (s *Service) prepareContent(content []byte) ([]byte, error) {
 	converted, err := s.nodeConverter.ConvertNodes(content)
 	if err != nil {
 		if parseErr != nil {
-			return nil, compileFailed(fmt.Errorf("not a Clash document (%v) nor a node list (%v)", parseErr, err))
+			return nil, compileFailed(fmt.Errorf("%w (not a Clash document: %v; nor a node list: %v)", errNotSubscription, parseErr, err))
 		}
 		return nil, compileFailed(fmt.Errorf("node list: %w", err))
 	}
 	if len(converted.Proxies) == 0 {
-		return nil, compileFailed(fmt.Errorf("%s subscription has no usable node (%d skipped)", converted.Format, converted.Skipped))
+		return nil, compileFailed(fmt.Errorf("订阅里没有能用的节点: %d 个节点的协议或参数不认识 (%s subscription has no usable node)", converted.Skipped, converted.Format))
 	}
 	proxies := make([]any, 0, len(converted.Proxies))
 	for _, proxy := range converted.Proxies {
