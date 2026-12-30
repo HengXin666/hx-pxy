@@ -175,7 +175,8 @@ public:
     Q_INVOKABLE QString defaultSpeedTarget() const;
     Q_INVOKABLE void closeConnection(const QString &id);
     Q_INVOKABLE void closeAllConnections();
-    Q_INVOKABLE void addRemoteProfile(const QString &name, const QString &url, int autoUpdateMinutes);
+    // autoUpdateMinutes < 0: follow the subscription's Profile-Update-Interval; 0: never; an empty name: hx-pxyd names it
+    Q_INVOKABLE void addRemoteProfile(const QString &name, const QString &url, int autoUpdateMinutes = -1);
     Q_INVOKABLE void addLocalProfile(const QString &name, const QString &content);
     // a Clash / Mihomo YAML dropped on the 配置 page: added as a local profile named after the file
     Q_INVOKABLE void addProfileFromFile(const QUrl &file);

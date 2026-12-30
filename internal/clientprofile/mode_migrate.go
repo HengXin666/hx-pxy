@@ -14,8 +14,7 @@ landed there without a choice (the owner's database did, and he had to find
 and click 规则) is quietly worse than the default. ModeNotice tells the user
 what changed; picking any mode, global included, records the choice, and a
 chosen global is never moved again.
-没人选过的全局模式启动时改回规则, 一次, 并告诉用户
-.agents/notes/implemented/feature/2026-12-30-personal-onboarding.md
+没人选过的全局模式启动时改回规则, 一次, 并告诉用户 (决策见 autopick.go 引用的 note)
 */
 func (s *Service) leaveUnchosenGlobal(ctx context.Context) {
 	settings, err := s.Settings(ctx)

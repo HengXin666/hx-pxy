@@ -19,7 +19,11 @@ struct Status {
     bool tunAvailable = false;
     QString tunReason;  // no_capability | foreign_tun
     QString tunBypassReason;  // no_capability: hx-pxyd lacks CAP_NET_ADMIN, the bypass ip rules are not in place
+    // tun.active / tun.activeReason: the TUN device is really up (dataplane_not_running | withheld | device_down)
+    bool tunActive = false;
+    QString tunActiveReason;
     bool systemProxyEnabled = false;
+    bool systemProxyApplied = false;  // systemProxy.applied: the desktop reads back our mixed port
     QString desktop;  // kde | gnome | env
     QStringList bypass;
     int mixedPort = 0, socksPort = 0, httpPort = 0, sharedInboundPort = 0, entryPort = 0;
@@ -32,6 +36,7 @@ struct Status {
     // service | desktop (CLIENT.md §18); empty from a daemon before roles, which is the desktop proxy
     QString role, roleSummary;
     QStringList roleTakeover;  // what a switch to the desktop proxy takes over (verge_gui, tun, ...)
+    QString modeNotice;  // left_global: hx-pxyd moved a global mode nobody chose back to rule (CLIENT_API §3.1)
     bool valid = false;
 
     static Status fromJson(const QJsonObject &o);

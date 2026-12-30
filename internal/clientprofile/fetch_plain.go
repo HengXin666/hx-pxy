@@ -12,8 +12,7 @@ import (
 // texts; fetch_plain_test.go pins every row against the real loader, so a
 // changed text fails a test instead of falling back silently.
 /*
-订阅下载与转换失败说人话: 原因 + 该怎么办, 原文放括号里
-.agents/notes/implemented/feature/2026-12-30-personal-onboarding.md
+订阅下载与转换失败说人话: 原因 + 该怎么办, 原文放括号里 (决策见 autopick.go 引用的 note)
 */
 func plainFetchError(err error) error {
 	if err == nil {

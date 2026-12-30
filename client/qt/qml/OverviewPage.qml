@@ -1,4 +1,5 @@
-// 概览: the first-run checklist (OverviewGuideCard) until it is done, the live speed chart, then cards: 当前节点, 出口 IP, 接管 (system proxy / TUN), 当前配置, 数据面, 端口.
+// 概览: whether this computer is online through hx-pxy (OverviewConnectionCard), the first-run wizard once
+// (FirstRunDialog) and checklist (OverviewGuideCard) until it is done, the live speed chart, then cards: 当前节点, 出口 IP, 接管 (system proxy / TUN), 当前配置, 数据面, 端口.
 // Each card is its own file (Overview*Card.qml); explanations live in tooltips, the cards carry labels and values.
 import QtQuick
 import QtQuick.Layouts
@@ -15,9 +16,16 @@ Page {
     function portText(p) { return p > 0 ? "127.0.0.1:" + p : "未启用"; }
     // screenshots: pin the chart's tooltip near the right edge, or clear it
     function demoHover(on) { speed.hoverIndex = on ? 52 : -1; }
-    function demoGuide(on) { guide.demo = on; }
+    // called before every shot (Main.qml prepareShot), so it also closes the wizard of overview-firstrun
+    function demoGuide(on) { guide.demo = on; firstRun.close(); }
     function demoCheckup(on) { on ? checkupDialog.openAndRun() : checkupDialog.close(); }
     function openCheckup() { checkupDialog.openAndRun(); }
+    function demoFirstRun() { firstRun.demo(); }
+    // the wizard opens by itself once: a first run, nothing imported yet (and not while taking screenshots)
+    readonly property bool wantsFirstRun: live && st.activeProfile.length === 0 && backend.profiles.count === 0
+                                          && !backend.prefs.firstRunShown && !screenshotMode
+    onWantsFirstRunChanged: if (wantsFirstRun) firstRunTimer.restart()
+    Component.onCompleted: if (wantsFirstRun) firstRunTimer.restart()
 
     title: "概览"
     subtitle: live ? "代理开没开, 走的哪个节点, 网站看到的 IP 是什么, 都在这一页" : "等待 hx-pxyd…"
@@ -82,6 +90,13 @@ Page {
         textFormat: Text.PlainText
     }
     TextEdit { id: clip; visible: false }
+
+    OverviewConnectionCard {
+        Layout.fillWidth: true
+        node: nodeCard.now
+        onAddProfile: firstRun.start()
+        onCheckup: checkupDialog.openAndRun()
+    }
 
     OverviewGuideCard {
         id: guide
@@ -231,4 +246,7 @@ Page {
     }
 
     CheckupDialog { id: checkupDialog }
+    FirstRunDialog { id: firstRun }
+    // a moment after connecting, so a slow first profile list does not open it for someone who has one
+    Timer { id: firstRunTimer; interval: 1500; onTriggered: if (page.wantsFirstRun) firstRun.start() }
 }
