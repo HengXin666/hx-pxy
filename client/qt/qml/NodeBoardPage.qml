@@ -40,7 +40,22 @@ Page {
         }
     }
 
+    // The board is a tab of 代理 (代理组 | 节点看板), so its own views are a segmented control in the header, not a
+    // second row of tabs under the first.
     actions: [
+        SegmentedControl {
+            size: "sm"
+            visible: backend.connected
+            model: [{ text: "节点 " + nb.matched, icon: "server" },
+                    { text: "组 " + nb.groups.length, icon: "layers" },
+                    { text: "使用者 " + nb.consumers.length, icon: "users" },
+                    { text: "关系", icon: "network" }]
+            currentIndex: page.tabs.indexOf(nb.tab)
+            onActivated: i => {
+                nb.tab = page.tabs[i];
+                currentIndex = Qt.binding(() => page.tabs.indexOf(nb.tab)); // follow 看节点 and the like again
+            }
+        },
         Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"; enabled: backend.connected; onClicked: nb.refresh() }
     ]
 
@@ -60,16 +75,6 @@ Page {
         text: nb.error
         actionText: "重试"
         onAction: nb.refresh()
-    }
-    TabBar {
-        Layout.fillWidth: true
-        visible: backend.connected
-        model: [{ text: "节点", icon: "server", count: nb.matched },
-                { text: "组", icon: "layers", count: nb.groups.length },
-                { text: "使用者", icon: "users", count: nb.consumers.length },
-                { text: "关系", icon: "network" }]
-        currentIndex: page.tabs.indexOf(nb.tab)
-        onActivated: i => nb.tab = page.tabs[i]
     }
     RowLayout {
         Layout.fillWidth: true
@@ -134,7 +139,7 @@ Page {
         IconButton { iconName: "chevron-right"; tip: "下一页"; enabled: nb.offset + nb.pageSize < nb.matched; onClicked: nb.nextPage() }
     }
 
-    // keeps the tabs under the header while nothing above takes the height (loading, an empty filter)
+    // keeps the filters under the header while nothing above takes the height (loading, an empty filter)
     Item { Layout.fillHeight: true; visible: backend.connected && nb.tab === "nodes" && !nodeList.visible }
 
     // ── 组 ──
