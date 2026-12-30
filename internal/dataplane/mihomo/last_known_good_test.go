@@ -68,6 +68,7 @@ func TestManagerServesLastKnownGoodWhenStartupApplyFails(t *testing.T) {
 	if status.ListenerCount != 1 || status.ActiveListeners[0].Port != fixture.port {
 		t.Fatalf("listeners = %+v, want the old port %d", status.ActiveListeners, fixture.port)
 	}
+	waitForwarding(t, fixture.port, "", "")
 	fixture.dial(t).echoes(t, "last known good")
 	t.Cleanup(func() { _ = syscall.Kill(status.PID, syscall.SIGKILL) })
 
@@ -88,6 +89,7 @@ func TestManagerServesLastKnownGoodWhenStartupApplyFails(t *testing.T) {
 		t.Fatalf("LastError after the restart = %q, want the Apply error kept", restarted.LastError)
 	}
 	t.Cleanup(func() { _ = syscall.Kill(restarted.PID, syscall.SIGKILL) })
+	waitForwarding(t, fixture.port, "", "")
 	fixture.dial(t).echoes(t, "restarted")
 
 	fixture.compiler.SetClientSource(nil)

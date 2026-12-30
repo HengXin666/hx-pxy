@@ -29,6 +29,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/secret"
 	"github.com/HengXin666/hx-pxy/internal/store"
 	"github.com/HengXin666/hx-pxy/internal/subscription"
+	"github.com/HengXin666/hx-pxy/internal/testport"
 )
 
 func TestCommandEnvironmentStripsLocalProxyVariables(t *testing.T) {
@@ -142,6 +143,7 @@ func TestManagerRunsDirectMixedListener(t *testing.T) {
 	if initialPID <= 0 {
 		t.Fatalf("managed Mihomo PID = %d, want a running process", initialPID)
 	}
+	waitForwarding(t, port, "", "")
 	if err := manager.Apply(ctx); err != nil {
 		t.Fatalf("hot reload unchanged config: %v", err)
 	}
@@ -239,6 +241,7 @@ func TestManagerRunsAuthenticatedHTTPSConnect(t *testing.T) {
 	if !manager.Status().Running {
 		t.Fatal("Mihomo is not running")
 	}
+	waitForwarding(t, port, "proxy-user", "proxy-password")
 
 	origin := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		_, _ = writer.Write([]byte("https-through-connect"))
@@ -525,15 +528,7 @@ func dialSOCKS5(t *testing.T, proxyAddress, targetAddress, username, password st
 
 func reservePort(t *testing.T) int {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := listener.Addr().(*net.TCPAddr).Port
-	if err := listener.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return port
+	return testport.Reserve(t)
 }
 
 func portString(port int) string {

@@ -128,6 +128,7 @@ func (f *adoptFixture) applied(t *testing.T, options ...ManagerOption) (*Manager
 		t.Fatalf("status after Apply = %+v, want a pid", manager.Status())
 	}
 	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	waitForwarding(t, f.port, "", "")
 	return manager, pid
 }
 
@@ -348,6 +349,7 @@ func replaced(t *testing.T, fixture *adoptFixture, manager *Manager, pid int) {
 	}
 	t.Cleanup(func() { _ = syscall.Kill(status.PID, syscall.SIGKILL) })
 	waitGone(t, pid)
+	waitForwarding(t, fixture.port, "", "")
 	fixture.dial(t).echoes(t, "on the new binary")
 }
 
