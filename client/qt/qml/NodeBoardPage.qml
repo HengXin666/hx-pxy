@@ -1,6 +1,6 @@
 // 节点看板 (docs/CLIENT_API.md §3.13, #164): every node of the running profile with who uses it, every group with
 // its health and the subscription's update state, and every user (desktop app, Agent, proxy service, LAN device)
-// with the groups and nodes it went through. Read only while the page is shown; hx-pxyd filters and pages the
+// with the groups and nodes it went through, and 关系: who → which group → which node as a flow. Read only while the page is shown; hx-pxyd filters and pages the
 // seven thousand rows. Batch: tag, untag, disable / enable (the proxies layer), add to a group (the groups layer).
 import QtQuick
 import QtQuick.Layouts
@@ -22,13 +22,13 @@ Page {
         active: page.visible && page.daemon.connected
         onBatchDone: text => win.toast(text, "success")
     }
-    readonly property var tabs: ["nodes", "groups", "consumers"]
+    readonly property var tabs: ["nodes", "groups", "consumers", "flow"]
 
-    // screenshot mode: board, board-groups, board-consumers, board-batch (three rows selected)
+    // screenshot mode: board, board-groups, board-consumers, board-flow, board-batch (three rows selected)
     property bool demoSelect: false
     function demo(name) {
         nb.clearFilter();
-        nb.tab = name === "board-groups" ? "groups" : name === "board-consumers" ? "consumers" : "nodes";
+        nb.tab = name === "board-groups" ? "groups" : name === "board-consumers" ? "consumers" : name === "board-flow" ? "flow" : "nodes";
         demoSelect = name === "board-batch";
     }
     Connections {
@@ -40,7 +40,22 @@ Page {
         }
     }
 
+    // The board is a tab of 代理 (代理组 | 节点看板), so its own views are a segmented control in the header, not a
+    // second row of tabs under the first.
     actions: [
+        SegmentedControl {
+            size: "sm"
+            visible: backend.connected
+            model: [{ text: "节点 " + nb.matched, icon: "server" },
+                    { text: "组 " + nb.groups.length, icon: "layers" },
+                    { text: "使用者 " + nb.consumers.length, icon: "users" },
+                    { text: "关系", icon: "network" }]
+            currentIndex: page.tabs.indexOf(nb.tab)
+            onActivated: i => {
+                nb.tab = page.tabs[i];
+                currentIndex = Qt.binding(() => page.tabs.indexOf(nb.tab)); // follow 看节点 and the like again
+            }
+        },
         Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"; enabled: backend.connected; onClicked: nb.refresh() }
     ]
 
@@ -60,15 +75,6 @@ Page {
         text: nb.error
         actionText: "重试"
         onAction: nb.refresh()
-    }
-    TabBar {
-        Layout.fillWidth: true
-        visible: backend.connected
-        model: [{ text: "节点", icon: "server", count: nb.matched },
-                { text: "组", icon: "layers", count: nb.groups.length },
-                { text: "使用者", icon: "users", count: nb.consumers.length }]
-        currentIndex: page.tabs.indexOf(nb.tab)
-        onActivated: i => nb.tab = page.tabs[i]
     }
     RowLayout {
         Layout.fillWidth: true
@@ -133,7 +139,7 @@ Page {
         IconButton { iconName: "chevron-right"; tip: "下一页"; enabled: nb.offset + nb.pageSize < nb.matched; onClicked: nb.nextPage() }
     }
 
-    // keeps the tabs under the header while nothing above takes the height (loading, an empty filter)
+    // keeps the filters under the header while nothing above takes the height (loading, an empty filter)
     Item { Layout.fillHeight: true; visible: backend.connected && nb.tab === "nodes" && !nodeList.visible }
 
     // ── 组 ──
@@ -141,6 +147,9 @@ Page {
 
     // ── 使用者 ──
     NodeBoardConsumers { Layout.fillWidth: true; Layout.fillHeight: true; visible: backend.connected && nb.tab === "consumers"; board: nb }
+
+    // ── 关系 ──
+    NodeBoardFlow { Layout.fillWidth: true; Layout.fillHeight: true; visible: backend.connected && nb.tab === "flow"; board: nb }
 
     Dialog {
         id: ask

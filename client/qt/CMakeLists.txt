@@ -21,7 +21,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 include(FetchContent)
 FetchContent_Declare(HxUiQt
     GIT_REPOSITORY https://github.com/HengXin666/HX-UI-Qt.git
-    GIT_TAG        v0.9.0
+    GIT_TAG        v0.11.0
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(HxUiQt)
 
@@ -51,7 +51,7 @@ add_library(hxpxy_core STATIC
     src/core/checkup.cpp src/core/checkup.h
     src/core/leak_check.cpp src/core/leak_check.h
     src/core/ip_audit.cpp src/core/ip_audit_auto.cpp src/core/ip_audit.h
-    src/core/node_board.cpp src/core/node_board.h
+    src/core/node_board.cpp src/core/node_board_rows.cpp src/core/node_board.h
     src/core/env_fix.cpp src/core/env_fix.h
     src/core/agent_access.cpp src/core/agent_access.h
     src/core/site_items.cpp src/core/site_items.h

@@ -19,9 +19,16 @@ const NodeTagsMetadataKey = "client_node_tags"
 
 // BoardGroupsView is GET /board/groups: every group with its health, traffic and users, and the
 // subscription they all come from with its update state.
+// BoardSubscription is the active profile as the board shows it: its view and what the last successful refresh did
+// to its node list (nil before the first refresh this version saw).
+type BoardSubscription struct {
+	ProfileView
+	LastChange *ProfileChange `json:"lastChange"`
+}
+
 type BoardGroupsView struct {
 	Window       usage.Window              `json:"window"`
-	Subscription *ProfileView              `json:"subscription"`
+	Subscription *BoardSubscription        `json:"subscription"`
 	Groups       []UsageGroup              `json:"groups"`
 	Consumers    map[string]usage.Identity `json:"consumers"`
 }
@@ -107,8 +114,15 @@ func (s *Service) BoardGroups(ctx context.Context, groups []Group, window usage.
 			return BoardGroupsView{}, err
 		}
 		if err == nil {
-			view := viewOf(profile)
-			out.Subscription = &view
+			changes, err := s.profileChanges(ctx)
+			if err != nil {
+				return BoardGroupsView{}, err
+			}
+			sub := BoardSubscription{ProfileView: viewOf(profile)}
+			if change, ok := changes[profile.ID]; ok {
+				sub.LastChange = &change
+			}
+			out.Subscription = &sub
 		}
 	}
 	return out, nil

@@ -1,6 +1,7 @@
 // 节点看板 (#164): a GET /board/nodes page into rows with protocol, region and consumer icons; group health and the
 // subscription line; /usage consumers; the filter's query string; selection by page, by name and by the whole filter.
 #include <QDateTime>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QTest>
@@ -91,6 +92,10 @@ private slots:
         const QVariantMap g = b.groups()[0].toMap();
         QCOMPARE(g["typeLabel"].toString(), QString("自动测速"));
         QCOMPARE(g["aliveRatio"].toDouble(), 0.75);
+        const QVariantList segments = g["segments"].toList();  // 可用 / 不通 / 未测 for the SegmentBar
+        QCOMPARE(segments.size(), 3);
+        QCOMPARE(segments[1].toMap()["value"].toInt(), 2);
+        QCOMPARE(segments[2].toMap()["tone"].toString(), QString("neutral"));
         QCOMPARE(g["consumers"].toList()[0].toMap()["kind"].toString(), QString("agent"));
         QCOMPARE(b.subscription()["lastError"].toString(), QString("502"));
         QCOMPARE(b.subscription()["updatedText"].toString(), QString("从未"));
@@ -104,6 +109,42 @@ private slots:
         QCOMPARE(s["updatedText"].toString(), QString("2h00m前"));
         QCOMPARE(s["nextText"].toString(), QString("10h00m后自动更新"));
         QCOMPARE(s["usageText"].toString(), QString("1.00 KB / 2.00 KB"));
+        QVERIFY(!s["hasChange"].toBool());
+
+        const QVariantMap changed = NodeBoard::subscriptionView(
+            QJsonObject{{"name", "x"}, {"type", "remote"},
+                        {"lastChange", QJsonObject{{"at", "2026-12-30T11:30:00Z"}, {"nodes", 120}, {"added", 12}, {"removed", 3},
+                                                   {"addedNames", QJsonArray{"HK 09"}}, {"removedNames", QJsonArray{"JP 01", "JP 02", "JP 03"}}}}},
+            now);
+        QVERIFY(changed["hasChange"].toBool());
+        QCOMPARE(changed["added"].toInt(), 12);
+        QCOMPARE(changed["removedNames"].toStringList().size(), 3);
+        QCOMPARE(changed["changeText"].toString(), QString("30m前"));
+    }
+
+    void flowFromChains() {
+        // two live consumers through the same group, one idle one (no rate) left out; a nested route is drawn from
+        // its outer group to its node
+        const QJsonArray consumers{
+            QJsonObject{{"key", "app:firefox"}, {"kind", "app"}, {"label", "Firefox"}, {"rate", QJsonObject{{"up", 100}, {"down", 900}}},
+                        {"chains", QJsonArray{QJsonObject{{"hops", QJsonArray{"良心云", "HK 01"}}, {"connections", 3}},
+                                              QJsonObject{{"hops", QJsonArray{"OpenAI", "美国", "US 02"}}, {"connections", 1}}}}},
+            QJsonObject{{"key", "agent:hxe-hub|claude"}, {"kind", "agent"}, {"label", "统一入口 · Claude Code"},
+                        {"rate", QJsonObject{{"up", 0}, {"down", 400}}},
+                        {"chains", QJsonArray{QJsonObject{{"hops", QJsonArray{"良心云", "HK 01"}}, {"connections", 2}}}}},
+            QJsonObject{{"key", "app:spotify"}, {"kind", "app"}, {"label", "Spotify"},
+                        {"chains", QJsonArray{QJsonObject{{"hops", QJsonArray{"狮城", "SG 01"}}, {"connections", 1}}}}}};
+        const QVariantMap flow = NodeBoard::flowGraph(consumers, 10);
+        QStringList ids;
+        for (const auto &n : flow["nodes"].toList()) ids << n.toMap()["id"].toString();
+        QCOMPARE(ids, (QStringList{"c:app:firefox", "g:良心云", "n:HK 01", "g:OpenAI", "n:US 02", "c:agent:hxe-hub|claude"}));
+        QHash<QString, double> value;
+        for (const auto &l : flow["links"].toList())
+            value[l.toMap()["source"].toString() + ">" + l.toMap()["target"].toString()] = l.toMap()["value"].toDouble();
+        QCOMPARE(value["c:app:firefox>g:良心云"], 750.0);  // 1000 B/s, 3 of 4 connections
+        QCOMPARE(value["g:OpenAI>n:US 02"], 250.0);
+        QCOMPARE(value["g:良心云>n:HK 01"], 1150.0);       // both consumers
+        QCOMPARE(NodeBoard::flowGraph(consumers, 1)["nodes"].toList().size(), 5);
     }
 
     void usageConsumers() {
@@ -118,6 +159,8 @@ private slots:
         QCOMPARE(c["user"].toString(), QString("alice"));
         QCOMPARE(c["nodeText"].toString(), QString("a · b · c"));
         QCOMPARE(c["nodeCount"].toInt(), 4);
+        QCOMPARE(c["groups"].toStringList(), QStringList{"节点选择"});
+        QVERIFY(c["live"].toBool());
     }
 
     void filterQueryString() {

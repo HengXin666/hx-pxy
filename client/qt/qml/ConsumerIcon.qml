@@ -1,6 +1,8 @@
-// ConsumerIcon: one user of a node or group (CLIENT_API §3.4.2 consumers). A desktop app shows its product mark
-// (a tinted letter tile when there is none); an Agent, a proxy service, a LAN device or this machine show the icon
-// of their kind. Hover names it. chip: a NodeBoard consumer map {kind, kindLabel, iconName, label, process, user, live}
+// ConsumerIcon: one user of a node or group (CLIENT_API §3.4.2 consumers). Anything with a product mark shows it: a
+// desktop app, and an Agent or proxy service whose app is known (Claude Code through the unified entry), with a small
+// badge of its kind (Agent sparkles, proxy service send). The rest show the icon of their kind (LAN device wifi, this
+// machine house); an app without a mark gets a tinted letter tile. Hover names it.
+// chip: a NodeBoard consumer map {kind, kindLabel, iconName, brand, label, process, user, live}
 import QtQuick
 import HxUi
 
@@ -9,6 +11,15 @@ Item {
     property var chip: ({})
     property int size: 18
     readonly property bool app: chip.kind === "app"
+    // the .desktop icon when it is a known mark, else a mark named by the label or process
+    readonly property string slug: {
+        const b = chip.brand || "";
+        if (b !== "" && HxBrands.has(b)) return b;
+        const n = HxBrands.brandFor((chip.label || "") + " " + (chip.process || ""));
+        return n !== "" && HxBrands.has(n) ? n : "";
+    }
+    readonly property bool mark: app || slug !== ""
+    readonly property color kindColor: chip.kind === "agent" ? Theme.brand : chip.kind === "service" ? Theme.info : Theme.mutedForeground
 
     implicitWidth: size
     implicitHeight: size
@@ -16,22 +27,40 @@ Item {
 
     BrandIcon {
         anchors.fill: parent
-        visible: root.app
+        visible: root.mark
         size: root.size
         colored: true
+        brand: root.slug
         name: (root.chip.label || "") + " " + (root.chip.process || "")
     }
     Icon {
         anchors.centerIn: parent
-        visible: !root.app
+        visible: !root.mark
         name: root.chip.iconName || "house"
         size: root.size - 2
-        color: root.chip.kind === "agent" ? Theme.brand : root.chip.kind === "service" ? Theme.info : Theme.mutedForeground
+        color: root.kindColor
+    }
+    Rectangle { // kind badge on a mark that is not a plain desktop app
+        visible: root.mark && !root.app && root.size >= 18
+        width: Math.round(root.size * 0.58)
+        height: width
+        radius: width / 2
+        x: root.size - width * 0.7
+        y: root.size - height * 0.7
+        color: Theme.card
+        border.color: Theme.border
+        Icon {
+            anchors.centerIn: parent
+            name: root.chip.iconName || "sparkles"
+            size: parent.width - 4
+            color: root.kindColor
+        }
     }
     HoverHandler { id: hover }
     Tooltip {
         shown: hover.hovered
         text: (root.chip.label || "") + " · " + (root.chip.kindLabel || "") + (root.chip.user ? " · " + root.chip.user : "")
+              + (root.chip.process && (root.chip.label || "").indexOf(root.chip.process) < 0 ? " · " + root.chip.process : "")
               + (root.chip.live === false ? " · 窗口内用过" : "")
     }
 }

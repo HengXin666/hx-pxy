@@ -154,7 +154,7 @@ AppWindow {
                       "relay-service-edit": 11, "relay-tenant": 11,
                       servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13,
                       forwards: 14, "forwards-edit": 14, leak: 15,
-                      board: 16, "board-groups": 16, "board-consumers": 16, "board-batch": 16 };
+                      board: 16, "board-groups": 16, "board-consumers": 16, "board-flow": 16, "board-batch": 16 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);

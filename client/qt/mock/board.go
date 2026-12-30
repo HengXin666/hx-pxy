@@ -24,7 +24,7 @@ var mockApps = map[string][2]string{
 	"firefox": {"Firefox", "firefox"}, "chrome": {"Google Chrome", "google-chrome"}, "code": {"Visual Studio Code", "vscode"},
 	"telegram-desktop": {"Telegram", "telegram"}, "discord": {"Discord", "discord"}, "steam": {"Steam", "steam"},
 	"spotify": {"Spotify", "spotify"}, "claude": {"Claude Code", "claude"}, "cursor": {"Cursor", "cursor"},
-	"codex": {"Codex CLI", "openai"}, "node": {"MCP fetch (node)", "nodedotjs"}, "hxoad": {"hxoad", ""},
+	"codex": {"Codex CLI", "openai"}, "node": {"MCP fetch (Node.js)", "nodedotjs"}, "hxoad": {"hxoad", ""},
 }
 
 type mockAppTable struct{}
@@ -166,7 +166,8 @@ func (s *server) boardRoutes(m *http.ServeMux) {
 					next = updated.Add(time.Duration(p.AutoUpdateMinutes) * time.Minute).UTC().Format(time.RFC3339)
 				}
 				subscription = obj{"id": p.ID, "name": p.Name, "type": p.Type, "urlMasked": p.URLMasked, "updatedAt": p.UpdatedAt,
-					"autoUpdateMinutes": p.AutoUpdateMinutes, "usage": p.Usage, "lastError": p.LastError, "nextUpdateAt": next}
+					"autoUpdateMinutes": p.AutoUpdateMinutes, "usage": p.Usage, "lastError": p.LastError, "nextUpdateAt": next,
+					"lastChange": s.boardLastChange(p.UpdatedAt)}
 			}
 		}
 		return obj{"window": "1h", "subscription": subscription, "groups": groups, "consumers": identities(consumers, keys...)}
@@ -275,4 +276,16 @@ func nonNil(values []int64) []int64 {
 		return []int64{}
 	}
 	return values
+}
+
+// boardLastChange is what the active subscription's last refresh did to its node list (ProfileChange): a few nodes
+// in and out, as a real airport subscription moves day to day; nil for a profile never refreshed.
+func (s *server) boardLastChange(updatedAt string) any {
+	at, err := time.Parse(time.RFC3339, updatedAt)
+	if err != nil {
+		return nil
+	}
+	return obj{"at": at.UTC().Format(time.RFC3339), "nodes": len(s.nodes) - 2, "added": 14, "removed": 3,
+		"addedNames":   []string{"🇭🇰 香港 HGC 31 | IEPL", "🇭🇰 香港 HKT 31 | IEPL", "🇯🇵 日本 东京 36 | IEPL", "🇸🇬 新加坡 DO 21 | IEPL", "🇺🇸 美国 达拉斯 25 | IEPL"},
+		"removedNames": []string{"🇯🇵日本东京04", "🇹🇼 台北 ⚡ 原生", "CF-Tunnel-sjc"}}
 }

@@ -595,7 +595,7 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/board/nodes?q=&region=HK&type=vless&state=alive&tag=&group=&consumer=&inUse=1&sort=delay&offset=0&limit=100&window=1h` | 一页, 见下; `names=1` 时只回 `{"names": [...], "truncated": false}` (最多 20000), 给批量用 |
-| GET | `/board/groups?window=1h` | `{"window", "subscription": <§3.1 的订阅视图, 含 nextUpdateAt>, "groups": [<§3.4.2 groups[] 的形状>], "consumers": {key: 使用者}}` |
+| GET | `/board/groups?window=1h` | `{"window", "subscription": <§3.1 的订阅视图, 含 nextUpdateAt, 加 lastChange>, "groups": [<§3.4.2 groups[] 的形状>], "consumers": {key: 使用者}}` |
 | POST | `/board/batch` | `{"action": "tag" \| "untag" \| "disable" \| "enable" \| "group", "names": [...] 或 "filter": {同 GET 的筛选字段}, "tag": "常用", "group": "常用家宽"}` → `{"action", "changed", "scope", "kind"}` |
 
 ```json
@@ -613,6 +613,7 @@ TUN, 进程, 自启项) 一律只报告, 不动。
   认出 (ISO 代码, 认不出为空, 筛选用 `-`); `groups` 最多 4 个, `groupCount` 是全部; GLOBAL 不算组
 - `consumers` 是最新一次采样里正在用它的使用者, `recent` 是窗口内用过的 (字节多的在前); 页内引用到的使用者在顶层 `consumers` 里给出
   身份 (`kind`: `app` 桌面程序, `agent` 统一入口与最快出口的调用方, `service` hx-pxy 的代理服务, `device` 局域网设备, `local` 本机)
+- `subscription.lastChange`: 上次 **成功** 刷新对节点列表的改动 `{"at", "nodes", "added", "removed", "addedNames": [...], "removedNames": [...]}` (名字各按字典序留前 8 个, 计数精确); 从没成功刷新过时 null。
 - `facets` 按整个看板计数, 不随筛选变; `sort`: `name` `delay` (可用的快的在前) `traffic` `tested` (最近测的在前), 空 = 此刻在用的按实时速率在前, 其余配置顺序;
   `limit` 默认 100, 最大 500
 - 批量: `tag` / `untag` 只改元数据 (按订阅存, 1-32 字), 不动 revision 以外的状态; `disable` / `enable` 改当前订阅 `proxies` 增强层的
