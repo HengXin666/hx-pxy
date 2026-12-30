@@ -23,7 +23,7 @@ Decision-ID: env-repair
 - `internal/envrepair/detect.go` 检测器表, 纯函数 PlanFacts
 - `internal/envrepair/repair.go` Repairer: Plan, Apply (重新检测, 先写备份再改), Undo (逆序), Backups
 - `internal/envrepair/system_linux.go`, `netlink_linux.go`, `proc_linux.go` 真实适配器
-- `internal/sysproxy/local.go` 桌面代理键的读写与本机端口判断
+- `internal/sysproxy/local.go` 桌面代理键的读写与本机端口判断; 系统代理按后端 (KDE, GSettings) 检测与修复见 proxy-stale-check (#182)
 - `internal/api/client_envfix.go` `/client/envfix`; `cmd/hx-pxyd/envfix.go` 接线与 `hx-pxyd envfix`
 - `client/qt/src/core/env_fix.cpp` 设置 · 网络「修复环境」: 预览, 只勾可执行项, 只发勾选的 id, 结果, 备份与撤销; 界面 `client/qt/qml/EnvFixDialog.qml`
 - `docs/CLIENT.md` §17, `docs/CLIENT_API.md` §3.9
@@ -31,7 +31,7 @@ Decision-ID: env-repair
 ## Decision
 
 - 规划是 Facts 上的纯函数, 检测器是一张表; Apply 重新读 Facts 再规划, 只执行请求里仍存在的 id, 预览之后出现的东西不会被顺手改
-- 只有 hx-pxy 的东西可执行: 端口在 hx-pxy 配置的端口里, ip rule 在 9100-9110 (表 2468 为空) 或 8990 协议 161 且自己的 TUN 不在,
+- 只有 hx-pxy 的东西可执行: 端口是 hx-pxy 的 (配置或实际端口, 历史默认, 自己写的环境文件, 见 proxy-stale-check), ip rule 在 9100-9110 (表 2468 为空) 或 8990 协议 161 且自己的 TUN 不在,
   Mihomo 的 `-d` 是本数据目录且同一 uid 且不是托管或排空中的 pid; Clash 的 9000/2022, Verge 的端口, 进程, 自启项只报告
 - 权限分 user / net_admin / root / report; net_admin 用已有的 CAP_NET_ADMIN 进程内 netlink, root 只给手动命令, 不新增 sudo / pkexec
 - ip rule 按 dump 出来的原始 rtnetlink 负载删除, 撤销时原样 RTM_NEWRULE 加回, 不用自己重建规则字段

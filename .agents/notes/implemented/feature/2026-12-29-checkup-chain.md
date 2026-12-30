@@ -23,7 +23,8 @@ Issue #162。#53 的分阶段诊断只量一个网址, 默认数据面, 配置, 
   总时限 9 s; `probe` 在时限到时放弃那一层 (读它的 goroutine 由自己的 ctx 结束); 一次只跑一个 (`ErrBusy`)
 - 来源: 客户端 `Status` + `ListProfiles`, `ExplainRoute` (不探测) 再对出口 `ProxyDelay`, DIRECT 测 generate_204,
   服务端订阅 `List`, `mihomo.Manager.Status` 与新加的 `WithheldByReason` (按原因数被扣下的监听器),
-  `host.go` 读 /proc/*/comm, `ip route get 1.1.1.1`, 系统解析 www.google.com
+  `host.go` 读 /proc/*/comm, `ip route get 1.1.1.1`, 系统解析 www.google.com;
+  `Sources.Proxies` 读每个系统代理后端与其端口是否有人听 (系统代理层的判定见 proxy-stale-check, #182)
 - 判定: `verdict.go` 有序表 `chain`, 每项写明依赖; 依赖失败则 `skip` 并指向根因, 只有第一处断点是红的;
   各层判定在 `verdict_layers.go`, `verdict_network.go`, 纯函数, `verdict_test.go` 表驱动
 - 修复: `repair.go` 的 `Registry`; 检查只写 `action`, 登记了才 `repairable`; `POST /checkup/repair` 跑修复后再查一遍。

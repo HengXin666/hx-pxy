@@ -2,11 +2,7 @@
 
 package envrepair
 
-import (
-	"context"
-
-	"github.com/HengXin666/hx-pxy/internal/sysproxy"
-)
+import "context"
 
 // NewSystem is nil off Linux: the repairs are Linux ones.
-func NewSystem(*sysproxy.Service, func(ctx context.Context) Daemon) System { return nil }
+func NewSystem(ProxyStores, func(ctx context.Context) Daemon) System { return nil }

@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"text/tabwriter"
 	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/api"
+	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	"github.com/HengXin666/hx-pxy/internal/config"
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
 	"github.com/HengXin666/hx-pxy/internal/envrepair"
@@ -28,12 +30,14 @@ type envRepairWiring struct {
 	runtimeDir     string
 	mihomoExternal bool
 	systemProxy    *sysproxy.Service
+	// verge names the ports Clash Verge's settings take; nil names none.
+	verge *clientprofile.VergeDetector
 }
 
-func newEnvRepairWiring(cfg config.Config, proxy *sysproxy.Service) envRepairWiring {
+func newEnvRepairWiring(cfg config.Config, proxy *sysproxy.Service, verge *clientprofile.VergeDetector) envRepairWiring {
 	return envRepairWiring{
 		backupDir: filepath.Join(cfg.DataDirectory, "envfix"), runtimeDir: filepath.Dir(cfg.RuntimeConfigPath),
-		mihomoExternal: cfg.MihomoExternal, systemProxy: proxy,
+		mihomoExternal: cfg.MihomoExternal, systemProxy: proxy, verge: verge,
 	}
 }
 
@@ -45,11 +49,16 @@ func newEnvRepairWiring(cfg config.Config, proxy *sysproxy.Service) envRepairWir
 func (c *clientProfile) envRepairOption(manager *mihomo.Manager, logger *slog.Logger) api.Option {
 	wiring := c.envRepair
 	daemon := func(ctx context.Context) envrepair.Daemon {
-		facts := envrepair.Daemon{RuntimeDir: wiring.runtimeDir, SelfUID: os.Getuid()}
+		facts := envrepair.Daemon{RuntimeDir: wiring.runtimeDir, SelfUID: os.Getuid(), PastPorts: envrepair.HistoricalPorts()}
+		if wiring.verge != nil {
+			facts.ForeignPorts = wiring.verge.ConfiguredPorts()
+		}
 		if status, err := c.service.Status(ctx); err == nil {
 			facts.TUNActive = status.TUN.Active
-			for _, port := range []int{status.Ports.Configured.Mixed, status.Ports.Configured.Socks, status.Ports.Configured.HTTP} {
-				if port > 0 {
+			facts.SystemProxyOn, facts.MixedPort = status.SystemProxy.Enabled, status.Ports.Mixed
+			configured := status.Ports.Configured
+			for _, port := range []int{configured.Mixed, configured.Socks, configured.HTTP, status.Ports.Mixed, status.Ports.Socks, status.Ports.HTTP} {
+				if port > 0 && !slices.Contains(facts.Ports, port) {
 					facts.Ports = append(facts.Ports, port)
 				}
 			}
@@ -66,10 +75,15 @@ func (c *clientProfile) envRepairOption(manager *mihomo.Manager, logger *slog.Lo
 		}
 		return facts
 	}
-	system := envrepair.NewSystem(wiring.systemProxy, daemon)
+	var proxies envrepair.ProxyStores
+	if wiring.systemProxy != nil {
+		proxies = wiring.systemProxy
+	}
+	system := envrepair.NewSystem(proxies, daemon)
 	if system == nil {
 		return nil
 	}
+	c.envProxies, _ = system.(envrepair.ProxyReader)
 	repairer, err := envrepair.NewRepairer(system, wiring.backupDir)
 	if err != nil {
 		logger.Warn("environment repair unavailable", "component", "envrepair", "error", err)

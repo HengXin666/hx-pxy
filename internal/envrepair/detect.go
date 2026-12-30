@@ -8,13 +8,10 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/HengXin666/hx-pxy/internal/sysproxy"
 )
 
 // OwnTUNDevice is the TUN hx-pxy's Mihomo opens (mihomo.managedTUNDevice).
@@ -50,7 +47,7 @@ func ownTUNAlive(f Facts) bool {
 
 // detectors run in this order; each looks only at Facts.
 var detectors = []func(Facts) []Action{
-	detectDesktopProxy,
+	detectProxyBackends,
 	detectEnvironmentFiles,
 	detectIPRules,
 	detectStaleMihomo,
@@ -76,49 +73,21 @@ func portLive(f Facts, port int) bool {
 	return ok
 }
 
-func detectDesktopProxy(f Facts) []Action {
-	if f.Desktop == nil {
-		return nil
-	}
-	port, ok := sysproxy.LocalProxyPort(f.Desktop.Desktop, f.Desktop.Values)
-	if !ok || portLive(f, port) {
-		return nil
-	}
-	id := fmt.Sprintf("system_proxy:%s:%d", f.Desktop.Desktop, port)
-	if !slices.Contains(f.Daemon.Ports, port) {
-		return []Action{{ID: id, Kind: KindSystemProxy, Privilege: PrivilegeReport, Target: f.Desktop.Desktop, step: Step{Op: OpNone},
-			Summary: fmt.Sprintf("桌面系统代理指向 127.0.0.1:%d, 没有程序在听; 不是 hx-pxy 的端口, 只报告", port)}}
-	}
-	off := DesktopProxy{Desktop: f.Desktop.Desktop, Values: sysproxy.ProxyOff(f.Desktop.Desktop, f.Desktop.Values)}
-	return []Action{{
-		ID: id, Kind: KindSystemProxy, Privilege: PrivilegeUser,
-		Target:   f.Desktop.Desktop,
-		Summary:  fmt.Sprintf("桌面系统代理指向 127.0.0.1:%d, 已经没有程序在听; 关掉系统代理", port),
-		Undoable: true, step: Step{Op: OpDesktop, DesktopAfter: off},
-	}}
-}
-
 var proxyVariables = []string{"http_proxy", "https_proxy", "all_proxy", "ftp_proxy"}
 
 // deadProxyLine reports a VAR=URL line whose proxy is a dead loopback port.
 func deadProxyLine(f Facts, line string) (int, bool) {
-	key, value, found := strings.Cut(strings.TrimSpace(line), "=")
-	if !found || !slices.Contains(proxyVariables, strings.ToLower(strings.TrimSpace(key))) {
-		return 0, false
-	}
-	value = strings.Trim(strings.TrimSpace(value), `"'`)
-	if !strings.Contains(value, "://") {
-		value = "http://" + value
-	}
-	parsed, err := url.Parse(value)
-	if err != nil {
-		return 0, false
-	}
-	port, err := strconv.Atoi(parsed.Port())
-	if err != nil || !loopback(parsed.Hostname()) || portLive(f, port) {
+	_, port, ok := proxyLine(line)
+	if !ok || portLive(f, port) || waitingForUs(f, port) {
 		return 0, false
 	}
 	return port, true
+}
+
+// retargetLine points a proxy variable line at another port.
+func retargetLine(line string, from, to int) string {
+	key, value, _ := strings.Cut(line, "=")
+	return key + "=" + strings.Replace(value, ":"+strconv.Itoa(from), ":"+strconv.Itoa(to), 1)
 }
 
 func loopback(host string) bool {
@@ -129,12 +98,14 @@ func loopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// detectEnvironmentFiles drops proxy variables at a dead loopback port of
-// hx-pxy's from environment.d files; a file left with nothing but comments,
-// blank lines and no_proxy is removed. Dead ports of another program are
-// only reported.
+// detectEnvironmentFiles repairs proxy variables at a dead loopback port
+// of hx-pxy's in environment.d files: they point at the current mixed port
+// while the desktop proxy is on, else they are dropped, and a file left
+// with nothing but comments, blank lines and no_proxy is removed. Dead
+// ports of another program are only reported.
 func detectEnvironmentFiles(f Facts) []Action {
 	var actions []Action
+	target := repairTarget(f)
 	for _, file := range f.EnvironmentFiles {
 		var kept []string
 		ours, foreign := map[int]bool{}, map[int]bool{}
@@ -143,11 +114,15 @@ func detectEnvironmentFiles(f Facts) []Action {
 		for scanner.Scan() {
 			line := scanner.Text()
 			if port, dead := deadProxyLine(f, line); dead {
-				if slices.Contains(f.Daemon.Ports, port) {
+				if portOwner(f, port) == OwnerHXPxy {
 					ours[port] = true
-					continue
+					if target == nil {
+						continue
+					}
+					line = retargetLine(line, port, target.Port)
+				} else {
+					foreign[port] = true
 				}
-				foreign[port] = true
 			}
 			kept = append(kept, line)
 			trimmed := strings.TrimSpace(line)
@@ -164,7 +139,7 @@ func detectEnvironmentFiles(f Facts) []Action {
 			}
 			actions = append(actions, Action{
 				ID: "environment_file:" + file.Path, Kind: KindEnvironmentFile, Privilege: PrivilegeUser, Target: file.Path,
-				Summary:  fmt.Sprintf("%s 里的代理变量指向 hx-pxy 已不在听的端口 %s; 删掉这些变量", name, portList(ours)),
+				Summary:  envFileSummary(name, portList(ours), target),
 				Undoable: true, step: Step{Op: OpWriteFile, Path: file.Path, After: after},
 			})
 		}
@@ -177,6 +152,13 @@ func detectEnvironmentFiles(f Facts) []Action {
 		}
 	}
 	return actions
+}
+
+func envFileSummary(name, ports string, target *ProxyTarget) string {
+	if target != nil {
+		return fmt.Sprintf("%s 里的代理变量指向 hx-pxy 已不在听的端口 %s; 改成当前的 %d", name, ports, target.Port)
+	}
+	return fmt.Sprintf("%s 里的代理变量指向 hx-pxy 已不在听的端口 %s; 删掉这些变量", name, ports)
 }
 
 func portList(ports map[int]bool) string {

@@ -8,8 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/HengXin666/hx-pxy/internal/sysproxy"
 )
 
 // fakeSystem is a machine in memory; nothing here touches the real one.
@@ -18,7 +21,7 @@ type fakeSystem struct {
 	backupDir string
 	base      Facts
 	files     map[string][]byte
-	desktop   DesktopProxy
+	stores    map[string]map[string]string
 	rules     []Rule
 	killed    []int
 	denyRules bool
@@ -37,7 +40,7 @@ const (
 
 func newFake(t *testing.T) *fakeSystem {
 	return &fakeSystem{
-		t: t, backupDir: t.TempDir(), files: map[string][]byte{},
+		t: t, backupDir: t.TempDir(), files: map[string][]byte{}, stores: map[string]map[string]string{},
 		base: Facts{
 			Daemon:      Daemon{Ports: []int{ourPort}, Mihomo: []int{50, 51}, MihomoKnown: true, RuntimeDir: ourDir, SelfUID: selfUID},
 			TableRoutes: map[uint32]int{254: 3},
@@ -48,9 +51,10 @@ func newFake(t *testing.T) *fakeSystem {
 
 func (f *fakeSystem) Facts(context.Context) (Facts, error) {
 	facts := f.base
-	if f.desktop.Desktop != "" {
-		copied := DesktopProxy{Desktop: f.desktop.Desktop, Values: maps.Clone(f.desktop.Values)}
-		facts.Desktop = &copied
+	for _, name := range slices.Sorted(maps.Keys(f.stores)) {
+		keys := f.stores[name]
+		port, _ := strconv.Atoi(keys["port"])
+		facts.ProxyBackends = append(facts.ProxyBackends, sysproxy.BackendValue{Name: name, Mode: keys["mode"], Host: keys["host"], Port: port})
 	}
 	for _, path := range slices.Sorted(maps.Keys(f.files)) {
 		file := File{Path: path, Content: f.files[path]}
@@ -86,14 +90,31 @@ func (f *fakeSystem) WriteFile(path string, content []byte) error {
 	return nil
 }
 
-func (f *fakeSystem) ReadDesktop(context.Context) (DesktopProxy, error) {
-	return DesktopProxy{Desktop: f.desktop.Desktop, Values: maps.Clone(f.desktop.Values)}, nil
+func (f *fakeSystem) ReadProxy(_ context.Context, backend string) (map[string]string, error) {
+	return maps.Clone(f.stores[backend]), nil
 }
 
-func (f *fakeSystem) WriteDesktop(_ context.Context, proxy DesktopProxy) error {
-	f.backedUp()
-	f.desktop = DesktopProxy{Desktop: proxy.Desktop, Values: maps.Clone(proxy.Values)}
+func (f *fakeSystem) RestoreProxy(_ context.Context, backend string, keys map[string]string) error {
+	f.stores[backend] = maps.Clone(keys)
 	return nil
+}
+
+// PointProxy keeps a backend's keys as mode, host and port; the keys are
+// opaque to envrepair, which only hands them back.
+func (f *fakeSystem) PointProxy(_ context.Context, backend string, to *ProxyTarget) error {
+	f.backedUp()
+	keys := maps.Clone(f.stores[backend])
+	if to == nil {
+		keys["mode"] = "none"
+	} else {
+		keys = manualAt(to.Port)
+	}
+	f.stores[backend] = keys
+	return nil
+}
+
+func manualAt(port int) map[string]string {
+	return map[string]string{"mode": "manual", "host": "127.0.0.1", "port": strconv.Itoa(port)}
 }
 
 func (f *fakeSystem) DeleteRule(_ context.Context, raw []byte) error {
@@ -137,7 +158,7 @@ func plan(t *testing.T, f *fakeSystem) []Action {
 
 func TestPlanDesktopProxyOnlyAtDeadPort(t *testing.T) {
 	f := newFake(t)
-	f.desktop = DesktopProxy{Desktop: "kde", Values: map[string]string{"ProxyType": "1", "httpProxy": "http://127.0.0.1 7897"}}
+	f.stores["kde"] = manualAt(7897)
 	actions := plan(t, f)
 	if len(actions) != 1 || actions[0].Privilege != PrivilegeReport || actions[0].Executable() {
 		t.Fatalf("a dead port that is not hx-pxy's (Verge's 7897) is only reported: %+v", actions)
@@ -263,8 +284,8 @@ func TestApplyBacksUpThenUndoRestores(t *testing.T) {
 	ctx := context.Background()
 	f := newFake(t)
 	f.base.Daemon.Ports = append(f.base.Daemon.Ports, deadPort)
-	kde := map[string]string{"ProxyType": "1", "httpProxy": "http://127.0.0.1 7897", "httpsProxy": "http://127.0.0.1 7897"}
-	f.desktop = DesktopProxy{Desktop: "kde", Values: maps.Clone(kde)}
+	kde := manualAt(7897)
+	f.stores["kde"] = maps.Clone(kde)
 	envPath := envDir + "/90-hx-pxy.conf"
 	envContent := []byte("http_proxy=http://127.0.0.1:7897\n")
 	f.files[envPath] = slices.Clone(envContent)
@@ -294,8 +315,8 @@ func TestApplyBacksUpThenUndoRestores(t *testing.T) {
 	if done != 4 || result.BackupID == "" || f.unbacked != 0 {
 		t.Fatalf("result %+v unbacked %d", result, f.unbacked)
 	}
-	if f.desktop.Values["ProxyType"] != "0" || f.files[envPath] != nil || len(f.rules) != 0 || !slices.Equal(f.killed, []int{60}) {
-		t.Fatalf("not repaired: %+v %q %v %v", f.desktop, f.files[envPath], f.rules, f.killed)
+	if f.stores["kde"]["mode"] != "none" || f.files[envPath] != nil || len(f.rules) != 0 || !slices.Equal(f.killed, []int{60}) {
+		t.Fatalf("not repaired: %+v %q %v %v", f.stores, f.files[envPath], f.rules, f.killed)
 	}
 	backups, err := repairer.Backups()
 	if err != nil || len(backups) != 1 || len(backups[0].Entries) != 4 {
@@ -305,13 +326,13 @@ func TestApplyBacksUpThenUndoRestores(t *testing.T) {
 	if err != nil || undone.UndoneAt == nil {
 		t.Fatalf("undo %+v %v", undone, err)
 	}
-	f.desktop.Values["ProxyType"] = "2" // changed after the undo
-	if again, err := repairer.Undo(ctx, result.BackupID); err != nil || f.desktop.Values["ProxyType"] != "2" || again.UndoneAt == nil {
-		t.Fatalf("a second undo must not replay: %v %v", err, f.desktop.Values)
+	f.stores["kde"]["mode"] = "auto" // changed after the undo
+	if again, err := repairer.Undo(ctx, result.BackupID); err != nil || f.stores["kde"]["mode"] != "auto" || again.UndoneAt == nil {
+		t.Fatalf("a second undo must not replay: %v %v", err, f.stores["kde"])
 	}
-	f.desktop.Values["ProxyType"] = "1"
-	if !maps.Equal(f.desktop.Values, kde) || !bytes.Equal(f.files[envPath], envContent) || len(f.rules) != 1 || !bytes.Equal(f.rules[0].Raw, rule(9100, 2468, 0).Raw) {
-		t.Fatalf("not restored: %+v %q %v", f.desktop, f.files[envPath], f.rules)
+	f.stores["kde"]["mode"] = "manual"
+	if !maps.Equal(f.stores["kde"], kde) || !bytes.Equal(f.files[envPath], envContent) || len(f.rules) != 1 || !bytes.Equal(f.rules[0].Raw, rule(9100, 2468, 0).Raw) {
+		t.Fatalf("not restored: %+v %q %v", f.stores, f.files[envPath], f.rules)
 	}
 }
 
@@ -360,7 +381,7 @@ func TestUndoUnknownBackup(t *testing.T) {
 // ever an executable action (owner decision 2026-12-29).
 func TestPlanNeverChangesClash(t *testing.T) {
 	f := newFake(t)
-	f.desktop = DesktopProxy{Desktop: "kde", Values: map[string]string{"ProxyType": "1", "httpProxy": "http://127.0.0.1 7897"}}
+	f.stores["kde"] = manualAt(7897)
 	f.files[envDir+"/80-verge.conf"] = []byte("http_proxy=http://127.0.0.1:7897\n")
 	f.rules = []Rule{rule(9000, 2022, 0), rule(9001, 0, 0)}
 	f.base.Processes = []Process{{PID: 70, UID: selfUID, Comm: "verge-mihomo", Args: []string{"verge-mihomo", "-d", verge}}}

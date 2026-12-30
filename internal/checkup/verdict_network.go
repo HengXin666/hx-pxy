@@ -5,22 +5,6 @@ import (
 	"strings"
 )
 
-func evalSystemProxy(facts Facts) Check {
-	if check, ok := unread(facts.Client, "客户端状态"); ok {
-		return check
-	}
-	proxy := facts.Client.Value.SystemProxy
-	switch {
-	case !proxy.Enabled:
-		return skip("系统代理没开")
-	case !proxy.Applied:
-		return fail(fmt.Sprintf("桌面 (%s) 读回的代理不是 127.0.0.1:%d", proxy.Desktop, facts.Client.Value.MixedPort),
-			"系统代理开着, 但桌面没在用 hx-pxy 的端口, 浏览器不走代理",
-			"打开修复环境清掉指向旧端口的代理设置, 再重新打开系统代理; 若被别的程序改回, 先关掉那个程序", ActionOpenEnvFix)
-	}
-	return pass(fmt.Sprintf("桌面 (%s) 指向 127.0.0.1:%d", proxy.Desktop, facts.Client.Value.MixedPort))
-}
-
 // tunActiveCauses are the plain causes of tun.activeReason.
 var tunActiveCauses = map[string]string{
 	"dataplane_not_running": "数据面没在运行, TUN 没开起来",

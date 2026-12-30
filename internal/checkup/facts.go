@@ -5,9 +5,12 @@ package checkup
 // failed (ErrTimeout when its time limit ran out). Evaluate turns Facts into
 // the ordered chain of checks; it reads nothing else.
 type Facts struct {
-	Daemon        DaemonFacts
-	Dataplane     DataplaneFacts
-	Client        Probe[ClientFacts]
+	Daemon    DaemonFacts
+	Dataplane DataplaneFacts
+	Client    Probe[ClientFacts]
+	// ProxyBackends is every system proxy backend: the desktop stores and
+	// the environment.d files with proxy variables.
+	ProxyBackends Probe[[]ProxyBackendFact]
 	Subscriptions Probe[[]SourceFact]
 	Processes     Probe[[]Process]
 	// RouteDevice is the interface the kernel picks for a public address
@@ -77,6 +80,19 @@ type SystemProxyFact struct {
 	Enabled bool
 	Applied bool
 	Desktop string
+}
+
+// ProxyBackendFact is one system proxy backend. Mode is manual, none,
+// auto, other or unread (its read failed); Listening: a TCP listener holds Port; Owner is whose port it is
+// (ProxyOwner*, empty when unknown).
+type ProxyBackendFact struct {
+	Name      string
+	Label     string
+	Mode      string
+	Host      string
+	Port      int
+	Listening bool
+	Owner     string
 }
 
 type TUNFact struct {

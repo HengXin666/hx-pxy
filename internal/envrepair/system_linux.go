@@ -11,17 +11,15 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-
-	"github.com/HengXin666/hx-pxy/internal/sysproxy"
 )
 
 // maxReadBytes bounds every file the adapter reads.
 const maxReadBytes = 256 << 10
 
-// LinuxSystem is the real machine. Proxy may be nil (no desktop proxy
-// keys); Daemon says what hx-pxyd itself runs.
+// LinuxSystem is the real machine. Proxies may be nil (no desktop proxy
+// stores); Daemon says what hx-pxyd itself runs.
 type LinuxSystem struct {
-	Proxy          *sysproxy.Service
+	Proxies        ProxyStores
 	Daemon         func(ctx context.Context) Daemon
 	EnvironmentDir string
 	ProcRoot       string
@@ -30,14 +28,14 @@ type LinuxSystem struct {
 }
 
 // NewLinuxSystem reads the current user's XDG directories.
-func NewLinuxSystem(proxy *sysproxy.Service, daemon func(ctx context.Context) Daemon) *LinuxSystem {
+func NewLinuxSystem(proxies ProxyStores, daemon func(ctx context.Context) Daemon) *LinuxSystem {
 	configHome := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(configHome) {
 		home, _ := os.UserHomeDir()
 		configHome = filepath.Join(home, ".config")
 	}
 	return &LinuxSystem{
-		Proxy: proxy, Daemon: daemon,
+		Proxies: proxies, Daemon: daemon,
 		EnvironmentDir: filepath.Join(configHome, "environment.d"),
 		ProcRoot:       "/proc", SysNetRoot: "/sys/class/net", ResolvConfPath: "/etc/resolv.conf",
 	}
@@ -47,16 +45,7 @@ func NewLinuxSystem(proxy *sysproxy.Service, daemon func(ctx context.Context) Da
 // rather than failing the whole read, except the ip rules and routes,
 // which the plan depends on and which need no privilege to list.
 func (s *LinuxSystem) Facts(ctx context.Context) (Facts, error) {
-	facts := Facts{}
-	if s.Daemon != nil {
-		facts.Daemon = s.Daemon(ctx)
-	}
-	if s.Proxy != nil {
-		if desktop, values, err := s.Proxy.ReadDesktop(ctx); err == nil && values != nil {
-			facts.Desktop = &DesktopProxy{Desktop: desktop, Values: values}
-		}
-	}
-	facts.EnvironmentFiles = readDir(s.EnvironmentDir, ".conf")
+	facts := s.ProxyFacts(ctx)
 	var err error
 	if facts.Rules, err = listRules(ctx); err != nil {
 		return Facts{}, fmt.Errorf("list ip rules: %w", err)
@@ -66,9 +55,23 @@ func (s *LinuxSystem) Facts(ctx context.Context) (Facts, error) {
 	}
 	facts.TUNLinks = tunLinks(s.SysNetRoot)
 	facts.Processes = readProcesses(s.ProcRoot)
-	facts.Listening = listeningPorts(s.ProcRoot)
 	facts.ResolvConf, _ = readBounded(s.ResolvConfPath)
 	return facts, nil
+}
+
+// ProxyFacts is the part of Facts ProxyStates needs: the daemon, the proxy
+// stores, environment.d and the listening ports.
+func (s *LinuxSystem) ProxyFacts(ctx context.Context) Facts {
+	facts := Facts{}
+	if s.Daemon != nil {
+		facts.Daemon = s.Daemon(ctx)
+	}
+	if s.Proxies != nil {
+		facts.ProxyBackends = s.Proxies.ReadAll(ctx)
+	}
+	facts.EnvironmentFiles = readDir(s.EnvironmentDir, ".conf")
+	facts.Listening = listeningPorts(s.ProcRoot)
+	return facts
 }
 
 func readBounded(path string) ([]byte, error) {
@@ -157,19 +160,30 @@ func writeAtomic(path string, content []byte) error {
 	return os.Rename(temporary.Name(), path)
 }
 
-func (s *LinuxSystem) ReadDesktop(ctx context.Context) (DesktopProxy, error) {
-	if s.Proxy == nil {
-		return DesktopProxy{}, errors.New("no desktop proxy service")
+var errNoProxyStores = errors.New("no desktop proxy stores")
+
+func (s *LinuxSystem) ReadProxy(ctx context.Context, backend string) (map[string]string, error) {
+	if s.Proxies == nil {
+		return nil, errNoProxyStores
 	}
-	desktop, values, err := s.Proxy.ReadDesktop(ctx)
-	return DesktopProxy{Desktop: desktop, Values: values}, err
+	return s.Proxies.ReadBackend(ctx, backend)
 }
 
-func (s *LinuxSystem) WriteDesktop(ctx context.Context, proxy DesktopProxy) error {
-	if s.Proxy == nil {
-		return errors.New("no desktop proxy service")
+func (s *LinuxSystem) RestoreProxy(ctx context.Context, backend string, keys map[string]string) error {
+	if s.Proxies == nil {
+		return errNoProxyStores
 	}
-	return s.Proxy.WriteDesktop(ctx, proxy.Desktop, proxy.Values)
+	return s.Proxies.WriteBackend(ctx, backend, keys)
+}
+
+func (s *LinuxSystem) PointProxy(ctx context.Context, backend string, to *ProxyTarget) error {
+	if s.Proxies == nil {
+		return errNoProxyStores
+	}
+	if to == nil {
+		return s.Proxies.ClearBackend(ctx, backend)
+	}
+	return s.Proxies.PointBackend(ctx, backend, to.Host, to.Port)
 }
 
 func (s *LinuxSystem) DeleteRule(ctx context.Context, raw []byte) error {
@@ -197,6 +211,6 @@ func permission(err error) error {
 }
 
 // NewSystem is the real machine; nil off Linux (system_other.go).
-func NewSystem(proxy *sysproxy.Service, daemon func(ctx context.Context) Daemon) System {
-	return NewLinuxSystem(proxy, daemon)
+func NewSystem(proxies ProxyStores, daemon func(ctx context.Context) Daemon) System {
+	return NewLinuxSystem(proxies, daemon)
 }
