@@ -3,6 +3,7 @@ package entry
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
 	"github.com/HengXin666/hx-pxy/internal/store"
+	"github.com/HengXin666/hx-pxy/internal/testport"
 )
 
 type liveRepository struct{ nodes []store.NodeConfigRecord }
@@ -42,16 +44,6 @@ type openCipher struct{}
 
 func (openCipher) Open(content, _ []byte) ([]byte, error) { return content, nil }
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	return listener.Addr().(*net.TCPAddr).Port
-}
-
 // TestEntryHubThroughRealMihomo compiles a document with the entry hub, runs
 // the real data plane on it and tunnels through hub -> node -> target. It is
 // skipped when no Mihomo binary is on PATH.
@@ -74,7 +66,7 @@ func TestEntryHubThroughRealMihomo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hubPort := freePort(t)
+	hubPort := testport.Reserve(t)
 	compiler.SetEntryHub(mihomo.EntryHub{Port: hubPort, Secret: "hub-secret-0123456789"})
 	compiled, err := compiler.Compile(context.Background())
 	if err != nil {
@@ -93,23 +85,12 @@ func TestEntryHubThroughRealMihomo(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = process.Process.Kill(); _, _ = process.Process.Wait() })
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		conn, err := net.DialTimeout("tcp", compiled.Entry.HubAddress, 200*time.Millisecond)
-		if err == nil {
-			_ = conn.Close()
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("mihomo never opened the hub")
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-
 	holder := &snapshotHolder{}
 	holder.value.Store(BuildSnapshot(compiled.Entry, map[string][]store.SourceClass{"n1": {store.SourceClassSubscription}}, nil, time.Now()))
 	router := NewRouter(holder, nil)
 	echo := echoServer(t)
+	waitHubForwards(t, router, echo)
+	<-nodeUsers
 	conn, info, err := router.Dial(context.Background(), "acme", Selector{Pool: PoolSubscription, Slot: "s1", TTL: 5, OnLoss: OnLossRebind}, echo)
 	if err != nil {
 		t.Fatalf("Dial() error = %v", err)
@@ -137,4 +118,39 @@ func TestEntryHubThroughRealMihomo(t *testing.T) {
 	if err := socksClientConnect(raw, "hxe-n-unknown", "hub-secret-0123456789", echo); err == nil {
 		t.Fatal("the hub accepted an unknown user")
 	}
+}
+
+// waitHubForwards waits until a tunnel through the hub echoes. Mihomo opens
+// the hub before its tunnel runs (hub/executor ApplyConfig calls
+// tunnel.OnRunning last) and until then closes every connection after the
+// SOCKS handshake, so an open port is not a ready hub.
+func waitHubForwards(t *testing.T, router *Router, echo string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	var err error
+	for time.Now().Before(deadline) {
+		if err = tunnelEchoes(router, echo); err == nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("the hub did not start forwarding: %v", err)
+}
+
+func tunnelEchoes(router *Router, echo string) error {
+	conn, _, err := router.Dial(context.Background(), "acme", Selector{Pool: PoolSubscription, Slot: "probe", TTL: 5, OnLoss: OnLossRebind}, echo)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(time.Second))
+	if _, err := conn.Write([]byte("hi\n")); err != nil {
+		return err
+	}
+	buffer := make([]byte, 16)
+	read, _ := conn.Read(buffer)
+	if string(buffer[:read]) != "echo:hi\n" {
+		return fmt.Errorf("tunnel answered %q", buffer[:read])
+	}
+	return nil
 }

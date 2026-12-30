@@ -127,7 +127,10 @@ func TestRunScriptUsesAndReleasesRandomHighPorts(t *testing.T) {
 	}
 	if !ready {
 		content, _ := os.ReadFile(logPath)
-		t.Fatalf("random backend and frontend did not become ready\n%s", content)
+		// run.sh restarts a frontend that exits; its reason is only in the
+		// frontend log, which a failure here used to leave out.
+		frontend, _ := os.ReadFile(filepath.Join(".tmp", "run", "logs", "frontend.log"))
+		t.Fatalf("random backend and frontend did not become ready\n%s\nfrontend.log:\n%s", content, frontend)
 	}
 
 	for name, port := range map[string]int{"backend": backendPort, "frontend": frontendPort} {

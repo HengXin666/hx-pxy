@@ -401,3 +401,14 @@ func controllerMessage(body io.Reader) string {
 	}
 	return message
 }
+
+// proxiesLoadedLocked reports whether Mihomo has loaded the document's
+// proxies. Its controller socket opens before the proxies load (hub.ApplyConfig
+// runs applyRoute first), so a socket that answers is not enough: a document
+// with no listener used to report running while /proxies/<name>/delay still
+// answered 404. GLOBAL is created with the proxies and absent before them.
+func (m *Manager) proxiesLoadedLocked(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	return controllerGet(ctx, m.controllerClient(m.controllerSocket, 250*time.Millisecond), "/proxies/GLOBAL", nil) == nil
+}
