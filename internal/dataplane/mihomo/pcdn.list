@@ -1,0 +1,70 @@
+# hx-pcdn: PCDN / P2P 分发域名, 客户端编译成 inline 规则集 hx-pcdn 并 REJECT (compiler_client_pcdn.go).
+# 只收确定只用于 PCDN / P2P / STUN 打洞的域名, 主 CDN (upos-*, hdslb, 各家主站) 一律不收; 拿不准的不收.
+# 取自几份常用名单的交集并人工核对 (2026-12-30): Sukka ruleset reject-no-drop (ruleset.skk.moe),
+# uselibrary/PCDN, answerzx/bilibili-pcdn-rules, elianokk/ruleset pcdn; solseed.cn 为机主机器上实测的失效边缘.
+# 每行一条 Mihomo classical 规则, 不带策略.
+
+# 哔哩哔哩: MCDN / PCDN 边缘, 302 调度, tracker, PCDN 专用端口
+DOMAIN-SUFFIX,mcdn.bilivideo.cn
+DOMAIN-SUFFIX,mcdn.bilivideo.com
+DOMAIN-SUFFIX,mcdn.bilivideo.net
+DOMAIN-SUFFIX,szbdyd.com
+DOMAIN-SUFFIX,solseed.cn
+DOMAIN-SUFFIX,mountaintoys.cn
+DOMAIN,upos-sz-302ppio.bilivideo.com
+DOMAIN,upos-sz-302kodo.bilivideo.com
+DOMAIN-REGEX,^.*pcdn.*\.biliapi\.net$
+AND,((OR,((DOMAIN-SUFFIX,bilivideo.com),(DOMAIN-SUFFIX,bilivideo.cn))),(DST-PORT,4480-4483/8082/9102))
+
+# 通用 PCDN 厂商 (迅雷网心云, 派欧云, 云帆, 甜糖 ...)
+DOMAIN-SUFFIX,xycdn.com
+DOMAIN-SUFFIX,onethingpcs.com
+DOMAIN-SUFFIX,bsccdn.net
+DOMAIN-SUFFIX,gjfzpt.cn
+DOMAIN-SUFFIX,pkoplink.com
+DOMAIN-SUFFIX,saxysec.com
+DOMAIN-SUFFIX,uhabo.com
+DOMAIN-SUFFIX,kuiniuca.com
+DOMAIN-SUFFIX,jomodns.cn
+DOMAIN-SUFFIX,p2cdn.com
+DOMAIN-SUFFIX,yfcdn.net
+DOMAIN-SUFFIX,yfp2p.net
+DOMAIN-SUFFIX,ppio.cloud
+DOMAIN-SUFFIX,nexusedgeio.com
+DOMAIN-SUFFIX,tianwenca.com
+DOMAIN-SUFFIX,ietheivaicai.com
+DOMAIN-SUFFIX,cdnnodedns.cn
+DOMAIN-SUFFIX,yirujs.com
+DOMAIN-SUFFIX,bvmlt.top
+
+# 虎牙
+DOMAIN-SUFFIX,p2p.huya.com
+DOMAIN,livewebbs2pcdn.msstatic.com
+DOMAIN,qn-cdnfile1pcdn.msstatic.com
+
+# 斗鱼
+DOMAIN-SUFFIX,stun.douyucdn.cn
+DOMAIN-SUFFIX,stun1.douyucdn.cn
+DOMAIN-SUFFIX,p2plog.douyucdn.cn
+DOMAIN-SUFFIX,p2perrorlog.douyucdn.cn
+DOMAIN-SUFFIX,p2pvod-ws.douyucdn.cn
+DOMAIN-REGEX,^(dyp2p|p2p|p2pchunk|p2plive)-[a-z0-9-]+\.douyucdn\.cn$
+
+# 爱奇艺, 优酷, 快手
+DOMAIN-SUFFIX,tpa-hcdn.iqiyi.com
+DOMAIN-REGEX,^.*pcdn.*\.youku\.com$
+DOMAIN-SUFFIX,pcdn.yximgs.com
+DOMAIN-REGEX,^.+-p2p(-v2)?\.pull\.yximgs\.com$
+
+# 腾讯 (QQ, 腾讯视频, 全民K歌, 游戏更新)
+DOMAIN-SUFFIX,p2p.qq.com
+DOMAIN-SUFFIX,p2ptun.qq.com
+DOMAIN-SUFFIX,tp2p.kg.qq.com
+DOMAIN-SUFFIX,stun.qqlive.qq.com
+DOMAIN-SUFFIX,p2pupdate.gamedl.qq.com
+DOMAIN-SUFFIX,p2pupgrade.gamedl.qq.com
+
+# 搜狐, 喜马拉雅, 芒果 TV
+DOMAIN-SUFFIX,p2p.tracker.tv.sohu.com
+DOMAIN-SUFFIX,pcdn.xmcdn.com
+DOMAIN-SUFFIX,stun.hitv.com

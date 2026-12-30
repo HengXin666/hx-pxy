@@ -47,6 +47,11 @@ void Backend::setCloseOnSwitch(bool on) {
                     [this](const Reply &r) { applyStatusReply(r); });
 }
 
+void Backend::setBlockPCDN(bool on) {
+    m_api->sendJson("PUT", "/block-pcdn", QJsonDocument(QJsonObject{{"enabled", on}}), this,
+                    [this](const Reply &r) { applyStatusReply(r); });
+}
+
 void Backend::setRole(const QString &role, bool confirm) {
     m_api->sendJson("PUT", "/role", QJsonDocument(QJsonObject{{"role", role}, {"confirm", confirm}}), this,
                     [this](const Reply &r) { applyStatusReply(r); });

@@ -81,6 +81,16 @@ private slots:
         QVERIFY(old.role.isEmpty() && old.roleTakeover.isEmpty());
     }
 
+    // blockPCDN: shown as the daemon reports it; a daemon from before the switch had no block
+    void blockPCDNStatus() {
+        QVERIFY(!Status::fromJson(QJsonObject{{"mode", "rule"}}).blockPCDN);
+        const auto s = Status::fromJson(QJsonObject{{"mode", "rule"}, {"blockPCDN", true}});
+        QVERIFY(s.blockPCDN);
+        ClientStatus status;
+        status.set(s);
+        QVERIFY(status.blockPCDN());
+    }
+
     void profiles() {
         const auto l = ProfileList::fromJson(QJsonDocument::fromJson(fx::k1).object());
         QCOMPARE(l.active, QString("p_1"));

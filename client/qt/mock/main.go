@@ -109,7 +109,9 @@ type server struct {
 	forwards  *forwards           // /api/v1/client/forwards (端口映射)
 	// keepOnSwitch is closeOnSwitch off (the zero value is the daemon's default: on)
 	keepOnSwitch bool
-	diag         sync.Mutex // one diagnosis at a time, like hx-pxyd
+	// allowPCDN is blockPCDN off (zero value: the daemon's default, on)
+	allowPCDN bool
+	diag      sync.Mutex // one diagnosis at a time, like hx-pxyd
 	// checkupRepaired: 修复 cleared the faked failing subscription (checkup.go)
 	checkupRepaired bool
 	// service is the service role (CLIENT.md §18); the zero value is the desktop proxy

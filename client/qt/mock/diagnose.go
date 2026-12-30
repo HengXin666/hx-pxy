@@ -18,6 +18,11 @@ func (s *server) diagnoseRoutes(m *http.ServeMux) {
 		s.keepOnSwitch = !on
 		return s.status(), true
 	}))
+	m.HandleFunc("PUT "+prefix+"/block-pcdn", s.write(func(_ http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
+		on, _ := b["enabled"].(bool)
+		s.allowPCDN = !on
+		return s.status(), true
+	}))
 	m.HandleFunc("PUT "+prefix+"/role", s.write(func(w http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
 		role, _ := b["role"].(string)
 		confirm, _ := b["confirm"].(bool)
