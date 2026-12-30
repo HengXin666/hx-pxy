@@ -208,7 +208,7 @@ func newestToHost(items []Connection, host string) (Connection, bool) {
 	var best Connection
 	found := false
 	for _, item := range items {
-		if len(item.Chains) == 0 || item.Inbound == ProbeGroup || item.Inbound == FetchGroup {
+		if len(item.Chains) == 0 || HiddenGroup(item.Inbound) {
 			continue
 		}
 		matches := strings.EqualFold(strings.TrimSuffix(item.Host, "."), host)

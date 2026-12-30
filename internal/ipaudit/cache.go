@@ -41,6 +41,14 @@ func (c *Cache) Get(ip string, now time.Time) (Report, bool) {
 	return report, true
 }
 
+// Peek returns the report of ip at any age
+func (c *Cache) Peek(ip string) (Report, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	report, ok := c.entries[ip]
+	return report, ok
+}
+
 // Put stores report under its IP, dropping expired and then oldest entries
 // past the limit
 func (c *Cache) Put(report Report, now time.Time) {

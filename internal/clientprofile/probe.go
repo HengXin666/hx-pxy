@@ -166,6 +166,7 @@ func (s *Service) RealDelay(ctx context.Context, name string, request DelayReque
 	if err := s.requireDataplane(); err != nil {
 		return RealDelayResult{}, err
 	}
+	defer s.userTest()()
 	target, timeout, err := request.normalize()
 	if err != nil {
 		return RealDelayResult{}, err

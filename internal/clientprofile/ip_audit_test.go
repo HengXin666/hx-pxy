@@ -84,7 +84,7 @@ func waitRun(t *testing.T, service *Service, id string) IPAuditRun {
 
 func TestIPAuditBatchThroughProbeStoresTaggedReports(t *testing.T) {
 	service, dataplane, database := newTestService(t)
-	service.ipAudit = &ipAuditRunner{auditor: testAuditor(), store: database}
+	service.ipAudit = newIPAuditRunner(testAuditor(), database)
 	dataplane.groups = probeGroups()
 	setProbePort(t, service, exitByNode(t, dataplane, nil))
 
@@ -106,11 +106,11 @@ func TestIPAuditBatchThroughProbeStoresTaggedReports(t *testing.T) {
 	if report.Findings[0].URL != "http://probe.test/guest" || report.Findings[0].At.IsZero() {
 		t.Fatalf("finding = %+v", report.Findings[0])
 	}
-	failing, err := service.IPAudits(context.Background(), string(ipaudit.GradeTag(ipaudit.GradeF)))
+	failing, err := service.IPAudits(context.Background(), string(ipaudit.GradeTag(ipaudit.GradeF)), "")
 	if err != nil || len(failing) != 2 {
 		t.Fatalf("grade-f nodes = %+v, %v", failing, err)
 	}
-	all, _ := service.IPAudits(context.Background(), "")
+	all, _ := service.IPAudits(context.Background(), "", "")
 	if len(all) != 3 {
 		t.Fatalf("all = %+v", all)
 	}
@@ -118,7 +118,7 @@ func TestIPAuditBatchThroughProbeStoresTaggedReports(t *testing.T) {
 
 func TestIPAuditOneRunAtATimeAndCancel(t *testing.T) {
 	service, dataplane, database := newTestService(t)
-	service.ipAudit = &ipAuditRunner{auditor: testAuditor(), store: database}
+	service.ipAudit = newIPAuditRunner(testAuditor(), database)
 	dataplane.groups = probeGroups()
 	release := make(chan struct{})
 	setProbePort(t, service, exitByNode(t, dataplane, release))

@@ -346,6 +346,8 @@ type candidate struct {
 	profile       *Profile
 	profileLayers map[Kind]string
 	globalLayers  map[Kind]string
+	// classGroups are the automatic IP audit groups (ip_audit_classes.go)
+	classGroups []classGroup
 }
 
 func (s *Service) loadCandidate(ctx context.Context) (candidate, error) {
@@ -353,7 +355,7 @@ func (s *Service) loadCandidate(ctx context.Context) (candidate, error) {
 	if err != nil {
 		return candidate{}, err
 	}
-	result := candidate{settings: settings, profileLayers: map[Kind]string{}}
+	result := candidate{settings: settings, profileLayers: map[Kind]string{}, classGroups: s.classGroups(ctx)}
 	if result.globalLayers, err = s.layers(ctx, ScopeGlobal); err != nil {
 		return candidate{}, err
 	}
@@ -382,7 +384,12 @@ func (c candidate) compose(ctx context.Context) (Document, error) {
 	} else {
 		input.ProfileLayers = nil
 	}
-	return Compose(ctx, input)
+	document, err := Compose(ctx, input)
+	if err != nil {
+		return Document{}, err
+	}
+	addClassGroups(document.Config, c.classGroups)
+	return document, nil
 }
 
 func (s *Service) layers(ctx context.Context, scope string) (map[Kind]string, error) {

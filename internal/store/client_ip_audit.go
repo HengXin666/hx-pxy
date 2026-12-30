@@ -67,12 +67,14 @@ SELECT node, exit_ip, ip_type, grade, score, tags, checked_at FROM client_ip_aud
 	return records, rows.Err()
 }
 
-// GetClientIPAudit reads one node's full report
+// GetClientIPAudit reads one node's full report: its own, or its exit's
 func (s *Store) GetClientIPAudit(ctx context.Context, node string) (ClientIPAuditRecord, error) {
 	var record ClientIPAuditRecord
 	var tags, checked string
 	err := s.db.QueryRowContext(ctx, `
-SELECT node, exit_ip, ip_type, grade, score, tags, report, checked_at FROM client_ip_audits WHERE node = ?`, node).
+SELECT a.node, a.exit_ip, a.ip_type, a.grade, a.score, a.tags,
+    CASE WHEN a.report != '' THEN a.report ELSE COALESCE(e.report, '') END, a.checked_at
+FROM client_ip_audits a LEFT JOIN client_ip_exits e ON e.exit_ip = a.exit_ip WHERE a.node = ?`, node).
 		Scan(&record.Node, &record.ExitIP, &record.Type, &record.Grade, &record.Score, &tags, &record.Report, &checked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ClientIPAuditRecord{}, ErrNotFound
@@ -83,4 +85,72 @@ SELECT node, exit_ip, ip_type, grade, score, tags, report, checked_at FROM clien
 	_ = json.Unmarshal([]byte(tags), &record.Tags)
 	record.CheckedAt, _ = time.Parse(time.RFC3339Nano, checked)
 	return record, nil
+}
+
+// ClientIPExitRecord is the full report of one exit IP
+type ClientIPExitRecord struct {
+	ExitIP    string
+	Report    string
+	CheckedAt time.Time
+}
+
+// PutClientIPExit stores or replaces the report of one exit
+/*
+自动 IP 质量分类: 报告按出口落库, 共用出口的节点只留摘要
+.agents/notes/implemented/feature/2026-12-30-ip-auto-class.md
+*/
+func (s *Store) PutClientIPExit(ctx context.Context, record ClientIPExitRecord) error {
+	_, err := s.db.ExecContext(ctx, `
+INSERT INTO client_ip_exits(exit_ip, report, checked_at) VALUES (?, ?, ?)
+ON CONFLICT(exit_ip) DO UPDATE SET report = excluded.report, checked_at = excluded.checked_at`,
+		record.ExitIP, record.Report, record.CheckedAt.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return fmt.Errorf("put ip exit %q: %w", record.ExitIP, err)
+	}
+	return nil
+}
+
+// GetClientIPExit reads one exit's report
+func (s *Store) GetClientIPExit(ctx context.Context, exitIP string) (ClientIPExitRecord, error) {
+	record := ClientIPExitRecord{ExitIP: exitIP}
+	var checked string
+	err := s.db.QueryRowContext(ctx, `SELECT report, checked_at FROM client_ip_exits WHERE exit_ip = ?`, exitIP).
+		Scan(&record.Report, &checked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ClientIPExitRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return ClientIPExitRecord{}, fmt.Errorf("get ip exit %q: %w", exitIP, err)
+	}
+	record.CheckedAt, _ = time.Parse(time.RFC3339Nano, checked)
+	return record, nil
+}
+
+// PutClientIPAudits stores many node summaries in one transaction
+func (s *Store) PutClientIPAudits(ctx context.Context, records []ClientIPAuditRecord) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	statement, err := tx.PrepareContext(ctx, `
+INSERT INTO client_ip_audits(node, exit_ip, ip_type, grade, score, tags, report, checked_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(node) DO UPDATE SET exit_ip = excluded.exit_ip, ip_type = excluded.ip_type, grade = excluded.grade,
+    score = excluded.score, tags = excluded.tags, report = excluded.report, checked_at = excluded.checked_at`)
+	if err != nil {
+		return err
+	}
+	defer statement.Close()
+	for _, record := range records {
+		tags, err := json.Marshal(record.Tags)
+		if err != nil {
+			return err
+		}
+		if _, err := statement.ExecContext(ctx, record.Node, record.ExitIP, record.Type, record.Grade, record.Score,
+			string(tags), record.Report, record.CheckedAt.UTC().Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("put ip audit %q: %w", record.Node, err)
+		}
+	}
+	return tx.Commit()
 }

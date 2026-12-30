@@ -132,7 +132,16 @@ type Ports struct {
 	// (diagnose.go); unlike the probe it follows the rules. Zero until the
 	// first diagnosis allocates it.
 	Diagnose int `json:"diagnose,omitempty"`
+	// Audit are the loopback listeners of the automatic IP audit, one per
+	// slot (ip_audit_slots.go); all zero while it is off.
+	Audit AuditPorts `json:"audit"`
 }
+
+// AuditPorts are the slot listener ports; an array keeps Ports comparable
+type AuditPorts [IPAuditSlots]int
+
+// On reports whether the slots are allocated
+func (p AuditPorts) On() bool { return p[0] != 0 }
 
 // DefaultMixedPort is the client mixed port before anything was imported.
 const DefaultMixedPort = 7897
@@ -159,10 +168,23 @@ type Settings struct {
 	// which reads as desktop. RoleReason is why (RoleReason*).
 	Role       Role   `json:"role,omitempty"`
 	RoleReason string `json:"roleReason,omitempty"`
+	// IPAudit is the automatic IP audit (ip_audit_auto.go)
+	IPAudit IPAuditSettings `json:"ipAudit"`
 }
 
+// IPAuditSettings: Auto audits every node in the background; EveryHours is
+// how often a node is traced again and an exit audited again
+type IPAuditSettings struct {
+	Auto       bool `json:"auto"`
+	EveryHours int  `json:"everyHours"`
+}
+
+// DefaultIPAuditHours is the cadence before the owner picks one
+const DefaultIPAuditHours = 24
+
 func DefaultSettings() Settings {
-	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}, CloseOnSwitch: true}
+	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}, CloseOnSwitch: true,
+		IPAudit: IPAuditSettings{Auto: true, EveryHours: DefaultIPAuditHours}}
 }
 
 // Document is the active profile after every enhancement layer, plus the

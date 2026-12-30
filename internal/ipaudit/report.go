@@ -18,6 +18,7 @@ const (
 	AxisReputation Axis = "reputation"
 	AxisLive       Axis = "live"
 	AxisAI         Axis = "ai"
+	AxisStream     Axis = "stream"
 )
 
 // Signal is a finding's direction for quality; info findings are context
@@ -212,6 +213,7 @@ type Report struct {
 	Type       TypeVerdict          `json:"type"`
 	Quality    QualityVerdict       `json:"quality"`
 	AI         map[Service]AIAccess `json:"ai"`
+	Streaming  map[Stream]AIAccess  `json:"streaming"`
 	Tags       []Tag                `json:"tags"`
 	Findings   []Finding            `json:"findings"`
 	Skipped    []SourceError        `json:"skipped,omitempty"`

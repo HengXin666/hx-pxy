@@ -96,6 +96,7 @@ func (r SpeedTestRequest) normalize() (SpeedTestRequest, error) {
 // SpeedTest runs one download. started is called once the node is known,
 // sample about every 250 ms; both run on the caller's goroutine.
 func (s *Service) SpeedTest(ctx context.Context, request SpeedTestRequest, started func(SpeedTestStart), sample func(SpeedSample)) (SpeedResult, error) {
+	defer s.userTest()()
 	if err := s.requireDataplane(); err != nil {
 		return SpeedResult{}, err
 	}

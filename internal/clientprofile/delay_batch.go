@@ -37,6 +37,7 @@ func (s *Service) ProxyDelays(parent context.Context, request DelayBatchRequest,
 	if err := s.requireDataplane(); err != nil {
 		return err
 	}
+	defer s.userTest()()
 	target, timeout, err := DelayRequest{URL: request.URL, TimeoutMs: request.TimeoutMs}.normalize()
 	if err != nil {
 		return err

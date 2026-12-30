@@ -110,6 +110,7 @@ func (s *Service) Startup(ctx context.Context) error {
 	}
 	s.warnForeignProxy(found, settings)
 	s.takeOverVerge(ctx, found, settings)
+	s.startAutoAudit()
 	return s.reconcileSystemProxy(ctx)
 }
 
@@ -340,6 +341,7 @@ func (s *Service) GroupDelay(ctx context.Context, group string, request DelayReq
 	if err := s.requireDataplane(); err != nil {
 		return nil, err
 	}
+	defer s.userTest()()
 	target, timeout, err := request.normalize()
 	if err != nil {
 		return nil, err
@@ -357,6 +359,7 @@ func (s *Service) ProxyDelay(ctx context.Context, proxy string, request DelayReq
 	if err := s.requireDataplane(); err != nil {
 		return 0, err
 	}
+	defer s.userTest()()
 	target, timeout, err := request.normalize()
 	if err != nil {
 		return 0, err
