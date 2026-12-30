@@ -10,18 +10,6 @@ Page {
     readonly property var themes: ["system", "dark", "light"]
     readonly property string hostText: cfg.effectiveBaseUrl.replace(/^https?:\/\//, "")
 
-    // section heading above its card
-    component SectionTitle: RowLayout {
-        property string text
-        property string iconName
-        Layout.fillWidth: true
-        Layout.topMargin: Theme.space3
-        spacing: Theme.space2
-        Icon { name: parent.iconName; size: 16; color: Theme.brand }
-        Text { text: parent.text; color: Theme.foreground; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold }
-        Item { Layout.fillWidth: true }
-    }
-
     title: "设置"
     subtitle: "客户端自己的偏好: 连接哪个守护进程, 测速参数, TUN 授权, 外观与托盘; 代理怎么走不在这里改\n"
               + "客户端 v" + appVersion + " · " + (backend.connected ? "已连接 " + hostText : "未连接")

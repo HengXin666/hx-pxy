@@ -40,7 +40,7 @@ Page {
         },
         InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "右边三个按钮是代理模式:\n规则: 按订阅里的规则分流, 国内直连, 国外走代理 (平时用这个)\n"
                 + "全局: 所有流量都走当前节点\n直连: 所有流量都不走代理, 相当于临时关掉\n\n"
-                + "模式只决定「怎么分流」; 程序的流量要先进来: 打开下面「代理开关」里的系统代理或 TUN。" },
+                + "模式只决定「怎么分流」; 程序的流量要先进来: 打开下面「代理开关」里的系统代理或 TUN" },
         SegmentedControl {
             enabled: page.live
             model: [{ text: "规则", icon: "route" }, { text: "全局", icon: "globe" }, { text: "直连", icon: "arrow-right" }]
@@ -58,7 +58,7 @@ Page {
         shown: page.st.foreignTun.length > 0
         tone: "warning"
         title: "外来 TUN: " + page.st.foreignTun.join(", ")
-        text: "两个 TUN 会抢路由, hx-pxy 的 TUN 已停用; 关掉它后自动恢复。"
+        text: "两个 TUN 会抢路由, hx-pxy 的 TUN 已停用; 关掉它后自动恢复"
     }
     // hx-pxyd lost CAP_NET_ADMIN (an update replaced dataDir/bin/hx-pxyd): the bypass ip rules are not written.
     // 重新授权 = the one-time pkexec setcap, which restarts the daemon (DaemonLauncher::enableTun, tray/tun_cap_notice.h)
@@ -205,10 +205,10 @@ Page {
             actions: [
                 InfoTip {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "程序手动填代理时用这些地址。\n混合端口 (mixed): HTTP 与 SOCKS5 共用一个端口, 系统代理也指向它\n"
+                    text: "程序手动填代理时用这些地址\n混合端口 (mixed): HTTP 与 SOCKS5 共用一个端口, 系统代理也指向它\n"
                           + "共享入口: 给别的设备用的一个端口, 按用户名分到不同代理组 (「中转」页设置)\n"
                           + "统一入口: 一个端口聚合住宅代理, 订阅节点与直连, 按用户名里的参数挑出口 (「中转」页设置)\n"
-                          + "右边的终端按钮复制 export http_proxy=... 命令。"
+                          + "右边的终端按钮复制 export http_proxy=... 命令"
                 },
                 IconButton {
                     iconName: "terminal"

@@ -20,14 +20,7 @@ ColumnLayout {
         onTriggered: root.ia.loadAuto()
     }
 
-    RowLayout {
-        Layout.fillWidth: true
-        Layout.topMargin: Theme.space3
-        spacing: Theme.space2
-        Icon { name: "shield-check"; size: 16; color: Theme.brand }
-        Text { text: "IP 质量"; color: Theme.foreground; font.pixelSize: Theme.fontBody + 1; font.weight: Font.DemiBold }
-        Item { Layout.fillWidth: true }
-    }
+    SectionTitle { text: "IP 质量"; iconName: "shield-check" }
     Card {
         spacing: Theme.space4
         SettingRow {
