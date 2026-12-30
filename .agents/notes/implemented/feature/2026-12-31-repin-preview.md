@@ -11,3 +11,9 @@
 
 ## 验证
 internal/listener/repin_test.go, internal/api/client_repin_test.go。
+
+## 客户端
+- `ListenerRepin` (src/core/listener_repin.*): 读计划, 有替代的行默认勾上, 无替代的从不默认勾; 两个写各自只发自己那类勾选的 id。
+- `RepinDialog.qml`: 分"可改钉 / 没有替代"两段, 每段全选; 删除前 ConfirmDialog 列出名字。体检里 `repin_listeners` 的按钮改为「预览改钉」打开它 (不再盲改); 中转页 (代理服务就是监听器) 横幅同样打开它, 只对本机守护进程显示。
+- HX-UI-Qt 没有 CheckBox, 沿用修复环境预览的 ToggleSwitch; 若要真正的复选框应加到 HX-UI-Qt。
+- mock: client/qt/mock/repin.go 37 行 (30 可改钉, 4 JP 无替代, 3 裸 IP), 截图 overview-checkup-repin, relay-repin。

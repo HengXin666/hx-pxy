@@ -8,8 +8,12 @@ import HxUi
 
 Page {
     id: page
-    function closeOverlays() { lanDlg.close(); resetDlg.close(); dockerDlg.close(); secretDlg.close(); serviceDlg.close(); tenantDlg.close(); }
-    function refresh() { serverRelay.refresh(); serverEntry.refresh(); }
+    function closeOverlays() { repinDlg.close(); lanDlg.close(); resetDlg.close(); dockerDlg.close(); secretDlg.close(); serviceDlg.close(); tenantDlg.close(); }
+    function refresh() {
+        serverRelay.refresh();
+        serverEntry.refresh();
+        if (!serverRemotes.remote) listenerRepin.refresh();
+    }
     // screenshot mode: "relay-lan" asks to open the first eligible service to the LAN, "relay-secret" resets the
     // first tenant's secret (against the mock) and shows it, "relay-service" fills the new-service dialog,
     // "relay-service-edit" edits the first service, "relay-tenant" edits the first tenant
@@ -40,6 +44,7 @@ Page {
             serverEntry.resetSecret(serverEntry.tenants.idAt(0));
             demoName = "";
         }
+        if (name === "relay-repin") { repinDlg.openPreview(); demoName = ""; }
         if (name === "relay-service") { serviceDlg.demoFill(); demoName = ""; }
         if (name === "relay-service-edit" && serverRelay.services.count > 0) { serviceDlg.openEdit(serverRelay.services.idAt(0)); demoName = ""; }
         if (name === "relay-tenant" && serverEntry.tenants.count > 0) { tenantDlg.openEdit(serverEntry.tenants.idAt(0)); demoName = ""; }
@@ -81,6 +86,19 @@ Page {
     Component.onCompleted: refresh()
 
     Banner { Layout.fillWidth: true; shown: serverRelay.error.length > 0; tone: "error"; text: serverRelay.error }
+    // listeners pinned to a node a subscription retired (CLIENT_API §3.10.1): this machine's daemon only, the plan is
+    // not read through a remote
+    Banner {
+        Layout.fillWidth: true
+        shown: !serverRemotes.remote && listenerRepin.rows.length > 0
+        tone: "warning"
+        title: listenerRepin.rows.length + " 个代理服务钉住的节点已下线, 现在不承载流量"
+        text: (listenerRepin.repinnableCount > 0 ? listenerRepin.repinnableCount + " 个可改钉到同地区节点" : "")
+              + (listenerRepin.repinnableCount > 0 && listenerRepin.strandedCount > 0 ? " · " : "")
+              + (listenerRepin.strandedCount > 0 ? listenerRepin.strandedCount + " 个没有替代, 可以手动换节点或删掉" : "")
+        actionText: "预览改钉"
+        onAction: repinDlg.openPreview()
+    }
     Banner {
         Layout.fillWidth: true
         shown: serverRelay.lanCount > 0
@@ -161,6 +179,7 @@ Page {
         onEditAsked: id => tenantDlg.openEdit(id)
     }
     ServiceDialog { id: serviceDlg }
+    RepinDialog { id: repinDlg; onChangedPins: serverRelay.refresh() }
     TenantDialog { id: tenantDlg }
     Connections {
         target: serverServices

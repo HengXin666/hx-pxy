@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"flag"
 	"fmt"
+	"github.com/HengXin666/hx-pxy/internal/listener"
 	"log"
 	mrand "math/rand"
 	"net/http"
@@ -119,6 +120,8 @@ type server struct {
 	// strict mode (PUT /strict-mode, leak.go): stored like hx-pxyd, read by the leak check
 	strict     bool
 	strictIPv6 string
+	// repinRows: the 改钉预览 plan still left (repin.go); nil until first read
+	repinRows []listener.Repin
 	// service is the service role (CLIENT.md §18); the zero value is the desktop proxy
 	service bool
 	board   *boardState // 节点看板 tags and disabled nodes (board.go)

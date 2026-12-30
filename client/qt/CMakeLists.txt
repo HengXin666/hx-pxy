@@ -53,6 +53,7 @@ add_library(hxpxy_core STATIC
     src/core/ip_audit.cpp src/core/ip_audit_auto.cpp src/core/ip_audit.h
     src/core/node_board.cpp src/core/node_board_rows.cpp src/core/node_board.h
     src/core/env_fix.cpp src/core/env_fix.h
+    src/core/listener_repin.cpp src/core/listener_repin.h
     src/core/agent_access.cpp src/core/agent_access.h
     src/core/site_items.cpp src/core/site_items.h
     src/core/site_probe.cpp src/core/site_probe.h
@@ -171,6 +172,11 @@ if(HXPXY_TESTS)
     target_link_libraries(test_env_fix PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME env_fix COMMAND test_env_fix)
     set_tests_properties(env_fix PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # 改钉预览 (#215), apart from the shared list for the same reason
+    add_executable(test_listener_repin tests/test_listener_repin.cpp)
+    target_link_libraries(test_listener_repin PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME listener_repin COMMAND test_listener_repin)
+    set_tests_properties(listener_repin PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # 节点看板 (#164), apart from the shared list for the same reason
     add_executable(test_node_board tests/test_node_board.cpp)
     target_link_libraries(test_node_board PRIVATE hxpxy_core Qt6::Test)

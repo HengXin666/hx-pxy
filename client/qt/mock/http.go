@@ -148,6 +148,7 @@ func (s *server) routes(m *http.ServeMux) {
 	s.testRoutes(m)
 	s.diagnoseRoutes(m)
 	s.checkupRoutes(m)
+	s.repinRoutes(m)
 	s.ipAuditRoutes(m)
 	s.boardRoutes(m)
 	s.envfixRoutes(m)
