@@ -1,6 +1,6 @@
 // 代理: proxy groups as collapsible cards with node grids, like Clash Verge; filter, test a whole group,
-// click to select, right click a node for more. A toolbar sets node order, hiding timed-out nodes, the latency
-// test kind (URL / 真延迟) and opens the speed test.
+// click to select, right click a node for more. One toolbar row sets node order and the latency test kind (menus),
+// hides timed-out nodes and opens the speed test; the longer explanation and filter syntax sit in 了解更多.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -8,7 +8,7 @@ import HxUi
 Page {
     id: page
 
-    function closeOverlays() { demoTimer.stop(); contentY = 0; menu.close(); groupActions.close(); speedDialog.close(); confirmDelete.close(); refused.close(); auditDialog.close(); }
+    function closeOverlays() { demoTimer.stop(); contentY = 0; menu.close(); sortMenu.close(); modeMenu.close(); groupActions.close(); speedDialog.close(); confirmDelete.close(); refused.close(); auditDialog.close(); }
     // screenshot: a group test halfway (tiles streaming in), the ⋯ menu, the refused delete
     function demoStreaming() { backend.groups.expandAll(true); backend.testGroup("良心云"); }
     // screenshot: two nodes measuring after a click on their pills, scrolled so the group header sticks
@@ -64,69 +64,78 @@ Page {
         }
     }
 
-    title: "代理"
-    subtitle: backend.groups.count + " 组"
+    title: "代理组"
+    subtitle: "给每个代理组选节点, 测延迟\n" + backend.groups.count + " 组"
               + (backend.status.mode === "global" ? " · 全局: 走 GLOBAL" : "")
               + (backend.status.mode === "direct" ? " · 直连: 选择不生效" : "")
     actions: [
+        InfoTip {
+            anchors.verticalCenter: parent.verticalCenter
+            label: "了解更多"
+            text: "代理组来自当前订阅: 本机流量按规则进某个组, 组再选出口节点\n"
+                  + "几百个成员以上的大组默认收起, 展开后边滚边显示\n"
+                  + "筛选对所有组生效: 名称或协议 香港 · 多选 香港|日本 · 正则 /^HK\\d+/\n"
+                  + "延迟 delay<200 · delay=timeout · 协议 type=vless · udp; 空格分隔为且, ! 取反"
+        },
         SearchField {
             id: filterField
             width: 220
             size: "sm"
             placeholderText: "筛选  delay<200 · type=vless"
             onTextChanged: backend.groups.filter = text
-            HoverHandler { id: filterHover }
-            Tooltip {
-                shown: filterHover.hovered && filterField.text.length === 0
-                text: "名称或协议: 香港 · 多选: 香港|日本 · 正则: /^HK\\d+/\n延迟: delay<200 · delay=timeout · 协议: type=vless · udp\n空格分隔为且, ! 取反"
-            }
-        },
-        Button { size: "sm"; kind: "secondary"; iconName: "chevrons-up-down"; text: "全部展开"; onClicked: backend.groups.expandAll(true) },
-        Button { size: "sm"; kind: "ghost"; iconName: "chevrons-down-up"; text: "全部收起"; onClicked: backend.groups.expandAll(false) }
+        }
     ]
 
-    Text {
+    // view and test controls in one row; every choice persists in UiPrefs
+    RowLayout {
         Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        color: Theme.mutedForeground
-        font.pixelSize: Theme.fontSmall
-        text: "代理 = 当前配置 (订阅) 里的代理组; 本机上网的流量按规则进某个组, 组再选出口节点; 在这里切节点, 测延迟; "
-              + "几百个成员以上的大组默认收起, 展开后边滚边显示; 上方筛选框对所有组生效"
-    }
-
-    // view and test controls; every choice persists in UiPrefs
-    Flow {
-        Layout.fillWidth: true
-        spacing: Theme.space3
-        Row {
-            spacing: Theme.space2
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "排序"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
-            SegmentedControl {
-                size: "sm"
-                model: [{ text: "配置", icon: "list" }, { text: "名称", icon: "arrow-down-a-z" }, { text: "延迟", icon: "arrow-down-wide-narrow" }]
-                currentIndex: ["config", "name", "latency"].indexOf(backend.prefs.proxySort)
-                onActivated: i => backend.prefs.proxySort = ["config", "name", "latency"][i]
-            }
+        spacing: Theme.space2
+        readonly property var sorts: [{ k: "config", t: "配置顺序", i: "list" }, { k: "name", t: "名称", i: "arrow-down-a-z" },
+                                      { k: "latency", t: "延迟", i: "arrow-down-wide-narrow" }]
+        readonly property var sortNow: sorts.find(x => x.k === backend.prefs.proxySort) || sorts[0]
+        Button {
+            id: sortButton
+            size: "sm"
+            kind: "ghost"
+            iconName: parent.sortNow.i
+            text: "按" + parent.sortNow.t
+            tip: "节点排序"
+            onClicked: sortMenu.popup(sortButton, 0, sortButton.height + 4)
         }
-        Row {
-            spacing: Theme.space2
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "测速"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
-            SegmentedControl {
-                size: "sm"
-                model: [{ text: "URL 测试", icon: "zap" }, { text: "真延迟", icon: "timer" }]
-                currentIndex: backend.prefs.latencyMode === "real" ? 1 : 0
-                onActivated: i => backend.prefs.latencyMode = i === 1 ? "real" : "url"
-            }
+        Button {
+            id: modeButton
+            size: "sm"
+            kind: "ghost"
+            iconName: backend.prefs.latencyMode === "real" ? "timer" : "zap"
+            text: backend.prefs.latencyMode === "real" ? "真延迟" : "URL 测试"
+            tip: "测延迟的方式"
+            onClicked: modeMenu.popup(modeButton, 0, modeButton.height + 4)
         }
-        Row {
-            spacing: Theme.space2
-            height: 28
-            ToggleSwitch {
-                anchors.verticalCenter: parent.verticalCenter
-                checked: backend.prefs.hideUnreachable
-                onToggled: backend.prefs.hideUnreachable = checked
-            }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "隐藏超时节点"; color: Theme.foreground; font.pixelSize: Theme.fontSmall }
+        Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 16; color: Theme.border }
+        ToggleSwitch {
+            checked: backend.prefs.hideUnreachable
+            onToggled: backend.prefs.hideUnreachable = checked
+        }
+        Text { text: "隐藏超时"; color: Theme.foreground; font.pixelSize: Theme.fontSmall }
+        ToggleSwitch {
+            visible: backend.groups.hiddenCount > 0 || backend.groups.showHidden
+            Layout.leftMargin: Theme.space2
+            checked: backend.groups.showHidden
+            onToggled: backend.groups.showHidden = checked
+        }
+        Text {
+            visible: backend.groups.hiddenCount > 0 || backend.groups.showHidden
+            text: "显示已隐藏 (" + backend.groups.hiddenCount + ")"
+            color: Theme.foreground
+            font.pixelSize: Theme.fontSmall
+        }
+        Text {
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.space2
+            text: backend.realTestGroup.length > 0 ? "真延迟逐个测试中: " + backend.realTestGroup : ""
+            color: Theme.textFaint
+            font.pixelSize: Theme.fontSmall
+            elide: Text.ElideRight
         }
         Button {
             size: "sm"
@@ -136,30 +145,19 @@ Page {
             enabled: backend.connected
             onClicked: speedDialog.openFor("")
         }
-        Row {
-            visible: backend.groups.hiddenCount > 0 || backend.groups.showHidden
-            spacing: Theme.space2
-            height: 28
-            ToggleSwitch {
-                anchors.verticalCenter: parent.verticalCenter
-                checked: backend.groups.showHidden
-                onToggled: backend.groups.showHidden = checked
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "显示已隐藏 (" + backend.groups.hiddenCount + ")"
-                color: Theme.foreground
-                font.pixelSize: Theme.fontSmall
-            }
-        }
-        Text {
-            visible: backend.realTestGroup.length > 0
-            height: 28
-            verticalAlignment: Text.AlignVCenter
-            text: "真延迟逐个测试中: " + backend.realTestGroup
-            color: Theme.textFaint
-            font.pixelSize: Theme.fontSmall
-        }
+        IconButton { iconName: "chevrons-up-down"; size: 28; iconSize: 15; tip: "全部展开"; onClicked: backend.groups.expandAll(true) }
+        IconButton { iconName: "chevrons-down-up"; size: 28; iconSize: 15; tip: "全部收起"; onClicked: backend.groups.expandAll(false) }
+    }
+    Menu {
+        id: sortMenu
+        MenuItem { text: "按配置顺序"; checkable: true; checked: backend.prefs.proxySort === "config"; onTriggered: backend.prefs.proxySort = "config" }
+        MenuItem { text: "按名称"; checkable: true; checked: backend.prefs.proxySort === "name"; onTriggered: backend.prefs.proxySort = "name" }
+        MenuItem { text: "按延迟 (快的在前)"; checkable: true; checked: backend.prefs.proxySort === "latency"; onTriggered: backend.prefs.proxySort = "latency" }
+    }
+    Menu {
+        id: modeMenu
+        MenuItem { text: "URL 测试: 经节点请求测速地址"; checkable: true; checked: backend.prefs.latencyMode !== "real"; onTriggered: backend.prefs.latencyMode = "url" }
+        MenuItem { text: "真延迟: 逐个完整握手, 更准更慢"; checkable: true; checked: backend.prefs.latencyMode === "real"; onTriggered: backend.prefs.latencyMode = "real" }
     }
 
     Repeater {

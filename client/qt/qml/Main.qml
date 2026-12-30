@@ -19,9 +19,9 @@ AppWindow {
     readonly property var st: backend.status
     readonly property bool live: backend.connected && st.valid
     readonly property string modeText: st.mode === "global" ? "全局" : st.mode === "direct" ? "直连" : "规则"
-    // the sidebar's rows and groups (NavTable.qml); a new page is one row there
+    // the sidebar's sections, their pages (tabs) and groups (NavTable.qml); a new page is one row there
     NavTable { id: navTable }
-    function navOf(p) { return navTable.of(p); }
+    function sectionOf(p) { return navTable.sectionOf(p); }
     // Managing a remote hx-pxyd (远程服务器 page): this machine's pages hide; the server pages follow the target
     // and show only when it serves their feature.
     readonly property bool remote: serverRemotes.remote
@@ -32,10 +32,22 @@ AppWindow {
         const f = serverRemotes.features;
         return f.length === 0 || f.indexOf(e.feature) >= 0;
     }
+    function tabsOf(s) { return navTable.pagesOf(s).filter(e => shown(e)); }
+    // each section remembers the tab it was left on; a sidebar click goes back to it
+    property var lastTab: ({})
+    function openSection(s) {
+        const tabs = tabsOf(s);
+        if (tabs.length === 0) return;
+        page = tabs.some(e => e.p === lastTab[s]) ? lastTab[s] : tabs[0].p;
+    }
     // 高级 folds; it opens by itself when the page on screen is in it, and while managing a remote (nothing
     // of 常用 is left then). The choice is kept in the UI prefs.
-    readonly property bool advancedOpen: backend.prefs.navAdvancedOpen || remote || navOf(page)?.g === "advanced"
-    onPageChanged: if (!screenshotMode && navOf(page)?.g === "advanced") backend.prefs.navAdvancedOpen = true
+    readonly property bool advancedOpen: backend.prefs.navAdvancedOpen || remote || sectionOf(page)?.g === "advanced"
+    onPageChanged: {
+        const s = sectionOf(page);
+        if (s) lastTab[s.s] = page;
+        if (!screenshotMode && s?.g === "advanced") backend.prefs.navAdvancedOpen = true;
+    }
     // a red ! on a row whose page has something broken (端口映射: a forward failed)
     function badgeOf(p) { return p === 14 && clientForwards.failedCount > 0 ? "!" : ""; }
     function countOf(p) {
@@ -51,6 +63,9 @@ AppWindow {
         }
         return -1;
     }
+    // a section row shows its first visible page's count, and a badge when any of its pages has one
+    function sectionCount(s) { const t = tabsOf(s); return t.length > 0 ? countOf(t[0].p) : -1; }
+    function sectionBadge(s) { return tabsOf(s).some(e => badgeOf(e.p) !== "") ? "!" : ""; }
     // 远程终端 (13) is the managed remote's shell: it exists only while the target is a remote; 端口映射 (14) is this
     // machine's (the client API is never routed to a remote), so it hides like the other local pages
     onRemoteChanged: if (remote && page !== 6 && (page < 9 || page === 14 || page === 15)) page = 12; else if (!remote && page === 13) page = 12
@@ -230,22 +245,21 @@ AppWindow {
         }
     ]
 
-    // a sidebar row bound to one page; the row on screen for the current page becomes navTarget
+    // a sidebar row bound to one section; the row of the section on screen becomes navTarget
     // (inline components do not see this file's ids, so the window state comes in through properties)
     component NavItem: SidebarItem {
         id: nav
         required property var entry
-        readonly property int p: entry.p
-        property int page: 0
+        property string section: ""
         property bool sliding: false
-        readonly property bool current: page === p
-        signal pick(int p)
+        readonly property bool current: section === entry.s
+        signal pick(string s)
         signal becameCurrent(Item item)
         text: entry.t
         iconName: entry.i
         // while the indicator slides the row stays plain; it takes the selected look when the pill lands
         selected: current && !sliding
-        onClicked: pick(p)
+        onClicked: pick(entry.s)
         onCurrentChanged: if (current) becameCurrent(nav)
         Component.onCompleted: if (current) becameCurrent(nav)
     }
@@ -294,10 +308,10 @@ AppWindow {
         NavSection { text: "常用"; visible: !win.remote }
         NavItem {
             id: firstNav
-            entry: navTable.entries[0]
-            visible: win.shown(entry)
-            page: win.page; sliding: navPill.sliding
-            onPick: p => win.page = p
+            entry: navTable.sections[0]
+            visible: win.tabsOf(entry.s).length > 0
+            section: win.sectionOf(win.page)?.s ?? ""; sliding: navPill.sliding
+            onPick: s => win.openSection(s)
             onBecameCurrent: item => win.navTarget = item
             // the sliding selection pill; a child of the first row (z under it), so every later row draws over it
             Rectangle {
@@ -328,24 +342,24 @@ AppWindow {
             }
         }
         Repeater {
-            model: navTable.group("common").filter(e => e.p !== 0)
+            model: navTable.group("common").filter(e => e.s !== "overview")
             delegate: NavItem {
                 required property var modelData
                 entry: modelData
-                visible: win.shown(entry)
-                page: win.page; sliding: navPill.sliding
-                onPick: p => win.page = p
+                visible: win.tabsOf(entry.s).length > 0
+                section: win.sectionOf(win.page)?.s ?? ""; sliding: navPill.sliding
+                onPick: s => win.openSection(s)
                 onBecameCurrent: item => win.navTarget = item
-                count: win.countOf(p)
-                badge: win.badgeOf(p); badgeTone: "danger"
+                count: win.sectionCount(entry.s)
+                badge: win.sectionBadge(entry.s); badgeTone: "danger"
             }
         }
         NavSection {
             text: "高级"
             // it stays open (no chevron) while the page on screen is one of its rows, so a click always does something
-            foldable: !win.remote && win.navOf(win.page)?.g !== "advanced"
+            foldable: !win.remote && win.sectionOf(win.page)?.g !== "advanced"
             open: win.advancedOpen
-            hint: navTable.group("advanced").filter(e => !e.remoteOnly).map(e => e.t).join(", ") + ": 平时用不到, 点这里" + (open ? "收起" : "展开")
+            hint: navTable.group("advanced").map(e => e.t).join(", ") + ": 平时用不到, 点这里" + (open ? "收起" : "展开")
             onToggled: backend.prefs.navAdvancedOpen = !backend.prefs.navAdvancedOpen
         }
         Repeater {
@@ -353,12 +367,12 @@ AppWindow {
             delegate: NavItem {
                 required property var modelData
                 entry: modelData
-                visible: win.advancedOpen && win.shown(entry)
-                page: win.page; sliding: navPill.sliding
-                onPick: p => win.page = p
+                visible: win.advancedOpen && win.tabsOf(entry.s).length > 0
+                section: win.sectionOf(win.page)?.s ?? ""; sliding: navPill.sliding
+                onPick: s => win.openSection(s)
                 onBecameCurrent: item => win.navTarget = item
-                count: win.countOf(p)
-                badge: win.badgeOf(p); badgeTone: "danger"
+                count: win.sectionCount(entry.s)
+                badge: win.sectionBadge(entry.s); badgeTone: "danger"
             }
         }
         footer: [
@@ -439,6 +453,23 @@ AppWindow {
             actionText: "返回本机"
             onAction: serverRemotes.switchLocal()
         }
+
+        // the pages of the section on screen, as tabs (代理组 | 节点看板, 连接 | 流量拓扑 | 日志, ...); a section of one page
+        // has none. The model follows the section, not the page, so switching tabs only slides the underline.
+        TabBar {
+            id: sectionTabs
+            readonly property string section: win.sectionOf(win.page)?.s ?? ""
+            readonly property var tabs: section !== "" ? win.tabsOf(section) : []
+            visible: tabs.length > 1
+            Layout.fillWidth: true
+            Layout.leftMargin: Theme.space6
+            Layout.rightMargin: Theme.space6
+            Layout.topMargin: Theme.space3
+            model: tabs.map(e => ({ text: e.t, icon: e.i }))
+            onActivated: i => win.page = tabs[i].p
+        }
+        // re-asserted on every page change: a click sets currentIndex itself, which would end a plain binding
+        Binding { target: sectionTabs; property: "currentIndex"; value: sectionTabs.tabs.findIndex(e => e.p === win.page) }
 
         Item {
             id: pagesArea

@@ -21,11 +21,11 @@ Page {
         if (name === "exit-dialog") groupDlg.openNew(backend.groups.count > 0 ? "CLAUDE" : "");
     }
 
-    title: "出口"
+    title: "出口组"
     subtitle: "给别的设备用的出口: 中转端口和共享入口的流量在这里选组出网; 只在这台电脑上网走「代理」页, 用不到这页\n"
               + serverGroups.groups.count + " 个代理组 · " + (serverEgress.bound.length > 0 ? "出站网卡 " + serverEgress.bound : "未绑定出站网卡")
     actions: [
-        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "这里是 hx-pxyd 自己建的代理组 (和订阅里的代理组分开), 成员来自「节点」页的节点池\n"
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "这里是 hx-pxyd 自己建的代理组 (和订阅里的代理组分开), 成员来自「自建服务 → 节点池」\n"
                 + "谁用它们: 「中转」页的代理服务 (监听器) 和共享入口 (一个端口按用户名分到不同组)\n"
                 + "管理远程服务器时, 这页读写的是那台服务器" },
         Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"; loading: serverGroups.loading || serverEgress.loading; onClicked: page.refresh() },
@@ -124,7 +124,7 @@ Page {
             visible: serverGroups.groups.count === 0 && !serverGroups.loading
             iconName: "layers"
             title: "还没有代理组"
-            text: "用「节点」页节点池里的节点或别的组建一个组, 再到「中转」页给代理服务用"
+            text: "用「节点池」里的节点或别的组建一个组, 再到「中转」标签给代理服务用"
             actionText: "新建代理组"
             actionIcon: "plus"
             onAction: groupDlg.openNew()
