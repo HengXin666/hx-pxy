@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/board"
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
 	"github.com/HengXin666/hx-pxy/internal/ipaudit"
@@ -67,6 +68,11 @@ type ClientService interface {
 	ProxyDelays(context.Context, clientprofile.DelayBatchRequest, func(clientprofile.DelayBatchResult) error) error
 	Connections(context.Context) (clientprofile.ConnectionsSnapshot, error)
 	Usage(context.Context, usage.Window) (clientprofile.UsageView, error)
+	BoardJoins(context.Context, usage.Window) (board.Joins, error)
+	BoardGroups(context.Context, []clientprofile.Group, usage.Window) (clientprofile.BoardGroupsView, error)
+	BoardBatch(context.Context, clientprofile.BoardBatchRequest, *uint64) (clientprofile.BoardBatchResult, error)
+	DisabledNodes(context.Context) ([]string, error)
+	Consumers(keys ...[]string) map[string]usage.Identity
 	Traffic(context.Context) (clientprofile.Traffic, error)
 	CloseConnection(context.Context, string) error
 	CloseConnections(context.Context) error

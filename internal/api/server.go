@@ -395,6 +395,7 @@ type Server struct {
 	// client profile only; see client.go.
 	client       ClientService
 	clientGroups *groupsFeed // the group list every event stream shares (client_groups_feed.go)
+	nodeBoard    nodeBoard   // the 节点 board built from the newest group frame (client_board.go)
 	clientToken  string
 	clientLogs   ProxyLogService
 	// forwards and forwardGuard serve /client/forwards (client_forwards.go).

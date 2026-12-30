@@ -55,7 +55,7 @@ func joinGroups(groups []Group, flows []usage.FlowView, points int) []UsageGroup
 		}
 		flow, known := byName[group.Name]
 		if !known {
-			flow = usage.FlowView{Name: group.Name, Consumers: []string{}, Usage: usage.Usage{Spark: make([]int64, points)}}
+			flow = usage.FlowView{Name: group.Name, Consumers: []string{}, Recent: []string{}, Usage: usage.Usage{Spark: make([]int64, points)}}
 		}
 		delete(byName, group.Name)
 		out = append(out, UsageGroup{

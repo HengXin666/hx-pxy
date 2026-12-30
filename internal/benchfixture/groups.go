@@ -2,6 +2,7 @@ package benchfixture
 
 import (
 	"strings"
+	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/groupsdelta"
 )
@@ -10,6 +11,8 @@ import (
 // groups, then GLOBAL, each member with its last delay.
 func GroupList(version int) []groupsdelta.Group {
 	moved := version % Nodes
+	last, _ := time.Parse(time.RFC3339Nano, history(0, 0)[History-1].Time)
+	tested := last.Unix()
 	member := func(name string, index int) groupsdelta.GroupMember {
 		if index < 0 { // a group: Mihomo's runtime type, lower case
 			kind := "selector"
@@ -23,7 +26,7 @@ func GroupList(version int) []groupsdelta.Group {
 			delay = 1000 + version
 		}
 		kind := map[string]string{"vless": "vless", "trojan": "trojan", "ss": "shadowsocks", "vmess": "vmess"}[nodeType(index)]
-		return groupsdelta.GroupMember{Name: name, Type: kind, UDP: true, Delay: delay, Alive: true}
+		return groupsdelta.GroupMember{Name: name, Type: kind, UDP: true, Delay: delay, Alive: true, Tested: tested}
 	}
 	index := make(map[string]int, Nodes)
 	for i := range Nodes {

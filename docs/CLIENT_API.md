@@ -557,6 +557,40 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 
 自动验货 (`docs/IP_QUALITY.md`「自动验货」): 守护进程连上满 2 分钟且 2 分钟内没有测延迟/网速才跑第一遍, 之后每 10 分钟看一次; trace 每分钟最多 120 次; 每个到期节点经 4 个隐藏验货入口 (`hx-audit-1..4`, 与测试入口分开) 之一 trace 一次拿出口 IP, 同一出口只验一次, 新出口先验; 用户测延迟/网速时以及之后 15 s 暂停。分类组 `住宅干净`, `机房干净`, `AI 可用`, `流媒体可用`, `已污染` 出现在 `/groups` 里, 可以选, 规则可以指向它们; 成员变了才重新应用配置。给看板等前端的稳定字段是分类 `id` (`residential-clean`, `datacenter-clean`, `ai`, `streaming`, `polluted`), 组名只用于显示和规则
 
+### 3.13 节点看板 `/board`
+
+当前配置的每个叶子节点一行 (按配置里第一次出现的顺序, 再接已停用的), 拼上谁在用 (§3.4.2 的使用者), 上次测速, 所在组, IP 验货 (§3.12)
+与用户自己的标签; 筛选, 排序, 分页都在守护进程, 客户端一次只拿一页。组列表变了才重建行, 每次请求只拼用量, 验货和标签。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/board/nodes?q=&region=HK&type=vless&state=alive&tag=&group=&consumer=&inUse=1&sort=delay&offset=0&limit=100&window=1h` | 一页, 见下; `names=1` 时只回 `{"names": [...], "truncated": false}` (最多 20000), 给批量用 |
+| GET | `/board/groups?window=1h` | `{"window", "subscription": <§3.1 的订阅视图, 含 nextUpdateAt>, "groups": [<§3.4.2 groups[] 的形状>], "consumers": {key: 使用者}}` |
+| POST | `/board/batch` | `{"action": "tag" \| "untag" \| "disable" \| "enable" \| "group", "names": [...] 或 "filter": {同 GET 的筛选字段}, "tag": "常用", "group": "常用家宽"}` → `{"action", "changed", "scope", "kind"}` |
+
+```json
+{"total":7000,"matched":312,"offset":0,"limit":100,"window":"1h",
+ "items":[{"name":"🇭🇰 HK 01","type":"vless","region":"HK","state":"alive","delay":90,"testedAt":"2026-12-30T10:00:00Z",
+           "groups":["节点选择","香港"],"groupCount":5,"tags":["常用"],
+           "ip":{"exitIp":"198.51.100.4","type":"residential","grade":"A","tags":["住宅","原生"],"checkedAt":"…"},
+           "connections":4,"rate":{"up":100,"down":1948},"bytes":{"up":1024,"down":90000},
+           "consumers":["app:/usr/bin/telegram-desktop"],"recent":["agent:hxe-hub|claude"]}],
+ "facets":{"regions":[{"key":"HK","label":"香港","count":1200},{"key":"-","label":"未知","count":40}],
+           "types":[{"key":"vless","count":5000}],"states":[{"key":"alive","count":5100}],"tags":[{"key":"常用","count":12}],"inUse":9},
+ "consumers":{"app:/usr/bin/telegram-desktop":{"key":"…","kind":"app","label":"Telegram","icon":"telegram","process":"telegram-desktop"}}}
+```
+- `state`: `alive` 测过有延迟, `dead` 上次失败, `untested`, `disabled` (用户停用, 已不在任何组); `region` 由节点名里的地名或旗帜
+  认出 (ISO 代码, 认不出为空, 筛选用 `-`); `groups` 最多 4 个, `groupCount` 是全部; GLOBAL 不算组
+- `consumers` 是最新一次采样里正在用它的使用者, `recent` 是窗口内用过的 (字节多的在前); 页内引用到的使用者在顶层 `consumers` 里给出
+  身份 (`kind`: `app` 桌面程序, `agent` 统一入口与最快出口的调用方, `service` hx-pxy 的代理服务, `device` 局域网设备, `local` 本机)
+- `facets` 按整个看板计数, 不随筛选变; `sort`: `name` `delay` (可用的快的在前) `traffic` `tested` (最近测的在前), 空 = 配置顺序;
+  `limit` 默认 100, 最大 500
+- 批量: `tag` / `untag` 只改元数据 (按订阅存, 1-32 字), 不动 revision 以外的状态; `disable` / `enable` 改当前订阅 `proxies` 增强层的
+  `delete` 列表, `group` 在 `groups` 增强层的 `prepend` 里加 (没有就新建 `select` 组), 都是普通的可见增强, 编译并应用, 带 If-Match;
+  `names` 与 `filter` 只能给一个, 最多 20000 个
+- 进程识别: hx-pxy 编译客户端配置时把 `find-process-mode` 设为 `always` (原来 `off` 改 `strict`), 否则没有 PROCESS-NAME 规则的
+  配置里每个程序都只显示为「本机」; 实测每条新连接多 0.15-0.24 ms CPU, 与 `/proc` 大小无关 (note `2026-12-30-node-board.md`)
+
 ## 4. 事件流
 
 `GET /events?topics=state,traffic,connections,logs,forwards` (SSE, 默认 `state,traffic`), 15 秒心跳注释行

@@ -19,7 +19,16 @@ const (
 	KindDevice Kind = "device"
 	// KindLocal: this machine, with no process Mihomo could name.
 	KindLocal Kind = "local"
+	// KindAgent: an Agent or tool through a listener made for them: the unified entry's hub, or the
+	// fastest-node exit (POST /fetch-proxy) hx-pxy hands to Agents and its own downloads.
+	KindAgent Kind = "agent"
 )
+
+// agentInbounds are the listeners whose callers are Agents rather than people; the value is the label.
+var agentInbounds = map[string]string{
+	"hxe-hub":    "统一入口",
+	"hx-fastest": "最快出口",
+}
 
 // ServiceInboundPrefix starts the inbound name of every listener hx-pxy compiles.
 const ServiceInboundPrefix = "hx-in-"
@@ -75,6 +84,13 @@ func Identify(flow Flow, apps Apps) Identity {
 	}
 	id := Identity{App: app, Process: process, Path: flow.ProcessPath, Icon: icon, Source: sourceHost(flow.Source)}
 	switch {
+	case agentInbounds[flow.Inbound] != "":
+		id.Kind, id.Inbound, id.User = KindAgent, flow.Inbound, flow.InboundUser
+		id.Key, id.Label = "agent:"+flow.Inbound, agentInbounds[flow.Inbound]
+		if process != "" {
+			id.Key += "|" + process
+			id.Label += " · " + app
+		}
 	case strings.HasPrefix(flow.Inbound, ServiceInboundPrefix):
 		id.Kind, id.Inbound, id.User = KindService, flow.Inbound, flow.InboundUser
 		id.Key = "service:" + flow.Inbound

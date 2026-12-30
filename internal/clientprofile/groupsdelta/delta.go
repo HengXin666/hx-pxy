@@ -22,6 +22,9 @@ type GroupMember struct {
 	UDP   bool   `json:"udp"`
 	Delay int    `json:"delay"`
 	Alive bool   `json:"alive"`
+	// Tested is when the last delay was measured (Unix seconds, 0 never). Not sent: the 节点 board
+	// reads it from GET /fleet/nodes, and seven thousand members times every group would swell each event.
+	Tested int64 `json:"-"`
 }
 
 // Snapshot opens a groups.delta stream: the whole list at Version.

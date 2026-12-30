@@ -217,7 +217,8 @@ type controllerProxy struct {
 	Hidden  bool     `json:"hidden"`
 	Icon    string   `json:"icon"`
 	History []struct {
-		Delay int `json:"delay"`
+		Delay int    `json:"delay"`
+		Time  string `json:"time"` // parsed only for the last sample: seven thousand nodes times ten samples
 	} `json:"history"`
 }
 
@@ -260,6 +261,9 @@ func (p ClientProxies) Groups(profileGroups []string) []clientprofile.Group {
 				}
 				if count := len(detail.History); count > 0 {
 					member.Delay = detail.History[count-1].Delay
+					if at, err := time.Parse(time.RFC3339Nano, detail.History[count-1].Time); err == nil {
+						member.Tested = at.Unix()
+					}
 				}
 			}
 			group.All = append(group.All, member)

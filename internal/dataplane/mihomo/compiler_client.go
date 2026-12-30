@@ -231,9 +231,10 @@ func mergeClientDocument(document map[string]any, client clientprofile.Document,
 		result.bypassDomains = client.TUNBypass.Domains
 	}
 	document["rules"], result.ruleSources = mergedRules, mergedSources
-	if mode, _ := document["find-process-mode"].(string); mode == "off" {
-		// PROCESS-NAME never matches with process lookup off.
-		document["find-process-mode"] = "strict"
+	if mode, _ := document["find-process-mode"].(string); mode != "always" {
+		// The usage board names the app behind every connection (CLIENT_API §3.4.2); strict only looks
+		// the process up when a PROCESS-NAME rule exists, so most profiles would show every app as 本机.
+		document["find-process-mode"] = "always"
 	}
 	endpoints, err := applyClientOverrides(document, client, hxEndpoints)
 	if err != nil {

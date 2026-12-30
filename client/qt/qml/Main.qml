@@ -138,7 +138,8 @@ AppWindow {
                       exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11, "relay-service": 11,
                       "relay-service-edit": 11, "relay-tenant": 11,
                       servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13,
-                      forwards: 14, "forwards-edit": 14, leak: 15 };
+                      forwards: 14, "forwards-edit": 14, leak: 15,
+                      board: 16, "board-groups": 16, "board-consumers": 16, "board-batch": 16 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
@@ -148,6 +149,7 @@ AppWindow {
         if (name.startsWith("servers")) serversHost.item.demo(name);
         if (name.startsWith("terminal")) terminalHost.item.demo(name);
         if (name.startsWith("forwards")) forwardsHost.item.demo(name);
+        if (name.startsWith("board")) boardHost.item.demo(name);
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
@@ -484,6 +486,7 @@ AppWindow {
             PageHost { id: terminalHost; lazy: true; current: win.page === 13; sourceComponent: Component { TerminalPage {} } }
             PageHost { id: forwardsHost; current: win.page === 14; sourceComponent: Component { ForwardsPage {} } }
             PageHost { current: win.page === 15; sourceComponent: Component { LeakPage {} } }
+            PageHost { id: boardHost; current: win.page === 16; sourceComponent: Component { NodeBoardPage {} } }
         }
     }
 }
