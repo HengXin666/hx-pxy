@@ -43,6 +43,10 @@ func (s *Service) RepinPlan(ctx context.Context) ([]Repin, error) {
 // data plane apply; when the apply fails every row is put back. The compiler
 // never does this on its own (compiler_pinned.go): changing a pinned exit is
 // the owner's decision, so this only runs when they ask for it.
+/*
+钉住的节点被订阅下线后, 体检说实话并给一键改钉
+.agents/notes/implemented/bug-fix/2026-12-30-retired-pins-repin.md
+*/
 func (s *Service) Repin(ctx context.Context) ([]Repin, error) {
 	plan, records, err := s.repinPlan(ctx)
 	if err != nil {

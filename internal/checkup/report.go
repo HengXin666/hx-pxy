@@ -42,6 +42,9 @@ const (
 	// ActionBestNode selects the fastest live member of the group the
 	// rules pick for the probe URL.
 	ActionBestNode = "best_node"
+	// ActionRepinListeners moves listeners pinned to a retired node onto a
+	// live node of the same region (listener.Service.Repin).
+	ActionRepinListeners = "repin_listeners"
 )
 
 // Check is one link of the chain. Cause and Fix are plain words for the

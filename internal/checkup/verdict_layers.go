@@ -100,15 +100,8 @@ func evalSubscriptions(facts Facts) Check {
 		failing = append(failing, fmt.Sprintf("%s (%s)", source.Name, source.FailureCode))
 		activeFailing = activeFailing || source.Active
 	}
-	withheld := withheldText(facts.Dataplane.Withheld)
-	switch {
-	case withheld != "":
-		cause := "有监听器因节点缺失被扣下, 走它们的程序连不上"
-		if len(failing) > 0 {
-			cause = "订阅刷新失败, 节点缺失, " + withheld
-		}
-		return fail(joinNonEmpty("; ", withheld, failingText(failing)), cause,
-			"在「订阅」里看失败原因 (如 HTTP 403 是令牌过期, 去机场后台换新链接), 修好后刷新", ActionRefreshSources)
+	if check, ok := withheldCheck(facts, failing); ok {
+		return check
 	}
 	if check, ok := planCheck(facts, sources); ok {
 		return check
@@ -126,6 +119,72 @@ func evalSubscriptions(facts Facts) Check {
 		return skip("没有订阅")
 	}
 	return pass(fmt.Sprintf("%d 个订阅都刷新成功", len(sources)))
+}
+
+// withheldCheck reports listeners the running document leaves out. A failing
+// subscription is the likely cause while one fails: refreshing may bring the
+// nodes back. Otherwise the subscriptions are fine and simply stopped carrying
+// the pinned nodes, so blaming them sends the owner to the wrong page; the fix
+// is moving the pins (repin_listeners) or deleting the listeners. Either way
+// the owner's own traffic is unaffected, so with no failing subscription it is
+// a warning, not a broken chain.
+// withheldPinned is mihomo.WithheldPinnedNodeUnavailable.
+const withheldPinned = "pinned_node_unavailable"
+
+/*
+钉住的节点被订阅下线后, 体检说实话并给一键改钉
+.agents/notes/implemented/bug-fix/2026-12-30-retired-pins-repin.md
+*/
+func withheldCheck(facts Facts, failing []string) (Check, bool) {
+	withheld := withheldText(facts.Dataplane.Withheld)
+	if withheld == "" {
+		return Check{}, false
+	}
+	if len(failing) > 0 {
+		return fail(joinNonEmpty("; ", withheld, failingText(failing)), "订阅刷新失败, 节点缺失, "+withheld,
+			"在「订阅」里看失败原因 (如 HTTP 403 是令牌过期, 去机场后台换新链接), 修好后刷新", ActionRefreshSources), true
+	}
+	pins := facts.Pins.Value
+	if !facts.Pins.Ran || facts.Pins.Err != "" || len(pins) == 0 {
+		return warn(withheld, "有监听器被扣下, 走它们的程序连不上; 订阅都正常", "在「监听器」里看这些监听器", ""), true
+	}
+	movable := 0
+	for _, pin := range pins {
+		if pin.Replacement != "" {
+			movable++
+		}
+	}
+	others := make(map[string]int, len(facts.Dataplane.Withheld))
+	for reason, count := range facts.Dataplane.Withheld {
+		if reason != withheldPinned {
+			others[reason] = count
+		}
+	}
+	detail := joinNonEmpty("; ", fmt.Sprintf("%d 个监听器钉住的节点已下线 (例: %s)", len(pins), pinExamples(pins, 3)), withheldText(others))
+	cause := "订阅都正常, 但这些监听器钉住的节点已被订阅换掉或停用, 走它们的程序连不上"
+	if movable == 0 {
+		return warn(detail, cause, "同地区没有能用的节点; 在「监听器」里换节点或删掉不用的", ""), true
+	}
+	fix := fmt.Sprintf("把 %d 个改钉到同地区能用的节点", movable)
+	if movable < len(pins) {
+		fix += fmt.Sprintf(", 另 %d 个同地区没有能用的节点, 在「监听器」里处理", len(pins)-movable)
+	}
+	return warn(detail, cause, fix, ActionRepinListeners), true
+}
+
+func pinExamples(pins []PinFact, limit int) string {
+	parts := make([]string, 0, limit)
+	for _, pin := range pins {
+		if len(parts) == limit {
+			break
+		}
+		parts = append(parts, pin.Listener+" → "+pin.Node)
+	}
+	text := strings.Join(parts, ", ")
+	if len(pins) > limit {
+		text += " …"
+	}
+	return text
 }
 
 func withheldText(withheld map[string]int) string {

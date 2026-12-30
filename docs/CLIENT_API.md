@@ -351,7 +351,7 @@
            {"id":"subscriptions","title":"订阅","status":"fail","detail":"41 个监听器被扣下 (pinned_node_unavailable); 刷新失败: 主力 (http_403)",
             "cause":"订阅刷新失败, 节点缺失, ...","fix":"在「订阅」里看失败原因 ...","action":"refresh_sources","repairable":false}, ...]}
 ```
-- `checks` 固定顺序: `daemon` `mihomo` `config` `mode` (全局 / 直连为 `warn` + `rule_mode`) `subscriptions` (服务端订阅 + 客户端 profile, 按原因数被扣下的监听器;
+- `checks` 固定顺序: `daemon` `mihomo` `config` `mode` (全局 / 直连为 `warn` + `rule_mode`) `subscriptions` (服务端订阅 + 客户端 profile, 按原因数被扣下的**启用**监听器: 有订阅在失败时为 `fail` + `refresh_sources`, 订阅都正常时为 `warn`, 写明「N 个监听器钉住的节点已下线 (例: 监听器 → 旧节点)」, 同地区有能用的节点时给 `repin_listeners`;
   `subscription-userinfo` 或订阅里「剩余流量：0 GB」「套餐到期：…」这类信息节点说流量用完或已过期为 `fail`, 三天内到期为 `warn`)
   `conflicts` (Clash Verge, 别的 TUN, 别的 Mihomo, 端口冲突) `system_proxy` (逐个后端: KDE, GSettings, environment.d 的值与端口是否有人听; 任一指向本机没人听的端口为 `fail` + `open_envfix`, 开关开着而指向别的端口为 `warn`) `tun` (开关, 实际生效, `ip route get 1.1.1.1` 的网卡)
   `dns` (系统解析 www.google.com: fake-ip 还是真实地址; /etc/resolv.conf 的 nameserver 在 198.18.0.0/15 而没有 TUN 时为 `fail`)
@@ -368,7 +368,8 @@
 - 某层读超时为 `warn` (`读取超时`), 不算故障; 没有客户端层的守护进程不挂这两个接口 (404)
 - `action` 是修复动作 id, 登记了才 `repairable`: `apply_config` (重新应用当前 profile, 同在「配置」里选它) 与 `refresh_sources`
   (只刷新上次失败的远程 profile 和启用的服务端订阅), `rule_mode` (切回规则模式), `best_node` (对规则给探测地址选的组测速并选最快的,
-  同 `POST /groups/{name}/best`) 由守护进程执行; `open_envfix` (系统代理指向旧端口, 别的 Mihomo, 直连不通时
+  同 `POST /groups/{name}/best`), `repin_listeners` (把钉在已退休 / 停用 / 已删除节点上的启用监听器改钉到同地区能用的节点: healthy 先于 degraded, 按延迟,
+  不同旧节点尽量分到不同新节点, 同一旧节点的监听器跟同一个新节点; 不挑 quarantined; 只 Apply 一次, 失败整批回滚; 同地区没有能用节点的行原样留着) 由守护进程执行; `open_envfix` (系统代理指向旧端口, 别的 Mihomo, 直连不通时
   可能的 ip rule 残留, resolv.conf 假 DNS) 由客户端执行: 在体检框里就地展开 §3.9 的预览, 由人勾选再改, 只在守护进程挂了 `/envfix` 时登记。Clash Verge 的发现没有动作。
   `POST /checkup/repair` `{"action":"apply_config"}` 跑这个修复, 再查一遍, 回 `{"action","ok","error","report"}`;
   没登记的动作 404 `unknown_action`, `open_envfix` 400 `client_action`

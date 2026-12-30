@@ -162,3 +162,6 @@ INSERT INTO l VALUES('a',NULL,NULL);
   不区分「在服务」与「被摘除」。Docker 伴生 entry 那条路径有 `DockerAccessWithheld` 之类的显式
   字段, pin 这条还没有 —— 要让调用方看见同一个事实, 得再开一个只读投影, 本次没做。
 - 摘除只针对 pin。未钉 listener 的组失效、端点重复、WebSocket 路由重复、依赖环仍旧是致命错误。
+
+2026-12-30 补充 (`.agents/notes/implemented/bug-fix/2026-12-30-retired-pins-repin.md`): 停用的监听器带死钉照样摘除但不再上报;
+把死钉换到别的节点只走主人按下的 `repin_listeners`, 编译期仍不回落。
