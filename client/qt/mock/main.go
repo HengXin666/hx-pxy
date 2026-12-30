@@ -131,6 +131,7 @@ func main() {
 	version := flag.String("version", "mock", "system/info version (client-v9.9.9: a daemon newer than the client)")
 	schemaNewer := flag.Bool("schema-newer", false, "pretend the database is newer than the daemon (read-only safe mode)")
 	bigGroup := flag.Int("big-group", 0, "put a select group with this many members first (a scraped pool in the profile)")
+	fleet := flag.Bool("fleet", false, "grow to the owner's seventeen groups: region, residential and app groups (fleet.go)")
 	flag.Parse()
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
@@ -153,6 +154,9 @@ func main() {
 	}
 	if *bigGroup > 0 {
 		s.addBigGroup(*bigGroup)
+	}
+	if *fleet {
+		s.addFleet()
 	}
 	go s.tick()
 	mux := http.NewServeMux()

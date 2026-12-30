@@ -50,7 +50,7 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
         SegmentedControl {
             size: "sm"
-            model: [{ text: "默认" }, { text: "延迟" }, { text: "流量" }, { text: "最近测速" }, { text: "名字" }]
+            model: [{ text: "在用优先" }, { text: "延迟" }, { text: "流量" }, { text: "最近测速" }, { text: "名字" }]
             currentIndex: Math.max(0, root.sorts.indexOf(root.f.sort || ""))
             onActivated: i => root.board.setFilter("sort", root.sorts[i])
         }

@@ -14,10 +14,12 @@ Page {
     subtitle: nb.total > 0 ? "共 " + nb.total + " 个节点 · " + (nb.facets.inUse || 0) + " 个在用 · 谁在用哪个节点, 各组健康与订阅更新"
                            : "谁在用哪个节点, 各组健康与订阅更新"
 
+    // The root context's Backend under another name: inside NodeBoard `backend` resolves to its own property.
+    readonly property QtObject daemon: backend
     NodeBoard {
         id: nb
-        backend: backend
-        active: page.visible && backend.connected
+        backend: page.daemon
+        active: page.visible && page.daemon.connected
         onBatchDone: text => win.toast(text, "success")
     }
     readonly property var tabs: ["nodes", "groups", "consumers"]
@@ -101,6 +103,7 @@ Page {
         onAction: nb.clearFilter()
     }
     ListView {
+        id: nodeList
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: backend.connected && nb.tab === "nodes" && nb.nodes.length > 0
@@ -129,6 +132,9 @@ Page {
         }
         IconButton { iconName: "chevron-right"; tip: "下一页"; enabled: nb.offset + nb.pageSize < nb.matched; onClicked: nb.nextPage() }
     }
+
+    // keeps the tabs under the header while nothing above takes the height (loading, an empty filter)
+    Item { Layout.fillHeight: true; visible: backend.connected && nb.tab === "nodes" && !nodeList.visible }
 
     // ── 组 ──
     NodeBoardGroups { Layout.fillWidth: true; Layout.fillHeight: true; visible: backend.connected && nb.tab === "groups"; board: nb }
