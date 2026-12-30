@@ -107,7 +107,12 @@
     `enabled=false` 时 `active=false`、`activeReason=""`。前端按 code 判断, 不拆字符串
   - `systemProxy.applied`: 桌面当前的代理读回来指向 `127.0.0.1:<mixed>` (KDE: `ProxyType=1` 且 `httpProxy`/`httpsProxy` 指向它;
     GNOME: `mode='manual'` 且 http/https 的 host/port 匹配; `env`: 环境文件里 `http_proxy`/`https_proxy` 匹配);
-    `enabled=false` 或读不回来时为 false。用户在桌面设置里改掉后它变 false, KDE/GNOME 的读回缓存 5 秒
+    `enabled=false` 或读不回来时为 false。用户在桌面设置里改掉后它变 false, KDE/GNOME 的读回缓存 5 秒。
+    本机存在多个后端时 (KDE 会话里 kioslaverc 与 GSettings 同在) 要求每个后端都指向它 (#181)
+- `systemProxy.backends`: 本机存在的每个代理后端的当前值, 开关开或关都报, 顺序固定 `kde`, `gsettings`, `env`:
+  `[{"name":"gsettings","mode":"manual","host":"127.0.0.1","port":12334,"source":"gsettings org.gnome.system.proxy"}]`。
+  `mode` 为 `none` | `manual` | `auto` | `other`; `host`/`port` 是 HTTP 代理, 只在 `manual` 时有值; 读失败时带 `error`,
+  其余字段为空。与 `applied` 共用 5 秒缓存
 
 - `role`: `{"current":"service","reason":"verge_detected","summary":"服务: ...","takeover":["verge_gui","verge_core","verge_autostart","tun"]}`。
   `current` 为 `service` | `desktop` (`CLIENT.md` §18); `reason` 为 `user` | `verge_detected` | `foreign_tun` | `no_other_proxy`;
@@ -627,10 +632,15 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 
 ## 6. 系统代理
 
-- 开: 记下当前值到 `$XDG_STATE_HOME/hx-pxy/restore.json`, 再写入 `127.0.0.1:<mixed>`; 关: 按 restore.json 写回原值
-- KDE: `kwriteconfig6 --file kioslaverc --group 'Proxy Settings'` + `dbus-send --type=signal /KIO/Scheduler org.kde.KIO.Scheduler.reparseSlaveConfiguration string:''`
-- GNOME: `gsettings set org.gnome.system.proxy mode manual` 及 http/https/socks 子键
-- 全部桌面: `~/.config/environment.d/90-hx-pxy.conf` 写 `http_proxy` 等 (新登录生效)
+- 开: 本机存在的每个后端, 恢复记录里还没有的先记下当前值 (`$XDG_STATE_HOME/hx-pxy/restore.json`, version 2 按后端名存;
+  version 1 的单桌面记录读入时转换, 缺的后端在下次开启时补记), 再全部写入 `127.0.0.1:<mixed>`; 关: 按记录逐后端写回,
+  有后端写失败就保留记录 (下次关或启动时再还原)
+- `kde` (有 `kwriteconfig6`): `kwriteconfig6 --file kioslaverc --group 'Proxy Settings'` + `dbus-send --type=signal /KIO/Scheduler org.kde.KIO.Scheduler.reparseSlaveConfiguration string:''`;
+  通知失败 (注销时会话总线已走) 只记 warn, 不算还原失败
+- `gsettings` (有 `gsettings` 且 `gsettings writable org.gnome.system.proxy mode` 成功): `gsettings set org.gnome.system.proxy mode manual`
+  及 http/https/socks 子键, mode 最后写并读回核对 (没有会话总线时 gsettings 写进内存后端也返回成功, 读回不一致即报错)
+- `env` (恒有): `~/.config/environment.d/90-hx-pxy.conf` 写 `http_proxy` 等 (新登录生效)
+- 守护进程环境缺 `DBUS_SESSION_BUS_ADDRESS` 时, 这些命令补 `unix:path=$XDG_RUNTIME_DIR/bus` (路径存在才补)
 - 守护进程启动时若存在 restore.json 而系统代理开关为关, 先按它还原 (上次崩溃)
 
 ## 7. 远程服务器 `/api/v1/remotes` (U5)
