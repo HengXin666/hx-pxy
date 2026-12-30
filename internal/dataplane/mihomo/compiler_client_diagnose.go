@@ -11,7 +11,8 @@ import (
 // rules. The control plane's own dials match clientProcessRule and leave
 // DIRECT; the diagnosis request is one of them, so while the listener exists
 // that rule spares traffic that entered by it. Added only once a diagnosis
-// allocated the port.
+// allocated the port. UDP is on so the leak check's STUN probe (SOCKS5 UDP
+// ASSOCIATE) takes the same rules a program's UDP takes under the TUN.
 
 // diagnoseProcessRule is clientProcessRule minus the diagnosis listener.
 const diagnoseProcessRule = "AND,((PROCESS-NAME,hx-pxyd),(NOT,((IN-NAME," + clientprofile.DiagnoseListener + ")))),DIRECT"
@@ -38,7 +39,7 @@ func addClientDiagnose(document map[string]any, client clientprofile.Document, h
 		}
 	}
 	document["listeners"] = append(listeners, map[string]any{
-		"name": clientprofile.DiagnoseListener, "type": "mixed", "listen": "127.0.0.1", "port": port, "udp": false,
+		"name": clientprofile.DiagnoseListener, "type": "mixed", "listen": "127.0.0.1", "port": port, "udp": true,
 	})
 	rules, _ := document["rules"].([]string)
 	for index, rule := range rules {

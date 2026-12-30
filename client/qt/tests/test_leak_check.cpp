@@ -1,5 +1,6 @@
 // 泄露检测: parsing POST /leak-check answers into the path, findings (leaks first) and processes, the subtitle per TUN
-// owner (hx-pxy, a foreign TUN such as Clash Verge, none), and unknown hops keeping their name.
+// owner (hx-pxy, a foreign TUN such as Clash Verge, none), unknown hops keeping their name, and the per-protocol rows
+// with the node's UDP flag.
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSignalSpy>
@@ -41,6 +42,28 @@ private slots:
         QCOMPARE(r.findings[2].id, QString("tun_off"));
         QCOMPARE(r.processes[0].udpFallback, 1);
         QCOMPARE(r.strictIpv6, QString("proxy"));
+    }
+
+    void parsesProtocols() {
+        QJsonObject o = answer();
+        o["exits"] = QJsonObject{{"proxy", QJsonObject{{"skipped", true}, {"error", "诊断入口还没打开"}}}};
+        o["protocols"] = QJsonArray{
+            QJsonObject{{"id", "tcp"}, {"name", "TCP"}, {"rule", "Match"}, {"chain", QJsonArray{"节点选择", "日本01"}},
+                        {"exit", "203.0.113.9 (JP)"}, {"severity", "ok"}, {"detail", ""}},
+            QJsonObject{{"id", "udp"}, {"name", "UDP"}, {"rule", ""}, {"chain", QJsonArray{"DIRECT"}}, {"nodeUdp", false},
+                        {"exit", "198.51.100.1"}, {"severity", "leak"}, {"detail", "UDP 落到直连"}}};
+        const auto r = LeakCheck::parse(o);
+        QVERIFY(r.proxySkipped);
+        QCOMPARE(r.protocols.size(), 2);
+        QCOMPARE(r.protocols[0].chain, QStringList({"节点选择", "日本01"}));
+        QCOMPARE(r.protocols[0].nodeUdp, -1);  // absent = unknown
+        QCOMPARE(r.protocols[1].nodeUdp, 0);
+        LeakCheck lc;
+        lc.apply(r);
+        QVERIFY(lc.proxySkipped());
+        QCOMPARE(lc.protocols()[1].toMap().value("severity").toString(), QString("leak"));
+        lc.startWithProxy();  // no api: nothing runs
+        QVERIFY(!lc.running());
     }
 
     void ownerLines() {

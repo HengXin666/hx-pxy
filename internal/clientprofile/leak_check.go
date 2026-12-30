@@ -69,10 +69,12 @@ type LeakHop struct {
 // it owns the TUN); Proxy goes through the hx-diag listener and the user's
 // rules, and only runs when a diagnosis already opened that listener.
 type LeakExits struct {
-	Self        LeakExit `json:"self"`
-	SelfIPv6    LeakExit `json:"selfIpv6"`
-	SelfUDP     LeakExit `json:"selfUdp"`
-	Proxy       LeakExit `json:"proxy"`
+	Self     LeakExit `json:"self"`
+	SelfIPv6 LeakExit `json:"selfIpv6"`
+	SelfUDP  LeakExit `json:"selfUdp"`
+	Proxy    LeakExit `json:"proxy"`
+	// ProxyUDP is a STUN answer through hx-diag's SOCKS5 UDP (leak_udp.go).
+	ProxyUDP    LeakExit `json:"proxyUdp"`
 	DNSResolver string   `json:"dnsResolver"`
 }
 
@@ -98,7 +100,9 @@ type LeakCheckResult struct {
 	Routes       []LeakRoute   `json:"routes"`
 	Locale       LeakLocale    `json:"locale"`
 	Processes    []LeakProcess `json:"processes"`
-	CheckedAt    time.Time     `json:"checkedAt"`
+	// Protocols is the path once per protocol (leak_protocols.go).
+	Protocols []LeakProtocol `json:"protocols"`
+	CheckedAt time.Time      `json:"checkedAt"`
 }
 
 // leakFacts is everything the probes measured, the input of the pure fold.
@@ -113,6 +117,7 @@ type leakFacts struct {
 	routeV6      LeakRoute
 	locale       LeakLocale
 	connections  []Connection
+	more         leakMoreFacts
 }
 
 // LeakCheck runs the audit and the probes once. Only one runs at a time.
@@ -169,14 +174,19 @@ func (s *Service) LeakCheck(ctx context.Context) (LeakCheckResult, error) {
 	if running {
 		run(func() { facts.exits.DNSResolver = s.leakDNSEcho(ctx) })
 		run(func() { facts.exits.Proxy, facts.proxyRule, facts.proxyChains = s.leakProxyExit(ctx, settings) })
+		run(func() { facts.exits.ProxyUDP, facts.more.udpRule, facts.more.udpChains = s.leakProxyUDP(ctx, settings) })
 	} else {
 		facts.exits.Proxy = LeakExit{Skipped: true, Error: "hx-pxy 数据面未运行"}
+		facts.exits.ProxyUDP = facts.exits.Proxy
 	}
+	run(func() { facts.more.systemDNS = systemResolvers() })
+	facts.more.tunMTU = tunMTU(document.Config)
 	wait.Wait()
 	if running {
 		if snapshot, err := s.dataplane.Connections(ctx); err == nil {
 			facts.connections = snapshot.Items
 		}
+		facts.more.doh, facts.more.nodeUDP = s.leakRoutes(ctx, settings.Mode, facts.proxyChains)
 	}
 	result := foldLeakCheck(facts)
 	result.ForeignTUN = append([]string{}, foreign...)
@@ -276,6 +286,9 @@ func foldLeakCheck(facts leakFacts) LeakCheckResult {
 		add(LeakUDPExit, LeakHopExit, LeakOK, "UDP 基线", "hx-pxyd 自身按规则直连, STUN 看到的是真实出口: "+describeExit(udp))
 	case !udp.OK:
 		add(LeakUDPExit, LeakHopExit, LeakOK, "UDP 不直连", "STUN "+udp.Error)
+	case facts.owner == LeakOwnerNone && proxy.OK && udp.IP != proxy.IP:
+		add(LeakUDPExit, LeakHopExit, LeakLeak, "WebRTC 会露出真实 IP",
+			fmt.Sprintf("没有 TUN 时系统代理只管 TCP: 网页经代理出口 %s, UDP (STUN) 直连出口 %s; 打开 TUN 或在浏览器里限制 WebRTC", proxy.IP, udp.IP))
 	case self.OK && udp.IP != self.IP:
 		add(LeakUDPExit, LeakHopExit, LeakLeak, "UDP 与 TCP 出口不同",
 			fmt.Sprintf("STUN 看到 %s, TCP 出口 %s; WebRTC 会露出 UDP 这一路的地址", udp.IP, describeExit(self)))
@@ -329,8 +342,9 @@ func foldLeakCheck(facts leakFacts) LeakCheckResult {
 		add(LeakProcessesUDP, LeakHopApp, LeakOK, "每进程路径", fmt.Sprintf("%d 个程序, 没有 UDP 落到兜底直连", len(processes)))
 	}
 
+	findings, protocols := foldProtocols(facts, findings)
 	result := LeakCheckResult{
-		TUNOwner: facts.owner, StrictActive: facts.strictActive, Findings: findings,
+		TUNOwner: facts.owner, StrictActive: facts.strictActive, Findings: findings, Protocols: protocols,
 		Exits: facts.exits, Routes: []LeakRoute{facts.routeV4, facts.routeV6}, Locale: facts.locale,
 		Processes: processes, ForeignTUN: []string{},
 	}
@@ -388,6 +402,9 @@ func leakProcesses(connections []Connection) ([]LeakProcess, []string, bool) {
 	skipped := false
 	byName := map[string]*LeakProcess{}
 	for _, connection := range connections {
+		if connection.Inbound == DiagnoseListener {
+			continue // the check's own probes
+		}
 		name := firstNonEmpty(connection.Process, "未知")
 		entry := byName[name]
 		if entry == nil {

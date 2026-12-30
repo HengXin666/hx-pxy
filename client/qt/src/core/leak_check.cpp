@@ -13,6 +13,8 @@
 namespace {
 // the daemon answers within its own 12 s budget
 constexpr int kLeakCheckTimeoutMs = 20000;
+// any URL opens the diagnosis listener; Cloudflare's trace is small and answers everywhere
+constexpr auto kOpenDiagnoseURL = "https://www.cloudflare.com/cdn-cgi/trace";
 
 int rank(const QString &severity) {
     if (severity == QLatin1String("leak")) return 0;
@@ -72,6 +74,16 @@ LeakCheck::Result LeakCheck::parse(const QJsonObject &o) {
     // leaks first, then warnings; the daemon's order within each
     std::stable_sort(r.findings.begin(), r.findings.end(),
                      [](const Finding &a, const Finding &b) { return rank(a.severity) < rank(b.severity); });
+    for (const auto &v : o.value("protocols").toArray()) {
+        const QJsonObject p = v.toObject();
+        Protocol row{p.value("id").toString(),   p.value("name").toString(),     p.value("rule").toString(),
+                     p.value("exit").toString(), p.value("severity").toString(), p.value("detail").toString()};
+        for (const auto &c : p.value("chain").toArray()) row.chain << c.toString();
+        if (p.value("nodeUdp").isBool()) row.nodeUdp = p.value("nodeUdp").toBool() ? 1 : 0;
+        r.protocols << row;
+    }
+    const QJsonObject exits = o.value("exits").toObject();
+    r.proxySkipped = exits.value("proxy").toObject().value("skipped").toBool();
     for (const auto &v : o.value("processes").toArray()) {
         const QJsonObject p = v.toObject();
         r.processes << Process{p.value("process").toString(), p.value("connections").toInt(), p.value("direct").toInt(),
@@ -111,6 +123,15 @@ QVariantList LeakCheck::processes() const {
     return out;
 }
 
+QVariantList LeakCheck::protocols() const {
+    QVariantList out;
+    for (const auto &p : m_result.protocols)
+        out << QVariantMap{{"id", p.id},         {"name", p.name},         {"rule", p.rule},
+                           {"chain", p.chain},   {"nodeUdp", p.nodeUdp},   {"exit", p.exit},
+                           {"severity", p.severity}, {"detail", p.detail}};
+    return out;
+}
+
 int LeakCheck::count(const QString &severity) const {
     return int(std::count_if(m_result.findings.begin(), m_result.findings.end(),
                              [&](const Finding &f) { return f.severity == severity; }));
@@ -133,6 +154,23 @@ void LeakCheck::start() {
     m_reply = m_api->network()->post(req, QByteArrayLiteral("{}"));
     connect(m_reply, &QNetworkReply::finished, this, &LeakCheck::onFinished);
     emit changed();
+}
+
+void LeakCheck::startWithProxy() {
+    if (running() || !m_api) return;
+    m_error.clear();
+    m_preparing = true;
+    emit changed();
+    const QJsonObject body{{"url", QString::fromLatin1(kOpenDiagnoseURL)}};
+    m_api->sendJson("POST", QStringLiteral("/diagnose"), QJsonDocument(body), this, [this](const api::Reply &r) {
+        m_preparing = false;
+        if (!r.ok() && r.code != QLatin1String("diagnose_busy")) {
+            m_error = errtext::forCode(r.code, r.message);
+            emit changed();
+            return;
+        }
+        start();
+    });
 }
 
 void LeakCheck::onFinished() {

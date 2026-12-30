@@ -1,6 +1,7 @@
 // 泄露检测 (docs/CLIENT_API.md §3.11): hx-pxyd checks once, read-only, whether traffic leaves without the proxy (UDP a
 // node cannot carry falling to DIRECT, IPv6 skipping the TUN, DNS upstreams dialed directly, time zone vs exit). The
-// path app → TUN → rule → group → node → exit carries a red dot where a leak sits. While Clash Verge owns the TUN
+// path app → TUN → rule → group → node → exit carries a red dot where a leak sits; 各协议链路 draws it once per
+// protocol (TCP, UDP/WebRTC, QUIC, DNS, DoH, IPv6) with the node's UDP flag. While Clash Verge owns the TUN
 // the page reports Clash's path and changes nothing; strict mode is stored and takes effect only under hx-pxy's TUN.
 import QtQuick
 import QtQuick.Layouts
@@ -88,6 +89,65 @@ Page {
             iconName: "shield"
             title: lc.running ? "正在检测…" : "还没有检测"
             text: "约 10 秒; 检测只读, 不切换节点, 不改路由"
+        }
+    }
+
+    Card {
+        Layout.fillWidth: true
+        visible: lc.protocols.length > 0
+        title: "各协议链路"
+        subtitle: "每种流量各自走的路: 规则 → 代理组 → 节点 → 对方看到的出口"
+        Banner {
+            Layout.fillWidth: true
+            shown: lc.proxySkipped
+            tone: "warning"
+            text: "经代理的 TCP 与 UDP 出口还没测: 诊断入口没开。打开它会应用一次配置, 之后检测都能测到"
+            actionText: lc.running ? "" : "打开诊断入口并检测"
+            onAction: lc.startWithProxy()
+        }
+        Repeater {
+            model: lc.protocols
+            delegate: ColumnLayout {
+                id: proto
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 2
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.space2
+                    Rectangle { implicitWidth: 8; implicitHeight: 8; radius: 4; color: page.colorOf(proto.modelData.severity) }
+                    Text {
+                        Layout.preferredWidth: 150
+                        text: proto.modelData.name
+                        color: Theme.foreground
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: Font.Medium
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: [proto.modelData.rule || "—"].concat(proto.modelData.chain).concat([proto.modelData.exit || "—"]).join("  →  ")
+                        color: Theme.mutedForeground
+                        font.pixelSize: Theme.fontCaption
+                        font.family: Theme.fontMono
+                        elide: Text.ElideMiddle
+                    }
+                    Badge {
+                        visible: proto.modelData.nodeUdp >= 0
+                        text: proto.modelData.nodeUdp === 1 ? "节点支持 UDP" : "节点不支持 UDP"
+                        tone: proto.modelData.nodeUdp === 1 ? "success" : "warning"
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8 + Theme.space2
+                    visible: text.length > 0
+                    text: proto.modelData.detail
+                    color: proto.modelData.severity === "leak" ? Theme.destructive : Theme.mutedForeground
+                    font.pixelSize: Theme.fontCaption
+                    wrapMode: Text.Wrap
+                }
+            }
         }
     }
 
