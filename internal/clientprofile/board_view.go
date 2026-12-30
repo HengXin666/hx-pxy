@@ -40,7 +40,7 @@ func (s *Service) BoardJoins(ctx context.Context, window usage.Window) (board.Jo
 		}
 		joins.Usage = s.usage.NodeUsage(s.now(), window)
 	}
-	audits, err := s.IPAudits(ctx, "")
+	audits, err := s.IPAudits(ctx, "", "")
 	if err != nil {
 		return board.Joins{}, err
 	}
