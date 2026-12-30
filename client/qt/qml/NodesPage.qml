@@ -31,7 +31,7 @@ Page {
     }
 
     scrollable: false
-    title: "节点"
+    title: "节点池"
     subtitle: pool ? serverNodes.sources.length + " 个来源" + (serverNodes.inventory >= 0 ? " · 库存 " + serverNodes.inventory + " 个 (含已退役)" : "")
                    : serverResidential.channels.count + " 个住宅渠道 · " + serverResidential.providers.count + " 个供应商"
     actions: [
