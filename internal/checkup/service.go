@@ -59,6 +59,11 @@ type Subscriptions interface {
 	List(context.Context, int, int) ([]subscription.Subscription, error)
 }
 
+// Pins plans moving listeners off nodes that can no longer carry traffic.
+type Pins interface {
+	PinFacts(context.Context) ([]PinFact, error)
+}
+
 // ProxyBackends reads every system proxy backend with whether its port has
 // a listener (envrepair.ProxyStates).
 type ProxyBackends interface {
@@ -72,6 +77,7 @@ type Sources struct {
 	Client        Client
 	Dataplane     Dataplane
 	Subscriptions Subscriptions
+	Pins          Pins
 	Proxies       ProxyBackends
 	Host          Host
 }
@@ -161,6 +167,9 @@ func (s *Service) gather(ctx context.Context) Facts {
 		run(func() {
 			facts.Subscriptions = probe(ctx, limitList, func(ctx context.Context) ([]SourceFact, error) { return serverSources(ctx, subscriptions) })
 		})
+	}
+	if pins := s.sources.Pins; pins != nil {
+		run(func() { facts.Pins = probe(ctx, limitList, pins.PinFacts) })
 	}
 	if proxies := s.sources.Proxies; proxies != nil {
 		run(func() { facts.ProxyBackends = probe(ctx, limitLocal, proxies.ProxyBackends) })

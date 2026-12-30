@@ -230,12 +230,8 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 	// A listener only reaches compile with a dead pin when the node went away
 	// after the listener was created; that row is withheld rather than failing
 	// the whole document. See compiler_pinned.go.
-	listeners, withheldPinned := withholdPinnedListeners(listeners, nodeRecords)
+	listeners, withheldPinned, withheldIDs := withholdPinnedListeners(listeners, nodeRecords)
 	withheldEntries = append(withheldEntries, withheldPinned...)
-	withheldIDs := make(map[string]bool, len(withheldPinned))
-	for _, entry := range withheldPinned {
-		withheldIDs[entry.ListenerID] = true
-	}
 	clientRoutes, err := c.repository.ListResidentialClientRoutes(ctx)
 	if err != nil {
 		return Compiled{}, err

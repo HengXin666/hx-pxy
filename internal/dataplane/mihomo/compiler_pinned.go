@@ -20,14 +20,20 @@ import (
 //
 // The withheld listener is never repointed at its proxy group. A listener that
 // names one exit and cannot reach it must not silently publish another exit,
-// which is the whole point of pinning the node.
+// which is the whole point of pinning the node. Moving it to another node is
+// the owner's call: listener.Service.Repin, offered by the checkup.
+//
+// A disabled listener with a dead pin is dropped too, but not reported: it
+// serves nothing either way, so counting it would only inflate the warning.
+// dropped names every listener taken out, reported or not, so the caller can
+// drop their client routes as well.
 /*
 listener 可以直接钉一个节点
 .agents/notes/implemented/feature/2026-09-26-listener-pins-a-node.md
 */
-func withholdPinnedListeners(listeners []store.ListenerRecord, nodes []store.NodeConfigRecord) ([]store.ListenerRecord, []WithheldEntry) {
+func withholdPinnedListeners(listeners []store.ListenerRecord, nodes []store.NodeConfigRecord) ([]store.ListenerRecord, []WithheldEntry, map[string]bool) {
 	if len(listeners) == 0 {
-		return listeners, nil
+		return listeners, nil, nil
 	}
 	compiled := make(map[string]struct{}, len(nodes))
 	for _, node := range nodes {
@@ -35,9 +41,14 @@ func withholdPinnedListeners(listeners []store.ListenerRecord, nodes []store.Nod
 	}
 	kept := make([]store.ListenerRecord, 0, len(listeners))
 	var withheld []WithheldEntry
+	dropped := map[string]bool{}
 	for _, record := range listeners {
 		if nodeID := strings.TrimSpace(record.NodeID); nodeID != "" {
 			if _, exists := compiled[nodeID]; !exists {
+				dropped[record.ID] = true
+				if !record.Enabled {
+					continue
+				}
 				withheld = append(withheld, WithheldEntry{
 					ListenerID: record.ID,
 					Reason:     WithheldPinnedNodeUnavailable,
@@ -47,7 +58,7 @@ func withholdPinnedListeners(listeners []store.ListenerRecord, nodes []store.Nod
 		}
 		kept = append(kept, record)
 	}
-	return kept, withheld
+	return kept, withheld, dropped
 }
 
 // routesForCompile drops the residential client routes of withheld listeners.

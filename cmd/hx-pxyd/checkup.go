@@ -39,7 +39,7 @@ const checkupSourceLimit = 500
 一键诊断: 逐层查链路, 红灯给原因与修复建议
 .agents/notes/implemented/feature/2026-12-29-checkup-chain.md
 */
-func checkupOption(client *clientProfile, manager *mihomo.Manager, subscriptions checkupSources, profile string) []api.Option {
+func checkupOption(client *clientProfile, manager *mihomo.Manager, subscriptions checkupSources, listeners checkupListeners, profile string) []api.Option {
 	if client == nil {
 		return nil
 	}
@@ -48,6 +48,7 @@ func checkupOption(client *clientProfile, manager *mihomo.Manager, subscriptions
 		Client:        client.service,
 		Dataplane:     manager,
 		Subscriptions: subscriptions,
+		Pins:          pinFacts{listeners: listeners},
 	}
 	if client.envProxies != nil {
 		sources.Proxies = proxyBackends{reader: client.envProxies}
@@ -55,6 +56,7 @@ func checkupOption(client *clientProfile, manager *mihomo.Manager, subscriptions
 	service := checkup.NewService(sources)
 	registerCheckupRepairs(service.Repairs(), client.service, subscriptions, client.envRepairServed)
 	registerTriageRepairs(service.Repairs(), client.service)
+	registerPinRepairs(service.Repairs(), listeners)
 	return []api.Option{api.WithCheckup(service)}
 }
 

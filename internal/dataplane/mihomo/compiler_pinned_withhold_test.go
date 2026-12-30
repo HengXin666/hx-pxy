@@ -208,3 +208,25 @@ func TestCompileKeepsUnpinnedMissingGroupFatal(t *testing.T) {
 		t.Fatal("an unpinned listener with a missing group must still fail Compile")
 	}
 }
+
+// A disabled listener with a dead pin serves nothing either way, so it is not
+// counted among the withheld: the owner's real machine reported 41 withheld
+// listeners where four were long disabled probes.
+func TestCompileDoesNotReportDisabledListenerWithDeadPin(t *testing.T) {
+	t.Parallel()
+
+	disabled := pinnedListener(t, "listener-off", "probe-resi-02", "node-retired", 7904)
+	disabled.Enabled = false
+	compiled := compilePinnedWithhold(t, pinnedWithholdRepository{
+		settings: perServiceSettings(),
+		nodes:    []store.NodeConfigRecord{chainNodeRecord(t, "node-live", "aaaaaaaaaaaaaaaa0000")},
+		listeners: []store.ListenerRecord{
+			pinnedListener(t, "listener-stale", "probe-resi-01", "node-retired", 7902),
+			disabled,
+		},
+	})
+	want := WithheldEntry{ListenerID: "listener-stale", Reason: WithheldPinnedNodeUnavailable}
+	if len(compiled.WithheldEntries) != 1 || compiled.WithheldEntries[0] != want {
+		t.Fatalf("WithheldEntries = %+v, want exactly %+v", compiled.WithheldEntries, want)
+	}
+}

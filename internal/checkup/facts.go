@@ -14,7 +14,10 @@ type Facts struct {
 	// the environment.d files with proxy variables.
 	ProxyBackends Probe[[]ProxyBackendFact]
 	Subscriptions Probe[[]SourceFact]
-	Processes     Probe[[]Process]
+	// Pins are the enabled listeners pinned to a node that can no longer
+	// carry traffic, with the node repin_listeners would move each onto.
+	Pins      Probe[[]PinFact]
+	Processes Probe[[]Process]
 	// RouteDevice is the interface the kernel picks for a public address
 	// (`ip route get 1.1.1.1`): the managed TUN when it holds the route.
 	RouteDevice Probe[string]
@@ -66,6 +69,15 @@ type DataplaneFacts struct {
 	// Withheld counts the enabled listeners the running document leaves
 	// out, by reason (pinned_node_unavailable, bridge_absent, ...).
 	Withheld map[string]int
+}
+
+// PinFact is one enabled listener whose pinned node a subscription retired
+// (or that was disabled or deleted). Replacement is the live node of the same
+// region repin_listeners would pin instead; empty when there is none.
+type PinFact struct {
+	Listener    string
+	Node        string
+	Replacement string
 }
 
 // PortConflict is a port another process held at the last apply.

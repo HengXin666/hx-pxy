@@ -567,7 +567,7 @@ func run(logger *slog.Logger) error {
 		}),
 	}
 	apiOptions = append(apiOptions, client.apiOptions(proxyLogService, mihomoManager, logger)...)
-	apiOptions = append(apiOptions, checkupOption(client, mihomoManager, subscriptionService, cfg.ProfileName())...)
+	apiOptions = append(apiOptions, checkupOption(client, mihomoManager, subscriptionService, listenerService, cfg.ProfileName())...)
 	apiServer, err := api.NewServer(transfers, logger, apiOptions...)
 	if err != nil {
 		return err

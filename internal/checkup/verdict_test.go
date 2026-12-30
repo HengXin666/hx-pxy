@@ -54,6 +54,17 @@ func TestEvaluateChain(t *testing.T) {
 			f.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": 41}
 		}, verdict: "fail", first: CheckSubscriptions, cause: "订阅刷新失败",
 			want: map[string]string{CheckProxy: StatusPass}},
+		{name: "retired pins with healthy subscriptions are a warning to repin", change: func(f *Facts) {
+			f.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": 37}
+			f.Pins = Probe[[]PinFact]{Ran: true, Value: []PinFact{
+				{Listener: "pq7965", Node: "https 129.153.93.183", Replacement: "美国LisaMNZ-rl"},
+				{Listener: "harklane-04", Node: "🇯🇵 日本 63"},
+			}}
+		}, verdict: "warn", first: CheckSubscriptions, cause: "订阅都正常",
+			want: map[string]string{CheckSubscriptions: StatusWarn}},
+		{name: "withheld with no pin facts still does not blame subscriptions", change: func(f *Facts) {
+			f.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": 2}
+		}, verdict: "warn", first: CheckSubscriptions, cause: "订阅都正常"},
 		{name: "failing profile is a warning", change: func(f *Facts) {
 			f.Client.Value.Profiles[0].FailureCode = "HTTP 403"
 		}, verdict: "warn", first: CheckSubscriptions},
@@ -155,5 +166,39 @@ func TestEvaluateSkipNamesTheFailedBase(t *testing.T) {
 		if check.ID == CheckProxy && check.Detail != "先修好「数据面 Mihomo」" {
 			t.Fatalf("proxy detail = %q, want the root failure named", check.Detail)
 		}
+	}
+}
+
+// With no failing subscription the withheld listeners get repin_listeners and
+// examples naming listener and dead node, never the refresh-the-link advice.
+func TestWithheldPinsOfferRepin(t *testing.T) {
+	facts := healthy()
+	facts.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": 3, "bridge_absent": 1}
+	facts.Pins = Probe[[]PinFact]{Ran: true, Value: []PinFact{
+		{Listener: "pq7965", Node: "https 129.153.93.183", Replacement: "美国LisaMNZ-rl"},
+		{Listener: "pq7966", Node: "https 38.28.193.39", Replacement: "美国极速07-rl"},
+		{Listener: "harklane-04", Node: "日本 63"},
+	}}
+	check := evalSubscriptions(facts)
+	if check.Action != ActionRepinListeners || check.Status != StatusWarn {
+		t.Fatalf("check = %+v, want a repin_listeners warning", check)
+	}
+	for _, want := range []string{"3 个监听器钉住的节点已下线", "pq7965 → https 129.153.93.183", "bridge_absent"} {
+		if !strings.Contains(check.Detail, want) {
+			t.Errorf("detail %q lacks %q", check.Detail, want)
+		}
+	}
+	if !strings.Contains(check.Fix, "把 2 个改钉") || !strings.Contains(check.Fix, "另 1 个") || strings.Contains(check.Fix, "403") {
+		t.Errorf("fix %q", check.Fix)
+	}
+
+	facts.Pins.Value = facts.Pins.Value[2:]
+	if check := evalSubscriptions(facts); check.Action != "" {
+		t.Fatalf("nothing to move must offer no action: %+v", check)
+	}
+
+	facts.Subscriptions.Value = []SourceFact{{Kind: "server", Name: "主力", Enabled: true, FailureCode: "http_403"}}
+	if check := evalSubscriptions(facts); check.Action != ActionRefreshSources || check.Status != StatusFail {
+		t.Fatalf("a failing subscription still comes first: %+v", check)
 	}
 }

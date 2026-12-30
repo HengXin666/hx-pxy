@@ -114,6 +114,8 @@ type server struct {
 	diag      sync.Mutex // one diagnosis at a time, like hx-pxyd
 	// checkupRepaired: 修复 cleared the faked failing subscription (checkup.go)
 	checkupRepaired bool
+	// pinsRepinned: 修复 (repin_listeners) moved the listeners pinned to retired nodes (checkup.go)
+	pinsRepinned bool
 	// service is the service role (CLIENT.md §18); the zero value is the desktop proxy
 	service bool
 	board   *boardState // 节点看板 tags and disabled nodes (board.go)

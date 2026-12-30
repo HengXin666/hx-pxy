@@ -9,7 +9,8 @@ import (
 
 // The one-click checkup (CLIENT_API §3.10), faked: facts from the mock's state, the daemon's own verdict over them.
 // One subscription fails with HTTP 403 until 修复 (refresh_sources) clears it, so the dialog shows a red link and a
-// repair button; a stale Mihomo of ours (PID 3131) is an amber link until then whose 打开修复环境 opens mock/envfix.go.
+// repair button. Once it is fixed the listeners pinned to retired nodes stay withheld, an amber link whose 修复
+// (repin_listeners) moves them; a stale Mihomo of ours (PID 3131) is an amber link until then whose 打开修复环境 opens mock/envfix.go.
 
 func (s *server) checkupRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST "+prefix+"/checkup", s.write(func(http.ResponseWriter, *http.Request, obj) (any, bool) {
@@ -22,6 +23,8 @@ func (s *server) checkupRoutes(m *http.ServeMux) {
 			s.checkupRepaired = true
 		case checkup.ActionRuleMode:
 			s.mode = "rule"
+		case checkup.ActionRepinListeners:
+			s.pinsRepinned = true
 		default:
 			writeErr(w, 404, "unknown_action", "no repairer offers this action")
 			return nil, false
@@ -60,13 +63,21 @@ func (s *server) fakeCheckup() checkup.Report {
 	}
 	if !s.checkupRepaired {
 		facts.Subscriptions.Value = []checkup.SourceFact{{Kind: "server", Name: "主力机场", Enabled: true, FailureCode: "http_403", ConsecutiveFailures: 3}}
-		facts.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": 41}
 		facts.Processes.Value = append(facts.Processes.Value, checkup.Process{PID: 3131, Comm: "mihomo"})
+	}
+	if !s.pinsRepinned {
+		facts.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": 37}
+		facts.Pins = checkup.Probe[[]checkup.PinFact]{Ran: true, Value: []checkup.PinFact{
+			{Listener: "pq7965", Node: "https 129.153.93.183", Replacement: "美国LisaMNZ-rl"},
+			{Listener: "pq7966", Node: "https 38.28.193.39", Replacement: "美国极速07-rl"},
+			{Listener: "harklane-04", Node: "🇯🇵 日本 (Japan) 63"},
+		}}
 	}
 	report := checkup.Evaluate(facts)
 	for index := range report.Checks {
 		action := report.Checks[index].Action
-		report.Checks[index].Repairable = action == checkup.ActionRefreshSources || action == checkup.ActionOpenEnvFix || action == checkup.ActionRuleMode
+		report.Checks[index].Repairable = action == checkup.ActionRefreshSources || action == checkup.ActionOpenEnvFix || action == checkup.ActionRuleMode ||
+			action == checkup.ActionRepinListeners
 	}
 	report.At, report.DurationMs = time.Now().UTC(), 812
 	return report
