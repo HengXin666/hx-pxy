@@ -40,6 +40,9 @@ type Repository interface {
 	// reject an unknown or retired node at the API boundary instead of at
 	// compile time, where one bad row refuses the whole configuration.
 	GetNodeConfig(context.Context, string) (store.NodeConfigRecord, error)
+	// ListGroupNodeCandidates is the live node pool Repin picks a replacement
+	// from when a pinned node went away.
+	ListGroupNodeCandidates(context.Context) ([]store.GroupNodeCandidate, error)
 	// ListProxyGroups anchors a shared-inbound listener to an enabled group.
 	// Every member is routed by an IN-USER rule, so the anchor is only a
 	// schema-valid reference and never carries traffic of its own.
