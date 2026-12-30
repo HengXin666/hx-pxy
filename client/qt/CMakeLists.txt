@@ -49,7 +49,7 @@ add_library(hxpxy_core STATIC
     src/core/speed_test.cpp src/core/speed_test.h src/core/view_prefs.h
     src/core/diagnose.cpp src/core/diagnose.h
     src/core/checkup.cpp src/core/checkup.h
-    src/core/leak_check.cpp src/core/leak_check.h
+    src/core/leak_check.cpp src/core/leak_check.h src/core/leak_view.cpp src/core/leak_view.h
     src/core/ip_audit.cpp src/core/ip_audit_auto.cpp src/core/ip_audit.h
     src/core/node_board.cpp src/core/node_board_rows.cpp src/core/node_board.h
     src/core/env_fix.cpp src/core/env_fix.h
@@ -162,6 +162,10 @@ if(HXPXY_TESTS)
     target_link_libraries(test_leak_check PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME leak_check COMMAND test_leak_check)
     set_tests_properties(leak_check PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(test_leak_view tests/test_leak_view.cpp)
+    target_link_libraries(test_leak_view PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME leak_view COMMAND test_leak_view)
+    set_tests_properties(leak_view PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # 修复环境 (#163), apart from the list above so parallel branches adding tests do not collide on one line
     add_executable(test_env_fix tests/test_env_fix.cpp)
     target_link_libraries(test_env_fix PRIVATE hxpxy_core Qt6::Test)

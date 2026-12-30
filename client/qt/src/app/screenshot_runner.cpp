@@ -92,7 +92,7 @@ QStringList ScreenshotRunner::allShots() {
             "tests-menu", "proxies-testing", "proxies-groups", "proxies-ipaudit", "connections-detail", "nodes", "nodes-open", "nodes-residential", "nodes-provider", "nodes-channel", "exit", "exit-dialog", "relay", "relay-lan", "relay-secret", "relay-entry",
             "relay-service", "relay-service-edit", "relay-tenant",
             "servers", "servers-add", "servers-remote", "terminal-code", "terminal", "forwards", "forwards-edit",
-            "board", "board-groups", "board-consumers", "board-flow", "board-batch", "overview-firstrun", "leak",
+            "board", "board-groups", "board-consumers", "board-flow", "board-batch", "overview-firstrun", "leak", "leak-udp", "leak-fixed",
             "nodes-add", "connections-diagnose", "overview-checkup-envfix", "overview-checkup-repair", "settings-ipaudit"};
 }
 

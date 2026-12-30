@@ -46,6 +46,12 @@ WebRTC 露出真实 IP; TUN 不带 inet6 地址时主机的 IPv6 走 main 表; D
   「打开诊断入口并检测」(跑一次诊断, 用户点击才 apply)
 - Qt: `LeakCheck` (C++, QML 里 `LeakCheck { backend: backend }` 创建, 不改 Backend) 与 `LeakPage.qml` (侧栏 高级 · 泄露检测,
   页 15): 链路图红点, 检查项 (泄露在前), 严格模式开关与 IPv6 拒绝/代理, 每进程路径。只调 hx-pxyd API
+- 可视化 (#205): `leak_view.cpp` 把答复折成页面要画的三样, 纯函数可单测: 七张检查卡 (出口 IP, DNS, WebRTC, IPv6,
+  QUIC/UDP, 时区, DoH; 取各自 finding 中最坏的定色, 附代理与直连的地址对照), 总览加每个协议一条链 (程序 → 入口 → 规则
+  → 代理组 → 节点/出站 → 出口; UDP 漏在 DIRECT 那一跳, IPv6 漏在入口, 其余标在出口), 一个修复建议 (hx-pxy 的 TUN 有泄露
+  且严格模式关 → 打开严格模式; 没有 TUN → 打开 TUN; 代理出口未测 → 打开诊断入口; 只剩时区 → 文字建议)。链路图与卡片
+  是 HX-UI-Qt 0.10.0 的通用组件 `ChainFlow` 与 `CheckCard`。mock 的 `/leak-check` 按严格模式给出泄露或通过的结果,
+  CI 截图 `leak` `leak-udp` `leak-fixed`
 
 ## Alternatives considered
 

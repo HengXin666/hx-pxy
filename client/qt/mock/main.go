@@ -116,6 +116,9 @@ type server struct {
 	checkupRepaired bool
 	// pinsRepinned: 修复 (repin_listeners) moved the listeners pinned to retired nodes (checkup.go)
 	pinsRepinned bool
+	// strict mode (PUT /strict-mode, leak.go): stored like hx-pxyd, read by the leak check
+	strict     bool
+	strictIPv6 string
 	// service is the service role (CLIENT.md §18); the zero value is the desktop proxy
 	service bool
 	board   *boardState // 节点看板 tags and disabled nodes (board.go)

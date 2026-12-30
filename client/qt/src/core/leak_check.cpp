@@ -4,17 +4,21 @@
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QTimer>
 #include <algorithm>
 
 #include "api/api_client.h"
 #include "core/backend.h"
 #include "core/error_text.h"
+#include "core/leak_view.h"
 
 namespace {
 // the daemon answers within its own 12 s budget
 constexpr int kLeakCheckTimeoutMs = 20000;
 // any URL opens the diagnosis listener; Cloudflare's trace is small and answers everywhere
 constexpr auto kOpenDiagnoseURL = "https://www.cloudflare.com/cdn-cgi/trace";
+// after 打开 TUN: the daemon applies the config, Mihomo brings the device up
+constexpr int kTunSettleMs = 2500;
 
 int rank(const QString &severity) {
     if (severity == QLatin1String("leak")) return 0;
@@ -83,7 +87,26 @@ LeakCheck::Result LeakCheck::parse(const QJsonObject &o) {
         r.protocols << row;
     }
     const QJsonObject exits = o.value("exits").toObject();
-    r.proxySkipped = exits.value("proxy").toObject().value("skipped").toBool();
+    const auto exit = [&exits](const char *key) {
+        const QJsonObject e = exits.value(QLatin1String(key)).toObject();
+        return Exit{e.value("ip").toString(), e.value("location").toString(), e.value("error").toString(),
+                    e.value("ok").toBool(), e.value("skipped").toBool()};
+    };
+    r.self = exit("self");
+    r.selfIpv6 = exit("selfIpv6");
+    r.selfUdp = exit("selfUdp");
+    r.proxy = exit("proxy");
+    r.proxyUdp = exit("proxyUdp");
+    r.dnsResolver = exits.value("dnsResolver").toString();
+    r.proxySkipped = r.proxy.skipped;
+    const QJsonObject locale = o.value("locale").toObject();
+    r.timeZone = locale.value("timeZone").toString();
+    r.country = locale.value("country").toString();
+    r.language = locale.value("language").toString();
+    for (const auto &v : o.value("routes").toArray()) {
+        const QJsonObject route = v.toObject();
+        r.routes << Route{route.value("target").toString(), route.value("interface").toString()};
+    }
     for (const auto &v : o.value("processes").toArray()) {
         const QJsonObject p = v.toObject();
         r.processes << Process{p.value("process").toString(), p.value("connections").toInt(), p.value("direct").toInt(),
@@ -130,6 +153,27 @@ QVariantList LeakCheck::protocols() const {
                            {"chain", p.chain},   {"nodeUdp", p.nodeUdp},   {"exit", p.exit},
                            {"severity", p.severity}, {"detail", p.detail}};
     return out;
+}
+
+QVariantList LeakCheck::checks() const { return leakview::toVariant(leakview::checks(m_result)); }
+
+QVariantList LeakCheck::chains() const { return leakview::toVariant(leakview::chains(m_result)); }
+
+QVariantMap LeakCheck::fix() const { return leakview::toVariant(leakview::fix(m_result, m_strictEnabled)); }
+
+void LeakCheck::applyFix() {
+    const QString kind = leakview::fix(m_result, m_strictEnabled).kind;
+    if (kind == QLatin1String("strict")) {
+        setStrict(true, m_strictIpv6);
+    } else if (kind == QLatin1String("proxy")) {
+        startWithProxy();
+    } else if (kind == QLatin1String("tun")) {
+        auto *b = qobject_cast<Backend *>(m_backend.data());
+        if (!b) return;
+        b->setTun(true);
+        // the TUN comes up with the next config apply; check once it had time to
+        QTimer::singleShot(kTunSettleMs, this, &LeakCheck::start);
+    }
 }
 
 int LeakCheck::count(const QString &severity) const {
@@ -218,6 +262,12 @@ void LeakCheck::setStrict(bool enabled, const QString &ipv6) {
         m_strictBusy = false;
         if (r.ok()) {
             readStrict(r.json().object());
+            if (QNetworkReply *old = m_reply) {  // a check started before the change would show the old paths
+                m_reply = nullptr;
+                old->disconnect(this);
+                old->abort();
+                old->deleteLater();
+            }
             emit changed();
             start();
             return;
