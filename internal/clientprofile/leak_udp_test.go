@@ -166,6 +166,17 @@ func TestFoldProtocolsNodeWithUDPDowngradesFallback(t *testing.T) {
 	if udp := protocolOf(t, result, LeakProtoUDP); udp.Severity != LeakWarn {
 		t.Fatalf("udp row = %+v, want warn", udp)
 	}
+	facts.proxyChains, facts.exits.Proxy = nil, LeakExit{Error: "timeout"} // the TCP probe failed: the STUN chain names the node
+	if chains := facts.nodeChains(); len(chains) == 0 || chains[0] != "日本01" {
+		t.Fatalf("nodeChains = %v, want the STUN chain", chains)
+	}
+	if finding := findingOf(t, foldLeakCheck(facts), LeakUDPFallbackDirect); finding.Severity != LeakWarn {
+		t.Fatalf("udp_fallback_direct without a TCP chain = %+v", finding)
+	}
+	facts.more.udpChains = []string{"DIRECT"}
+	if chains := facts.nodeChains(); chains != nil {
+		t.Fatalf("nodeChains = %v, want none for DIRECT", chains)
+	}
 	if static := severities(facts.static)[LeakUDPFallbackDirect]; static != LeakLeak {
 		t.Fatalf("static audit changed to %s", static)
 	}

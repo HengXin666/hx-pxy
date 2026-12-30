@@ -115,6 +115,18 @@ func (s *Service) leakRoutes(ctx context.Context, mode Mode, chains []string) ([
 	return out, nodeUDP
 }
 
+// nodeChains is the TCP probe's chain, or the STUN probe's when the TCP probe
+// failed and the STUN one went through a node (not DIRECT or REJECT).
+func (f leakFacts) nodeChains() []string {
+	if len(f.proxyChains) > 0 {
+		return f.proxyChains
+	}
+	if chains := f.more.udpChains; len(chains) > 0 && !slices.Contains([]string{"DIRECT", "REJECT", "REJECT-DROP"}, chains[0]) {
+		return chains
+	}
+	return nil
+}
+
 // memberUDP finds the exit node of Mihomo's chains (exit first) among the
 // groups' members and reports its udp flag.
 func memberUDP(groups []Group, chains []string) *bool {
@@ -167,16 +179,19 @@ func foldProtocols(facts leakFacts, findings []LeakFinding) ([]LeakFinding, []Le
 	}
 	exits := facts.exits
 	via := udpVia(exits.ProxyUDP, exits.Proxy, exits.Self, more.udpChains, facts.strictActive)
-	nodeText := ""
-	if more.nodeUDP != nil && !*more.nodeUDP && len(facts.proxyChains) > 0 {
-		nodeText = "; 节点 " + facts.proxyChains[0] + " 不支持 UDP"
+	nodeText, node := "", ""
+	if chains := facts.nodeChains(); len(chains) > 0 {
+		node = chains[0]
+	}
+	if more.nodeUDP != nil && !*more.nodeUDP && node != "" {
+		nodeText = "; 节点 " + node + " 不支持 UDP"
 	}
 	// the profile's nodes without UDP only leak once one is chosen: the node in use carries UDP, so it is a risk
-	if more.nodeUDP != nil && *more.nodeUDP && len(facts.proxyChains) > 0 {
+	if more.nodeUDP != nil && *more.nodeUDP && node != "" {
 		for i := range findings {
 			if findings[i].ID == LeakUDPFallbackDirect && findings[i].Severity == LeakLeak {
 				findings[i].Severity, findings[i].Title = LeakWarn, "换节点时 UDP 会落到直连"
-				findings[i].Detail = "当前节点 " + facts.proxyChains[0] + " 支持 UDP; " + findings[i].Detail
+				findings[i].Detail = "当前节点 " + node + " 支持 UDP; " + findings[i].Detail
 			}
 		}
 	}

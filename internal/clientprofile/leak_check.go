@@ -186,7 +186,7 @@ func (s *Service) LeakCheck(ctx context.Context) (LeakCheckResult, error) {
 		if snapshot, err := s.dataplane.Connections(ctx); err == nil {
 			facts.connections = snapshot.Items
 		}
-		facts.more.doh, facts.more.nodeUDP = s.leakRoutes(ctx, settings.Mode, facts.proxyChains)
+		facts.more.doh, facts.more.nodeUDP = s.leakRoutes(ctx, settings.Mode, facts.nodeChains())
 	}
 	result := foldLeakCheck(facts)
 	result.ForeignTUN = append([]string{}, foreign...)
