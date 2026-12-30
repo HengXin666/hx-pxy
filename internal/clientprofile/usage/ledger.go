@@ -32,8 +32,14 @@ const (
 	dimConsumer dim = iota
 	dimGroup
 	dimNode
+	// dimNodeUser and dimGroupUser key a pair (pairKey): who went through a node or a group in the window.
+	dimNodeUser
+	dimGroupUser
 	dimCount
 )
+
+// pairKey joins a node or group with a consumer key for the pair dimensions.
+func pairKey(name, consumer string) string { return name + "\x00" + consumer }
 
 type bucket struct {
 	start time.Time
@@ -145,8 +151,10 @@ func (l *Ledger) Observe(at time.Time, flows []Flow, apps Apps) {
 			b.total.add(up, down)
 			b.add(dimConsumer, id.Key, up, down)
 			b.add(dimNode, node, up, down)
+			b.add(dimNodeUser, pairKey(node, id.Key), up, down)
 			for _, group := range groups {
 				b.add(dimGroup, group, up, down)
+				b.add(dimGroupUser, pairKey(group, id.Key), up, down)
 			}
 		}
 		consumer := l.liveOf(dimConsumer, id.Key)

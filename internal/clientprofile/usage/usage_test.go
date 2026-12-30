@@ -37,6 +37,10 @@ func TestIdentifyPrefersListenerThenAppThenDeviceThenLocal(t *testing.T) {
 		{"tun address without process is this machine", Flow{Source: "198.18.0.1:5555", InboundType: "Tun"},
 			Identity{Key: "local:tun", Kind: KindLocal, Label: "本机 · Tun"}},
 		{"loopback", Flow{Source: "127.0.0.1:1"}, Identity{Key: "local:unknown", Kind: KindLocal, Label: "本机"}},
+		{"agent through the fastest exit", Flow{Inbound: "hx-fastest", InboundType: "Mixed", Process: "claude", Source: "127.0.0.1:4000"},
+			Identity{Key: "agent:hx-fastest|claude", Kind: KindAgent, Label: "最快出口 · claude", App: "claude", Process: "claude", Inbound: "hx-fastest", Source: "127.0.0.1"}},
+		{"agent through the entry hub", Flow{Inbound: "hxe-hub", InboundUser: "hxe-node-1"},
+			Identity{Key: "agent:hxe-hub", Kind: KindAgent, Label: "统一入口", Inbound: "hxe-hub", User: "hxe-node-1"}},
 	}
 	for _, c := range cases {
 		if got := Identify(c.flow, apps); got != c.want {
@@ -194,5 +198,36 @@ func TestDesktopAppsNameProcessesFromEntries(t *testing.T) {
 	}
 	if strings.Contains(fmt.Sprint(apps.byExec), "New Window") {
 		t.Error("an action group leaked into the entry")
+	}
+}
+
+func TestNodeUsageKeepsWhoUsedANodeAfterTheyLeft(t *testing.T) {
+	base := time.Date(2026, 12, 29, 10, 0, 30, 0, time.UTC)
+	ledger := NewLedger()
+	browser := Flow{Process: "firefox", Chains: []string{"HK 01", "节点选择"}, UpDelta: 10, DownDelta: 5000}
+	editor := Flow{Process: "code", Chains: []string{"HK 01", "节点选择"}, UpDelta: 10, DownDelta: 100}
+	other := Flow{Process: "curl", Chains: []string{"JP 02", "日本"}, UpDelta: 1, DownDelta: 1}
+	ledger.Observe(base, []Flow{browser, editor, other}, nil)
+	ledger.Observe(base.Add(2*time.Minute), nil, nil) // everyone left; the live sample is empty
+
+	nodes := ledger.NodeUsage(base.Add(2*time.Minute), Window1h)
+	hk := nodes["HK 01"]
+	if want := []string{"app:firefox", "app:code"}; !reflect.DeepEqual(hk.Recent, want) {
+		t.Fatalf("recent users of HK 01 = %v, want %v (most bytes first)", hk.Recent, want)
+	}
+	if hk.Connections != 0 || len(hk.Consumers) != 0 {
+		t.Fatalf("nobody is on HK 01 now: %+v", hk)
+	}
+	if got := nodes["JP 02"].Recent; !reflect.DeepEqual(got, []string{"app:curl"}) {
+		t.Fatalf("JP 02 recent %v", got)
+	}
+	groups := ledger.View(base.Add(2*time.Minute), Window1h).Groups
+	for _, group := range groups {
+		if group.Name == "节点选择" && !reflect.DeepEqual(group.Recent, []string{"app:firefox", "app:code"}) {
+			t.Fatalf("group recent %v", group.Recent)
+		}
+	}
+	if id, ok := ledger.Consumer("app:firefox"); !ok || id.Label != "firefox" {
+		t.Fatalf("consumer identity %+v %v", id, ok)
 	}
 }
