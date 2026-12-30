@@ -35,7 +35,6 @@ AppWindow {
     function tabsOf(s) { return navTable.pagesOf(s).filter(e => shown(e)); }
     // each section remembers the tab it was left on; a sidebar click goes back to it
     property var lastTab: ({})
-    onPageChanged: { const s = sectionOf(page); if (s) lastTab[s.s] = page; }
     function openSection(s) {
         const tabs = tabsOf(s);
         if (tabs.length === 0) return;
@@ -44,7 +43,11 @@ AppWindow {
     // 高级 folds; it opens by itself when the page on screen is in it, and while managing a remote (nothing
     // of 常用 is left then). The choice is kept in the UI prefs.
     readonly property bool advancedOpen: backend.prefs.navAdvancedOpen || remote || sectionOf(page)?.g === "advanced"
-    onPageChanged: if (!screenshotMode && sectionOf(page)?.g === "advanced") backend.prefs.navAdvancedOpen = true
+    onPageChanged: {
+        const s = sectionOf(page);
+        if (s) lastTab[s.s] = page;
+        if (!screenshotMode && s?.g === "advanced") backend.prefs.navAdvancedOpen = true;
+    }
     // a red ! on a row whose page has something broken (端口映射: a forward failed)
     function badgeOf(p) { return p === 14 && clientForwards.failedCount > 0 ? "!" : ""; }
     function countOf(p) {
