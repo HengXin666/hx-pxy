@@ -26,9 +26,12 @@ Page {
         }
     ]
 
+    // first check once the page is shown and the daemon answers, in either order (opened with --page 15 at launch)
     property bool started: false
-    onVisibleChanged: if (visible && !started && backend.connected) { started = true; lc.loadStrict(); lc.start(); }
-    Component.onCompleted: if (visible && backend.connected) { started = true; lc.loadStrict(); lc.start(); }
+    function autoStart() { if (visible && !started && backend.connected) { started = true; lc.loadStrict(); lc.start(); } }
+    onVisibleChanged: autoStart()
+    Component.onCompleted: autoStart()
+    Connections { target: backend; function onConnectedChanged() { page.autoStart(); } }
 
     Banner { Layout.fillWidth: true; shown: lc.error.length > 0; tone: "error"; text: lc.error }
     Banner {
