@@ -2,6 +2,7 @@
 #include "app/frame_log.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QMutex>
@@ -11,7 +12,11 @@
 #include <QQuickWindow>
 #include <QTextStream>
 #include <QTimer>
+#include <QPointer>
+#include <functional>
 #include <memory>
+
+#include "models/group_model.h"
 
 namespace {
 
@@ -45,6 +50,78 @@ void logRunningAnimations(FrameLog *log, QObject *o, int depth = 0) {
         log->line(QStringLiteral("anim %1 %2 %3").arg(QString::fromLatin1(o->metaObject()->className()), where, chain));
     }
     for (QObject *c : o->children()) logRunningAnimations(log, c, depth + 1);
+}
+
+// The 代理 page: the Page (a Flickable) whose title is 代理
+QQuickItem *findProxiesPage(QQuickItem *item) {
+    if (!item) return nullptr;
+    if (item->property("title").toString() == QStringLiteral("代理") && item->property("contentY").isValid()) return item;
+    for (QQuickItem *c : item->childItems())
+        if (QQuickItem *found = findProxiesPage(c)) return found;
+    return nullptr;
+}
+
+/*
+HX_PXY_PERF_TOUR=3: what a user does on 代理 with a big subscription (#193). Waits for the groups, then
+search, clear, open the biggest group, scroll it, switch the node of the first select group three times, and quits.
+Each step logs "step <name>"; tests/perf/proxies_steps.py turns the gui/frame lines between steps into a table.
+*/
+void runProxiesScenario(const std::shared_ptr<FrameLog> &log, QQuickWindow *window) {
+    QQmlEngine *engine = qmlEngine(window);
+    QObject *backend = engine ? qvariant_cast<QObject *>(engine->rootContext()->contextProperty(QStringLiteral("backend"))) : nullptr;
+    auto *groups = backend ? qobject_cast<GroupModel *>(qvariant_cast<QObject *>(backend->property("groups"))) : nullptr;
+    if (!groups) { log->line(QStringLiteral("summary no-backend")); QCoreApplication::quit(); return; }
+    log->line(QStringLiteral("epoch %1").arg(QDateTime::currentMSecsSinceEpoch() - log->clock.elapsed()));
+    auto *poll = new QTimer(window);
+    poll->setInterval(5);
+    auto seen = std::make_shared<int>(0);
+    QObject::connect(poll, &QTimer::timeout, window, [log, window, backend, groups, poll, seen] {
+        const int n = groups->rowCount();
+        if (n == *seen) return;
+        *seen = n;
+        log->line(QStringLiteral("groups %1").arg(n));
+        if (n == 0) return;
+        poll->stop();
+        struct Step { int at; std::function<void()> run; };
+        auto page = std::make_shared<QPointer<QQuickItem>>();
+        QString first, big;
+        int bigSize = -1;
+        for (int i = 0; i < groups->rowCount(); ++i) {
+            const QModelIndex idx = groups->index(i, 0);
+            const QString name = idx.data(GroupModel::NameRole).toString();
+            if (first.isEmpty() && idx.data(GroupModel::SelectableRole).toBool()) first = name;
+            const int size = idx.data(GroupModel::NodeCountRole).toInt();
+            if (size > bigSize) { bigSize = size; big = name; }
+        }
+        const QList<Step> steps{
+            {2000, [log] { log->line(QStringLiteral("step settle")); }},
+            {5000, [log, groups] { log->line(QStringLiteral("step search")); groups->setProperty("filter", QStringLiteral("香港")); }},
+            {8000, [log, groups] { log->line(QStringLiteral("step clear")); groups->setProperty("filter", QString()); }},
+            {11000, [log, groups, big] { log->line(QStringLiteral("step expand")); groups->setExpanded(big, true); }},
+            {14000, [log, window, page] { log->line(QStringLiteral("step scroll")); *page = findProxiesPage(window->contentItem()); }},
+            {19000, [log, backend, groups, first] {
+                log->line(QStringLiteral("step switch"));
+                const QStringList names = groups->memberNames(first);
+                for (int k = 0; k < 3 && names.size() > 40; ++k)
+                    QTimer::singleShot(k * 1500, backend, [backend, first, names, k] { QMetaObject::invokeMethod(backend, "selectNode", Q_ARG(QString, first), Q_ARG(QString, names.at(30 + k))); });
+            }},
+            {25000, [log] { log->line(QStringLiteral("summary done")); QCoreApplication::quit(); }},
+        };
+        for (const Step &st : steps) QTimer::singleShot(st.at, window, st.run);
+        // scroll: 600 px every 16 ms for 4 s, like dragging the scroll bar down the open group
+        auto *scroll = new QTimer(window);
+        scroll->setInterval(16);
+        QObject::connect(scroll, &QTimer::timeout, window, [page, scroll] {
+            QQuickItem *p = page->data();
+            if (!p) return;
+            const qreal end = qMax<qreal>(0, p->property("contentHeight").toReal() - p->height());
+            p->setProperty("contentY", qMin(end, p->property("contentY").toReal() + 600));
+        });
+        QTimer::singleShot(14000, scroll, [scroll] { scroll->start(); });
+        QTimer::singleShot(18000, scroll, [scroll] { scroll->stop(); });
+        log->line(QStringLiteral("scenario first=%1 big=%2 size=%3").arg(first, big).arg(bigSize));
+    });
+    poll->start();
 }
 
 }  // namespace
@@ -107,7 +184,8 @@ void installFrameLog(QQuickWindow *window) {
         relay->start();
     }
 
-    const int tourMode = qEnvironmentVariableIntValue("HX_PXY_PERF_TOUR");  // 1: tour; 2: only the idle check
+    const int tourMode = qEnvironmentVariableIntValue("HX_PXY_PERF_TOUR");  // 1: tour; 2: only the idle check; 3: 代理 page
+    if (tourMode == 3) { runProxiesScenario(log, window); return; }
     if (tourMode != 1 && tourMode != 2) return;
     // every page except the terminal (13), twice, one per 1.2 s, then a summary and quit
     // HX_PXY_PERF_PAGES=1,4,9 narrows the tour to those pages

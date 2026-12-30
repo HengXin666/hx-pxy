@@ -121,8 +121,8 @@ func TestProxyDelaysStopsWhenTheCallerGoes(t *testing.T) {
 	if calls.Load() > DelayBatchConcurrency {
 		t.Fatalf("started %d tests after the cancel", calls.Load())
 	}
-	if len(service.delaySlots) != 0 {
-		t.Fatalf("%d slots still held", len(service.delaySlots))
+	if held := len(service.delays.fast) + len(service.delays.slow); held != 0 {
+		t.Fatalf("%d slots still held", held)
 	}
 }
 
@@ -146,5 +146,62 @@ func TestProxyDelaysValidatesNames(t *testing.T) {
 		if !errors.Is(err, ErrInvalid) {
 			t.Fatalf("%d names: err = %v, want invalid", len(names), err)
 		}
+	}
+}
+
+func TestProxyDelaysSlowTestsLeaveTheFastSlots(t *testing.T) {
+	service, dataplane, _ := newTestService(t)
+	previous := delaySlowAfter
+	delaySlowAfter = 30 * time.Millisecond
+	t.Cleanup(func() { delaySlowAfter = previous })
+	var inFlight, peak atomic.Int32
+	dataplane.proxyDelayHook = func(_ context.Context, proxy string) (int, error) {
+		now := inFlight.Add(1)
+		defer inFlight.Add(-1)
+		for {
+			old := peak.Load()
+			if now <= old || peak.CompareAndSwap(old, now) {
+				break
+			}
+		}
+		if proxy[0] == 'd' {
+			time.Sleep(400 * time.Millisecond) // a dead node waits out its timeout
+			return 0, nil
+		}
+		time.Sleep(5 * time.Millisecond)
+		return 1, nil
+	}
+	var names []string
+	for index := range 2 * DelayBatchConcurrency {
+		names = append(names, fmt.Sprintf("dead-%d", index))
+	}
+	for index := range 200 {
+		names = append(names, fmt.Sprintf("live-%d", index))
+	}
+	var mu sync.Mutex
+	var order []string
+	err := service.ProxyDelays(context.Background(), DelayBatchRequest{Names: names}, func(result DelayBatchResult) error {
+		mu.Lock()
+		order = append(order, result.Name)
+		mu.Unlock()
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(order) != len(names) {
+		t.Fatalf("answered %d of %d", len(order), len(names))
+	}
+	// every live node answers before the dead ones that were queued ahead of it
+	for index, name := range order[:200] {
+		if name[0] != 'l' {
+			t.Fatalf("answer %d is %s: the dead nodes held the slots the live ones needed", index, name)
+		}
+	}
+	if peak.Load() > DelayBatchConcurrency+DelaySlowConcurrency {
+		t.Fatalf("peak in flight %d > %d", peak.Load(), DelayBatchConcurrency+DelaySlowConcurrency)
+	}
+	if held := len(service.delays.fast) + len(service.delays.slow); held != 0 {
+		t.Fatalf("%d slots still held", held)
 	}
 }

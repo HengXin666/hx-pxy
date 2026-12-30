@@ -66,7 +66,7 @@ func WithNodeConverter(converter NodeConverter) Option {
 .agents/notes/implemented/feature/2026-12-29-convert-node-list-profiles.md
 */
 func (s *Service) prepareContent(content []byte) ([]byte, error) {
-	config, parseErr := ParseConfig(content)
+	config, parseErr := parseProfile(content)
 	if parseErr == nil {
 		if !isNodeOnly(config) {
 			return content, nil

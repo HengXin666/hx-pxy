@@ -38,6 +38,12 @@ func (d *clientDataplane) TUNAvailability(context.Context) clientprofile.TUNAvai
 func (d *clientDataplane) ClientGroups(context.Context) ([]clientprofile.Group, error) {
 	return []clientprofile.Group{{Name: "节点选择", Type: "select", All: []clientprofile.GroupMember{}}}, nil
 }
+func (d *clientDataplane) ClientGroupNow(_ context.Context, group string) (string, error) {
+	if group != "节点选择" {
+		return "", clientprofile.ErrNotFound
+	}
+	return "", nil
+}
 func (d *clientDataplane) SelectProxy(context.Context, string, string) error { return nil }
 func (d *clientDataplane) GroupDelay(context.Context, string, string, time.Duration) (map[string]int, error) {
 	return map[string]int{"a": 1}, nil

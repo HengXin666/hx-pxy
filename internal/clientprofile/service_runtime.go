@@ -226,18 +226,9 @@ func (s *Service) SelectGroup(ctx context.Context, group, member string, expecte
 	if err := s.checkRevision(expected); err != nil {
 		return Group{}, err
 	}
-	groups, err := s.dataplane.ClientGroups(ctx)
+	previous, err := s.dataplane.ClientGroupNow(ctx, group)
 	if err != nil {
 		return Group{}, err
-	}
-	found, previous := false, ""
-	for _, candidate := range groups {
-		if candidate.Name == group {
-			found, previous = true, candidate.Now
-		}
-	}
-	if !found {
-		return Group{}, ErrNotFound
 	}
 	if err := s.dataplane.SelectProxy(ctx, group, member); err != nil {
 		return Group{}, fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -258,7 +249,7 @@ func (s *Service) SelectGroup(ctx context.Context, group, member string, expecte
 	}
 	s.bump()
 	s.events.notifyGroups()
-	groups, err = s.dataplane.ClientGroups(ctx)
+	groups, err := s.dataplane.ClientGroups(ctx)
 	if err != nil {
 		return Group{}, err
 	}

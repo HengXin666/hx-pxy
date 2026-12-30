@@ -19,7 +19,7 @@ type ComposeInput struct {
 // order of CLIENT_API §3.2, and attaches the client overrides. It records the
 // layer every rule came from so GET /rules can attribute it.
 func Compose(ctx context.Context, input ComposeInput) (Document, error) {
-	config, err := ParseConfig(input.Content)
+	config, err := parseProfile(input.Content)
 	if err != nil {
 		return Document{}, compileFailed(fmt.Errorf("profile: %w", err))
 	}
