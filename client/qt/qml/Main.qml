@@ -168,6 +168,17 @@ AppWindow {
         }
     }
 
+    // the tray's 一键体检 (#190): 概览 with the checkup dialog running
+    Connections {
+        target: backend.checkup
+        function onOpenRequested() {
+            win.page = 0;
+            if (overviewHost.item) return overviewHost.item.openCheckup();
+            const once = () => { overviewHost.loaded.disconnect(once); overviewHost.item.openCheckup(); };
+            overviewHost.loaded.connect(once);
+        }
+    }
+
     Shortcut { sequences: ["Ctrl+1"]; onActivated: win.page = 0 }
     Shortcut { sequences: ["Ctrl+2"]; onActivated: win.page = 1 }
     Shortcut { sequences: ["Ctrl+3"]; onActivated: win.page = 2 }

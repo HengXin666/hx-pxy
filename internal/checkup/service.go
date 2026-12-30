@@ -26,9 +26,16 @@ const (
 	limitDirect   = 5 * time.Second
 	limitExit     = 7 * time.Second // the route explanation, then one URL test
 	delayTimeout  = 5000            // ms the data plane waits for a URL test
-	probeURL      = "https://www.google.com"
+	probeURL      = ProbeURL
 	probeHost     = "www.google.com"
 	directTestURL = "https://www.gstatic.com/generate_204"
+)
+
+// ProbeURL is the address whose exit the proxy check tests; DelayURL is
+// the URL every delay test fetches.
+const (
+	ProbeURL = "https://www.google.com"
+	DelayURL = directTestURL
 )
 
 // Client is the client layer as the checkup reads it.
@@ -37,6 +44,8 @@ type Client interface {
 	ListProfiles(context.Context) (clientprofile.ProfileList, error)
 	ExplainRoute(context.Context, clientprofile.ExplainRequest) (clientprofile.RouteExplanation, error)
 	ProxyDelay(context.Context, string, clientprofile.DelayRequest) (int, error)
+	ProxyDelays(context.Context, clientprofile.DelayBatchRequest, func(clientprofile.DelayBatchResult) error) error
+	Groups(context.Context) ([]clientprofile.Group, error)
 }
 
 // Dataplane is the managed Mihomo.
@@ -82,10 +91,10 @@ type Service struct {
 .agents/notes/implemented/feature/2026-12-29-checkup-chain.md
 */
 func NewService(sources Sources) *Service {
-	if sources.Host == nil {
-		sources.Host = SystemHost{ProcRoot: "/proc"}
-	}
 	home, _ := os.UserHomeDir()
+	if sources.Host == nil {
+		sources.Host = SystemHost{ProcRoot: "/proc", ResolvConf: "/etc/resolv.conf", ConfigHome: configHome(home)}
+	}
 	return &Service{sources: sources, repairs: NewRegistry(), now: time.Now, homeDir: home, budget: Budget}
 }
 
@@ -123,7 +132,7 @@ func (s *Service) run(ctx context.Context) Report {
 // gather reads the layers concurrently; each goroutine writes its own field
 // and ends with its time limit (probe), so Wait is bounded by Budget.
 func (s *Service) gather(ctx context.Context) Facts {
-	facts := Facts{Daemon: s.sources.Daemon}
+	facts := Facts{Daemon: s.sources.Daemon, Now: s.now()}
 	if s.sources.Dataplane != nil {
 		facts.Dataplane = dataplaneFacts(s.sources.Dataplane.Status(), s.sources.Dataplane.WithheldByReason())
 	}
@@ -144,6 +153,9 @@ func (s *Service) gather(ctx context.Context) Facts {
 		run(func() {
 			facts.Exit = probe(ctx, limitExit, func(ctx context.Context) (ExitFact, error) { return exitFact(ctx, client) })
 		})
+		run(func() {
+			facts.InfoNodes = probe(ctx, limitList, func(ctx context.Context) ([]string, error) { return infoNodes(ctx, client) })
+		})
 	}
 	if subscriptions := s.sources.Subscriptions; subscriptions != nil {
 		run(func() {
@@ -158,6 +170,13 @@ func (s *Service) gather(ctx context.Context) Facts {
 		facts.Processes = probe(ctx, limitHost, func(context.Context) ([]Process, error) { return host.Processes() })
 	})
 	run(func() { facts.RouteDevice = probe(ctx, limitHost, host.RouteDevice) })
+	run(func() {
+		facts.Nameservers = probe(ctx, limitHost, func(context.Context) ([]string, error) { return host.Nameservers() })
+	})
+	run(func() {
+		facts.RemoteUnits = probe(ctx, limitHost, func(context.Context) ([]string, error) { return host.RemoteUnits() })
+	})
+	run(func() { facts.ClockSkew = probe(ctx, limitDNS, host.ClockSkew) })
 	run(func() {
 		facts.DNS = probe(ctx, limitDNS, func(ctx context.Context) (DNSFact, error) { return resolveFact(ctx, host, probeHost, s.now) })
 		facts.DNS.Value.Host = probeHost

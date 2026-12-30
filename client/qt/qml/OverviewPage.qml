@@ -17,6 +17,7 @@ Page {
     function demoHover(on) { speed.hoverIndex = on ? 52 : -1; }
     function demoGuide(on) { guide.demo = on; }
     function demoCheckup(on) { on ? checkupDialog.openAndRun() : checkupDialog.close(); }
+    function openCheckup() { checkupDialog.openAndRun(); }
 
     title: "概览"
     subtitle: live ? "代理开没开, 走的哪个节点, 网站看到的 IP 是什么, 都在这一页" : "等待 hx-pxyd…"
@@ -25,7 +26,7 @@ Page {
             anchors.verticalCenter: parent.verticalCenter
             kind: "secondary"
             iconName: "radar"
-            text: "诊断"
+            text: "一键体检"
             enabled: backend.connected
             onClicked: checkupDialog.openAndRun()
         },

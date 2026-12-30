@@ -191,6 +191,8 @@ type Facts struct {
 	Processes []Process
 	// ResolvConf is /etc/resolv.conf.
 	ResolvConf []byte
+	// GitConfigs are ~/.gitconfig and $XDG_CONFIG_HOME/git/config.
+	GitConfigs []File
 }
 
 // Plan is a preview.

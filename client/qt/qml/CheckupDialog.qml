@@ -1,7 +1,9 @@
-// 一键诊断: hx-pxyd checks the whole chain at once (POST /checkup): daemon, Mihomo, config, subscriptions, conflicts,
-// system proxy, TUN, DNS, direct, the exit the rules pick, the remote tunnel. Only the first broken link is red; what
-// stands on it reads 跳过. Each red or amber link says why and what to do, 修复 when the daemon offers a repair
-// (打开修复环境 for the system-level ones, over this dialog), and 导出报告 copies the redacted text. docs/CLIENT.md 排查, CLIENT_API §3.10.
+// 一键体检: hx-pxyd checks the whole chain at once (POST /checkup): daemon, Mihomo, config, mode, subscriptions (and
+// their traffic and expiry), conflicts, system proxy (and git's proxy), TUN, DNS, the clock, direct, the exit the rules
+// pick, the remote tunnel. Only the first broken link is red; what stands on it reads 跳过. Each red or amber link
+// says why in one sentence and has one button: 修复 when the daemon offers a repair, 修复 with the 修复环境 preview
+// inline under the link for the system-level ones, or 复制命令 for what hx-pxy leaves to the person (their own files,
+// root, another program). 导出报告 copies the redacted text. docs/CLIENT.md 排查, CLIENT_API §3.10, #190.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -10,24 +12,33 @@ Dialog {
     id: dlg
     readonly property var ck: backend.checkup
 
-    // a system-level red link opens the 修复环境 preview instead of changing anything here
-    Connections {
-        target: dlg.ck
-        function onEnvFixRequested() { envFixDialog.openPreview(); }
-    }
+    // the link whose 修复环境 preview is open inline, or ""
+    property string inlineFor: ""
     EnvFixDialog { id: envFixDialog }
 
     function openAndRun() {
         open();
+        inlineFor = "";
         if (!ck.running) ck.start();
+    }
+    // the one button of a red or amber link
+    function press(check) {
+        if (check.opensEnvFix) {
+            inlineFor = inlineFor === check.id ? "" : check.id;
+            if (inlineFor.length > 0) envFix.preview();
+        } else if (check.repairable) {
+            ck.repair(check.action);
+        } else {
+            backend.copyText(check.manual, "修复命令");
+        }
     }
     function toneOf(verdict) { return verdict === "ok" ? "success" : verdict === "fail" ? "danger" : "warning"; }
     function colorOf(status) {
         return status === "pass" ? Theme.success : status === "fail" ? Theme.destructive : status === "warn" ? Theme.warning : Theme.textFaint;
     }
 
-    title: "一键诊断"
-    text: "从守护进程一路查到出口, 指出哪一层断了; 约 10 秒"
+    title: "一键体检"
+    text: "从守护进程一路查到出口, 第一条红线就是原因; 10 秒内出结果"
     iconName: "radar"
     dialogWidth: 680
     onClosed: if (ck.running) ck.cancel()
@@ -83,12 +94,15 @@ Dialog {
                         elide: Text.ElideRight
                     }
                     Button {
-                        visible: link.modelData.repairable
-                        kind: "secondary"
-                        iconName: link.modelData.opensEnvFix ? "shield" : "zap"
-                        text: link.modelData.opensEnvFix ? "打开修复环境" : dlg.ck.repairing === link.modelData.action ? "修复中…" : "修复"
+                        readonly property bool copies: !link.modelData.repairable
+                        visible: link.bad && (link.modelData.repairable || link.modelData.manual.length > 0)
+                        size: "sm"
+                        kind: link.modelData.status === "fail" && !copies ? "primary" : "secondary"
+                        iconName: copies ? "copy" : link.modelData.opensEnvFix ? "shield" : "zap"
+                        text: copies ? "复制命令" : dlg.ck.repairing === link.modelData.action ? "修复中…"
+                            : link.modelData.opensEnvFix && dlg.inlineFor === link.modelData.id ? "收起" : "修复"
                         enabled: !dlg.ck.running
-                        onClicked: dlg.ck.repair(link.modelData.action)
+                        onClicked: dlg.press(link.modelData)
                     }
                 }
                 Text {
@@ -108,6 +122,29 @@ Dialog {
                     color: Theme.mutedForeground
                     font.pixelSize: Theme.fontCaption
                     wrapMode: Text.Wrap
+                }
+                Text {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8 + Theme.space3
+                    visible: link.bad && link.modelData.manual.length > 0
+                    text: link.modelData.manual
+                    color: Theme.mutedForeground
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.fontCaption
+                    elide: Text.ElideMiddle
+                }
+                Loader {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8 + Theme.space3
+                    Layout.topMargin: Theme.space1
+                    active: dlg.inlineFor === link.modelData.id
+                    visible: active
+                    sourceComponent: Component {
+                        CheckupEnvFixInline {
+                            onFixed: { dlg.inlineFor = ""; dlg.ck.start(); }
+                            onOpenFull: envFixDialog.openPreview()
+                        }
+                    }
                 }
             }
         }
@@ -142,13 +179,13 @@ Dialog {
                 clip.text = dlg.ck.reportText();
                 clip.selectAll();
                 clip.copy();
-                backend.toast("诊断报告已复制 (已去掉订阅链接, 令牌与家目录)", false);
+                backend.toast("体检报告已复制 (已去掉订阅链接, 令牌与家目录)", false);
             }
         },
         Button {
             kind: "secondary"
             iconName: "refresh-cw"
-            text: "重新诊断"
+            text: "重新体检"
             enabled: backend.connected && !dlg.ck.running
             onClicked: dlg.ck.start()
         },

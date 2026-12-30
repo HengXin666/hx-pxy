@@ -15,11 +15,13 @@ const (
 	CheckDaemon        = "daemon"
 	CheckMihomo        = "mihomo"
 	CheckConfig        = "config"
+	CheckMode          = "mode"
 	CheckSubscriptions = "subscriptions"
 	CheckConflicts     = "conflicts"
 	CheckSystemProxy   = "system_proxy"
 	CheckTUN           = "tun"
 	CheckDNS           = "dns"
+	CheckClock         = "clock"
 	CheckDirect        = "direct"
 	CheckProxy         = "proxy"
 	CheckRemote        = "remote"
@@ -35,10 +37,17 @@ const (
 	// environment repair preview (§3.9), where the person picks what to
 	// change, instead of the checkup changing the system itself.
 	ActionOpenEnvFix = "open_envfix"
+	// ActionRuleMode switches the proxy mode back to rule.
+	ActionRuleMode = "rule_mode"
+	// ActionBestNode selects the fastest live member of the group the
+	// rules pick for the probe URL.
+	ActionBestNode = "best_node"
 )
 
 // Check is one link of the chain. Cause and Fix are plain words for the
-// owner; Detail is the measured fact.
+// owner; Detail is the measured fact. Manual is a command the owner copies
+// and runs for what hx-pxy does not change itself (their own files, root,
+// another program).
 type Check struct {
 	ID         string `json:"id"`
 	Title      string `json:"title"`
@@ -48,6 +57,7 @@ type Check struct {
 	Fix        string `json:"fix,omitempty"`
 	Action     string `json:"action,omitempty"`
 	Repairable bool   `json:"repairable"`
+	Manual     string `json:"manual,omitempty"`
 }
 
 // Report is the answer of POST /checkup. Verdict is the worst status of the

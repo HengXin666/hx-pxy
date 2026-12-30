@@ -1,5 +1,7 @@
 package checkup
 
+import "time"
+
 // Facts is everything one checkup read, layer by layer. Each layer is a
 // Probe: Ran false means the source is not wired here, Err is why reading it
 // failed (ErrTimeout when its time limit ran out). Evaluate turns Facts into
@@ -19,6 +21,18 @@ type Facts struct {
 	DNS         Probe[DNSFact]
 	Direct      Probe[int] // DIRECT's URL test in ms; 0 is no answer
 	Exit        Probe[ExitFact]
+	// InfoNodes are the subscription's pseudo nodes that carry the plan
+	// in their name (剩余流量：0 GB, 套餐到期：2026-12-01).
+	InfoNodes Probe[[]string]
+	// Nameservers are /etc/resolv.conf's nameserver addresses.
+	Nameservers Probe[[]string]
+	// ClockSkew is the local clock minus a web server's Date header.
+	ClockSkew Probe[time.Duration]
+	// RemoteUnits are the remote tunnel user units set to start at login
+	// (hxoad.service under default.target.wants).
+	RemoteUnits Probe[[]string]
+	// Now is when the checkup ran, for expiry dates.
+	Now time.Time
 }
 
 // Probe is one layer's reading.
@@ -85,8 +99,13 @@ type SystemProxyFact struct {
 // ProxyBackendFact is one system proxy backend. Mode is manual, none,
 // auto, other or unread (its read failed); Listening: a TCP listener holds Port; Owner is whose port it is
 // (ProxyOwner*, empty when unknown).
+// Reader is who reads it besides the desktop: "" for a system proxy store,
+// "git" for a git config proxy, which only git reads. Manual is the command
+// that turns it off by hand, for a value hx-pxy does not change itself.
 type ProxyBackendFact struct {
 	Name      string
+	Reader    string
+	Manual    string
 	Label     string
 	Mode      string
 	Host      string
@@ -121,6 +140,16 @@ type SourceFact struct {
 	FailureCode         string
 	FailureMessage      string
 	ConsecutiveFailures int
+	// Usage is the plan the last download's subscription-userinfo
+	// header reported, nil without one.
+	Usage *SourceUsage
+}
+
+// SourceUsage is a subscription's traffic in bytes and its expiry.
+type SourceUsage struct {
+	Used   int64
+	Total  int64
+	Expire *time.Time
 }
 
 // Process is one running process of interest (/proc/<pid>/comm).
@@ -138,10 +167,17 @@ type DNSFact struct {
 }
 
 // ExitFact is the exit the rules pick for the probe URL and its URL test.
+// When the exit does not answer, Sampled other members of Group were
+// tested as well: Alive of them answered, Best the fastest at BestMs.
 type ExitFact struct {
-	Host  string
-	Rule  string
-	Chain []string
-	Exit  string
-	Ms    int // 0 is no answer
+	Host    string
+	Rule    string
+	Chain   []string
+	Exit    string
+	Ms      int // 0 is no answer
+	Group   string
+	Sampled int
+	Alive   int
+	Best    string
+	BestMs  int
 }

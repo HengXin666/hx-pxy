@@ -37,11 +37,25 @@ func (f *fakeClient) ListProfiles(context.Context) (clientprofile.ProfileList, e
 
 func (f *fakeClient) ExplainRoute(context.Context, clientprofile.ExplainRequest) (clientprofile.RouteExplanation, error) {
 	return clientprofile.RouteExplanation{Host: "www.google.com", Exit: f.exit, Rule: &clientprofile.RouteRule{Type: "MATCH"},
-		Chain: []clientprofile.RouteHop{{Name: "节点选择"}}}, nil
+		Chain: []clientprofile.RouteHop{{Name: "节点选择", Now: f.exit}}}, nil
 }
 
 func (f *fakeClient) ProxyDelay(_ context.Context, proxy string, _ clientprofile.DelayRequest) (int, error) {
 	return f.delays[proxy], nil
+}
+
+func (f *fakeClient) ProxyDelays(_ context.Context, request clientprofile.DelayBatchRequest, each func(clientprofile.DelayBatchResult) error) error {
+	for _, name := range request.Names {
+		if err := each(clientprofile.DelayBatchResult{Name: name, Delay: f.delays[name]}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f *fakeClient) Groups(context.Context) ([]clientprofile.Group, error) {
+	return []clientprofile.Group{{Name: "节点选择", Type: "select", Now: f.exit, All: []clientprofile.GroupMember{
+		{Name: f.exit, Type: "shadowsocks"}, {Name: "剩余流量：12 GB", Type: "shadowsocks"}, {Name: "日本01", Type: "shadowsocks"}}}}, nil
 }
 
 type fakeDataplane struct{}
@@ -67,6 +81,9 @@ func (h fakeHost) RouteDevice(context.Context) (string, error) {
 	}
 	return h.route, nil
 }
+func (fakeHost) Nameservers() ([]string, error)                   { return []string{"127.0.0.53"}, nil }
+func (fakeHost) RemoteUnits() ([]string, error)                   { return nil, nil }
+func (fakeHost) ClockSkew(context.Context) (time.Duration, error) { return 2 * time.Second, nil }
 func (fakeHost) Resolve(context.Context, string) ([]netip.Addr, error) {
 	return []netip.Addr{netip.MustParseAddr("198.18.0.9")}, nil
 }

@@ -54,6 +54,7 @@ func checkupOption(client *clientProfile, manager *mihomo.Manager, subscriptions
 	}
 	service := checkup.NewService(sources)
 	registerCheckupRepairs(service.Repairs(), client.service, subscriptions, client.envRepairServed)
+	registerTriageRepairs(service.Repairs(), client.service)
 	return []api.Option{api.WithCheckup(service)}
 }
 
@@ -126,8 +127,8 @@ func (p proxyBackends) ProxyBackends(ctx context.Context) ([]checkup.ProxyBacken
 		if owner == envrepair.OwnerUnknown {
 			owner = ""
 		}
-		facts = append(facts, checkup.ProxyBackendFact{Name: state.Backend, Label: state.Label, Mode: state.Mode,
-			Host: state.Host, Port: state.Port, Listening: state.Listening, Owner: owner})
+		facts = append(facts, checkup.ProxyBackendFact{Name: state.Backend, Label: state.Label, Reader: state.Reader, Mode: state.Mode,
+			Host: state.Host, Port: state.Port, Listening: state.Listening, Owner: owner, Manual: state.Manual})
 	}
 	return facts, nil
 }

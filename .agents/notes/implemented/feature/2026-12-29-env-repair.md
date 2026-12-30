@@ -28,6 +28,8 @@ Decision-ID: env-repair
 - `client/qt/src/core/env_fix.cpp` 设置 · 网络「修复环境」: 预览, 只勾可执行项, 只发勾选的 id, 结果, 备份与撤销; 界面 `client/qt/qml/EnvFixDialog.qml`
 - `docs/CLIENT.md` §17, `docs/CLIENT_API.md` §3.9
 
+- #190: 新增只报告的 `git_proxy` 检测器 (`git_proxy.go`), 由 `ProxyFacts` 读 `~/.gitconfig` 与 `$XDG_CONFIG_HOME/git/config`, 见 quick-triage
+
 ## Decision
 
 - 规划是 Facts 上的纯函数, 检测器是一张表; Apply 重新读 Facts 再规划, 只执行请求里仍存在的 id, 预览之后出现的东西不会被顺手改

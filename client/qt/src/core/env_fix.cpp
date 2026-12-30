@@ -29,6 +29,7 @@ QString EnvFix::kindLabel(const QString &kind) {
     if (kind == QLatin1String("stale_mihomo")) return QStringLiteral("残留 Mihomo");
     if (kind == QLatin1String("foreign_port")) return QStringLiteral("端口被占");
     if (kind == QLatin1String("resolv_conf")) return QStringLiteral("DNS 配置");
+    if (kind == QLatin1String("git_proxy")) return QStringLiteral("git 代理");
     return kind;
 }
 

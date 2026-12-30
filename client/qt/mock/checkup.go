@@ -17,11 +17,15 @@ func (s *server) checkupRoutes(m *http.ServeMux) {
 	}))
 	m.HandleFunc("POST "+prefix+"/checkup/repair", s.write(func(w http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
 		action, _ := b["action"].(string)
-		if action != checkup.ActionRefreshSources {
+		switch action {
+		case checkup.ActionRefreshSources:
+			s.checkupRepaired = true
+		case checkup.ActionRuleMode:
+			s.mode = "rule"
+		default:
 			writeErr(w, 404, "unknown_action", "no repairer offers this action")
 			return nil, false
 		}
-		s.checkupRepaired = true
 		return obj{"action": action, "ok": true, "report": s.fakeCheckup()}, false
 	}))
 }
@@ -38,6 +42,7 @@ func (s *server) fakeCheckup() checkup.Report {
 		Dataplane: checkup.DataplaneFacts{Available: true, Running: true, State: "running", PID: 4242, Version: "v1.19.29"},
 		Client: checkup.Probe[checkup.ClientFacts]{Ran: true, Value: checkup.ClientFacts{
 			MixedPort:   7897,
+			Mode:        s.mode,
 			SystemProxy: checkup.SystemProxyFact{Enabled: s.sysProxy, Applied: s.sysProxy, Desktop: "kde"},
 			TUN:         checkup.TUNFact{Enabled: s.tun, Available: s.tunReason == "", Reason: s.tunReason, Active: s.tun && len(s.foreign) == 0 && s.tunReason == ""},
 			ForeignTUN:  s.foreign,
@@ -48,6 +53,8 @@ func (s *server) fakeCheckup() checkup.Report {
 		RouteDevice:   checkup.Probe[string]{Ran: true, Value: checkup.ManagedTUNDevice},
 		DNS:           checkup.Probe[checkup.DNSFact]{Ran: true, Value: checkup.DNSFact{Host: "www.google.com", Addrs: []string{"198.18.0.42"}, FakeIP: true, Ms: 4}},
 		Direct:        checkup.Probe[int]{Ran: true, Value: 38},
+		ClockSkew:     checkup.Probe[time.Duration]{Ran: true, Value: 2 * time.Second},
+		Now:           time.Now(),
 		Exit: checkup.Probe[checkup.ExitFact]{Ran: true, Value: checkup.ExitFact{Host: "www.google.com", Rule: "MATCH",
 			Chain: []string{group.Name}, Exit: n.Name, Ms: exitMs}},
 	}
@@ -59,7 +66,7 @@ func (s *server) fakeCheckup() checkup.Report {
 	report := checkup.Evaluate(facts)
 	for index := range report.Checks {
 		action := report.Checks[index].Action
-		report.Checks[index].Repairable = action == checkup.ActionRefreshSources || action == checkup.ActionOpenEnvFix
+		report.Checks[index].Repairable = action == checkup.ActionRefreshSources || action == checkup.ActionOpenEnvFix || action == checkup.ActionRuleMode
 	}
 	report.At, report.DurationMs = time.Now().UTC(), 812
 	return report

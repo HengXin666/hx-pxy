@@ -29,7 +29,8 @@ func TestCheckupProxyBackendsFromEnvRepair(t *testing.T) {
 	}
 	want := []checkup.ProxyBackendFact{
 		{Name: "kde", Label: envrepair.BackendLabel("kde"), Mode: "manual", Host: "127.0.0.1", Port: 17897, Listening: true, Owner: checkup.ProxyOwnerHXPxy},
-		{Name: "gsettings", Label: envrepair.BackendLabel("gsettings"), Mode: "manual", Host: "127.0.0.1", Port: 2334},
+		{Name: "gsettings", Label: envrepair.BackendLabel("gsettings"), Mode: "manual", Host: "127.0.0.1", Port: 2334,
+			Manual: "gsettings set org.gnome.system.proxy mode 'none'"},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %+v", got)

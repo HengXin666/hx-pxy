@@ -48,6 +48,9 @@ func evalTUN(facts Facts) Check {
 }
 
 func evalDNS(facts Facts) Check {
+	if check, ok := evalLeftoverDNS(facts); ok {
+		return check
+	}
 	if check, ok := unread(facts.DNS, "DNS"); ok {
 		if facts.DNS.Err != "" && facts.DNS.Err != ErrTimeout {
 			return fail("解析 "+facts.DNS.Value.Host+" 失败: "+facts.DNS.Err, "系统 DNS 解析不了域名, 网页都打不开",
@@ -97,14 +100,41 @@ func evalProxy(facts Facts) Check {
 		return fail(exit.Host+" 被规则拒绝 ("+route+")", "规则把 "+exit.Host+" 拒绝了", "在「规则」里改掉这条", "")
 	}
 	if exit.Ms <= 0 {
-		return fail(fmt.Sprintf("%s 经 %s 无应答 (%s)", exit.Host, exit.Exit, route),
-			"规则选的出口节点 "+exit.Exit+" 不通", "在代理组里换一个节点, 或对组测速选最快的", "")
+		return deadExit(exit, route)
 	}
 	detail := fmt.Sprintf("%s 经 %s %d ms (%s)", exit.Host, exit.Exit, exit.Ms, route)
 	if exit.Ms >= SlowExitMs {
-		return warn(detail, "出口节点 "+exit.Exit+" 很慢", "在代理组里换一个更快的节点", "")
+		action := ""
+		if exit.Group != "" {
+			action = ActionBestNode
+		}
+		return warn(detail, "出口节点 "+exit.Exit+" 很慢", "在「"+orText(exit.Group, "代理组")+"」里换一个更快的节点", action)
 	}
 	return pass(detail)
+}
+
+// deadExit is an exit that did not answer, told apart by the members of
+// its group tested beside it: all dead points at the plan or the network,
+// one alive is a switch away.
+func deadExit(exit ExitFact, route string) Check {
+	detail := fmt.Sprintf("%s 经 %s 无应答 (%s)", exit.Host, exit.Exit, route)
+	switch {
+	case exit.Sampled > 0 && exit.Alive == 0:
+		return fail(fmt.Sprintf("%s; 「%s」里另测 %d 个节点也全不通", detail, exit.Group, exit.Sampled),
+			"节点全部超时: 多半是订阅过期或流量用完, 也可能本地网络封了代理协议",
+			"看「订阅」的到期和流量, 刷新订阅; 订阅没问题就换个网络试试", ActionRefreshSources)
+	case exit.Alive > 0 && exit.Best != "":
+		return fail(fmt.Sprintf("%s; 同组 %s %d ms", detail, exit.Best, exit.BestMs),
+			"当前节点 "+exit.Exit+" 不通, 同组还有能用的", "换到「"+exit.Group+"」里最快的可用节点", ActionBestNode)
+	}
+	return fail(detail, "规则选的出口节点 "+exit.Exit+" 不通", "在代理组里换一个节点, 或对组测速选最快的", "")
+}
+
+func orText(text, fallback string) string {
+	if text == "" {
+		return fallback
+	}
+	return text
 }
 
 // remoteComms are the remote tunnel processes the remote check reports.
@@ -119,6 +149,12 @@ func evalRemote(facts Facts) Check {
 		if containsString(remoteComms, process.Comm) && !containsString(found, process.Comm) {
 			found = append(found, process.Comm)
 		}
+	}
+	if stopped := stoppedRemotes(facts, found); len(stopped) > 0 {
+		check := fail(strings.Join(stopped, ", ")+" 设了登录时启动, 但没在运行",
+			strings.Join(stopped, ", ")+" 没在运行, 远程连不进这台机器", "重启它; 起不来就看它的日志 (journalctl --user -u "+stopped[0]+")", "")
+		check.Manual = "systemctl --user restart " + strings.Join(stopped, " ")
+		return check
 	}
 	if len(found) == 0 {
 		return skip("没有远程隧道 (hxoad / cloudflared) 在运行")

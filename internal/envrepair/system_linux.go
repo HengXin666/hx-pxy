@@ -25,19 +25,22 @@ type LinuxSystem struct {
 	ProcRoot       string
 	SysNetRoot     string
 	ResolvConfPath string
+	// GitConfigPaths are the git config files whose proxy keys are read.
+	GitConfigPaths []string
 }
 
 // NewLinuxSystem reads the current user's XDG directories.
 func NewLinuxSystem(proxies ProxyStores, daemon func(ctx context.Context) Daemon) *LinuxSystem {
+	home, _ := os.UserHomeDir()
 	configHome := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(configHome) {
-		home, _ := os.UserHomeDir()
 		configHome = filepath.Join(home, ".config")
 	}
 	return &LinuxSystem{
 		Proxies: proxies, Daemon: daemon,
 		EnvironmentDir: filepath.Join(configHome, "environment.d"),
 		ProcRoot:       "/proc", SysNetRoot: "/sys/class/net", ResolvConfPath: "/etc/resolv.conf",
+		GitConfigPaths: []string{filepath.Join(home, ".gitconfig"), filepath.Join(configHome, "git", "config")},
 	}
 }
 
@@ -60,7 +63,7 @@ func (s *LinuxSystem) Facts(ctx context.Context) (Facts, error) {
 }
 
 // ProxyFacts is the part of Facts ProxyStates needs: the daemon, the proxy
-// stores, environment.d and the listening ports.
+// stores, environment.d, the git configs and the listening ports.
 func (s *LinuxSystem) ProxyFacts(ctx context.Context) Facts {
 	facts := Facts{}
 	if s.Daemon != nil {
@@ -71,6 +74,14 @@ func (s *LinuxSystem) ProxyFacts(ctx context.Context) Facts {
 	}
 	facts.EnvironmentFiles = readDir(s.EnvironmentDir, ".conf")
 	facts.Listening = listeningPorts(s.ProcRoot)
+	for _, path := range s.GitConfigPaths {
+		if !filepath.IsAbs(path) {
+			continue
+		}
+		if content, err := readBounded(path); err == nil {
+			facts.GitConfigs = append(facts.GitConfigs, File{Path: path, Content: content})
+		}
+	}
 	return facts
 }
 

@@ -11,18 +11,29 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Host is the machine the daemon runs on: its processes, the route to a
-// public address and the system resolver. Tests use a fake.
+// public address, the system resolver and its nameservers, the clock and
+// the remote tunnel units. Tests use a fake.
 type Host interface {
 	Processes() ([]Process, error)
 	RouteDevice(context.Context) (string, error)
 	Resolve(context.Context, string) ([]netip.Addr, error)
+	Nameservers() ([]string, error)
+	RemoteUnits() ([]string, error)
+	ClockSkew(context.Context) (time.Duration, error)
 }
 
-// SystemHost reads /proc, runs `ip route get` and asks the system resolver.
-type SystemHost struct{ ProcRoot string }
+// SystemHost reads /proc, runs `ip route get` and asks the system resolver;
+// ResolvConf (default /etc/resolv.conf) and ConfigHome (the user's
+// $XDG_CONFIG_HOME, for the systemd user units) are read as files.
+type SystemHost struct {
+	ProcRoot   string
+	ResolvConf string
+	ConfigHome string
+}
 
 // interestingComms are the processes a checkup reports: other Mihomo, Verge
 // and the remote tunnels.
