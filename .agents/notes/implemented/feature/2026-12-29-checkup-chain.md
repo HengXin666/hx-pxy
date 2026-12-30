@@ -39,6 +39,8 @@ Issue #162。#53 的分阶段诊断只量一个网址, 默认数据面, 配置, 
 - Qt: `client/qt/src/core/checkup.cpp` (请求, 解析, 导出文本, `tests/test_checkup.cpp`), `qml/CheckupDialog.qml`,
   概览页标题栏「诊断」; mock `client/qt/mock/checkup.go` 用同一个 `checkup.Evaluate`; 截图 `overview-checkup`
 - 文档: `docs/CLIENT_API.md` §3.10, `docs/CLIENT.md` §13
+- #190 加了代理模式, 系统时间两层, 订阅额度, 同组抽测, resolv.conf 假 DNS, 远程隧道单元, `manual` 复制命令和 `rule_mode` `best_node`
+  两个修复, 见 quick-triage; 体检框里 `open_envfix` 改为就地展开修复环境预览
 
 ## Decision
 

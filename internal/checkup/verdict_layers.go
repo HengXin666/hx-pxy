@@ -58,10 +58,10 @@ func evalMihomo(facts Facts) Check {
 		}
 		return fail(detail, "Mihomo 没在运行, 所有代理都不通", "看「配置」的错误; 修好后重新应用配置", ActionApplyConfig)
 	case plane.Degraded != "":
-		return warn("版本 "+plane.Version+", 用的是上次能用的配置", "这次启动还没有配置被接受, Mihomo 在跑旧配置",
+		return warn("版本 "+firstLine(plane.Version)+", 用的是上次能用的配置", "这次启动还没有配置被接受, Mihomo 在跑旧配置",
 			"看「配置」的错误并修好", ActionApplyConfig)
 	}
-	detail := fmt.Sprintf("版本 %s, PID %d", plane.Version, plane.PID)
+	detail := fmt.Sprintf("版本 %s, PID %d", firstLine(plane.Version), plane.PID)
 	if len(plane.DrainingPIDs) > 0 {
 		detail += fmt.Sprintf(", %d 个旧进程在送完老连接", len(plane.DrainingPIDs))
 	}
@@ -109,6 +109,11 @@ func evalSubscriptions(facts Facts) Check {
 		}
 		return fail(joinNonEmpty("; ", withheld, failingText(failing)), cause,
 			"在「订阅」里看失败原因 (如 HTTP 403 是令牌过期, 去机场后台换新链接), 修好后刷新", ActionRefreshSources)
+	}
+	if check, ok := planCheck(facts, sources); ok {
+		return check
+	}
+	switch {
 	case activeFailing:
 		return warn(failingText(failing), "当前 profile 刷新失败, 用的是上次成功的快照", "检查订阅链接是否过期, 再刷新", ActionRefreshSources)
 	case len(failing) > 0:
@@ -162,7 +167,9 @@ func evalConflicts(facts Facts) Check {
 		if len(client.Verge.Processes) > 0 {
 			detail += ": " + strings.Join(client.Verge.Processes, ", ")
 		}
-		return fail(detail, "Clash Verge 和 hx-pxy 抢端口和路由", "退出 Clash Verge 并停掉 clash-verge-service, 或让 hx-pxy 接管", "")
+		check := fail(detail, "Clash Verge 还在运行, 和 hx-pxy 抢端口和路由", "退出 Clash Verge 并停掉 clash-verge-service, 或让 hx-pxy 接管", "")
+		check.Manual = manualStopVerge
+		return check
 	}
 	if clientRead && len(client.ForeignTUN) > 0 && client.Coexist == "" {
 		return fail("别的 TUN: "+strings.Join(client.ForeignTUN, ", "), "另一个程序的 TUN 占着路由",
@@ -190,7 +197,7 @@ func evalConflicts(facts Facts) Check {
 	}
 	switch {
 	case len(others) > 0:
-		return warn("别的 Mihomo: "+strings.Join(others, ", "), "另一个 Mihomo 在跑, 可能抢端口或 TUN",
+		return warn("别的 Mihomo: "+shortList(others), "另一个 Mihomo 在跑, 可能抢端口或 TUN",
 			"打开修复环境: hx-pxy 自己留下的旧 Mihomo 可以结束, 别人的只列出来", ActionOpenEnvFix)
 	case len(conflicts) > 0:
 		return warn(strings.Join(conflicts, "; "), "有端口被别的程序占着, 那些监听器没开或换了端口", "停掉占端口的程序, 或在设置里换端口", ActionApplyConfig)

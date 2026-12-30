@@ -67,6 +67,11 @@ bool TrayController::darkPanel() const {
 
 void TrayController::buildMenu() {
     m_menu->addAction(QStringLiteral("打开主窗口"), this, &TrayController::showWindowRequested);
+    // 一键体检 (#190): the window comes up on 概览 with the checkup running, so a broken network is one click away
+    m_menu->addAction(QStringLiteral("一键体检"), this, [this] {
+        emit showWindowRequested();
+        m_backend->checkup()->requestOpen();
+    });
     m_menu->addSeparator();
 
     m_modeGroup = new QActionGroup(this);

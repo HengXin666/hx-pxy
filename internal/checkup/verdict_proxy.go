@@ -47,6 +47,14 @@ func ownerText(owner string) string {
 	return "不知道是哪个程序的端口"
 }
 
+// readerText says who breaks when the backend's proxy is dead.
+func readerText(backend ProxyBackendFact) string {
+	if backend.Reader == "git" {
+		return "git 拉 GitHub 会失败"
+	}
+	return "读它的程序 (如 Firefox) 连不上网"
+}
+
 /*
 体检与修复环境逐个后端查系统代理死端口
 .agents/notes/implemented/feature/2026-12-30-proxy-stale-check.md
@@ -60,7 +68,7 @@ func evalSystemProxy(facts Facts) Check {
 			lines = append(lines, backend.describe())
 			if backend.local() && !backend.Listening {
 				dead = append(dead, backend)
-			} else if backend.Mode == "manual" && (!backend.local() || backend.Port != facts.Client.Value.MixedPort) {
+			} else if backend.Reader == "" && backend.Mode == "manual" && (!backend.local() || backend.Port != facts.Client.Value.MixedPort) {
 				elsewhere = append(elsewhere, backend)
 			}
 		}
@@ -68,11 +76,18 @@ func evalSystemProxy(facts Facts) Check {
 	detail := strings.Join(lines, "; ")
 	if len(dead) > 0 {
 		first := dead[0]
-		cause := fmt.Sprintf("%s 指向 127.0.0.1:%d (%s), 那里没有程序在听, 读它的程序 (如 Firefox) 连不上网", first.Label, first.Port, ownerText(first.Owner))
+		cause := fmt.Sprintf("%s 指向 127.0.0.1:%d (%s), 那里没有程序在听, %s", first.Label, first.Port, ownerText(first.Owner), readerText(first))
 		if len(dead) > 1 {
-			cause = fmt.Sprintf("%d 处系统代理设置指向没有程序在听的端口, 读它们的程序 (如 Firefox) 连不上网", len(dead))
+			cause = fmt.Sprintf("%d 处代理设置指向没有程序在听的端口, 第一处: %s 指向 127.0.0.1:%d, %s", len(dead), first.Label, first.Port, readerText(first))
 		}
-		return fail(detail, cause, "打开修复环境: hx-pxy 自己的旧端口改成当前端口 (系统代理关着就改为不用代理), 别的程序 (如 Clash Verge) 的只列出来", ActionOpenEnvFix)
+		check := fail(detail, cause, "打开修复环境: 没人在听的端口改成 hx-pxy 当前端口或不用代理, Clash Verge 和你自己的文件 (如 ~/.gitconfig) 给出命令自己跑", ActionOpenEnvFix)
+		for _, backend := range dead {
+			if backend.Manual != "" {
+				check.Manual = backend.Manual
+				break
+			}
+		}
+		return check
 	}
 	if check, ok := unread(facts.Client, "客户端状态"); ok {
 		return check

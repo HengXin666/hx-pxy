@@ -58,6 +58,7 @@ func clientFacts(ctx context.Context, client Client) (ClientFacts, error) {
 	}
 	for _, profile := range profiles.Items {
 		source := SourceFact{Kind: "profile", Name: profile.Name, Enabled: true, Active: profile.ID == profiles.Active}
+		source.Usage = usageOf(profile.Usage)
 		if profile.LastError != "" {
 			source.FailureCode, source.FailureMessage, source.ConsecutiveFailures = shorten(profile.LastError, 60), profile.LastError, 1
 		}
@@ -103,7 +104,11 @@ func exitFact(ctx context.Context, client Client) (ExitFact, error) {
 	case "", "DIRECT", "REJECT", "REJECT-DROP":
 		return fact, nil
 	}
-	fact.Ms, err = client.ProxyDelay(ctx, fact.Exit, clientprofile.DelayRequest{URL: directTestURL, TimeoutMs: delayTimeout})
+	fact.Group = ExitGroup(explained.Chain, fact.Exit)
+	fact.Ms, err = client.ProxyDelay(ctx, fact.Exit, clientprofile.DelayRequest{URL: directTestURL, TimeoutMs: exitTimeoutMs})
+	if err == nil && fact.Ms <= 0 && fact.Group != "" {
+		sampleGroup(ctx, client, &fact)
+	}
 	return fact, err
 }
 

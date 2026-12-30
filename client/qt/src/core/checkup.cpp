@@ -47,7 +47,7 @@ Checkup::Report Checkup::parse(const QJsonObject &o) {
         const QJsonObject c = v.toObject();
         r.checks << Check{c.value("id").toString(),     c.value("title").toString(), c.value("status").toString(),
                           c.value("detail").toString(), c.value("cause").toString(), c.value("fix").toString(),
-                          c.value("action").toString(), c.value("repairable").toBool()};
+                          c.value("action").toString(), c.value("repairable").toBool(), c.value("manual").toString()};
     }
     return r;
 }
@@ -60,6 +60,7 @@ QString Checkup::formatReport(const Report &r, const QString &homePath) {
         lines << QStringLiteral("[%1] %2: %3").arg(labelForStatus(c.status), c.title, c.detail);
         if (!c.cause.isEmpty()) lines << QStringLiteral("    原因: ") + c.cause;
         if (!c.fix.isEmpty()) lines << QStringLiteral("    建议: ") + c.fix;
+        if (!c.manual.isEmpty()) lines << QStringLiteral("    命令: ") + c.manual;
     }
     QString text = lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
     if (homePath.size() > 1) text.replace(homePath, QStringLiteral("~"));
@@ -73,7 +74,7 @@ QVariantList Checkup::checks() const {
     for (const auto &c : m_report.checks)
         out << QVariantMap{{"id", c.id},       {"title", c.title}, {"status", c.status},    {"detail", c.detail},
                            {"cause", c.cause}, {"fix", c.fix},     {"action", c.action}, {"repairable", c.repairable},
-                           {"opensEnvFix", opensEnvFix(c.action)}};
+                           {"opensEnvFix", opensEnvFix(c.action)}, {"manual", c.manual}};
     return out;
 }
 

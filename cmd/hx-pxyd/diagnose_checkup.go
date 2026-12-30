@@ -51,6 +51,9 @@ func printCheckup(out io.Writer, daemon string, report checkup.Report) {
 		if check.Repairable {
 			fmt.Fprintf(out, "  可一键修复: %s\n", check.Action)
 		}
+		if check.Manual != "" {
+			fmt.Fprintf(out, "  命令: %s\n", check.Manual)
+		}
 	}
 	fmt.Fprintf(out, "\n结论 %s: %s\n", report.Verdict, report.Summary)
 }

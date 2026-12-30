@@ -53,6 +53,7 @@ var detectors = []func(Facts) []Action{
 	detectStaleMihomo,
 	detectForeignPorts,
 	detectResolvConf,
+	detectGitProxies,
 }
 
 // PlanFacts lists every repair the facts call for.

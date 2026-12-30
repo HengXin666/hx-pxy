@@ -34,6 +34,8 @@ Issue #182。机主 2026-12-30 的 KDE 机器: GSettings `org.gnome.system.proxy
   Verge 端口 (`VergeDetector.ConfiguredPorts`), 桌面代理开关与当前混合端口
 - 旧版备份的 `desktop_proxy` 项仍可撤销 (按桌面名映射到后端)
 
+- #190: 只报告的 KDE / GSettings 死端口带上关掉它的命令 (`backendManual`); `ProxyStates` 也列 git 配置里的代理 (`Reader: git`), 见 quick-triage
+
 ## Decision
 
 - 归属只看端口, 不看值是谁写的: 桌面设置里没有作者; hx-pxy 用过的端口集合是确定的, Verge 的端口读它自己的设置, 两者冲突时 Verge 优先

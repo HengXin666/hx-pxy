@@ -155,11 +155,11 @@ func detectProxyBackends(f Facts) []Action {
 		switch portOwner(f, port) {
 		case OwnerVerge:
 			actions = append(actions, Action{ID: id, Kind: KindSystemProxy, Privilege: PrivilegeReport, Target: backend.Name,
-				Summary: dead + "; 是 Clash Verge 设置里的端口, 只报告", step: Step{Op: OpNone}})
+				Summary: dead + "; 是 Clash Verge 设置里的端口, 只报告", Manual: backendManual(backend.Name), step: Step{Op: OpNone}})
 			continue
 		case OwnerUnknown:
 			actions = append(actions, Action{ID: id, Kind: KindSystemProxy, Privilege: PrivilegeReport, Target: backend.Name,
-				Summary: dead + "; 不是 hx-pxy 的端口, 只报告", step: Step{Op: OpNone}})
+				Summary: dead + "; 不是 hx-pxy 的端口, 只报告", Manual: backendManual(backend.Name), step: Step{Op: OpNone}})
 			continue
 		}
 		target := repairTarget(f)
@@ -175,14 +175,26 @@ func detectProxyBackends(f Facts) []Action {
 	return actions
 }
 
+// backendManuals turn a desktop store's proxy off by hand, for a dead port
+// hx-pxy does not own and so only reports.
+var backendManuals = map[string]string{
+	sysproxy.BackendGSettings: "gsettings set org.gnome.system.proxy mode 'none'",
+	sysproxy.BackendKDE:       "kwriteconfig6 --file kioslaverc --group 'Proxy Settings' --key ProxyType 0",
+}
+
+func backendManual(name string) string { return backendManuals[name] }
+
 // ProxyModeUnread is the mode of a backend whose read failed.
 const ProxyModeUnread = "unread"
 
-// ProxyState is one proxy backend as the checkup lists it: a desktop store
-// or an environment.d file with proxy variables.
+// ProxyState is one proxy backend as the checkup lists it: a desktop store,
+// an environment.d file with proxy variables, or a git config proxy (Reader
+// "git"). Manual turns a value hx-pxy does not own off by hand.
 type ProxyState struct {
 	Backend   string
 	Label     string
+	Reader    string
+	Manual    string
 	Mode      string
 	Host      string
 	Port      int
@@ -205,6 +217,9 @@ func ProxyStates(f Facts) []ProxyState {
 		if backend.Port > 0 {
 			state.Listening, state.Owner = portLive(f, backend.Port), portOwner(f, backend.Port)
 		}
+		if state.Owner != OwnerHXPxy {
+			state.Manual = backendManual(backend.Name)
+		}
 		states = append(states, state)
 	}
 	for _, file := range f.EnvironmentFiles {
@@ -220,5 +235,5 @@ func ProxyStates(f Facts) []ProxyState {
 			break
 		}
 	}
-	return states
+	return append(states, gitProxyStates(f)...)
 }

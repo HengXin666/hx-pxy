@@ -332,18 +332,25 @@
            {"id":"subscriptions","title":"订阅","status":"fail","detail":"41 个监听器被扣下 (pinned_node_unavailable); 刷新失败: 主力 (http_403)",
             "cause":"订阅刷新失败, 节点缺失, ...","fix":"在「订阅」里看失败原因 ...","action":"refresh_sources","repairable":false}, ...]}
 ```
-- `checks` 固定顺序: `daemon` `mihomo` `config` `subscriptions` (服务端订阅 + 客户端 profile, 按原因数被扣下的监听器)
+- `checks` 固定顺序: `daemon` `mihomo` `config` `mode` (全局 / 直连为 `warn` + `rule_mode`) `subscriptions` (服务端订阅 + 客户端 profile, 按原因数被扣下的监听器;
+  `subscription-userinfo` 或订阅里「剩余流量：0 GB」「套餐到期：…」这类信息节点说流量用完或已过期为 `fail`, 三天内到期为 `warn`)
   `conflicts` (Clash Verge, 别的 TUN, 别的 Mihomo, 端口冲突) `system_proxy` (逐个后端: KDE, GSettings, environment.d 的值与端口是否有人听; 任一指向本机没人听的端口为 `fail` + `open_envfix`, 开关开着而指向别的端口为 `warn`) `tun` (开关, 实际生效, `ip route get 1.1.1.1` 的网卡)
-  `dns` (系统解析 www.google.com: fake-ip 还是真实地址) `direct` (DIRECT 测 generate_204) `proxy` (规则给 www.google.com 选的出口再测一次)
-  `remote` (hxoad / cloudflared 进程)
+  `dns` (系统解析 www.google.com: fake-ip 还是真实地址; /etc/resolv.conf 的 nameserver 在 198.18.0.0/15 而没有 TUN 时为 `fail`)
+  `clock` (直连 HTTP 读网站 `Date`: 偏差 30 秒 `warn`, 90 秒 `fail`, 读不到 `skip`) `direct` (DIRECT 测 generate_204)
+  `proxy` (规则给 www.google.com 选的出口再测一次; 不通时同组另测最多 8 个成员: 全不通说「节点全部超时」+ `refresh_sources`,
+  有通的说同组最快的 + `best_node`) `remote` (hxoad / cloudflared 进程; 设了 `default.target.wants` 却没在跑为 `fail`)
+- `system_proxy` 也列 `~/.gitconfig` 与 `$XDG_CONFIG_HOME/git/config` 的 `http(s)[.<url>].proxy`: 指向本机没人听的端口同样 `fail`
+- `manual` (可选): 给人复制去跑的命令, 用于 hx-pxy 不替人改的东西 (自己的 git 配置, 要 root 的 resolv.conf 与对时,
+  Clash Verge, 不属于 hx-pxy 的桌面代理, 远程隧道单元); 前端一条红线只给一个按钮: `repairable` 时「修复」, 否则有 `manual` 时「复制命令」
 - `status`: `pass` | `warn` | `fail` | `skip`; 一层依赖的层失败时它为 `skip`, `detail` 写「先修好「...」」, 所以只有第一处断点是红的;
   `verdict` 是最差的状态 (`ok` | `warn` | `fail`), `first` / `summary` 是链上第一个 `fail` (没有时第一个 `warn`)
 - `cause` / `fix` 只在 `warn` / `fail` 时有, 给人读; 前端只看 `id` `status` `action` `repairable`。所有文字已脱敏:
   URL 只留 scheme 与主机, `token=` 之类的值与长十六进制串换成 `***`, 家目录换成 `~`
 - 某层读超时为 `warn` (`读取超时`), 不算故障; 没有客户端层的守护进程不挂这两个接口 (404)
 - `action` 是修复动作 id, 登记了才 `repairable`: `apply_config` (重新应用当前 profile, 同在「配置」里选它) 与 `refresh_sources`
-  (只刷新上次失败的远程 profile 和启用的服务端订阅) 由守护进程执行; `open_envfix` (系统代理指向旧端口, 别的 Mihomo, 直连不通时
-  可能的 ip rule 残留) 由客户端执行: 打开 §3.9 的预览, 由人勾选再改, 只在守护进程挂了 `/envfix` 时登记。Clash Verge 的发现没有动作。
+  (只刷新上次失败的远程 profile 和启用的服务端订阅), `rule_mode` (切回规则模式), `best_node` (对规则给探测地址选的组测速并选最快的,
+  同 `POST /groups/{name}/best`) 由守护进程执行; `open_envfix` (系统代理指向旧端口, 别的 Mihomo, 直连不通时
+  可能的 ip rule 残留, resolv.conf 假 DNS) 由客户端执行: 在体检框里就地展开 §3.9 的预览, 由人勾选再改, 只在守护进程挂了 `/envfix` 时登记。Clash Verge 的发现没有动作。
   `POST /checkup/repair` `{"action":"apply_config"}` 跑这个修复, 再查一遍, 回 `{"action","ok","error","report"}`;
   没登记的动作 404 `unknown_action`, `open_envfix` 400 `client_action`
 - 命令行: `hx-pxyd diagnose` 不带 URL 跑这个体检, 带 URL 仍是 §3.7

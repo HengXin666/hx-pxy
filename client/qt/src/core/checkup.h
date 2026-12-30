@@ -19,7 +19,8 @@ class Checkup : public QObject {
     Q_PROPERTY(bool running READ running NOTIFY changed)
     Q_PROPERTY(bool done READ done NOTIFY changed)
     Q_PROPERTY(QString repairing READ repairing NOTIFY changed)  // the action being repaired, or ""
-    // [{id, title, status, detail, cause, fix, action, repairable, opensEnvFix}] in chain order
+    // [{id, title, status, detail, cause, fix, action, repairable, opensEnvFix, manual}] in chain order; manual is a
+    // command to copy for what hx-pxy does not change itself (the person's own files, root, another program)
     Q_PROPERTY(QVariantList checks READ checks NOTIFY changed)
     Q_PROPERTY(QString verdict READ verdict NOTIFY changed)  // ok | warn | fail
     Q_PROPERTY(QString verdictLabel READ verdictLabel NOTIFY changed)
@@ -30,6 +31,7 @@ public:
     struct Check {
         QString id, title, status, detail, cause, fix, action;
         bool repairable = false;
+        QString manual;
         bool operator==(const Check &) const = default;
     };
     struct Report {
@@ -45,6 +47,8 @@ public:
     // open_envfix is the client's own action: it asks for the 修复环境 preview (envFixRequested) and sends nothing
     Q_INVOKABLE void repair(const QString &action);
     Q_INVOKABLE void cancel();
+    // the tray's 一键体检: asks the window to show the checkup and run it (openRequested)
+    Q_INVOKABLE void requestOpen() { emit openRequested(); }
     // the report as plain text for 导出报告; the daemon already redacted it, the home path is masked again
     Q_INVOKABLE QString reportText() const;
 
@@ -70,6 +74,7 @@ signals:
     void changed();
     // a system-level red link: the system is changed only from the 修复环境 preview, after the person ticks it
     void envFixRequested();
+    void openRequested();
 
 private:
     void send(const QString &path, const QByteArray &body);
