@@ -132,7 +132,8 @@ func TestFilterAndPageByEveryField(t *testing.T) {
 func BenchmarkJoin(b *testing.B) {
 	board := Build(benchfixture.GroupList(1), nil)
 	b.ReportAllocs()
-	for b.Loop() {
+	b.ResetTimer()
+	for range b.N {
 		page := Paginate(Join(board, Joins{}), Query{Region: "JP", Sort: "delay"}, 0, 100)
 		if page.Total != benchfixture.Nodes {
 			b.Fatalf("total %d", page.Total)
@@ -144,7 +145,8 @@ func BenchmarkJoin(b *testing.B) {
 func BenchmarkBoard(b *testing.B) {
 	groups := benchfixture.GroupList(1)
 	b.ReportAllocs()
-	for b.Loop() {
+	b.ResetTimer()
+	for range b.N {
 		nodes := Join(Build(groups, nil), Joins{})
 		page := Paginate(nodes, Query{Region: "JP", Sort: "delay"}, 0, 100)
 		if page.Total != benchfixture.Nodes {
