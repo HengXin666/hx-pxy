@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/ipaudit"
@@ -37,11 +38,20 @@ type IPAuditStore interface {
 	PutClientIPAudit(context.Context, store.ClientIPAuditRecord) error
 	ListClientIPAudits(context.Context) ([]store.ClientIPAuditRecord, error)
 	GetClientIPAudit(context.Context, string) (store.ClientIPAuditRecord, error)
+	PutClientIPAudits(context.Context, []store.ClientIPAuditRecord) error
+	PutClientIPExit(context.Context, store.ClientIPExitRecord) error
+	GetClientIPExit(context.Context, string) (store.ClientIPExitRecord, error)
 }
 
 // WithIPAuditStore turns the IP audit on
 func WithIPAuditStore(records IPAuditStore) Option {
-	return func(s *Service) { s.ipAudit = &ipAuditRunner{auditor: ipaudit.NewAuditor(), store: records} }
+	return func(s *Service) { s.ipAudit = newIPAuditRunner(ipaudit.NewAuditor(), records) }
+}
+
+func newIPAuditRunner(auditor *ipaudit.Auditor, records IPAuditStore) *ipAuditRunner {
+	runner := &ipAuditRunner{auditor: auditor, store: records, traced: map[string]time.Time{}}
+	runner.auto.wake = make(chan struct{}, 1)
+	return runner
 }
 
 // IPAuditRequest is POST /ip-audit/runs: a group's leaf proxies, named
@@ -72,15 +82,17 @@ type IPAuditRun struct {
 	Nodes      []IPAuditNode `json:"nodes"`
 }
 
-// IPAuditSummary is one stored report without its findings
+// IPAuditSummary is one stored report without its findings; Classes are
+// the automatic groups the node is in
 type IPAuditSummary struct {
-	Node      string    `json:"node"`
-	ExitIP    string    `json:"exitIp"`
-	Type      string    `json:"type"`
-	Grade     string    `json:"grade"`
-	Score     int       `json:"score"`
-	Tags      []string  `json:"tags"`
-	CheckedAt time.Time `json:"checkedAt"`
+	Node      string          `json:"node"`
+	ExitIP    string          `json:"exitIp"`
+	Type      string          `json:"type"`
+	Grade     string          `json:"grade"`
+	Score     int             `json:"score"`
+	Tags      []string        `json:"tags"`
+	Classes   []ipaudit.Class `json:"classes"`
+	CheckedAt time.Time       `json:"checkedAt"`
 }
 
 // IPAuditKeyState says which optional keys are set; keys are write-only
@@ -93,6 +105,12 @@ type ipAuditRunner struct {
 	run     *IPAuditRun
 	cancel  context.CancelFunc
 	done    chan struct{}
+	// the automatic audit (ip_audit_auto.go): its loop, the last trace of
+	// each node, and the class groups the last compile added
+	auto         autoLoop
+	traced       map[string]time.Time
+	classes      classSnapshot
+	classesDirty atomic.Bool
 }
 
 func (s *Service) requireIPAudit() error {
@@ -160,6 +178,7 @@ func (s *Service) runIPAudit(ctx context.Context, run *IPAuditRun, keys ipaudit.
 	}
 	close(jobs)
 	workers.Wait()
+	s.rebuildClassGroups(context.WithoutCancel(ctx))
 	runner.mu.Lock()
 	defer runner.mu.Unlock()
 	finished := s.now().UTC()
@@ -231,19 +250,20 @@ func (s *Service) waitProbe(ctx context.Context) (func(), error) {
 	}
 }
 
+// saveIPAudit stores the report on its exit and the node's summary
 func (s *Service) saveIPAudit(ctx context.Context, node string, report ipaudit.Report) error {
-	body, err := json.Marshal(report)
-	if err != nil {
+	if !report.Cached {
+		if err := s.saveExit(ctx, report); err != nil {
+			return err
+		}
+	}
+	summary := summaryOf(report)
+	summary.Node = node
+	if err := s.ipAudit.store.PutClientIPAudit(ctx, summary); err != nil {
 		return err
 	}
-	tags := make([]string, 0, len(report.Tags))
-	for _, tag := range report.Tags {
-		tags = append(tags, string(tag))
-	}
-	return s.ipAudit.store.PutClientIPAudit(ctx, store.ClientIPAuditRecord{
-		Node: node, ExitIP: report.IP, Type: string(report.Type.Type), Grade: string(report.Quality.Grade),
-		Score: report.Quality.Score, Tags: tags, Report: string(body), CheckedAt: report.CheckedAt,
-	})
+	s.ipAudit.classesDirty.Store(true)
+	return nil
 }
 
 // auditTargets expands the request to unique leaf proxies
@@ -330,6 +350,7 @@ func (s *Service) stopIPAudit() {
 	if s.ipAudit == nil {
 		return
 	}
+	s.stopAutoAudit()
 	s.ipAudit.mu.Lock()
 	cancel, done := s.ipAudit.cancel, s.ipAudit.done
 	s.ipAudit.mu.Unlock()
@@ -345,8 +366,9 @@ func cloneRun(run *IPAuditRun) IPAuditRun {
 	return copied
 }
 
-// IPAudits lists stored summaries, only those carrying tag when it is set
-func (s *Service) IPAudits(ctx context.Context, tag string) ([]IPAuditSummary, error) {
+// IPAudits lists stored summaries, only those carrying tag, and in class,
+// when set
+func (s *Service) IPAudits(ctx context.Context, tag, class string) ([]IPAuditSummary, error) {
 	if s.ipAudit == nil {
 		return []IPAuditSummary{}, nil
 	}
@@ -359,8 +381,12 @@ func (s *Service) IPAudits(ctx context.Context, tag string) ([]IPAuditSummary, e
 		if tag != "" && !containsString(record.Tags, tag) {
 			continue
 		}
+		classes := recordClasses(record)
+		if class != "" && !containsClass(classes, ipaudit.Class(class)) {
+			continue
+		}
 		summaries = append(summaries, IPAuditSummary{Node: record.Node, ExitIP: record.ExitIP, Type: record.Type,
-			Grade: record.Grade, Score: record.Score, Tags: record.Tags, CheckedAt: record.CheckedAt})
+			Grade: record.Grade, Score: record.Score, Tags: record.Tags, Classes: classes, CheckedAt: record.CheckedAt})
 	}
 	return summaries, nil
 }
@@ -387,6 +413,15 @@ func (s *Service) IPAuditReport(ctx context.Context, node string) (ipaudit.Repor
 func containsString(values []string, want string) bool {
 	for _, value := range values {
 		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func containsClass(classes []ipaudit.Class, want ipaudit.Class) bool {
+	for _, class := range classes {
+		if class == want {
 			return true
 		}
 	}

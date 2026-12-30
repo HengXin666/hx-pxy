@@ -20,6 +20,8 @@ const (
 	TagGemini      Tag = "gemini"
 	// TagAIClean is every AI service reachable on an exit graded B or better
 	TagAIClean Tag = "ai-clean"
+	TagNetflix Tag = "netflix"
+	TagYouTube Tag = "youtube-premium"
 )
 
 // GradeTag is "grade-a" .. "grade-f"
@@ -30,6 +32,7 @@ var Labels = map[Tag]string{
 	TagDatacenter: "机房", TagPseudo: "伪家宽", TagResidential: "住宅", TagMobile: "移动",
 	TagNative: "原生", TagBroadcast: "广播",
 	TagClaude: "Claude", TagOpenAI: "OpenAI", TagGemini: "Gemini", TagAIClean: "AI纯净",
+	TagNetflix: "Netflix", TagYouTube: "YouTube Premium",
 	GradeTag(GradeA): "A", GradeTag(GradeB): "B", GradeTag(GradeC): "C", GradeTag(GradeD): "D", GradeTag(GradeF): "F",
 }
 
@@ -38,6 +41,8 @@ var typeTags = map[IPType]Tag{
 }
 
 var serviceTags = map[Service]Tag{ServiceClaude: TagClaude, ServiceOpenAI: TagOpenAI, ServiceGemini: TagGemini}
+
+var streamTags = map[Stream]Tag{StreamNetflix: TagNetflix, StreamYouTube: TagYouTube}
 
 // Tags derives the tag set from a judged report, sorted for stable diffs
 // Unknown verdicts add no tag
@@ -65,6 +70,11 @@ func Tags(report Report) []Tag {
 	}
 	if allAI && (report.Quality.Grade == GradeA || report.Quality.Grade == GradeB) {
 		tags = append(tags, TagAIClean)
+	}
+	for _, stream := range StreamServices {
+		if report.Streaming[stream].Access == AccessYes {
+			tags = append(tags, streamTags[stream])
+		}
 	}
 	sort.Slice(tags, func(i, j int) bool { return tags[i] < tags[j] })
 	return tags

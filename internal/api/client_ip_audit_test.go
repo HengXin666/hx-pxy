@@ -63,3 +63,31 @@ func TestClientIPAuditAPI(t *testing.T) {
 		t.Fatalf("keys = %s, %v", got.Body, err)
 	}
 }
+
+func TestClientIPAutoAuditAPI(t *testing.T) {
+	handler := newIPAuditTestServer(t)
+	const prefix = "/api/v1/client/ip-audit"
+	got := clientRequest(t, handler, http.MethodGet, prefix+"/auto", "", nil)
+	var status clientprofile.IPAutoStatus
+	if err := json.Unmarshal(got.Body.Bytes(), &status); got.Code != http.StatusOK || err != nil || !status.Auto || status.EveryHours != 24 {
+		t.Fatalf("auto = %d %s", got.Code, got.Body)
+	}
+	got = clientRequest(t, handler, http.MethodPut, prefix+"/auto", `{"auto":false,"everyHours":12}`, nil)
+	if err := json.Unmarshal(got.Body.Bytes(), &status); got.Code != http.StatusOK || err != nil || status.Auto || status.EveryHours != 12 {
+		t.Fatalf("set auto = %d %s", got.Code, got.Body)
+	}
+	if got = clientRequest(t, handler, http.MethodPut, prefix+"/auto", `{"everyHours":0}`, nil); got.Code != http.StatusBadRequest {
+		t.Fatalf("bad cadence = %d %s", got.Code, got.Body)
+	}
+	if got = clientRequest(t, handler, http.MethodPost, prefix+"/auto/run", "", nil); got.Code != http.StatusAccepted {
+		t.Fatalf("run now = %d %s", got.Code, got.Body)
+	}
+	got = clientRequest(t, handler, http.MethodGet, prefix+"/classes", "", nil)
+	var classes []clientprofile.IPAuditClass
+	if err := json.Unmarshal(got.Body.Bytes(), &classes); got.Code != http.StatusOK || err != nil || len(classes) != 5 || classes[2].Group != "AI 可用" {
+		t.Fatalf("classes = %d %s", got.Code, got.Body)
+	}
+	if got = clientRequest(t, handler, http.MethodGet, prefix+"?class=ai", "", nil); got.Code != http.StatusOK || strings.TrimSpace(got.Body.String()) != "[]" {
+		t.Fatalf("class filter = %d %s", got.Code, got.Body)
+	}
+}

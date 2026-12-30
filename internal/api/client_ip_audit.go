@@ -21,10 +21,15 @@ func (s *Server) ipAuditRoutes(mux *http.ServeMux, prefix string) {
 	mux.HandleFunc("DELETE "+prefix+"/ip-audit/runs/{id}", s.handleClientCancelIPAudit)
 	mux.HandleFunc("GET "+prefix+"/ip-audit/keys", s.handleClientIPAuditKeys)
 	mux.HandleFunc("PUT "+prefix+"/ip-audit/keys", s.handleClientSetIPAuditKeys)
+	mux.HandleFunc("GET "+prefix+"/ip-audit/classes", s.handleClientIPAuditClasses)
+	mux.HandleFunc("GET "+prefix+"/ip-audit/auto", s.handleClientIPAutoAudit)
+	mux.HandleFunc("PUT "+prefix+"/ip-audit/auto", s.handleClientSetIPAutoAudit)
+	mux.HandleFunc("POST "+prefix+"/ip-audit/auto/run", s.handleClientRunIPAutoAudit)
 }
 
 func (s *Server) handleClientIPAudits(writer http.ResponseWriter, request *http.Request) {
-	summaries, err := s.client.IPAudits(request.Context(), request.URL.Query().Get("tag"))
+	query := request.URL.Query()
+	summaries, err := s.client.IPAudits(request.Context(), query.Get("tag"), query.Get("class"))
 	if err != nil {
 		s.writeClientError(writer, request, err)
 		return
@@ -92,4 +97,50 @@ func (s *Server) handleClientSetIPAuditKeys(writer http.ResponseWriter, request 
 		return
 	}
 	s.writeClientJSON(writer, http.StatusOK, state)
+}
+
+// The automatic audit and its class groups (CLIENT_API §3.12)
+/*
+自动 IP 质量分类: 按出口去重的后台验货, 五个分类组, 标签变了才重建
+.agents/notes/implemented/feature/2026-12-30-ip-auto-class.md
+*/
+func (s *Server) handleClientIPAuditClasses(writer http.ResponseWriter, request *http.Request) {
+	classes, err := s.client.IPAuditClasses(request.Context())
+	if err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	s.writeClientJSON(writer, http.StatusOK, classes)
+}
+
+func (s *Server) handleClientIPAutoAudit(writer http.ResponseWriter, request *http.Request) {
+	status, err := s.client.IPAutoAudit(request.Context())
+	if err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	s.writeClientJSON(writer, http.StatusOK, status)
+}
+
+func (s *Server) handleClientSetIPAutoAudit(writer http.ResponseWriter, request *http.Request) {
+	var body clientprofile.IPAutoUpdate
+	if !s.decodeClientBody(writer, request, &body) {
+		return
+	}
+	status, err := s.client.SetIPAutoAudit(request.Context(), body)
+	if err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	s.writeClientJSON(writer, http.StatusOK, status)
+}
+
+func (s *Server) handleClientRunIPAutoAudit(writer http.ResponseWriter, request *http.Request) {
+	s.client.RunIPAutoAudit()
+	status, err := s.client.IPAutoAudit(request.Context())
+	if err != nil {
+		s.writeClientError(writer, request, err)
+		return
+	}
+	s.writeClientJSON(writer, http.StatusAccepted, status)
 }

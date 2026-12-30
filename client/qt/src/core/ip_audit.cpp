@@ -13,7 +13,7 @@
 namespace {
 constexpr int kPollMs = 1500;
 constexpr int kRequestTimeoutMs = 15000;
-const char *const kAxes[] = {"live", "reputation", "type", "asn", "ai"};
+const char *const kAxes[] = {"live", "reputation", "type", "asn", "ai", "stream"};
 
 QString localTime(const QString &iso) {
     const QDateTime at = QDateTime::fromString(iso, Qt::ISODateWithMs);
@@ -73,6 +73,7 @@ QString IpAudit::axisLabel(const QString &axis) {
     if (axis == QLatin1String("type")) return QStringLiteral("类型");
     if (axis == QLatin1String("asn")) return QStringLiteral("ASN");
     if (axis == QLatin1String("ai")) return QStringLiteral("AI");
+    if (axis == QLatin1String("stream")) return QStringLiteral("流媒体");
     return axis;
 }
 

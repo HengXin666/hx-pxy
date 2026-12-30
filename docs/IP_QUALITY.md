@@ -19,7 +19,8 @@
 | `type.confidence` | `high`, `medium`, `low`; 住宅最多 `medium` |
 | `quality.grade`, `quality.score` | `A`..`F` 或 `unknown`; 0..100, 未知为 -1 |
 | `ai` | `claude`, `openai`, `gemini`: `access` yes / no / unknown, `region` |
-| `findings[]` | `axis` (type, asn, reputation, live, ai), `source`, `check`, `value`, `signal` (good, bad, info), `kind`, `penalty`, `note`, `url`, `at` |
+| `streaming` | `netflix`, `youtube`: 同 `ai` 的形状 |
+| `findings[]` | `axis` (type, asn, reputation, live, ai, stream), `source`, `check`, `value`, `signal` (good, bad, info), `kind`, `penalty`, `note`, `url`, `at` |
 | `skipped[]` | `source`, `reason` (no_key, rate_limited, failed), `detail` |
 | `tags` | 见下表 |
 
@@ -78,6 +79,7 @@
 | Cloudflare Radar | ASN 人类流量占比, 用户估计 | `https://api.cloudflare.com/client/v4/radar/...` | 需要 `cloudflare` (Radar 读令牌) |
 | Google, Reddit, Instagram, Threads | 游客实测 | 搜索页, `/r/popular/`, `instagram.com/instagram/`, `threads.com/@instagram` | 无 |
 | Claude, OpenAI, Gemini | AI 可用 | 网页与 API 端点 (`api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`), cdn-cgi/trace 看地区 | 无 |
+| Netflix, YouTube | 流媒体 | 授权片 `netflix.com/title/81280792` (200 或跳到本地区页 = 可看, 404 = 只有自制剧), `youtube.com/premium` 的不可用文案 | 无 |
 
 AbuseIPDB 与 Scamalytics 的条款不许抓网页, 只走官方 API; 没有密钥时它们记为 `no_key`。Spamhaus 拒绝公共解析器, 经 DoH 常得到 127.255.255.x, 记为未知。
 
@@ -90,14 +92,41 @@ AbuseIPDB 与 Scamalytics 的条款不许抓网页, 只走官方 API; 没有密�
 | grade-a .. grade-f | A .. F | 质量等级; 未知不打 |
 | claude, openai, gemini | 服务名 | 该服务可用 |
 | ai-clean | AI纯净 | 三家 AI 都可用且等级 A 或 B |
+| netflix, youtube-premium | Netflix, YouTube Premium | 该流媒体可用 |
 
 ## 成本与节奏
 
-一个节点约 30 个请求, 来源并发 4, 每个请求 10 s 超时, 每个来源 25 s; 出口 24 h 内命中缓存只花 1 个 trace 请求。客户端一次只跑一批, 节点轮流用 hx-probe (节点级并发 1)。每源按间隔限速, 429 后该来源休息 10 分钟。
+一个节点约 30 个请求, 来源并发 4, 每个请求 10 s 超时, 每个来源 25 s; 出口 24 h 内命中缓存只花 1 个 trace 请求。手动一次只跑一批, 节点轮流用 hx-probe (节点级并发 1)。每源按间隔限速: 免密钥来源的额度按调用方 IP 计, 所以按 来源 + 出口 分开限速, 出口之间不互等; 用了机主密钥的来源按密钥共用一个间隔; 429 后该来源 (在那个出口上) 休息 10 分钟。
 
 ## 客户端
 
-API 见 `docs/CLIENT_API.md` §3.12。Qt 代理页: 节点菜单「IP 验货单」看一个节点并可重新验货, 分组菜单「整组 IP 验货」跑整组。按标签自动建组还没做, 先用 `GET /ip-audit?tag=ai-clean` 拿节点列表。
+API 见 `docs/CLIENT_API.md` §3.12。Qt 代理页: 节点菜单「IP 验货单」看一个节点并可重新验货, 分组菜单「整组 IP 验货」跑整组。设置页「IP 质量」开关自动验货, 选重验周期, 看进度和每个分类组的节点数。
+
+## 自动验货
+
+守护进程自己跑, 默认开, 周期 24 h (设置里 6 / 12 / 24 / 48 h, API 1..168 h)。
+
+1. 对升级用户温和: 守护进程连上满 2 分钟后才跑第一遍, 每一遍都要等 2 分钟内没有测延迟/网速和手动验货才开始; 之后每 10 分钟看一次到期节点: 这个进程里没 trace 过的 (新节点) 最先, 再是上次 trace 早于周期的
+2. 每个节点经 4 个隐藏验货入口之一 (`hx-audit-1..4`: 隐藏 select 组 + 环回 listener, 与 hx-probe 分开) 请求一次 trace 拿出口 IP; trace 全部入口合计每分钟最多 120 次 (间隔 500 ms; 7000 节点的第一遍约一小时铺开), 5 s 超时
+3. 按出口 IP 去重。出口在周期内有报告 (内存缓存, 否则库里的出口报告): 节点只记摘要, 算 `cacheHits`; 否则排队全套验货, 新出口 (从没验过) 先, 再是节点换到的出口, 再是报告过期的出口; 同一出口的其他节点算 `shared`
+4. 完整报告按出口存一份 (`client_ip_exits`), 节点行只留摘要; 摘要没变不写库
+5. 用户测延迟 (单个, 整组, 批量), 真延迟, 网速时以及结束后 15 s 暂停; 手动验货在跑时也暂停
+6. 节点连不上只记 `traceFailed`, 不动它已有的摘要
+
+### 分类组
+
+| id | 组名 | 条件 |
+| --- | --- | --- |
+| residential-clean | 住宅干净 | 住宅或移动, 等级 A/B |
+| datacenter-clean | 机房干净 | 机房或伪家宽, 等级 A/B |
+| ai | AI 可用 | Claude, OpenAI, Gemini 都可用, 等级 A..C |
+| streaming | 流媒体可用 | Netflix 非自制剧可看, 等级 A..C |
+| polluted | 已污染 | 等级 D/F |
+
+- select 组, 成员按分数从高到低, 默认选中的就是最好的; 加在所有增强层之后, 规则 (含增强层) 可以写 `DOMAIN-SUFFIX,anthropic.com,AI 可用`
+- 有任何摘要后五个组都在, 空组只放 REJECT (指向它的流量被拒, 不会直连漏出去); 关掉自动验货也不删, 免得引用它们的规则让配置校验失败
+- 配置里已有同名的组或节点时让给配置; provider 里的成员用 `include-all-providers` + 锚定 `filter` 匹配
+- 成员签名变了才重新应用配置: 一遍跑得久时最多每 5 分钟一次, 一遍结束再一次; 重启后第一次编译就从库里带上
 
 ## 测试
 

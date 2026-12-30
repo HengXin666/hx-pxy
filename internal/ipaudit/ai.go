@@ -142,20 +142,7 @@ func collectGemini(ctx context.Context, env Env, out *Notes) error {
 func judgeAI(findings []Finding) map[Service]AIAccess {
 	verdicts := map[Service]AIAccess{}
 	for _, service := range AIServices {
-		access := AIAccess{Access: AccessUnknown}
-		for _, finding := range findings {
-			switch finding.Check {
-			case aiCheck(service):
-				if finding.Value == "no" {
-					access.Access = AccessNo
-				} else if access.Access == AccessUnknown {
-					access.Access = AccessYes
-				}
-			case aiRegionCheck(service):
-				access.Region = finding.Value
-			}
-		}
-		verdicts[service] = access
+		verdicts[service] = foldAccess(findings, aiCheck(service), aiRegionCheck(service))
 	}
 	return verdicts
 }

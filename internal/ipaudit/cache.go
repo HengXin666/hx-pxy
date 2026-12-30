@@ -41,6 +41,14 @@ func (c *Cache) Get(ip string, now time.Time) (Report, bool) {
 	return report, true
 }
 
+// Peek returns the report of ip at any age
+func (c *Cache) Peek(ip string) (Report, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	report, ok := c.entries[ip]
+	return report, ok
+}
+
 // Put stores report under its IP, dropping expired and then oldest entries
 // past the limit
 func (c *Cache) Put(report Report, now time.Time) {
@@ -103,6 +111,9 @@ func (l *Limiter) Wait(ctx context.Context, name string, interval time.Duration)
 		l.mu.Unlock()
 		return ErrRateLimited
 	}
+	if len(l.next) > limiterPrune {
+		l.prune(now)
+	}
 	at := l.next[name]
 	if at.Before(now) {
 		at = now
@@ -113,6 +124,19 @@ func (l *Limiter) Wait(ctx context.Context, name string, interval time.Duration)
 		return l.sleep(ctx, wait)
 	}
 	return nil
+}
+
+// limiterPrune is how many keys the limiter keeps before it drops the
+// ones whose spacing and rest are over; keys are per source and exit
+const limiterPrune = 4096
+
+func (l *Limiter) prune(now time.Time) {
+	for name, at := range l.next {
+		if at.Before(now) && !now.Before(l.resting[name]) {
+			delete(l.next, name)
+			delete(l.resting, name)
+		}
+	}
 }
 
 // Rest stops calls to name for the penalty

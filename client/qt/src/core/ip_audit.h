@@ -29,6 +29,11 @@ class IpAudit : public QObject {
     Q_PROPERTY(QString reportNode READ reportNode NOTIFY reportChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY reportChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    // the automatic audit (GET /ip-audit/auto) and its class groups (GET /ip-audit/classes), for 设置
+    Q_PROPERTY(bool autoOn READ autoOn NOTIFY autoChanged)
+    Q_PROPERTY(int autoHours READ autoHours NOTIFY autoChanged)
+    Q_PROPERTY(QString autoText READ autoText NOTIFY autoChanged)
+    Q_PROPERTY(QVariantList classes READ classes NOTIFY autoChanged)  // [{group, rule, count}]
 public:
     IpAudit(api::ApiClient *api, QObject *parent = nullptr);
     ~IpAudit() override;
@@ -37,6 +42,10 @@ public:
     Q_INVOKABLE void auditNode(const QString &node, bool fresh);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void showReport(const QString &node);
+    Q_INVOKABLE void loadAuto();
+    Q_INVOKABLE void setAuto(bool on);
+    Q_INVOKABLE void setAutoHours(int hours);
+    Q_INVOKABLE void runAutoNow();
 
     bool running() const { return m_runState == QLatin1String("running"); }
     QString runState() const { return m_runState; }
@@ -47,6 +56,10 @@ public:
     QString reportNode() const { return m_reportNode; }
     bool loading() const { return !m_reportReply.isNull(); }
     QString error() const { return m_error; }
+    bool autoOn() const { return m_auto.value("auto").toBool(); }
+    int autoHours() const { return m_auto.value("everyHours").toInt(24); }
+    QString autoText() const { return autoTextFrom(m_auto); }
+    QVariantList classes() const { return m_classes; }
 
     static QString typeLabel(const QString &type);
     static QString originLabel(const QString &origin);
@@ -59,6 +72,9 @@ public:
     // order, each with its source, note, url and local time; unknown values keep a 未知 label, never a guess
     static QVariantMap reportView(const QJsonObject &report);
     static QVariantList runNodes(const QJsonArray &nodes);
+    // One line on where the automatic audit stands; counts only, never a guess
+    static QString autoTextFrom(const QJsonObject &status);
+    static QVariantList classesFrom(const QJsonArray &classes);
     // Shows a parsed run or report; public for tests
     void applyRun(const QJsonObject &run);
     void applyReport(const QString &node, const QJsonObject &report);
@@ -67,16 +83,21 @@ signals:
     void runChanged();
     void reportChanged();
     void errorChanged();
+    void autoChanged();
 
 private:
     void start(const QJsonObject &body, const QString &show);
     void poll();
     void setError(const QString &message);
+    void sendAuto(const QByteArray &verb, const QString &path, const QJsonObject &body);
+    void loadClasses();
     QString errorFrom(QNetworkReply *reply, const QByteArray &body) const;
 
     api::ApiClient *m_api;
     QPointer<QNetworkReply> m_runReply, m_reportReply;
     QTimer m_poll;
+    QJsonObject m_auto;
+    QVariantList m_classes;
     QString m_runId, m_runState, m_reportNode, m_error, m_follow;
     int m_total = 0, m_done = 0;
     QVariantList m_nodes;

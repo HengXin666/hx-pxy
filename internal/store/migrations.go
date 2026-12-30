@@ -1350,6 +1350,20 @@ CREATE TABLE client_ip_audits (
 ) STRICT;
 `,
 	},
+	{
+		version: 48,
+		name:    "client_ip_exits",
+		// The automatic IP audit (docs/IP_QUALITY.md) keeps one full report
+		// per exit IP; nodes sharing an exit keep only their summary row in
+		// client_ip_audits, with report left empty.
+		sql: `
+CREATE TABLE client_ip_exits (
+    exit_ip TEXT PRIMARY KEY,
+    report TEXT NOT NULL,
+    checked_at TEXT NOT NULL
+) STRICT;
+`,
+	},
 }
 
 /*

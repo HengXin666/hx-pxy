@@ -32,6 +32,7 @@ func DefaultSources() []Source {
 		proxycheckSource(), layer3Source(), greynoiseSource(), dnsblSource(), abuseIPDBSource(), scamalyticsSource(), shodanSource()}
 	sources = append(sources, guestSources()...)
 	sources = append(sources, aiSources()...)
+	sources = append(sources, streamSources()...)
 	return append(sources, radarSource())
 }
 
@@ -67,23 +68,31 @@ type Options struct {
 .agents/notes/implemented/feature/2026-12-29-ip-quality.md
 */
 func (a *Auditor) Audit(ctx context.Context, fetch Fetcher, options Options) Report {
-	bounded := boundedFetcher{fetch}
-	report := Report{Findings: []Finding{}, Tags: []Tag{}, AI: map[Service]AIAccess{}}
-	ip, _, err := trace(ctx, bounded, firstNonEmpty(a.TraceURL, traceURL))
+	ip, err := a.Trace(ctx, fetch)
 	if err != nil {
-		report.Skipped = []SourceError{{Source: traceSource, Reason: SkipFailed, Detail: errorText(err), At: a.Now().UTC()}}
-		report.Type = TypeVerdict{Type: TypeUnknown, Origin: OriginUnknown, Reasons: []Reason{{Text: "没有拿到出口 IP"}}}
-		report.Quality = QualityVerdict{Grade: GradeUnknown, Score: -1, Reasons: []Reason{{Text: "没有拿到出口 IP"}}}
-		report.AI = judgeAI(nil)
-		report.CheckedAt = a.Now().UTC()
-		return report
+		return a.untraced(err)
 	}
+	return a.AuditExit(ctx, fetch, ip, options)
+}
+
+// Trace reads the exit IP behind fetch: one request, the cheap half of an
+// audit that tells which exit a node shares with others
+func (a *Auditor) Trace(ctx context.Context, fetch Fetcher) (string, error) {
+	ip, _, err := trace(ctx, boundedFetcher{fetch}, firstNonEmpty(a.TraceURL, traceURL))
+	return ip, err
+}
+
+// AuditExit writes the report of ip, the exit Trace saw behind fetch; a
+// fresh cached report of ip answers unless options.Fresh
+func (a *Auditor) AuditExit(ctx context.Context, fetch Fetcher, ip string, options Options) Report {
 	if !options.Fresh {
 		if cached, ok := a.Cache.Get(ip, a.Now()); ok {
 			cached.Cached = true
 			return cached
 		}
 	}
+	bounded := boundedFetcher{fetch}
+	report := Report{Findings: []Finding{}, Tags: []Tag{}, AI: map[Service]AIAccess{}}
 	env := Env{Fetch: bounded, IP: ip, Keys: options.Keys, Now: a.Now}
 	results := a.runPhase(ctx, env, 1)
 	for _, result := range results {
@@ -96,6 +105,16 @@ func (a *Auditor) Audit(ctx context.Context, fetch Fetcher, options Options) Rep
 	results = append(results, a.runPhase(ctx, env, 2)...)
 	a.assemble(&report, ip, results)
 	a.Cache.Put(report, a.Now())
+	return report
+}
+
+func (a *Auditor) untraced(err error) Report {
+	report := Report{Findings: []Finding{}, Tags: []Tag{}}
+	report.Skipped = []SourceError{{Source: traceSource, Reason: SkipFailed, Detail: errorText(err), At: a.Now().UTC()}}
+	report.Type = TypeVerdict{Type: TypeUnknown, Origin: OriginUnknown, Reasons: []Reason{{Text: "没有拿到出口 IP"}}}
+	report.Quality = QualityVerdict{Grade: GradeUnknown, Score: -1, Reasons: []Reason{{Text: "没有拿到出口 IP"}}}
+	report.AI, report.Streaming = judgeAI(nil), judgeStreaming(nil)
+	report.CheckedAt = a.Now().UTC()
 	return report
 }
 
@@ -140,7 +159,8 @@ func (a *Auditor) runSource(ctx context.Context, env Env, source Source) sourceR
 	skip := func(reason SkipReason, err error) sourceResult {
 		return sourceResult{skipped: &SourceError{Source: source.Name, Reason: reason, Detail: errorText(err), At: a.Now().UTC()}}
 	}
-	if err := a.Limits.Wait(ctx, source.Name, source.Interval); err != nil {
+	limit := limiterKey(source.Name, env)
+	if err := a.Limits.Wait(ctx, limit, source.Interval); err != nil {
 		return skip(SkipRateLimited, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
@@ -150,12 +170,24 @@ func (a *Auditor) runSource(ctx context.Context, env Env, source Source) sourceR
 	case errors.Is(err, ErrNoKey):
 		return skip(SkipNoKey, err)
 	case errors.Is(err, ErrRateLimited):
-		a.Limits.Rest(source.Name)
+		a.Limits.Rest(limit)
 		return skip(SkipRateLimited, err)
 	case err != nil && len(notes.findings) == 0:
 		return skip(SkipFailed, err)
 	}
 	return sourceResult{findings: notes.findings, seen: notes.seen}
+}
+
+// limiterKey spaces a source per exit: keyless quotas count per caller IP,
+// which is the exit, so exits do not wait on each other; a source called
+// with the owner's key shares that key's quota across every exit
+func limiterKey(source string, env Env) string {
+	keyed := map[string]string{"ipinfo": env.Keys.IPInfo, "ip2location": env.Keys.IP2Location, "proxycheck": env.Keys.ProxyCheck,
+		"abuseipdb": env.Keys.AbuseIPDB, "scamalytics": env.Keys.Scamalytics, "cloudflare-radar": env.Keys.Cloudflare}
+	if keyed[source] != "" {
+		return source
+	}
+	return source + "@" + env.IP
 }
 
 func (a *Auditor) assemble(report *Report, ip string, results []sourceResult) {
@@ -186,6 +218,7 @@ func (a *Auditor) assemble(report *Report, ip string, results []sourceResult) {
 	}
 	report.Quality = judgeQuality(report.Findings)
 	report.AI = judgeAI(report.Findings)
+	report.Streaming = judgeStreaming(report.Findings)
 	report.CheckedAt = a.Now().UTC()
 	report.Tags = Tags(*report)
 }
