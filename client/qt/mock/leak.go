@@ -50,7 +50,7 @@ func (s *server) leakResult() obj {
 	selfV6 := obj{"ip": "2001:db8:5::23", "location": "CN", "ok": true}
 	proxyUDP, resolver := self, "198.51.100.200 (CN)"
 	udpChain, udpRule, udpExit := []string{"DIRECT"}, "MATCH", "198.51.100.7 (CN)"
-	v6Exit := "2001:db8:5::23 (CN)"
+	v6Exit, v6Iface := "2001:db8:5::23 (CN)", "wlan0"
 	f := []leakFinding{
 		{"tun_off", "tun", "ok", "TUN 已开", "所有程序的流量都进 TUN, 不靠程序是否认系统代理"},
 		{"route_v4", "tun", "ok", "IPv4 进 TUN", "内核把公网 IPv4 发往 hx-pxy-tun"},
@@ -64,7 +64,7 @@ func (s *server) leakResult() obj {
 	if strict {
 		proxyUDP, resolver = obj{"ip": "", "location": "", "ok": false, "error": "被严格模式拒绝"}, "203.0.113.53 (US)"
 		udpChain, udpRule, udpExit = []string{"REJECT"}, "NETWORK UDP", "拒绝 (回落 TCP)"
-		v6Exit = "拒绝"
+		v6Exit, v6Iface = "拒绝", "hx-pxy-tun"
 		v6Text := "严格模式: IPv6 一律拒绝"
 		if s.strictIPv6 == "proxy" {
 			v6Exit, v6Text = "2001:db8:77::9 (US)", "严格模式: IPv6 照规则走节点"
@@ -162,7 +162,7 @@ func (s *server) leakResult() obj {
 		"path": path, "findings": findings, "protocols": protocols,
 		"exits": obj{"self": self, "selfIpv6": selfV6, "selfUdp": self, "proxy": proxy, "proxyUdp": proxyUDP, "dnsResolver": resolver},
 		"routes": []obj{{"target": "1.1.1.1:53", "source": "198.18.0.1", "interface": "hx-pxy-tun"},
-			{"target": "[2606:4700:4700::1111]:53", "source": "2001:db8:5::23", "interface": "wlan0"}},
+			{"target": "[2606:4700:4700::1111]:53", "source": "2001:db8:5::23", "interface": v6Iface}},
 		"locale": obj{"timeZone": "Asia/Shanghai", "country": "CN", "language": "zh_CN.UTF-8"},
 		"processes": []obj{
 			{"process": "chrome", "connections": 42, "direct": direct, "udpFallback": fallback * 3 / 5},
