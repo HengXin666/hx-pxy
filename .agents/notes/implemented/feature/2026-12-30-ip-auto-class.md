@@ -22,7 +22,7 @@ Decision-ID: ip-auto-class
 - `internal/ipaudit/audit.go` 拆成 Trace (一个请求拿出口 IP) 与 AuditExit (对已知出口做全套验货); `stream.go` 加 Netflix 非自制剧与 YouTube Premium 两个来源; `classes.go` 五个分类与 Classify
 - `internal/clientprofile/ip_audit_slots.go` IPAuditSlots 个验货入口: 每个一个隐藏 select 组 hx-audit-N 加一个 loopback listener, 端口存 Settings.Ports.Audit; `internal/dataplane/mihomo/compiler_client_audit.go` 把它们编进文档
 - `internal/clientprofile/ip_audit_pass.go` 一遍: 每个到期节点 trace 一次, 按出口去重; 新出口先验, 再是节点换到的出口, 再是过期出口; 出口在周期内有报告的节点只花 trace; 摘要变了才写库, 批量写
-- `internal/clientprofile/ip_audit_auto.go` 守护进程自己的循环: 启动后 30 s 第一遍, 之后每 10 分钟看一次到期节点; 用户测延迟/网速期间及之后 15 s, 或手动验货时暂停; 设置可关, 周期 1..168 h
+- `internal/clientprofile/ip_audit_auto.go` 守护进程自己的循环: 连上满 2 分钟后第一遍, 每遍开始前要 2 分钟内没有测速/手动验货, 之后每 10 分钟看一次到期节点; 用户测延迟/网速期间及之后 15 s, 或手动验货时暂停; 设置可关, 周期 1..168 h
 - `internal/clientprofile/ip_audit_classes.go` 分类组: 住宅干净, 机房干净, AI 可用, 流媒体可用, 已污染; 成员按分数排序; 成员签名变了才 apply; 空组只放 REJECT
 - `internal/store/client_ip_audit.go` 迁移 48 `client_ip_exits`: 完整报告按出口存一份, 节点行只留摘要, 读报告时按出口回填
 - `internal/api/client_ip_audit.go` `GET/PUT /ip-audit/auto`, `POST /ip-audit/auto/run`, `GET /ip-audit/classes`, `GET /ip-audit?class=`
@@ -33,7 +33,7 @@ Decision-ID: ip-auto-class
 - 去重键是出口 IP, 只能经节点 trace 才知道, 所以每个节点每个周期至少 1 个请求; 全套验货 (约 30 个请求) 每个出口每个周期一次
 - 验货入口与 hx-probe 分开, 自动验货从不占测速入口; 并发上限是入口数 IPAuditSlots = 4, 每个入口一次一个节点
 - 用户测速时暂停而不是并行, 免得验货流量拉高延迟读数
-- trace 全局间隔 25 ms, 每个来源仍按 #180 的间隔与 429 休息
+- trace 全局每分钟最多 120 次 (500 ms 间隔, 升级后 7000 节点的第一遍约一小时铺开), 每个来源仍按 #180 的间隔与 429 休息
 - 新节点 (这个进程里没 trace 过) 最先 trace; 节点的 trace 时间只在内存, 重启后全部重新 trace 一次, 出口报告从库里命中
 - 分类组加在所有增强层之后, 名字与配置里已有的组或节点重名时让给配置; 有任何摘要后五个组都在, 关掉自动验货也不删, 免得指向它们的规则让配置校验失败; 空组放 REJECT 而不是 DIRECT, 不会把本该走 AI 节点的流量直连漏出去
 - provider 里的成员用 include-all-providers 加锚定 filter 匹配, 内联节点直接列名

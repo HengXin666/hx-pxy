@@ -19,9 +19,14 @@ import (
 
 const (
 	autoTraceTimeout = 5 * time.Second
-	autoTraceSpacing = 25 * time.Millisecond
 	autoFlushEvery   = 200
+	// autoTracesPerMinute caps traces across every slot, so a 7000-node
+	// first pass spreads over about an hour instead of a burst
+	autoTracesPerMinute = 120
 )
+
+// autoTraceSpacing is the gap between two traces; tests shorten it
+var autoTraceSpacing = time.Minute / autoTracesPerMinute
 
 // Exit priorities, most urgent first
 const (

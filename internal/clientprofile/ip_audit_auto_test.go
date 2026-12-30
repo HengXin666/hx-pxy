@@ -53,6 +53,9 @@ func autoFixture(t *testing.T) (*Service, *fakeDataplane, *store.Store, []string
 	t.Helper()
 	service, dataplane, database := newTestService(t)
 	service.ipAudit = newIPAuditRunner(testAuditor(), database)
+	spacing := autoTraceSpacing
+	autoTraceSpacing = time.Millisecond
+	t.Cleanup(func() { autoTraceSpacing = spacing })
 	exits := map[string]string{}
 	members := []GroupMember{}
 	nodes := []string{}

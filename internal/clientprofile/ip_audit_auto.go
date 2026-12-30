@@ -14,11 +14,16 @@ import (
 // wakes every autoTick, runs a pass over the nodes that are due, and
 // rebuilds the class groups when their members changed. It waits while the
 // user tests latency or speed, or runs a manual audit, so it never skews a
-// measurement
+// measurement. It is gentle on an upgrade: the first pass waits until the
+// client has been up autoStartDelay, every pass starts only after
+// autoSettle without a user test, and traces are capped per minute
 
 var (
-	autoStartDelay = 30 * time.Second
-	autoTick       = 10 * time.Minute
+	autoStartDelay = 2 * time.Minute
+	// autoSettle is how long no latency/speed test or manual audit must
+	// have run before a pass starts
+	autoSettle = 2 * time.Minute
+	autoTick   = 10 * time.Minute
 	// autoQuiet is how long after a latency or speed test the audit waits
 	autoQuiet = 15 * time.Second
 	// autoRebuildEvery bounds group rebuilds while a pass is still running
@@ -133,6 +138,10 @@ func (s *Service) autoRound(ctx context.Context) time.Duration {
 	if !settings.IPAudit.Auto {
 		runner.setAutoState("off", s.releaseAuditSlots(ctx))
 		return 24 * time.Hour
+	}
+	if wait := s.autoUnsettled(); wait > 0 {
+		runner.setAutoState("idle", nil)
+		return wait
 	}
 	ports, err := s.ensureAuditSlots(ctx)
 	if err != nil {
@@ -292,6 +301,27 @@ func (s *Service) autoPauseReason() string {
 		return PausedManualRun
 	}
 	return ""
+}
+
+// autoUnsettled is how much longer a pass must wait for the user to have
+// been idle autoSettle: no latency or speed test and no manual audit
+func (s *Service) autoUnsettled() time.Duration {
+	runner := s.ipAudit
+	if runner.auto.userTests.Load() > 0 {
+		return autoSettle
+	}
+	runner.mu.Lock()
+	manual := runner.run != nil && runner.run.State == "running"
+	runner.mu.Unlock()
+	if manual {
+		return autoSettle
+	}
+	if last := runner.auto.lastTest.Load(); last != 0 {
+		if since := time.Duration(s.now().UnixNano() - last); since < autoSettle {
+			return autoSettle - since
+		}
+	}
+	return 0
 }
 
 // userTest marks a latency or speed test for its duration; defer the
