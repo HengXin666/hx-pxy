@@ -10,7 +10,9 @@ import HxPxy.Backend
 
 Page {
     id: page
-    LeakCheck { id: lc; backend: backend }
+    // inside LeakCheck a bare `backend` is its own (null) property, so the context's Backend goes in through the page
+    readonly property QtObject daemon: backend
+    LeakCheck { id: lc; backend: page.daemon }
     readonly property bool hxTun: lc.tunOwner === "hx-pxy"
 
     function toneOf(severity) { return severity === "leak" ? "danger" : severity === "warn" ? "warning" : "success"; }
