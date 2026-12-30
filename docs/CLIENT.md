@@ -73,8 +73,11 @@ Web 控制台 ──────┤                                             
 
 ## 5. Linux 代理体验
 
-- **系统代理**: 按桌面环境写入并在关闭时还原 (KDE `kioslaverc` + DBus 通知, GNOME `gsettings org.gnome.system.proxy`,
-  Hyprland / 其他走 `~/.config/environment.d/hx-pxy.conf` 与 shell 片段); 写入前记下原值, 恢复时写回原值而不是清空。
+- **系统代理**: 写入本机存在的全部代理后端并在关闭时全部还原 (#181): KDE `kioslaverc` + DBus 通知 (有 `kwriteconfig6`),
+  GSettings `org.gnome.system.proxy` (有 `gsettings` 和该 schema; KDE 会话里 Firefox, Chromium, GTK 应用也读它),
+  `~/.config/environment.d/90-hx-pxy.conf` (恒写)。不按 `XDG_CURRENT_DESKTOP` 只挑一个, 也不改浏览器配置文件。
+  写入前逐后端记下原值, 恢复时写回原值而不是清空; 原值是指向本机的代理 (Verge 或 hx-pxy 自己的旧端口) 时记成未设。
+  `/status` 的 `systemProxy.backends` 逐后端报当前值。
 - **退出与崩溃恢复**: 每次改系统代理或路由前写恢复记录 (`$XDG_STATE_HOME/hx-pxy/restore.json`), 连数据面一起停的正常退出 (有停止标记)
   按记录还原, 普通重启不动它 (Mihomo 还在服务); 进程被杀或断电后, 下次启动先按记录还原再继续, 网络不会停在"代理已关但系统仍指向它"的状态。
 - **退出方式**: 托盘「退出」是唯一的退出: 还原系统代理与 TUN, 写停止标记 `dataplane.stop-on-exit` 后停守护进程,

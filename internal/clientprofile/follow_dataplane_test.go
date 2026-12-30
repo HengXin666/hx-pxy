@@ -3,6 +3,8 @@ package clientprofile
 import (
 	"context"
 	"testing"
+
+	"github.com/HengXin666/hx-pxy/internal/sysproxy"
 )
 
 // fakeSystemProxy records the desktop proxy the service writes.
@@ -27,6 +29,9 @@ func (p *fakeSystemProxy) Disable(context.Context) error {
 func (p *fakeSystemProxy) Pending() bool    { return p.pending }
 func (p *fakeSystemProxy) Desktop() string  { return "test" }
 func (p *fakeSystemProxy) Bypass() []string { return nil }
+func (p *fakeSystemProxy) ReadAll(context.Context) []sysproxy.BackendValue {
+	return nil
+}
 func (p *fakeSystemProxy) Applied(context.Context, string, int) (bool, error) {
 	return p.enabled, nil
 }

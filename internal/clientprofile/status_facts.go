@@ -26,7 +26,12 @@ func tunActive(enabled, wired bool, dataplane DataplaneStatus) (bool, string) {
 
 // systemProxyApplied reads back the desktop proxy only while the switch is
 // on; a failed read-back reports false (not applied as far as we can tell)
-// and is logged, it never fails /status.
+// and is logged, it never fails /status. Applied means every proxy backend
+// on the machine points at the served port, not only the desktop's own.
+/*
+系统代理通用后端: 写入并还原本机存在的全部后端
+.agents/notes/implemented/bug-fix/2026-12-30-sysproxy-all-backends.md
+*/
 func (s *Service) systemProxyApplied(ctx context.Context, settings Settings) bool {
 	if !settings.SystemProxy {
 		return false

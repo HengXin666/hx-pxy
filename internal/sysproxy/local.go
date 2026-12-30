@@ -40,29 +40,39 @@ func LocalProxyPort(desktop string, values map[string]string) (int, bool) {
 }
 
 // ProxyOff is values with a loopback proxy turned off, as the restore
-// record keeps it (dropLocalProxy); other values come back unchanged.
+// record keeps it (dropLocal); other values come back unchanged.
 func ProxyOff(desktop string, values map[string]string) map[string]string {
-	record := restoreRecord{Desktop: desktop, KDE: maps.Clone(values), GNOME: maps.Clone(values)}
-	dropLocalProxy(&record, 0)
-	if desktop == DesktopGNOME {
-		return record.GNOME
+	off := maps.Clone(values)
+	switch desktop {
+	case DesktopKDE:
+		dropLocalKDE(off)
+	case DesktopGNOME:
+		dropLocalGNOME(off)
 	}
-	return record.KDE
+	return off
+}
+
+// desktopBackend is the backend that holds a desktop's own proxy keys.
+func desktopBackend(desktop string) string {
+	switch desktop {
+	case DesktopKDE:
+		return BackendKDE
+	case DesktopGNOME:
+		return BackendGSettings
+	}
+	return ""
 }
 
 // ReadDesktop reads the desktop's proxy keys; the env desktop has none.
 func (s *Service) ReadDesktop(ctx context.Context) (string, map[string]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	switch s.desktop {
-	case DesktopKDE:
-		values, err := s.readKDE(ctx)
-		return s.desktop, values, err
-	case DesktopGNOME:
-		values, err := s.readGNOME(ctx)
-		return s.desktop, values, err
+	name := desktopBackend(s.desktop)
+	if name == "" {
+		return s.desktop, nil, nil
 	}
-	return s.desktop, nil, nil
+	values, err := s.backendNamed(name).read(ctx)
+	return s.desktop, values, err
 }
 
 // WriteDesktop writes keys ReadDesktop returned (or ProxyOff made) back.
@@ -73,11 +83,9 @@ func (s *Service) WriteDesktop(ctx context.Context, desktop string, values map[s
 	if desktop != s.desktop {
 		return fmt.Errorf("desktop proxy was read on %s, now %s", desktop, s.desktop)
 	}
-	switch s.desktop {
-	case DesktopKDE:
-		return s.writeKDE(ctx, values)
-	case DesktopGNOME:
-		return s.writeGNOME(ctx, values)
+	name := desktopBackend(s.desktop)
+	if name == "" {
+		return nil
 	}
-	return nil
+	return s.backendNamed(name).write(ctx, values)
 }

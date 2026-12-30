@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/store"
+	"github.com/HengXin666/hx-pxy/internal/sysproxy"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
 )
@@ -52,6 +53,7 @@ type SystemProxy interface {
 	Pending() bool
 	Desktop() string
 	Bypass() []string
+	ReadAll(ctx context.Context) []sysproxy.BackendValue
 }
 
 // StaticPorts reports the control plane's own entry points for /status.
@@ -246,6 +248,8 @@ type SystemProxyStatus struct {
 	Applied bool     `json:"applied"`
 	Desktop string   `json:"desktop"`
 	Bypass  []string `json:"bypass"`
+	// Backends: every proxy store on the machine now, switch on or off.
+	Backends []sysproxy.BackendValue `json:"backends"`
 }
 
 // StatusPorts: mixed, socks and http are the ports the running data plane
@@ -299,6 +303,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		status.SystemProxy.Desktop = s.systemProxy.Desktop()
 		status.SystemProxy.Bypass = append(status.SystemProxy.Bypass, s.systemProxy.Bypass()...)
 		status.SystemProxy.Applied = s.systemProxyApplied(ctx, settings)
+		status.SystemProxy.Backends = append([]sysproxy.BackendValue{}, s.systemProxy.ReadAll(ctx)...)
 	}
 	if s.staticPorts != nil {
 		status.Ports.SharedInbound, status.Ports.Entry = s.staticPorts(ctx)

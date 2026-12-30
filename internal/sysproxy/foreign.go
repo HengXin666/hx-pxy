@@ -22,40 +22,40 @@ var gnomeHostPortKeys = [][2]string{
 系统代理恢复记录不得记下指向本机的别家代理 (#51 R17)
 .agents/notes/implemented/bug-fix/2026-12-20-sysproxy-restore-skips-local-proxy.md
 */
-func dropLocalProxy(record *restoreRecord, ownPort int) (dropped string) {
-	switch record.Desktop {
-	case DesktopKDE:
-		if record.KDE["ProxyType"] != "1" {
-			return ""
-		}
-		for _, key := range []string{"httpProxy", "httpsProxy", "socksProxy"} {
-			host, port, ok := parseKDEProxy(record.KDE[key])
-			if ok && isLoopbackHost(host) {
-				record.KDE["ProxyType"] = "0"
-				for _, clear := range []string{"httpProxy", "httpsProxy", "socksProxy"} {
-					record.KDE[clear] = ""
-				}
-				return describeLocal(host, port, ownPort)
+func dropLocalKDE(values map[string]string) (string, int, bool) {
+	if values["ProxyType"] != "1" {
+		return "", 0, false
+	}
+	for _, key := range []string{"httpProxy", "httpsProxy", "socksProxy"} {
+		host, port, ok := parseKDEProxy(values[key])
+		if ok && isLoopbackHost(host) {
+			values["ProxyType"] = "0"
+			for _, clear := range []string{"httpProxy", "httpsProxy", "socksProxy"} {
+				values[clear] = ""
 			}
-		}
-	case DesktopGNOME:
-		if record.GNOME[gnomeModeKey] != "'manual'" {
-			return ""
-		}
-		for _, pair := range gnomeHostPortKeys {
-			host := strings.Trim(record.GNOME[pair[0]], "'")
-			port, _ := strconv.Atoi(record.GNOME[pair[1]])
-			if host != "" && isLoopbackHost(host) {
-				record.GNOME[gnomeModeKey] = "'none'"
-				for _, clear := range gnomeHostPortKeys {
-					record.GNOME[clear[0]] = "''"
-					record.GNOME[clear[1]] = "0"
-				}
-				return describeLocal(host, port, ownPort)
-			}
+			return host, port, true
 		}
 	}
-	return ""
+	return "", 0, false
+}
+
+func dropLocalGNOME(values map[string]string) (string, int, bool) {
+	if values[gnomeModeKey] != "'manual'" {
+		return "", 0, false
+	}
+	for _, pair := range gnomeHostPortKeys {
+		host := gvariantText(values[pair[0]])
+		port, _ := strconv.Atoi(gvariantText(values[pair[1]]))
+		if host != "" && isLoopbackHost(host) {
+			values[gnomeModeKey] = "'none'"
+			for _, clear := range gnomeHostPortKeys {
+				values[clear[0]] = "''"
+				values[clear[1]] = "0"
+			}
+			return host, port, true
+		}
+	}
+	return "", 0, false
 }
 
 func describeLocal(host string, port, ownPort int) string {
