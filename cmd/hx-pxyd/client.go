@@ -13,6 +13,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	"github.com/HengXin666/hx-pxy/internal/config"
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
+	"github.com/HengXin666/hx-pxy/internal/envrepair"
 	"github.com/HengXin666/hx-pxy/internal/portforward"
 	"github.com/HengXin666/hx-pxy/internal/proxylog"
 	"github.com/HengXin666/hx-pxy/internal/secret"
@@ -39,6 +40,8 @@ type clientProfile struct {
 	envRepair envRepairWiring
 	// envRepairServed: apiOptions registered /client/envfix, so the checkup offers open_envfix.
 	envRepairServed bool
+	// envProxies reads the system proxy backends for the checkup; nil off Linux.
+	envProxies envrepair.ProxyReader
 }
 
 /*
@@ -64,12 +67,13 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 			logger.Info("seeded bundled geo data", "component", "clientprofile", "files", seeded)
 		}
 	}
+	verge := clientprofile.NewVergeDetector()
 	options := []clientprofile.Option{
 		clientprofile.WithFetcher(clientprofile.SubscriptionFetcher{Loader: subscription.NewDefaultSourceLoader()}),
 		clientprofile.WithLogger(logger),
 		clientprofile.WithStaticPorts(staticPorts(cfg, database)),
 		clientprofile.WithGeoDataDirectory(filepath.Dir(cfg.RuntimeConfigPath)),
-		clientprofile.WithVergeDetector(clientprofile.NewVergeDetector()),
+		clientprofile.WithVergeDetector(verge),
 		clientprofile.WithNodeConverter(mihomo.ClientNodeConverter{}),
 		clientprofile.WithIPAuditStore(database),
 		// A restart leaves the desktop proxy on: Mihomo outlives this process
@@ -113,7 +117,7 @@ func newClientProfile(cfg config.Config, database *store.Store, secretBox *secre
 	return &clientProfile{
 		service: service, token: token, tokenFile: tokenFile, optional: !cfg.IsClient(),
 		follower: newServingFollower(service, logger), forwards: forwards,
-		envRepair: newEnvRepairWiring(cfg, systemProxy),
+		envRepair: newEnvRepairWiring(cfg, systemProxy, verge),
 	}, nil
 }
 

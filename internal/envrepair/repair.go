@@ -24,8 +24,11 @@ type System interface {
 	ReadFile(path string) (content []byte, existed bool, err error)
 	// WriteFile replaces path atomically; nil content removes it.
 	WriteFile(path string, content []byte) error
-	ReadDesktop(ctx context.Context) (DesktopProxy, error)
-	WriteDesktop(ctx context.Context, proxy DesktopProxy) error
+	// ReadProxy and RestoreProxy read and write one proxy backend's keys;
+	// PointProxy points it at a target, or turns it off for nil.
+	ReadProxy(ctx context.Context, backend string) (map[string]string, error)
+	RestoreProxy(ctx context.Context, backend string, keys map[string]string) error
+	PointProxy(ctx context.Context, backend string, to *ProxyTarget) error
 	DeleteRule(ctx context.Context, raw []byte) error
 	AddRule(ctx context.Context, raw []byte) error
 	// Terminate sends SIGTERM to pid if it still has startTime.
@@ -178,12 +181,12 @@ func (r *Repairer) capture(ctx context.Context, step Step) (Step, error) {
 			return step, err
 		}
 		step.Before, step.Existed = before, existed
-	case OpDesktop:
-		before, err := r.system.ReadDesktop(ctx)
+	case OpProxyBackend:
+		before, err := r.system.ReadProxy(ctx, step.Backend)
 		if err != nil {
 			return step, err
 		}
-		step.DesktopBefore = &before
+		step.BackendBefore = before
 	}
 	return step, nil
 }
@@ -192,8 +195,8 @@ func (r *Repairer) run(ctx context.Context, step Step) error {
 	switch step.Op {
 	case OpWriteFile:
 		return r.system.WriteFile(step.Path, step.After)
-	case OpDesktop:
-		return r.system.WriteDesktop(ctx, step.DesktopAfter)
+	case OpProxyBackend:
+		return r.system.PointProxy(ctx, step.Backend, step.ProxyTo)
 	case OpDeleteRule:
 		return r.system.DeleteRule(ctx, step.Rule)
 	case OpTerminate:
@@ -210,11 +213,16 @@ func (r *Repairer) revert(ctx context.Context, step Step) error {
 			return r.system.WriteFile(step.Path, nil)
 		}
 		return r.system.WriteFile(step.Path, append([]byte{}, step.Before...))
+	case OpProxyBackend:
+		if step.BackendBefore == nil {
+			return nil
+		}
+		return r.system.RestoreProxy(ctx, step.Backend, step.BackendBefore)
 	case OpDesktop:
 		if step.DesktopBefore == nil {
 			return nil
 		}
-		return r.system.WriteDesktop(ctx, *step.DesktopBefore)
+		return r.system.RestoreProxy(ctx, legacyBackend(step.DesktopBefore.Desktop), step.DesktopBefore.Values)
 	case OpDeleteRule:
 		return r.system.AddRule(ctx, step.Rule)
 	}

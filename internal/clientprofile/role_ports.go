@@ -31,7 +31,7 @@ func (s *Service) servicePorts(ports Ports) Ports {
 		reserved[port] = true
 	}
 	if s.vergeDetector != nil {
-		for _, port := range s.vergeDetector.configuredPorts() {
+		for _, port := range s.vergeDetector.ConfiguredPorts() {
 			reserved[port] = true
 		}
 	}
@@ -69,9 +69,13 @@ func loopbackPortFree(port int) bool {
 	return true
 }
 
-// configuredPorts reads the mixed, socks and http ports from Clash Verge's
+// ConfiguredPorts reads the mixed, socks and http ports from Clash Verge's
 // verge.yaml; a missing or unreadable file names none.
-func (d *VergeDetector) configuredPorts() []int {
+/*
+体检与修复环境逐个后端查系统代理死端口
+.agents/notes/implemented/feature/2026-12-30-proxy-stale-check.md
+*/
+func (d *VergeDetector) ConfiguredPorts() []int {
 	directory := d.Directory
 	if directory == "" {
 		home, err := os.UserHomeDir()

@@ -50,6 +50,12 @@ type Subscriptions interface {
 	List(context.Context, int, int) ([]subscription.Subscription, error)
 }
 
+// ProxyBackends reads every system proxy backend with whether its port has
+// a listener (envrepair.ProxyStates).
+type ProxyBackends interface {
+	ProxyBackends(context.Context) ([]ProxyBackendFact, error)
+}
+
 // Sources are what a checkup reads; a nil source is a layer this daemon
 // does not have (Probe.Ran false). Host reads /proc, routes and DNS.
 type Sources struct {
@@ -57,6 +63,7 @@ type Sources struct {
 	Client        Client
 	Dataplane     Dataplane
 	Subscriptions Subscriptions
+	Proxies       ProxyBackends
 	Host          Host
 }
 
@@ -142,6 +149,9 @@ func (s *Service) gather(ctx context.Context) Facts {
 		run(func() {
 			facts.Subscriptions = probe(ctx, limitList, func(ctx context.Context) ([]SourceFact, error) { return serverSources(ctx, subscriptions) })
 		})
+	}
+	if proxies := s.sources.Proxies; proxies != nil {
+		run(func() { facts.ProxyBackends = probe(ctx, limitLocal, proxies.ProxyBackends) })
 	}
 	host := s.sources.Host
 	run(func() {

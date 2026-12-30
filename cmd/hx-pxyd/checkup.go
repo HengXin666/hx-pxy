@@ -9,6 +9,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/checkup"
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
+	"github.com/HengXin666/hx-pxy/internal/envrepair"
 	"github.com/HengXin666/hx-pxy/internal/subscription"
 )
 
@@ -42,12 +43,16 @@ func checkupOption(client *clientProfile, manager *mihomo.Manager, subscriptions
 	if client == nil {
 		return nil
 	}
-	service := checkup.NewService(checkup.Sources{
+	sources := checkup.Sources{
 		Daemon:        checkup.DaemonFacts{Version: version, Profile: profile},
 		Client:        client.service,
 		Dataplane:     manager,
 		Subscriptions: subscriptions,
-	})
+	}
+	if client.envProxies != nil {
+		sources.Proxies = proxyBackends{reader: client.envProxies}
+	}
+	service := checkup.NewService(sources)
 	registerCheckupRepairs(service.Repairs(), client.service, subscriptions, client.envRepairServed)
 	return []api.Option{api.WithCheckup(service)}
 }
@@ -104,4 +109,25 @@ func refreshFailingSources(ctx context.Context, profiles checkupProfiles, source
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// proxyBackends gives the checkup the system proxy backends envrepair reads.
+type proxyBackends struct{ reader envrepair.ProxyReader }
+
+/*
+体检与修复环境逐个后端查系统代理死端口
+.agents/notes/implemented/feature/2026-12-30-proxy-stale-check.md
+*/
+func (p proxyBackends) ProxyBackends(ctx context.Context) ([]checkup.ProxyBackendFact, error) {
+	states := envrepair.ProxyStates(p.reader.ProxyFacts(ctx))
+	facts := make([]checkup.ProxyBackendFact, 0, len(states))
+	for _, state := range states {
+		owner := state.Owner
+		if owner == envrepair.OwnerUnknown {
+			owner = ""
+		}
+		facts = append(facts, checkup.ProxyBackendFact{Name: state.Backend, Label: state.Label, Mode: state.Mode,
+			Host: state.Host, Port: state.Port, Listening: state.Listening, Owner: owner})
+	}
+	return facts, nil
 }

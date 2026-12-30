@@ -333,7 +333,7 @@
             "cause":"订阅刷新失败, 节点缺失, ...","fix":"在「订阅」里看失败原因 ...","action":"refresh_sources","repairable":false}, ...]}
 ```
 - `checks` 固定顺序: `daemon` `mihomo` `config` `subscriptions` (服务端订阅 + 客户端 profile, 按原因数被扣下的监听器)
-  `conflicts` (Clash Verge, 别的 TUN, 别的 Mihomo, 端口冲突) `system_proxy` (读回) `tun` (开关, 实际生效, `ip route get 1.1.1.1` 的网卡)
+  `conflicts` (Clash Verge, 别的 TUN, 别的 Mihomo, 端口冲突) `system_proxy` (逐个后端: KDE, GSettings, environment.d 的值与端口是否有人听; 任一指向本机没人听的端口为 `fail` + `open_envfix`, 开关开着而指向别的端口为 `warn`) `tun` (开关, 实际生效, `ip route get 1.1.1.1` 的网卡)
   `dns` (系统解析 www.google.com: fake-ip 还是真实地址) `direct` (DIRECT 测 generate_204) `proxy` (规则给 www.google.com 选的出口再测一次)
   `remote` (hxoad / cloudflared 进程)
 - `status`: `pass` | `warn` | `fail` | `skip`; 一层依赖的层失败时它为 `skip`, `detail` 写「先修好「...」」, 所以只有第一处断点是红的;
@@ -514,7 +514,8 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 {"id":"ip_rule:inet:9100:1a2b3c4d","kind":"ip_rule","privilege":"net_admin","target":"inet priority 9100 table 2468",
  "summary":"hx-pxy 留下的 ip rule (...), 表 2468 已空; 删除","manual":"sudo ip rule del priority 9100","undoable":true}
 ```
-- `kind`: `system_proxy` (桌面代理指向 hx-pxy 已不在听的端口), `environment_file` (environment.d 里同样的代理变量),
+- `kind`: `system_proxy` (某个系统代理后端指向本机没人听的端口; `id` 为 `system_proxy:<kde|gsettings>:<端口>`, `target` 为后端名;
+  端口是 hx-pxy 的才可执行: 代理开着改成当前混合端口, 关着改为不用代理; Verge 与未知端口只报告, 见 CLIENT.md §17), `environment_file` (environment.d 里同样的代理变量),
   `ip_rule` (9100-9110 / 表 2468, 8990 协议 161; Clash 的 9000-9010 / 表 2022 只报告), `stale_mihomo` (服务本数据目录,
   不是当前托管也不在排空的 Mihomo), `foreign_port` (hx-pxy 的端口被别人占), `resolv_conf` (没有 TUN 时 nameserver 是 198.18 假 IP)
 - `privilege`: `user` 与 `net_admin` 由守护进程自己做 (后者用 TUN 授权时已有的 CAP_NET_ADMIN, 进程内 netlink);

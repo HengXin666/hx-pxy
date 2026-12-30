@@ -6,7 +6,11 @@
 // before it makes it, and Undo replays a backup in reverse.
 package envrepair
 
-import "time"
+import (
+	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/sysproxy"
+)
 
 // Kind is what an action repairs.
 type Kind string
@@ -61,11 +65,14 @@ func (a Action) Executable() bool {
 type Op string
 
 const (
-	OpWriteFile  Op = "write_file"
-	OpDesktop    Op = "desktop_proxy"
-	OpDeleteRule Op = "delete_rule"
-	OpTerminate  Op = "terminate"
-	OpNone       Op = "none"
+	OpWriteFile Op = "write_file"
+	// OpDesktop is one desktop's keys in an older backup; only Undo
+	// still runs it.
+	OpDesktop      Op = "desktop_proxy"
+	OpProxyBackend Op = "proxy_backend"
+	OpDeleteRule   Op = "delete_rule"
+	OpTerminate    Op = "terminate"
+	OpNone         Op = "none"
 )
 
 // Step is an action's change. The Before fields are filled by Apply right
@@ -78,9 +85,13 @@ type Step struct {
 	After   []byte `json:"-"`
 	Before  []byte `json:"before,omitempty"`
 	Existed bool   `json:"existed,omitempty"`
-	// OpDesktop: DesktopAfter replaces the desktop proxy keys.
-	DesktopAfter  DesktopProxy  `json:"-"`
+	// OpDesktop: DesktopBefore is the desktop proxy keys Undo writes back.
 	DesktopBefore *DesktopProxy `json:"desktopBefore,omitempty"`
+	// OpProxyBackend: Backend is pointed at ProxyTo (nil turns its proxy
+	// off); BackendBefore is its keys before.
+	Backend       string            `json:"backend,omitempty"`
+	ProxyTo       *ProxyTarget      `json:"proxyTo,omitempty"`
+	BackendBefore map[string]string `json:"backendBefore,omitempty"`
 	// OpDeleteRule: the rule's raw rtnetlink payload, replayed by Undo.
 	Rule []byte `json:"rule,omitempty"`
 	// OpTerminate: the process, identified by pid and start time.
@@ -88,11 +99,20 @@ type Step struct {
 	StartTime uint64 `json:"startTime,omitempty"`
 }
 
-// DesktopProxy is the desktop's proxy keys (KDE kioslaverc or GNOME
-// gsettings) as sysproxy reads and writes them.
+// DesktopProxy is one desktop's proxy keys as an OpDesktop backup holds them.
 type DesktopProxy struct {
 	Desktop string            `json:"desktop"`
 	Values  map[string]string `json:"values"`
+}
+
+// ProxyBackend is one store of the system proxy (KDE kioslaverc,
+// GSettings, the environment file) as read.
+type ProxyBackend = sysproxy.BackendValue
+
+// ProxyTarget is where a repaired backend points.
+type ProxyTarget struct {
+	Host string `json:"host"`
+	Port int    `json:"port"`
 }
 
 // Rule is one policy routing rule.
@@ -130,8 +150,17 @@ type File struct {
 
 // Daemon is what hx-pxyd itself runs, which decides what counts as ours.
 type Daemon struct {
-	// Ports are the client ports hx-pxy is configured to serve.
+	// Ports are the client ports hx-pxy is configured to serve or serves.
 	Ports []int
+	// PastPorts are ports earlier hx-pxy versions took (HistoricalPorts);
+	// ForeignPorts are the ones Clash Verge's settings name, which are
+	// never hx-pxy's.
+	PastPorts    []int
+	ForeignPorts []int
+	// SystemProxyOn: hx-pxy's desktop proxy switch is on; MixedPort is
+	// the mixed port it points the desktop at.
+	SystemProxyOn bool
+	MixedPort     int
 	// TUNActive: hx-pxy's TUN is up.
 	TUNActive bool
 	// Mihomo are the Mihomo processes hx-pxyd manages: the running one and
@@ -148,8 +177,8 @@ type Daemon struct {
 // Facts is one read of the machine. Detectors only look at Facts.
 type Facts struct {
 	Daemon Daemon
-	// Desktop is nil on a desktop without proxy keys (env only).
-	Desktop *DesktopProxy
+	// ProxyBackends are the desktop proxy stores this machine has.
+	ProxyBackends []ProxyBackend
 	// EnvironmentFiles are ~/.config/environment.d/*.conf.
 	EnvironmentFiles []File
 	Rules            []Rule
