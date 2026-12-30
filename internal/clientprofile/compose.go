@@ -52,6 +52,7 @@ func Compose(ctx context.Context, input ComposeInput) (Document, error) {
 		Ports:       input.ClientSettings.Ports,
 		TUNBypass:   input.ClientSettings.TUNBypass,
 		Strict:      input.ClientSettings.StrictMode,
+		BlockPCDN:   input.ClientSettings.BlockPCDN,
 	}, nil
 }
 

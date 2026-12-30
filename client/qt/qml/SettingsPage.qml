@@ -139,6 +139,22 @@ Page {
                 }
             }
         }
+        // kept by hx-pxyd (/status blockPCDN): the built-in list goes before every profile rule
+        SettingRow {
+            divider: true
+            iconName: "shield"
+            title: "屏蔽 PCDN"
+            text: "拒绝 B 站等视频站的 PCDN / P2P 节点, 播放器立刻改用正常 CDN"
+            InfoTip { text: "失效的 PCDN 节点会让播放器干等几秒; 名单随客户端内置, 排在订阅规则之前" }
+            ToggleSwitch {
+                enabled: backend.connected
+                checked: backend.status.blockPCDN
+                onToggled: {
+                    backend.setBlockPCDN(checked);
+                    checked = Qt.binding(() => backend.status.blockPCDN);
+                }
+            }
+        }
         SettingRow {
             divider: true
             iconName: "zap"

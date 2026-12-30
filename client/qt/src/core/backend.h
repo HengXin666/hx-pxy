@@ -146,6 +146,8 @@ public:
     Q_INVOKABLE void setSystemProxy(bool on);
     // PUT /close-on-switch: whether switching a group's member closes the connections through it
     Q_INVOKABLE void setCloseOnSwitch(bool on);
+    // PUT /block-pcdn: whether the built-in PCDN / P2P list is rejected ahead of the profile's rules
+    Q_INVOKABLE void setBlockPCDN(bool on);
     // role: service | desktop (CLIENT.md §18); a switch to the desktop proxy with something to take over asks
     // first: requestRole emits roleConfirmRequested, the dialog's yes calls setRole(..., true)
     Q_INVOKABLE void setRole(const QString &role, bool confirm);

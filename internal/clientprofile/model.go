@@ -164,6 +164,9 @@ type Settings struct {
 	CloseOnSwitch bool `json:"closeOnSwitch"`
 	// StrictMode closes the TUN's silent DIRECT paths (strict_mode.go).
 	StrictMode StrictMode `json:"strictMode"`
+	// BlockPCDN rejects the built-in PCDN / P2P list before every profile
+	// rule (pcdn.go); like CloseOnSwitch an older document reads true.
+	BlockPCDN bool `json:"blockPCDN"`
 	// Role is service or desktop (role.go); empty until Startup resolves it,
 	// which reads as desktop. RoleReason is why (RoleReason*).
 	Role       Role   `json:"role,omitempty"`
@@ -188,7 +191,7 @@ type IPAuditSettings struct {
 const DefaultIPAuditHours = 24
 
 func DefaultSettings() Settings {
-	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}, CloseOnSwitch: true,
+	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}, CloseOnSwitch: true, BlockPCDN: true,
 		IPAudit: IPAuditSettings{Auto: true, EveryHours: DefaultIPAuditHours}}
 }
 
@@ -204,6 +207,9 @@ type Document struct {
 	Ports       Ports
 	TUNBypass   TUNBypass
 	Strict      StrictMode
+	// BlockPCDN: the compiler rejects the built-in PCDN list first, in
+	// either role (Settings.BlockPCDN).
+	BlockPCDN bool
 	// Service: the service role (role.go). TUN is then false, and the data
 	// plane compiler leaves the desktop's outbound, DNS and routes alone.
 	Service bool

@@ -439,3 +439,16 @@ Firefox 断网而诊断显示正常; 现在诊断的系统代理一层会标红,
 - 切到桌面代理时, 若 `status.role.takeover` 非空 (Verge GUI / 内核 / 自启项, 外来 TUN, 将打开的 TUN 或系统代理),
   客户端先列出这些让用户确认, 再带 `confirm: true` 提交。切回服务不用确认, 也不碰 Verge。
 - 状态: `/status.role.summary` 与诊断结果的 `role` 用一句话说明当前角色。
+
+## 19. 屏蔽 PCDN (#201)
+
+B 站等视频站会把播放请求调度到 PCDN (用户家里的盒子) 与 MCDN 边缘。TUN 下这些连接先在本机完成握手, 再 DIRECT 拨号到边缘;
+边缘失效时 (机主 2026-12-30: `ali-edge-v2.solseed.cn:8444` i/o timeout, `*.mountaintoys.cn` 的奇怪端口) 播放器以为连上了,
+要等约 5 秒才回退正常 CDN。设置页「屏蔽 PCDN」(默认开, `blockPCDN`, `CLIENT_API.md` §3.1) 让这些连接被立刻 REJECT
+(实测 45 ms 失败, 原来 5.06 s), 播放器马上改用正常 CDN。
+
+- 名单随客户端发布 (`internal/dataplane/mihomo/pcdn.list`, 不联网更新), 编译成 inline 规则集 `hx-pcdn`, 排在订阅与增强层的规则之前
+- 只收确定只用于 PCDN / P2P / STUN 的域名: B 站 `mcdn.bilivideo.*`, `szbdyd.com`, `solseed.cn`, `mountaintoys.cn`, 302 调度,
+  `*pcdn*.biliapi.net`, `bilivideo.com|cn` 的 PCDN 端口 4480-4483/8082/9102; 迅雷 / 网心云 / 派欧云 / 云帆等 PCDN 厂商; 虎牙, 斗鱼,
+  爱奇艺, 优酷, 快手, 腾讯, 搜狐, 喜马拉雅, 芒果 TV 的 P2P 域名。主 CDN (`upos-*`, `hdslb.com`, 各家主站) 不收, 单测逐个核对
+- 升级说明: 内置版本发布前机主在全局 merge 里手加过同样的 `prepend-rules` (`# ===== hx-pcdn` 一段), 装上内置版本后删掉那一段

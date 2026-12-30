@@ -222,6 +222,8 @@ type Status struct {
 	// StrictMode is the stored strict mode (strict_mode.go); it is in
 	// effect only while hx-pxy's own TUN is active.
 	StrictMode StrictMode `json:"strictMode"`
+	// BlockPCDN: the built-in PCDN / P2P list is rejected (pcdn.go).
+	BlockPCDN bool `json:"blockPCDN"`
 	// Role is service or desktop proxy (role.go). In the service role
 	// tun.enabled and systemProxy.enabled read false and tun.reason is
 	// service_role; the stored switches come back with the desktop role.
@@ -303,6 +305,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		CloseOnSwitch: settings.CloseOnSwitch,
 		StrictMode:    settings.StrictMode,
 		ModeNotice:    settings.ModeNotice,
+		BlockPCDN:     settings.BlockPCDN,
 	}
 	if s.systemProxy != nil {
 		status.SystemProxy.Desktop = s.systemProxy.Desktop()

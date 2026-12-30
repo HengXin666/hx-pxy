@@ -33,6 +33,7 @@ struct Status {
     QString lastApplyError;
     QStringList foreignTun;
     bool closeOnSwitch = true;  // switching a group's member closes its old connections (CLIENT_API §3.1)
+    bool blockPCDN = true;      // the built-in PCDN / P2P list is rejected (CLIENT_API §3.1)
     // service | desktop (CLIENT.md §18); empty from a daemon before roles, which is the desktop proxy
     QString role, roleSummary;
     QStringList roleTakeover;  // what a switch to the desktop proxy takes over (verge_gui, tun, ...)

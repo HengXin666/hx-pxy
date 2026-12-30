@@ -83,6 +83,7 @@
   "foreignProxy": {"processes": [], "tun": []},
   "closeOnSwitch": true,
   "modeNotice": "",
+  "blockPCDN": true,
   "schemaNewer": false
 }
 ```
@@ -140,6 +141,8 @@
 `PUT /close-on-switch` `{"enabled":false}` → 新的 `/status`; `closeOnSwitch` (默认 true, 旧设置没有这个字段也读作 true):
 `PUT /groups/{name}` 把组换到另一个成员后, 关闭链路 (`chains`) 里含这个组的所有连接。选同一个成员, 应用后恢复选择,
 测试入口 `hx-probe` 的选择都不关。不改数据面文档, 不触发应用
+`PUT /block-pcdn` `{"enabled":false}` → 新的 `/status`; `blockPCDN` (默认 true, 旧设置没有这个字段也读作 true; 老守护进程不报这个字段,
+前端读作 false): 编译时在订阅与增强层的全部规则之前 REJECT 内置的 PCDN / P2P 名单 (§5), 服务与桌面代理两种角色都生效; 立即应用
 
 ### 3.2 配置 (Clash 订阅 + 增强层)
 
@@ -684,6 +687,9 @@ TUN, 进程, 自启项) 一律只报告, 不动。
   没写时 `mtu=1500, stack=system, auto-redirect=false`; 不加 `sniffer`, 订阅写了才有
 - 规则表最前插入 `PROCESS-NAME,hx-pxyd,DIRECT` (控制面自己的外连不进代理) 与 `PROCESS-NAME,hxoad,DIRECT`; 有诊断监听器 (§3.7) 时为
   `AND,((PROCESS-NAME,hx-pxyd),(NOT,((IN-NAME,hx-diag)))),DIRECT`, 诊断请求照常过规则
+- `blockPCDN` (§3.1) 开时, 紧跟在这些客户端规则 (进程, TUN 绕过, 自有入站) 之后插入 `RULE-SET,hx-pcdn,REJECT`, 规则集是 inline
+  `classical`, 内容是随客户端发布的 `internal/dataplane/mihomo/pcdn.list` (只收纯 PCDN / P2P / STUN 域名, 不收主 CDN);
+  它排在订阅与增强层的 DIRECT 之前, 所以订阅把 `bilivideo.com` 写成 DIRECT 也挡得住 PCDN 边缘。订阅里有同名规则集时 `name_conflict`
 - hx-pxy 自有的监听器, 共享入口, 统一入口 hub 与它们的 `sub-rules` 原样保留, 与 profile 合并;
   profile 里的节点或组与 hx-pxy 自有名字冲突时编译失败 (`name_conflict`), 不静默覆盖
 - server 形态 + `HX_PXY_CLIENT_LAYER=1` 时客户端层可选: 已落库的合并失败让数据面退回纯服务端文档 (下游监听器不断),
