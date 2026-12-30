@@ -2,6 +2,8 @@ package clientprofile
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,7 +78,24 @@ func (s *Service) ListProfiles(ctx context.Context) (ProfileList, error) {
 	return result, nil
 }
 
+// CreateProfile stores a new profile. The first one, while nothing is
+// active, is activated too: a person who pasted a subscription wants to use
+// it, not find a second button (autopick.go then moves it off a dead node).
+// An activation that fails leaves the profile stored and inactive.
 func (s *Service) CreateProfile(ctx context.Context, request CreateProfileRequest, expected *uint64) (ProfileView, error) {
+	view, err := s.createProfile(ctx, request, expected)
+	if err != nil {
+		return view, err
+	}
+	if settings, err := s.Settings(ctx); err == nil && settings.ActiveProfile == "" {
+		if err := s.ActivateProfile(ctx, view.ID, nil); err != nil {
+			s.logger.Warn("activate the first profile failed", "component", "clientprofile", "error", err)
+		}
+	}
+	return view, nil
+}
+
+func (s *Service) createProfile(ctx context.Context, request CreateProfileRequest, expected *uint64) (ProfileView, error) {
 	name := strings.TrimSpace(request.Name)
 	if len(name) > maxProfileNameLength {
 		return ProfileView{}, fmt.Errorf("%w: name is at most %d bytes", ErrInvalid, maxProfileNameLength)
@@ -444,4 +463,12 @@ func validateProfileURL(raw string) error {
 		return fmt.Errorf("%w: url must be an http or https address", ErrInvalid)
 	}
 	return nil
+}
+
+func newProfileID() string {
+	var data [6]byte
+	if _, err := rand.Read(data[:]); err != nil {
+		return fmt.Sprintf("p_%x", time.Now().UnixNano())
+	}
+	return "p_" + hex.EncodeToString(data[:])
 }

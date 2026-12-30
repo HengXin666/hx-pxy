@@ -62,10 +62,10 @@ func (s *Service) fetch(ctx context.Context, url string) (Fetched, error) {
 		fetched, err = s.fetchViaProxy(ctx, url, err)
 	}
 	if err != nil {
-		return Fetched{}, &FetchError{Err: err}
+		return Fetched{}, &FetchError{Err: plainFetchError(err)}
 	}
 	if len(fetched.Content) == 0 {
-		return Fetched{}, &FetchError{Err: errors.New("profile download is empty")}
+		return Fetched{}, &FetchError{Err: plainFetchError(errors.New("profile download is empty"))}
 	}
 	return fetched, nil
 }
