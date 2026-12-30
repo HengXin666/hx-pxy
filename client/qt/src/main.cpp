@@ -39,6 +39,7 @@
 #include "core/client_status.h"
 #include "core/agent_access.h"
 #include "core/leak_check.h"
+#include "core/node_board.h"
 #include "core/exit_ip.h"
 #include "core/site_test.h"
 #include "daemon/daemon_launcher.h"
@@ -90,6 +91,7 @@ void registerTypes() {
     qmlRegisterType<ExitIpProbe>("HxPxy.Backend", 1, 0, "ExitIpProbe");
     qmlRegisterType<AgentAccess>("HxPxy.Backend", 1, 0, "AgentAccess");
     qmlRegisterType<LeakCheck>("HxPxy.Backend", 1, 0, "LeakCheck");
+    qmlRegisterType<NodeBoard>("HxPxy.Backend", 1, 0, "NodeBoard");
     qmlRegisterAnonymousType<SiteTester>("HxPxy.Backend", 1);
 }
 

@@ -1,7 +1,7 @@
 // mockserver: hx-pxy client profile API (docs/CLIENT_API.md) in memory, for developing and screenshotting the Qt client.
 // Standard library only (the terminal WebSocket is a minimal RFC 6455 server in terminal.go). Run: go run ./client/qt/mock [-addr 127.0.0.1:19390] [-token-file path] [-foreign-tun] [-tun-reason no_capability]
 // Files: main.go (types, seed), state.go (events, views), http.go (plumbing, core routes), profiles.go, groups.go,
-// tests.go (real latency, 优选, speed test), rules.go (grouped rules, providers), group_edit.go (hide / delete groups, traffic split),
+// board.go (节点看板, /usage), tests.go (real latency, 优选, speed test), rules.go (grouped rules, providers), group_edit.go (hide / delete groups, traffic split),
 // forwards.go (SSH port forwards and the systemd adoption).
 package main
 
@@ -114,6 +114,7 @@ type server struct {
 	checkupRepaired bool
 	// service is the service role (CLIENT.md §18); the zero value is the desktop proxy
 	service bool
+	board   *boardState // 节点看板 tags and disabled nodes (board.go)
 }
 
 const prefix = "/api/v1/client"

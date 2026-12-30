@@ -21,6 +21,7 @@ QtObject {
         { p: 11, t: "中转", i: "send", g: "advanced", feature: "listeners" },
         { p: 14, t: "端口映射", i: "link", g: "advanced", local: true },
         { p: 15, t: "泄露检测", i: "shield-check", g: "advanced", local: true },
+        { p: 16, t: "节点看板", i: "table", g: "advanced", local: true },
         { p: 12, t: "远程服务器", i: "hard-drive", g: "advanced" },
         { p: 13, t: "远程终端", i: "terminal", g: "advanced", feature: "terminal", remoteOnly: true }
     ]

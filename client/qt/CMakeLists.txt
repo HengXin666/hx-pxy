@@ -51,6 +51,7 @@ add_library(hxpxy_core STATIC
     src/core/checkup.cpp src/core/checkup.h
     src/core/leak_check.cpp src/core/leak_check.h
     src/core/ip_audit.cpp src/core/ip_audit_auto.cpp src/core/ip_audit.h
+    src/core/node_board.cpp src/core/node_board.h
     src/core/env_fix.cpp src/core/env_fix.h
     src/core/agent_access.cpp src/core/agent_access.h
     src/core/site_items.cpp src/core/site_items.h
@@ -166,4 +167,9 @@ if(HXPXY_TESTS)
     target_link_libraries(test_env_fix PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME env_fix COMMAND test_env_fix)
     set_tests_properties(env_fix PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # 节点看板 (#164), apart from the shared list for the same reason
+    add_executable(test_node_board tests/test_node_board.cpp)
+    target_link_libraries(test_node_board PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME node_board COMMAND test_node_board)
+    set_tests_properties(node_board PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
