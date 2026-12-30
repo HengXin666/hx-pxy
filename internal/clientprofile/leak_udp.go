@@ -21,7 +21,7 @@ import (
 // ProxyUDP verdicts of LeakExits.ProxyUDPVia.
 const (
 	UDPViaNode     = "node"     // answered through the node
-	UDPViaDirect   = "direct"   // answered, but Mihomo sent it DIRECT
+	UDPViaDirect   = "direct"   // Mihomo sent it DIRECT (answered or not)
 	UDPViaRejected = "rejected" // no answer, the data plane rejected it
 	UDPViaNone     = "none"     // no answer for another reason
 )
@@ -225,9 +225,16 @@ func findUDPConnection(items []Connection, source, host string) (Connection, boo
 // udpVia classifies the proxied STUN answer against the TCP exit through the
 // same listener and the self baseline.
 func udpVia(udp, tcp, self LeakExit, chains []string, strict bool) string {
+	// the connection table's chain is what Mihomo did; a STUN that got no answer still went where the chain says
+	first := ""
+	if len(chains) > 0 {
+		first = chains[0]
+	}
 	switch {
-	case !udp.OK && (strict || (len(chains) > 0 && chains[0] == "REJECT")):
+	case first == "REJECT" || first == "REJECT-DROP" || (!udp.OK && strict && first == ""):
 		return UDPViaRejected
+	case !udp.OK && first == "DIRECT":
+		return UDPViaDirect
 	case !udp.OK:
 		return UDPViaNone
 	case len(chains) > 0 && chains[0] == "DIRECT" && !(tcp.OK && tcp.IP == udp.IP && tcp.IP != self.IP):

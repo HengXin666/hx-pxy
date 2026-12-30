@@ -111,6 +111,8 @@ func TestUDPVia(t *testing.T) {
 		{"strict rejects", LeakExit{Error: "x"}, nil, true, UDPViaRejected},
 		{"reject rule", LeakExit{Error: "x"}, []string{"REJECT"}, false, UDPViaRejected},
 		{"no answer", LeakExit{Error: "x"}, []string{"日本01"}, false, UDPViaNone},
+		{"no answer on DIRECT", LeakExit{Error: "x"}, []string{"DIRECT"}, false, UDPViaDirect},
+		{"strict, no answer through the node", LeakExit{Error: "x"}, []string{"日本01", "节点选择"}, true, UDPViaNone},
 	}
 	for _, c := range cases {
 		if got := udpVia(c.udp, tcp, self, c.chains, c.strict); got != c.want {

@@ -195,8 +195,12 @@ func foldProtocols(facts leakFacts, findings []LeakFinding) ([]LeakFinding, []Le
 		if facts.owner == LeakOwnerHX && !facts.strictActive {
 			fix = "打开严格模式改为拒绝, 或换支持 UDP 的节点"
 		}
+		seen := "对方看到 " + exits.ProxyUDP.IP
+		if !exits.ProxyUDP.OK {
+			seen = "没有应答 (出口未知)"
+		}
 		add(LeakProxyUDP, LeakHopNode, LeakLeak, "UDP 落到直连",
-			"STUN 经规则后走了 DIRECT, 对方看到 "+exits.ProxyUDP.IP+nodeText+"; WebRTC 与 QUIC 会露出真实 IP; "+fix)
+			"STUN 经规则后走了 DIRECT, "+seen+nodeText+"; WebRTC 与 QUIC 会露出真实 IP; "+fix)
 	case via == UDPViaRejected:
 		add(LeakProxyUDP, LeakHopNode, LeakOK, "UDP 被拒绝", "严格模式拒绝了节点带不了的 UDP: WebRTC 没有 UDP 候选, QUIC 回落 TCP"+nodeText)
 	default:
