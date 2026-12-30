@@ -69,7 +69,7 @@ Dialog {
         spacing: Theme.space2
         Text {
             Layout.fillWidth: true
-            text: "在机场网站找「复制订阅链接」或「Clash 订阅」; Clash, base64 和 sing-box 格式都认。名字和更新间隔都按订阅自带的来"
+            text: "在机场网站找「复制订阅链接」或「Clash 订阅」; Clash, base64 和 sing-box 格式都认; 名字和更新间隔都按订阅自带的来"
             color: Theme.mutedForeground
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
@@ -99,7 +99,7 @@ Dialog {
         spacing: Theme.space3
         Text {
             Layout.fillWidth: true
-            text: "节点已经就绪, 第一个节点不通时会自动换到能通的。现在选程序怎么走代理, 之后在概览随时可改"
+            text: "节点已经就绪, 第一个节点不通时会自动换到能通的; 现在选程序怎么走代理, 之后在概览随时可改"
             color: Theme.mutedForeground
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
@@ -108,7 +108,7 @@ Dialog {
             visible: dlg.st.serviceRole
             Layout.fillWidth: true
             text: "这台机器是服务角色: hx-pxy 不改系统代理也不开 TUN, 只在 127.0.0.1:" + dlg.st.mixedPort
-                  + " 提供代理, 程序手动填这个地址就走代理。要接管整台电脑, 到概览切到桌面代理"
+                  + " 提供代理, 程序手动填这个地址就走代理; 要接管整台电脑, 到概览切到桌面代理"
             color: Theme.foreground
             font.pixelSize: Theme.fontBody
             wrapMode: Text.Wrap
