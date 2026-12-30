@@ -151,6 +151,24 @@ func TestFoldProtocolsUDPFallsToDirect(t *testing.T) {
 	}
 }
 
+// Other nodes without UDP are a risk, not a leak, while the node in use carries UDP (VM run in #189).
+func TestFoldProtocolsNodeWithUDPDowngradesFallback(t *testing.T) {
+	facts := hxFacts()
+	withUDP := true
+	facts.connections = facts.connections[1:] // no program UDP on DIRECT
+	facts.more.nodeUDP = &withUDP
+	result := foldLeakCheck(facts)
+	if finding := findingOf(t, result, LeakUDPFallbackDirect); finding.Severity != LeakWarn || !strings.Contains(finding.Detail, "当前节点 日本01 支持 UDP") {
+		t.Fatalf("udp_fallback_direct = %+v", finding)
+	}
+	if udp := protocolOf(t, result, LeakProtoUDP); udp.Severity != LeakWarn {
+		t.Fatalf("udp row = %+v, want warn", udp)
+	}
+	if static := severities(facts.static)[LeakUDPFallbackDirect]; static != LeakLeak {
+		t.Fatalf("static audit changed to %s", static)
+	}
+}
+
 func TestFoldProtocolsStrictRejects(t *testing.T) {
 	facts := hxFacts()
 	facts.strictActive = true

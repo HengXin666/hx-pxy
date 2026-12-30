@@ -171,6 +171,15 @@ func foldProtocols(facts leakFacts, findings []LeakFinding) ([]LeakFinding, []Le
 	if more.nodeUDP != nil && !*more.nodeUDP && len(facts.proxyChains) > 0 {
 		nodeText = "; 节点 " + facts.proxyChains[0] + " 不支持 UDP"
 	}
+	// the profile's nodes without UDP only leak once one is chosen: the node in use carries UDP, so it is a risk
+	if more.nodeUDP != nil && *more.nodeUDP && len(facts.proxyChains) > 0 {
+		for i := range findings {
+			if findings[i].ID == LeakUDPFallbackDirect && findings[i].Severity == LeakLeak {
+				findings[i].Severity, findings[i].Title = LeakWarn, "换节点时 UDP 会落到直连"
+				findings[i].Detail = "当前节点 " + facts.proxyChains[0] + " 支持 UDP; " + findings[i].Detail
+			}
+		}
+	}
 	switch {
 	case exits.ProxyUDP.Skipped:
 		add(LeakProxyUDP, LeakHopNode, LeakWarn, "UDP 经代理未测", exits.ProxyUDP.Error)
