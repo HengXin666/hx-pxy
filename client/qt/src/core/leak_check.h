@@ -30,6 +30,10 @@ class LeakCheck : public QObject {
     Q_PROPERTY(QVariantList findings READ findings NOTIFY changed)
     // [{process, connections, direct, udpFallback}]
     Q_PROPERTY(QVariantList processes READ processes NOTIFY changed)
+    // [{id, name, rule, chain: [..], nodeUdp: -1 unknown | 0 | 1, exit, severity, detail}] tcp udp quic dns doh ipv6
+    Q_PROPERTY(QVariantList protocols READ protocols NOTIFY changed)
+    // the proxied exits (TCP and UDP through hx-diag) were skipped: the diagnosis listener is not open yet
+    Q_PROPERTY(bool proxySkipped READ proxySkipped NOTIFY changed)
     Q_PROPERTY(int leakCount READ leakCount NOTIFY changed)
     Q_PROPERTY(int warnCount READ warnCount NOTIFY changed)
     Q_PROPERTY(bool strictEnabled READ strictEnabled NOTIFY changed)
@@ -48,6 +52,11 @@ public:
         QString name;
         int connections = 0, direct = 0, udpFallback = 0;
     };
+    struct Protocol {
+        QString id, name, rule, exit, severity, detail;
+        QStringList chain;
+        int nodeUdp = -1;
+    };
     struct Result {
         bool leaking = false, strictActive = false, strictEnabled = false;
         QString tunOwner, strictIpv6;
@@ -55,6 +64,8 @@ public:
         QList<Hop> path;
         QList<Finding> findings;
         QList<Process> processes;
+        QList<Protocol> protocols;
+        bool proxySkipped = false;
         bool valid = false;
     };
 
@@ -67,12 +78,15 @@ public:
     void setApi(api::ApiClient *api) { m_api = api; }
 
     Q_INVOKABLE void start();
+    // opens the diagnosis listener with one diagnosis (one config apply, the user's click), then checks, so the
+    // proxied TCP and UDP exits are measured
+    Q_INVOKABLE void startWithProxy();
     // stores strict mode (ipv6 block | proxy), then checks again so the page shows its effect
     Q_INVOKABLE void setStrict(bool enabled, const QString &ipv6);
     // reads the stored strict mode from GET /status before the first check
     Q_INVOKABLE void loadStrict();
 
-    bool running() const { return !m_reply.isNull(); }
+    bool running() const { return !m_reply.isNull() || m_preparing; }
     bool done() const { return m_result.valid; }
     bool leaking() const { return m_result.leaking; }
     QString tunOwner() const { return m_result.tunOwner; }
@@ -80,6 +94,8 @@ public:
     QVariantList path() const;
     QVariantList findings() const;
     QVariantList processes() const;
+    QVariantList protocols() const;
+    bool proxySkipped() const { return m_result.proxySkipped; }
     int leakCount() const { return count(QStringLiteral("leak")); }
     int warnCount() const { return count(QStringLiteral("warn")); }
     bool strictEnabled() const { return m_strictEnabled; }
@@ -106,7 +122,7 @@ private:
     api::ApiClient *m_api = nullptr;
     QPointer<QNetworkReply> m_reply;
     Result m_result;
-    bool m_strictEnabled = false, m_strictBusy = false;
+    bool m_strictEnabled = false, m_strictBusy = false, m_preparing = false;
     QString m_strictIpv6 = QStringLiteral("block");
     QString m_error;
 };

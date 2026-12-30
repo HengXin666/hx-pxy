@@ -395,6 +395,17 @@
   (经 `hx-diag` 取 `claude.ai/cdn-cgi/trace`; 入口没开时 `skipped`, 检查不会去开它), `dns_resolver` (数据面解析器查
   `whoami.akamai.net`), `timezone` (系统时区的国家 vs 出口国家), `process_udp_direct` (连接表里 UDP 落到 DIRECT 的程序)
 - hx-pxy 的 TUN 下 hx-pxyd 自己按规则 DIRECT, 所以 `self*` 是真实出口基线; 别的 TUN 下它就是那个客户端给普通程序的路径
+- `exits.proxyUdp` (#189): 经 `hx-diag` 的 SOCKS5 UDP ASSOCIATE 向 `stun.cloudflare.com:3478` 发一个 STUN, 与 `proxy` 同条件
+  (入口没开时 `skipped`); finding `proxy_udp` (hop `node`): 经节点 `ok` (UDP 与 TCP 出口不同时 `warn`), 落到 DIRECT `leak`
+  (节点不支持 UDP 被 Mihomo 跳过), 严格模式拒绝 `ok`, 无应答 `warn`。`hx-diag` 监听为 `udp: true`
+- 其余新 finding: `dns_system` (hop `dns`, 系统 resolv.conf 的解析器; hx-pxy TUN 下 53 被劫持为 `ok`, 没有 TUN 时明文直连 `warn`),
+  `doh_route` (`dns.google:443` `mozilla.cloudflare-dns.com:443` `1.1.1.1:853` 按规则静态匹配, 有直连的 `warn`),
+  `fingerprint` (hop `exit`, 恒为 `ok` 的提示: 经代理时网站看到的 TCP 指纹来自节点, 附 `tun.mtu`)。没有 TUN 时
+  `udp_exit` 在 STUN 出口与代理出口不同时为 `leak` (系统代理只管 TCP, WebRTC 直连)
+- `protocols` (#189): 固定顺序 `tcp` `udp` `quic` `dns` `doh` (规则表可读时) `ipv6`, 每行
+  `{"id","name","rule","chain":[规则目标 … 出口节点],"nodeUdp":true|false (未知省略),"exit","severity","detail"}`;
+  `severity` 是这一行相关 finding 中最坏的, `detail` 取它的标题与说明。`quic` 由 UDP 结论推出 (QUIC = UDP 443):
+  没有 TUN 时 `ok` (浏览器经系统代理不用 QUIC), 被拒时 `ok` (回落 TCP), 否则同 `udp`
 
 `PUT /strict-mode` `{"enabled":true,"ipv6":"block"|"proxy"}` (`ipv6` 空 = `block`; 其他值 400) → 同 `GET /status`, `status.strictMode`
 回显。只在 hx-pxy 自己的 TUN 打开时改编译结果 (§5); TUN 关着, 被别的 TUN 让路, 或 hx-pxy 不当桌面代理时存着不生效, 文档与没有它时逐字节相同:
