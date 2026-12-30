@@ -315,6 +315,10 @@ func (s *Service) RefreshProfile(ctx context.Context, id string, expected *uint6
 	if err != nil {
 		return ProfileView{}, err
 	}
+	// a record of what changed, for the board; the refresh itself already succeeded
+	if err := s.recordProfileChange(ctx, id, diffProfileNodes(previous.Content, next.Content, next.UpdatedAt)); err != nil {
+		s.logger.Warn("record profile change failed", "component", "clientprofile", "error", err)
+	}
 	return viewOf(next), nil
 }
 

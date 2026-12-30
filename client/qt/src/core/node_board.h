@@ -24,7 +24,7 @@ class NodeBoard : public QObject {
     Q_PROPERTY(QObject *backend READ backend WRITE setBackend NOTIFY changed)
     // polls the shown tab every 5 s while true (the page sets it from its visibility)
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY changed)
-    Q_PROPERTY(QString tab READ tab WRITE setTab NOTIFY changed)  // nodes | groups | consumers
+    Q_PROPERTY(QString tab READ tab WRITE setTab NOTIFY changed)  // nodes | groups | consumers | flow
     Q_PROPERTY(QVariantMap filter READ filter NOTIFY changed)      // q region type state tag group consumer inUse sort
     // one page of rows, see nodeRow(); total is every node, matched the filtered count
     Q_PROPERTY(QVariantList nodes READ nodes NOTIFY changed)
@@ -37,6 +37,7 @@ class NodeBoard : public QObject {
     Q_PROPERTY(QVariantList groups READ groups NOTIFY changed)          // see groupRow()
     Q_PROPERTY(QVariantMap subscription READ subscription NOTIFY changed)  // see subscriptionView(); empty without one
     Q_PROPERTY(QVariantList consumers READ consumers NOTIFY changed)    // see consumerRow()
+    Q_PROPERTY(QVariantMap flow READ flow NOTIFY changed)               // {nodes, links} for TopologyGraph, see flowGraph()
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY changed)
     // the selection is "every node the filter matches" (sent as the filter, resolved by the daemon)
     Q_PROPERTY(bool allMatched READ allMatched NOTIFY changed)
@@ -66,6 +67,7 @@ public:
     QVariantList groups() const { return m_groups; }
     QVariantMap subscription() const { return m_subscription; }
     QVariantList consumers() const { return m_consumers; }
+    QVariantMap flow() const { return m_flow; }
     int selectedCount() const { return m_allMatched ? m_matched : int(m_selected.size()); }
     bool allMatched() const { return m_allMatched; }
     bool loading() const { return m_loading; }
@@ -103,6 +105,9 @@ public:
     static QVariantMap subscriptionView(const QJsonObject &profile, qint64 nowSecs);
     static QVariantMap consumerRow(const QJsonObject &consumer);
     static QVariantMap facetsView(const QJsonObject &facets);
+    // 使用者 → 代理组 → 节点 for TopologyGraph from GET /usage consumers: the busiest maxConsumers live ones, link
+    // values their live rate split over their chains by connections; ids c:<key>, g:<group>, n:<node>
+    static QVariantMap flowGraph(const QJsonArray &consumers, int maxConsumers);
     // the query string of GET /board/nodes for this filter and offset
     static QString nodesPath(const QVariantMap &filter, int offset, int limit);
     // Applies answers; public for tests
@@ -124,7 +129,7 @@ private:
     QTimer m_poll;
     bool m_active = false, m_loading = false, m_busy = false, m_allMatched = false, m_inFlight = false;
     QString m_tab = QStringLiteral("nodes"), m_error;
-    QVariantMap m_filter, m_facets, m_subscription;
+    QVariantMap m_filter, m_facets, m_subscription, m_flow;
     QList<QVariantMap> m_rows;
     QVariantList m_groups, m_consumers;
     QSet<QString> m_selected;

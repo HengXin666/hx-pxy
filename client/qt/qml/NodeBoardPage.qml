@@ -1,6 +1,6 @@
 // 节点看板 (docs/CLIENT_API.md §3.13, #164): every node of the running profile with who uses it, every group with
 // its health and the subscription's update state, and every user (desktop app, Agent, proxy service, LAN device)
-// with the groups and nodes it went through. Read only while the page is shown; hx-pxyd filters and pages the
+// with the groups and nodes it went through, and 关系: who → which group → which node as a flow. Read only while the page is shown; hx-pxyd filters and pages the
 // seven thousand rows. Batch: tag, untag, disable / enable (the proxies layer), add to a group (the groups layer).
 import QtQuick
 import QtQuick.Layouts
@@ -22,13 +22,13 @@ Page {
         active: page.visible && page.daemon.connected
         onBatchDone: text => win.toast(text, "success")
     }
-    readonly property var tabs: ["nodes", "groups", "consumers"]
+    readonly property var tabs: ["nodes", "groups", "consumers", "flow"]
 
-    // screenshot mode: board, board-groups, board-consumers, board-batch (three rows selected)
+    // screenshot mode: board, board-groups, board-consumers, board-flow, board-batch (three rows selected)
     property bool demoSelect: false
     function demo(name) {
         nb.clearFilter();
-        nb.tab = name === "board-groups" ? "groups" : name === "board-consumers" ? "consumers" : "nodes";
+        nb.tab = name === "board-groups" ? "groups" : name === "board-consumers" ? "consumers" : name === "board-flow" ? "flow" : "nodes";
         demoSelect = name === "board-batch";
     }
     Connections {
@@ -66,7 +66,8 @@ Page {
         visible: backend.connected
         model: [{ text: "节点", icon: "server", count: nb.matched },
                 { text: "组", icon: "layers", count: nb.groups.length },
-                { text: "使用者", icon: "users", count: nb.consumers.length }]
+                { text: "使用者", icon: "users", count: nb.consumers.length },
+                { text: "关系", icon: "network" }]
         currentIndex: page.tabs.indexOf(nb.tab)
         onActivated: i => nb.tab = page.tabs[i]
     }
@@ -141,6 +142,9 @@ Page {
 
     // ── 使用者 ──
     NodeBoardConsumers { Layout.fillWidth: true; Layout.fillHeight: true; visible: backend.connected && nb.tab === "consumers"; board: nb }
+
+    // ── 关系 ──
+    NodeBoardFlow { Layout.fillWidth: true; Layout.fillHeight: true; visible: backend.connected && nb.tab === "flow"; board: nb }
 
     Dialog {
         id: ask
