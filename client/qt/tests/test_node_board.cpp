@@ -113,7 +113,7 @@ private slots:
 
         const QVariantMap changed = NodeBoard::subscriptionView(
             QJsonObject{{"name", "x"}, {"type", "remote"},
-                        {"lastChange", QJsonObject{{"at", "Wed 2026-12-30 7:30 PM (UTC+08:00)"}, {"nodes", 120}, {"added", 12}, {"removed", 3},
+                        {"lastChange", QJsonObject{{"at", "2026-12-30T11:30:00Z"}, {"nodes", 120}, {"added", 12}, {"removed", 3},
                                                    {"addedNames", QJsonArray{"HK 09"}}, {"removedNames", QJsonArray{"JP 01", "JP 02", "JP 03"}}}}},
             now);
         QVERIFY(changed["hasChange"].toBool());
