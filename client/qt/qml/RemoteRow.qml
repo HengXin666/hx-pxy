@@ -41,7 +41,7 @@ RowLayout {
             visible: !row.testing
             width: 10
             height: 10
-            radius: 5
+            radius: height / 2
             color: row.status === "ok" ? Theme.success : row.status === "error" ? Theme.destructive : Theme.textFaint
         }
     }
@@ -82,7 +82,7 @@ RowLayout {
         }
         Text {
             Layout.fillWidth: true
-            text: row.updating ? row.updateText : row.testing ? "测试中…" : row.statusText
+            text: row.updating ? row.updateText : row.testing ? "正在测试…" : row.statusText
             elide: Text.ElideRight
             color: row.updating ? Theme.info : row.status === "error" && !row.testing ? Theme.destructive : Theme.mutedForeground
             font.pixelSize: Theme.fontSmall

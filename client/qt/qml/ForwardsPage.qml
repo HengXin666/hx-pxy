@@ -89,7 +89,7 @@ Page {
     Text {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
-        text: "hx-pxyd 为每条打开的映射跑一个 ssh (BatchMode, 读你的 ~/.ssh/config 与 ssh-agent), 只监听本机环回地址; ssh 退出后按 1 秒起翻倍到 60 秒退避重连。数据只经 ssh, 不经代理。"
+        text: "hx-pxyd 为每条打开的映射跑一个 ssh (BatchMode, 读你的 ~/.ssh/config 与 ssh-agent), 只监听本机环回地址; ssh 退出后按 1 秒起翻倍到 60 秒退避重连; 数据只经 ssh, 不经代理"
         color: Theme.textFaint
         font.pixelSize: Theme.fontCaption
     }

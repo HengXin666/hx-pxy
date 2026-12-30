@@ -42,7 +42,7 @@ B.AbstractButton {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: reveal
-    Accessible.name: name + ", " + (busy ? "测试中" : resultText)
+    Accessible.name: name + ", " + (busy ? "正在测试" : resultText)
     Accessible.description: "按回车重新测试, 菜单键打开操作"
     onClicked: tile.retest()
     Keys.onMenuPressed: tile.menuRequested(width - 12, height / 2)
@@ -80,7 +80,7 @@ B.AbstractButton {
         acceptedButtons: Qt.RightButton
         onTapped: (ev) => tile.menuRequested(ev.position.x, ev.position.y)
     }
-    readonly property string tipText: url + "\n" + (busy ? "测试中…" : resultText) + (busy ? "" : "\n点击重新测试")
+    readonly property string tipText: url + "\n" + (busy ? "正在测试…" : resultText) + (busy ? "" : "\n点击重新测试")
     Tooltip { shown: tile.hovered && !latency.hovered; text: tile.tipText }
 
     background: Rectangle {

@@ -15,7 +15,7 @@ QtObject {
         { p: 4, t: "规则", i: "list", g: "common", local: true },
         { p: 8, t: "网站测试", i: "gauge", g: "advanced", local: true },
         { p: 7, t: "流量拓扑", i: "network", g: "advanced", local: true },
-        { p: 5, t: "日志", i: "terminal", g: "advanced", local: true },
+        { p: 5, t: "日志", i: "list-tree", g: "advanced", local: true },
         { p: 9, t: "节点", i: "server", g: "advanced", feature: "nodes" },
         { p: 10, t: "出口", i: "route", g: "advanced", feature: "proxy-groups" },
         { p: 11, t: "中转", i: "send", g: "advanced", feature: "listeners" },

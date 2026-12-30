@@ -23,6 +23,8 @@ Page {
         for (const s of serverNodes.sources) if (!best || s.total > best.total) best = s;
         if (best) serverNodes.toggleSource(best.id);
     }
+    // screenshot: the 添加 dialog (share links / Clash YAML)
+    function demoAdd() { addDlg.openAs("links"); }
     function showTab(t) {
         tab = t;
         if (t === 1) serverResidential.refresh();
@@ -68,8 +70,8 @@ Page {
         color: Theme.mutedForeground
         font.pixelSize: Theme.fontSmall
         text: page.pool
-              ? "节点 = 守护进程自己收的出口线路, 来自订阅, 节点池 (抓来的公开代理) 和手动添加, 按来源一行收起。中转的代理服务和出口规则从这里挑节点; 本机上网走哪个节点在「代理」页选。"
-              : "住宅 = 住宅代理平台的渠道与供应商, 出口是真实家庭宽带 IP; 中转的统一入口用它们做 resi 出口。"
+              ? "节点 = 守护进程自己收的出口线路, 来自订阅, 节点池 (抓来的公开代理) 和手动添加, 按来源一行收起; 中转的代理服务和出口规则从这里挑节点; 本机上网走哪个节点在「代理」页选"
+              : "住宅 = 住宅代理平台的渠道与供应商, 出口是真实家庭宽带 IP; 中转的统一入口用它们做 resi 出口"
     }
 
     Banner { Layout.fillWidth: true; shown: page.pool && serverNodes.error.length > 0; tone: "error"; text: serverNodes.error }

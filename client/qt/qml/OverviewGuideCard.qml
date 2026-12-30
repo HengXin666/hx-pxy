@@ -52,7 +52,7 @@ Card {
             Layout.alignment: Qt.AlignTop
             implicitWidth: 28
             implicitHeight: 28
-            radius: 14
+            radius: height / 2
             color: step.ok ? Theme.successSoft : step.current ? Theme.brandSoft : Theme.muted
             Icon {
                 visible: step.ok
@@ -106,7 +106,7 @@ Card {
         ok: card.done[1]
         current: card.done[0] && !card.done[1]
         title: "打开系统代理或 TUN"
-        text: "系统代理: 浏览器等大多数程序走代理。TUN: 接管所有程序 (含终端, 游戏), 第一次要授权"
+        text: "系统代理: 浏览器等大多数程序走代理; TUN: 接管所有程序 (含终端, 游戏), 第一次要授权"
         Button {
             size: "sm"
             kind: card.done[0] ? "primary" : "secondary"

@@ -54,9 +54,9 @@ Page {
     subtitle: "决定每个网站走代理, 直连还是拦截; 来自当前订阅, 从上往下第一条命中的生效\n"
               + (rg.query.length > 0 ? rg.matched + " / " + rg.total + " 条命中" : rg.total + " 条") + " · " + rg.groupCount + " 组"
     actions: [
-        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "一条规则 = 条件 + 去向。条件是域名, IP 段, 进程名或规则集 (rule-provider: 订阅里引用的一组域名 / IP 清单);"
-                + " 去向 (策略) 是 DIRECT 直连, REJECT 拦截, 或一个代理组。\n只在「规则」模式下生效; 概览右上角切到「全局」时全部走代理, 「直连」时全部不走代理。\n"
-                + "想改规则: 订阅 → 自定义改动 (增强层)。" },
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "一条规则 = 条件 + 去向; 条件是域名, IP 段, 进程名或规则集 (rule-provider: 订阅里引用的一组域名 / IP 清单);"
+                + " 去向 (策略) 是 DIRECT 直连, REJECT 拦截, 或一个代理组\n只在「规则」模式下生效; 概览右上角切到「全局」时全部走代理, 「直连」时全部不走代理\n"
+                + "想改规则: 订阅 → 自定义改动 (增强层)" },
         SearchField {
             width: 260
             size: "sm"
@@ -168,7 +168,7 @@ Page {
                             size: 26
                             iconSize: 14
                             busy: prow.refreshing
-                            tip: prow.vehicle === "Inline" ? "内联规则集, 无需更新" : prow.refreshing ? "更新中…" : "更新"
+                            tip: prow.vehicle === "Inline" ? "内联规则集, 无需更新" : prow.refreshing ? "正在更新…" : "更新"
                             enabled: backend.connected && !prow.refreshing && prow.vehicle !== "Inline"
                             onClicked: backend.refreshRuleProvider(prow.name)
                         }

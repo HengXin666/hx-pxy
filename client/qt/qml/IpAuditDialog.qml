@@ -198,7 +198,7 @@ Dialog {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 spacing: Theme.space2
-                                Rectangle { implicitWidth: 8; implicitHeight: 8; radius: 4; color: dlg.signalColor(row.modelData.signal) }
+                                Rectangle { implicitWidth: 8; implicitHeight: 8; radius: height / 2; color: dlg.signalColor(row.modelData.signal) }
                                 Text {
                                     Layout.preferredWidth: 120
                                     text: row.modelData.source

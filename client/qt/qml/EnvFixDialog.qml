@@ -22,7 +22,7 @@ Dialog {
     }
 
     title: "修复环境"
-    text: "清理 hx-pxy 自己在崩溃或切换客户端后留下的残留; 每项改动前先备份, 可撤销。Clash Verge 的端口, 路由与进程只报告, 不动"
+    text: "清理 hx-pxy 自己在崩溃或切换客户端后留下的残留; 每项改动前先备份, 可撤销; Clash Verge 的端口, 路由与进程只报告, 不动"
     iconName: "shield"
     dialogWidth: 680
 

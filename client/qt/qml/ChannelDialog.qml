@@ -163,7 +163,7 @@ Dialog {
                 Label { text: "空闲释放 (秒)" }
                 TextField { id: idleField; Layout.fillWidth: true; font.family: Theme.fontMono; validator: IntValidator { bottom: 0 } }
             }
-            Hint { visible: dlg.sticky; text: "每个节点有独立且稳定的客户端凭据; 减少数量从尾部释放。空闲释放 0 表示保持分配" }
+            Hint { visible: dlg.sticky; text: "每个节点有独立且稳定的客户端凭据; 减少数量从尾部释放; 空闲释放 0 表示保持分配" }
             RowLayout {
                 visible: dlg.sticky
                 Layout.fillWidth: true

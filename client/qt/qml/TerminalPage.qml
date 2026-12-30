@@ -279,7 +279,7 @@ Page {
     Text {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
-        text: "行式终端: 只画 shell 的行编辑, 颜色等控制序列被丢弃; vim, top, less 等全屏程序不显示。断线后自动重连并回到原目录。"
+        text: "行式终端: 只画 shell 的行编辑, 颜色等控制序列被丢弃; vim, top, less 等全屏程序不显示; 断线后自动重连并回到原目录"
         color: Theme.textFaint
         font.pixelSize: Theme.fontCaption
     }

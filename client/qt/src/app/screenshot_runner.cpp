@@ -34,6 +34,11 @@ constexpr Extra kExtras[] = {
     {"connections-detail", "connections", "ConnectionsPage", "demoDetail"},
     {"nodes-open", "nodes", "NodesPage", "demoOpen"},
     {"overview-firstrun", "overview", "OverviewPage", "demoFirstRun"},
+    {"nodes-add", "nodes", "NodesPage", "demoAdd"},
+    {"connections-diagnose", "connections", "ConnectionsPage", "demoDiagnose"},
+    {"overview-checkup-envfix", "overview-checkup", "CheckupDialog", "demoEnvFix"},
+    {"overview-checkup-repair", "overview-checkup", "CheckupDialog", "demoRepair"},
+    {"settings-ipaudit", "settings", "SettingsPage", "demoIpAudit"},
 };
 
 const Extra *extraFor(const QString &shot) {
@@ -49,6 +54,13 @@ QQuickItem *findPage(QQuickItem *item, const char *type) {
         return item;
     for (QQuickItem *child : item->childItems())
         if (QQuickItem *hit = findPage(child, type)) return hit;
+    return nullptr;
+}
+// A non-item QML object (a Dialog is a QQuickPopup) of a type anywhere under the window.
+QObject *findObject(QObject *root, const char *type) {
+    const QString prefix = QLatin1String(type) + QLatin1Char('_');
+    for (QObject *o : root->findChildren<QObject *>())
+        if (QString::fromLatin1(o->metaObject()->className()).startsWith(prefix)) return o;
     return nullptr;
 }
 // How many items of a QML type exist under `item`: the delegate count a page pays for (NodeTile on 代理).
@@ -80,7 +92,8 @@ QStringList ScreenshotRunner::allShots() {
             "tests-menu", "proxies-testing", "proxies-groups", "proxies-ipaudit", "connections-detail", "nodes", "nodes-open", "nodes-residential", "nodes-provider", "nodes-channel", "exit", "exit-dialog", "relay", "relay-lan", "relay-secret", "relay-entry",
             "relay-service", "relay-service-edit", "relay-tenant",
             "servers", "servers-add", "servers-remote", "terminal-code", "terminal", "forwards", "forwards-edit",
-            "board", "board-groups", "board-consumers", "board-batch", "overview-firstrun"};
+            "board", "board-groups", "board-consumers", "board-batch", "overview-firstrun", "leak",
+            "nodes-add", "connections-diagnose", "overview-checkup-envfix", "overview-checkup-repair", "settings-ipaudit"};
 }
 
 void ScreenshotRunner::start() {
@@ -143,7 +156,9 @@ void ScreenshotRunner::next() {
     const QString base = extra ? QString::fromLatin1(extra->base) : big ? QStringLiteral("proxies-hidden") : shot;
     QMetaObject::invokeMethod(root, "prepareShot", Q_ARG(QVariant, base));
     if (extra) {
-        if (QQuickItem *page = findPage(m_window->contentItem(), extra->page))
+        QObject *page = findPage(m_window->contentItem(), extra->page);
+        if (!page) page = findObject(m_window, extra->page);
+        if (page)
             QMetaObject::invokeMethod(page, extra->method);
         else
             std::fprintf(stderr, "screenshot: no %s for %s\n", extra->page, qPrintable(shot));

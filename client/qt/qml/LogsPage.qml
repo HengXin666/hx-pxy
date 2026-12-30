@@ -22,7 +22,7 @@ Page {
     subtitle: "代理内核的实时日志; 连不上, 规则没生效, 订阅更新失败时来这里看原因\n"
               + backend.logs.count + " 条" + (backend.logModel.paused ? " · 已暂停" + (backend.logModel.held > 0 ? ", 积压 " + backend.logModel.held : "") : " · 实时")
     actions: [
-        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "日志来自 hx-pxyd 托管的代理内核 (Mihomo)。\n上面的级别按钮只筛选显示: 选「警告」就只看警告和错误。" },
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "日志来自 hx-pxyd 托管的代理内核 (Mihomo)\n上面的级别按钮只筛选显示: 选「警告」就只看警告和错误" },
         SearchField { width: 220; size: "sm"; placeholderText: "搜索"; onTextChanged: backend.logs.text = text },
         IconButton {
             iconName: backend.logModel.paused ? "play" : "pause"

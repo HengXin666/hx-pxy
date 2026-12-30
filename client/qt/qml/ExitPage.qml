@@ -25,9 +25,9 @@ Page {
     subtitle: "给别的设备用的出口: 中转端口和共享入口的流量在这里选组出网; 只在这台电脑上网走「代理」页, 用不到这页\n"
               + serverGroups.groups.count + " 个代理组 · " + (serverEgress.bound.length > 0 ? "出站网卡 " + serverEgress.bound : "未绑定出站网卡")
     actions: [
-        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "这里是 hx-pxyd 自己建的代理组 (和订阅里的代理组分开), 成员来自「节点」页的节点池。\n"
-                + "谁用它们: 「中转」页的代理服务 (监听器) 和共享入口 (一个端口按用户名分到不同组)。\n"
-                + "管理远程服务器时, 这页读写的是那台服务器。" },
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "这里是 hx-pxyd 自己建的代理组 (和订阅里的代理组分开), 成员来自「节点」页的节点池\n"
+                + "谁用它们: 「中转」页的代理服务 (监听器) 和共享入口 (一个端口按用户名分到不同组)\n"
+                + "管理远程服务器时, 这页读写的是那台服务器" },
         Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"; loading: serverGroups.loading || serverEgress.loading; onClicked: page.refresh() },
         Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "新建代理组"; onClicked: groupDlg.openNew() }
     ]
@@ -153,7 +153,7 @@ Page {
                 required property bool bound
                 Layout.fillWidth: true
                 spacing: Theme.space3
-                Rectangle { width: 8; height: 8; radius: 4; color: nic.up ? Theme.success : Theme.textFaint }
+                Rectangle { width: 8; height: 8; radius: height / 2; color: nic.up ? Theme.success : Theme.textFaint }
                 Text { Layout.preferredWidth: 140; text: nic.name; color: Theme.foreground; font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }
                 Item { Layout.preferredWidth: 64; implicitHeight: kind.implicitHeight; Badge { id: kind; text: nic.kindText; tone: "neutral" } }
                 Text { Layout.fillWidth: true; text: nic.addresses.length > 0 ? nic.addresses : "无地址"; color: Theme.mutedForeground; font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }

@@ -51,7 +51,7 @@ ColumnLayout {
                 visible: !row.busy
                 width: 10
                 height: 10
-                radius: 5
+                radius: height / 2
                 color: row.tone
                 // connecting: the dot breathes until the local port answers
                 SequentialAnimation on opacity {

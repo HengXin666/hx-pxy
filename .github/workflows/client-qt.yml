@@ -1,5 +1,6 @@
 # Desktop client on every PR that touches it: unit tests, then the 10k-node load check (client/qt/tests/perf,
-# #136) into the job summary. Before this the Qt tests ran only when a client-v* tag was pushed.
+# #136) into the job summary, then every page and dialog in dark and light against the mock (client-qt-shots).
+# Before this the Qt tests ran only when a client-v* tag was pushed.
 name: client-qt
 
 on:
@@ -24,7 +25,9 @@ jobs:
       - name: System packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build libgl1-mesa-dev libegl1 libxkbcommon-x11-0
+          sudo apt-get install -y --no-install-recommends ninja-build libgl1-mesa-dev libegl1 libxkbcommon-x11-0 \
+            xvfb xauth libgl1-mesa-dri fonts-noto-cjk libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxcb-shape0 libxcb-randr0
 
       - uses: actions/setup-go@v5
         with:
@@ -53,6 +56,18 @@ jobs:
           OUT=$PWD/perf-out client/qt/tests/perf/big_groups.sh build/qt/hx-pxy-client
           QT_QPA_PLATFORM=offscreen build/qt/test_big_groups 2>&1 | grep big-groups | tee -a perf-out/results.txt
           { echo '### 10k-node load check'; echo '```'; cat perf-out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # evidence for review, not a gate: a broken shot run must not turn the PR red
+      - name: Screenshots (every page and dialog, dark and light)
+        continue-on-error: true
+        run: client/qt/tests/shots/run_shots.sh build/qt/hx-pxy-client shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: client-qt-shots
+          path: shots
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         if: always()

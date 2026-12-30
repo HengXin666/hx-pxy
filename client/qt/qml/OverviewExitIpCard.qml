@@ -36,7 +36,7 @@ Card {
     actions: [
         InfoTip {
             anchors.verticalCenter: parent.verticalCenter
-            text: "网站看到的你的 IP: 经本机混合端口去查, 所以显示的是当前节点的出口。显示成节点所在地说明代理通了; 换节点后自动重查。"
+            text: "网站看到的你的 IP: 经本机混合端口去查, 所以显示的是当前节点的出口; 显示成节点所在地说明代理通了; 换节点后自动重查"
         },
         IconButton {
             iconName: card.reveal ? "eye-off" : "eye"
@@ -59,14 +59,14 @@ Card {
         Text {
             visible: text !== ""
             text: probe.flag(probe.countryCode)
-            font.pixelSize: 30
+            font.pixelSize: Theme.fontDisplay
         }
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 2
             Text {
                 Layout.fillWidth: true
-                text: !probe.valid ? (probe.loading ? "查询中…" : "—") : card.reveal ? probe.ip : probe.maskedIp
+                text: !probe.valid ? (probe.loading ? "正在查询…" : "—") : card.reveal ? probe.ip : probe.maskedIp
                 color: probe.valid ? Theme.foreground : Theme.textFaint
                 font.pixelSize: Theme.fontLarge
                 font.weight: Font.DemiBold

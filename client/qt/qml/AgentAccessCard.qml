@@ -34,7 +34,7 @@ Card {
 
     Text {
         Layout.fillWidth: true
-        text: "让 Agent 查询和操作这台机器的代理: 某个站点走哪条规则, 哪个出口节点, 节点活不活; 也能切节点, 临时全局, 看连接, 诊断。"
+        text: "让 Agent 查询和操作这台机器的代理: 某个站点走哪条规则, 哪个出口节点, 节点活不活; 也能切节点, 临时全局, 看连接, 诊断"
         color: Theme.mutedForeground
         font.pixelSize: Theme.fontSmall
         wrapMode: Text.Wrap
@@ -44,7 +44,7 @@ Card {
         title: "MCP 地址"
         text: agent.available ? "" : (agent.error || "正在读取…")
         InfoTip {
-            text: "MCP (streamable HTTP), 鉴权 Authorization: Bearer <本机令牌>, 只接受本机直连。"
+            text: "MCP (streamable HTTP), 鉴权 Authorization: Bearer <本机令牌>, 只接受本机直连"
                   + "\n工具: status, explain_route, list_groups, group_members, select, set_mode, test_delay, connections, diagnose"
                   + "\n用法见仓库 skills/hx-pxy/SKILL.md"
         }

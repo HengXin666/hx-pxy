@@ -34,9 +34,9 @@ Page {
               + (serverRemotes.remote ? "正在管理 「" + serverRemotes.targetName + "」 · 节点, 出口与中转页作用于这台服务器"
                                    : serverRemotes.remotes.count + " 台远程服务器 · 节点, 出口与中转页现在作用于本机")
     actions: [
-        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "本机的 hx-pxyd 是客户端形态, 只管这台电脑; 服务器形态的 hx-pxyd 跑在 VPS 上, 给别的设备做中转和出口。\n"
-                + "「切换到此服务器」后, 节点, 出口, 中转三页读写那台服务器, 顶部横幅「返回本机」切回; 远程终端也只在这时出现。\n"
-                + "管理请求经本机守护进程转发 (HTTPS + API Key 或 SSH 隧道), 不经过代理流量。" },
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "本机的 hx-pxyd 是客户端形态, 只管这台电脑; 服务器形态的 hx-pxyd 跑在 VPS 上, 给别的设备做中转和出口\n"
+                + "「切换到此服务器」后, 节点, 出口, 中转三页读写那台服务器, 顶部横幅「返回本机」切回; 远程终端也只在这时出现\n"
+                + "管理请求经本机守护进程转发 (HTTPS + API Key 或 SSH 隧道), 不经过代理流量" },
         Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新并测试"; loading: serverRemotes.loading; onClicked: serverRemotes.refresh() },
         Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "添加服务器"; onClicked: addDlg.openAs("https") }
     ]
@@ -61,14 +61,14 @@ Page {
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.space3
-            Rectangle { width: 10; height: 10; radius: 5; color: backend.connected ? Theme.success : Theme.destructive }
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
                 RowLayout {
                     spacing: Theme.space2
                     Text { text: "本机 hx-pxyd"; color: Theme.foreground; font.pixelSize: Theme.fontBody; font.weight: Font.Medium }
-                    Badge { visible: !serverRemotes.remote; text: "当前"; tone: "brand"; dot: true }
+                    Badge { text: backend.connected ? "已连接" : "未连接"; tone: backend.connected ? "success" : "danger"; dot: true }
+                    Badge { visible: !serverRemotes.remote; text: "当前"; tone: "brand" }
                 }
                 Text { text: backend.settings.effectiveBaseUrl; color: Theme.mutedForeground; font.family: Theme.fontMono; font.pixelSize: Theme.fontSmall }
             }
@@ -117,7 +117,7 @@ Page {
     Text {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
-        text: "API Key 由本机守护进程用主密钥加密保存, 只显示掩码, 不写进界面的设置文件。SSH 隧道由守护进程按需打开, 闲置 10 分钟关闭。"
+        text: "API Key 由本机守护进程用主密钥加密保存, 只显示掩码, 不写进界面的设置文件; SSH 隧道由守护进程按需打开, 闲置 10 分钟关闭"
         color: Theme.textFaint
         font.pixelSize: Theme.fontCaption
     }

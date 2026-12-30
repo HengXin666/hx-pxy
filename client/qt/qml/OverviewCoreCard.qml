@@ -15,7 +15,7 @@ Card {
     actions: [
         InfoTip {
             anchors.verticalCenter: parent.verticalCenter
-            text: "真正转发流量的进程 (数据面, Mihomo), 由 hx-pxyd 启动和看护。\n上次应用: 最近一次把订阅, 模式, 开关等改动交给它是否成功; 失败时它继续用上一版。"
+            text: "真正转发流量的进程 (数据面, Mihomo), 由 hx-pxyd 启动和看护\n上次应用: 最近一次把订阅, 模式, 开关等改动交给它是否成功; 失败时它继续用上一版"
         },
         Item { implicitWidth: 1; implicitHeight: 32 }
     ]

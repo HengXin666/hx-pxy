@@ -11,12 +11,13 @@
 
 namespace tray {
 
-namespace {
-
 // Same colours as the Plasma widget (client/plasmoid main.qml): upload amber, download teal; darker variants
-// on light panels so the digits keep contrast.
+// on light panels so the digits keep contrast. Main.qml's SpeedBar uses the same four.
 QColor upColor(bool dark) { return dark ? QColor("#f5a524") : QColor("#92400e"); }
 QColor downColor(bool dark) { return dark ? QColor("#2dd4bf") : QColor("#115e59"); }
+
+namespace {
+
 QColor ink(bool dark) { return dark ? QColor("#f4f5f6") : QColor("#0e0f12"); }
 QColor halo(bool dark) { return dark ? QColor(0, 0, 0, 150) : QColor(255, 255, 255, 170); }
 

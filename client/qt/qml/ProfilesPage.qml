@@ -36,10 +36,10 @@ Page {
     subtitle: "节点和分流规则都从订阅来: 导入机场给的 Clash 订阅链接或本地 YAML, 点一下卡片切换使用哪份\n"
               + backend.profiles.count + " 份" + (backend.profiles.activeName.length > 0 ? " · 正在使用 " + backend.profiles.activeName : " · 还没有启用")
     actions: [
-        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "订阅 (配置, profile) = 一份 Clash / Mihomo 配置: 节点 + 代理组 + 规则。\n"
-                + "「订阅」: 粘贴机场给的链接, 按间隔自动更新; 「本地」: 粘贴或拖入 YAML 文件; 「导入」: 从 Clash Verge Rev 搬过来。\n"
-                + "「增强」(增强层, merge / script) 是叠加在订阅上的自定义改动: 加规则, 加节点, 改组; 订阅更新后仍然保留。"
-                + " 每份订阅可以有自己的增强, 「全局增强」作用于所有订阅。" },
+        InfoTip { anchors.verticalCenter: parent.verticalCenter; label: "了解更多"; text: "订阅 (配置, profile) = 一份 Clash / Mihomo 配置: 节点 + 代理组 + 规则\n"
+                + "「订阅」: 粘贴机场给的链接, 按间隔自动更新; 「本地」: 粘贴或拖入 YAML 文件; 「导入」: 从 Clash Verge Rev 搬过来\n"
+                + "「增强」(增强层, merge / script) 是叠加在订阅上的自定义改动: 加规则, 加节点, 改组; 订阅更新后仍然保留; "
+                + "每份订阅可以有自己的增强, 「全局增强」作用于所有订阅" },
         Button { size: "sm"; kind: "ghost"; iconName: "download"; text: "导入"; tip: "从 Clash Verge Rev 导入订阅与增强"; onClicked: { importDlg.reset(); importDlg.open(); } },
         Button { size: "sm"; kind: "secondary"; iconName: "file-text"; text: "本地"; tip: "粘贴一份 Clash / Mihomo YAML (也可以直接把文件拖进来)"; onClicked: addDlg.openAs("local") },
         Button { size: "sm"; kind: "primary"; iconName: "plus"; text: "订阅"; tip: "添加远程订阅 (也可以把链接拖进来)"; onClicked: addDlg.openAs("remote") }

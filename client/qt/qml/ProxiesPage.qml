@@ -8,7 +8,7 @@ import HxUi
 Page {
     id: page
 
-    function closeOverlays() { demoTimer.stop(); contentY = 0; menu.close(); groupActions.close(); speedDialog.close(); confirmDelete.close(); refused.close(); }
+    function closeOverlays() { demoTimer.stop(); contentY = 0; menu.close(); groupActions.close(); speedDialog.close(); confirmDelete.close(); refused.close(); auditDialog.close(); }
     // screenshot: a group test halfway (tiles streaming in), the ⋯ menu, the refused delete
     function demoStreaming() { backend.groups.expandAll(true); backend.testGroup("良心云"); }
     // screenshot: two nodes measuring after a click on their pills, scrolled so the group header sticks
@@ -90,8 +90,8 @@ Page {
         wrapMode: Text.WordWrap
         color: Theme.mutedForeground
         font.pixelSize: Theme.fontSmall
-        text: "代理 = 当前配置 (订阅) 里的代理组。本机上网的流量按规则进某个组, 组再选出口节点; 在这里切节点, 测延迟。"
-              + "几百个成员以上的大组默认收起, 展开后边滚边显示; 上方筛选框对所有组生效。"
+        text: "代理 = 当前配置 (订阅) 里的代理组; 本机上网的流量按规则进某个组, 组再选出口节点; 在这里切节点, 测延迟; "
+              + "几百个成员以上的大组默认收起, 展开后边滚边显示; 上方筛选框对所有组生效"
     }
 
     // view and test controls; every choice persists in UiPrefs
@@ -229,8 +229,8 @@ Page {
         id: confirmDelete
         property string group
         title: "从配置中删除「" + group + "」?"
-        text: "写进当前配置的 groups 增强层 (delete), 订阅刷新后仍然生效; 可在 配置 → 增强 里撤销。"
-              + "\n仍被规则或其他组引用时不会删除。只是不想看到它, 用「隐藏分组」即可。"
+        text: "写进当前配置的 groups 增强层 (delete), 订阅刷新后仍然生效; 可在 配置 → 增强 里撤销"
+              + "\n仍被规则或其他组引用时不会删除; 只是不想看到它, 用「隐藏分组」即可"
         confirmText: "删除"
         danger: true
         onAccepted: backend.deleteGroup(group)
@@ -241,7 +241,7 @@ Page {
         property var refs: []
         property int total: 0
         title: "「" + group + "」仍被引用, 未删除"
-        text: "先改掉这些规则或组里对它的引用 (配置 → 增强), 或者只隐藏它。"
+        text: "先改掉这些规则或组里对它的引用 (配置 → 增强), 或者只隐藏它"
         iconName: "circle-alert"
         iconColor: Theme.warning
         dialogWidth: 480

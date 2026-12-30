@@ -67,7 +67,7 @@ Dialog {
                 Rectangle {
                     implicitWidth: 8
                     implicitHeight: 8
-                    radius: 4
+                    radius: height / 2
                     color: row.modelData.skipped ? Theme.textFaint : row.modelData.ok ? Theme.success : Theme.destructive
                 }
                 Text {

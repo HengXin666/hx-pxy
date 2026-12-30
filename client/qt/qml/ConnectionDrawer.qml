@@ -131,7 +131,7 @@ Rectangle {
                         visible: hop.isRule
                         height: 22
                         width: ruleText.implicitWidth + 14
-                        radius: 6
+                        radius: height / 2
                         color: Theme.muted
                         border.color: Theme.border
                         Text {
