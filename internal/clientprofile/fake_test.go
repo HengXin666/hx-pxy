@@ -94,6 +94,19 @@ func (f *fakeDataplane) TUNAvailability(context.Context) TUNAvailability {
 	return f.tun
 }
 
+func (f *fakeDataplane) ClientGroupNow(ctx context.Context, group string) (string, error) {
+	groups, err := f.ClientGroups(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, candidate := range groups {
+		if candidate.Name == group {
+			return candidate.Now, nil
+		}
+	}
+	return "", ErrNotFound
+}
+
 func (f *fakeDataplane) ClientGroups(context.Context) ([]Group, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -24,6 +24,9 @@ type Dataplane interface {
 	ClientStatus() DataplaneStatus
 	TUNAvailability(ctx context.Context) TUNAvailability
 	ClientGroups(ctx context.Context) ([]Group, error)
+	// ClientGroupNow answers the selected member of one group ClientGroups
+	// lists, ErrNotFound for any other name.
+	ClientGroupNow(ctx context.Context, group string) (string, error)
 	SelectProxy(ctx context.Context, group, proxy string) error
 	GroupDelay(ctx context.Context, group, url string, timeout time.Duration) (map[string]int, error)
 	ProxyDelay(ctx context.Context, proxy, url string, timeout time.Duration) (int, error)

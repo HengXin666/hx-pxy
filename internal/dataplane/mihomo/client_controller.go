@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -236,6 +237,24 @@ func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, erro
 	}
 	view, _ := m.currentView()
 	return payload.Groups(view.clientGroups), nil
+}
+
+// ClientGroupNow answers the member one of the groups ClientGroups lists has
+// selected, reading only that group: a switch checks its group without
+// decoding every proxy of a 7000-node profile (#193).
+func (m *Manager) ClientGroupNow(ctx context.Context, group string) (string, error) {
+	if view, _ := m.currentView(); group != "GLOBAL" && !slices.Contains(view.clientGroups, group) {
+		return "", clientprofile.ErrNotFound
+	}
+	var detail controllerProxy
+	status, err := m.controllerCall(ctx, http.MethodGet, "/proxies/"+url.PathEscape(group), nil, 5*time.Second, &detail)
+	if status == http.StatusNotFound {
+		return "", clientprofile.ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return detail.Now, nil
 }
 
 // Groups lists profileGroups, then GLOBAL, the way ClientGroups answers.

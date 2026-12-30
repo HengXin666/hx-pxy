@@ -6,12 +6,29 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 )
 
 // DelayBatchConcurrency bounds the URL delay tests in flight across every
 // batch at once: one per Mihomo outbound dial, so a 6000-node GLOBAL finishes
 // in minutes without flooding the user's own connections.
 const DelayBatchConcurrency = 64
+
+// DelaySlowConcurrency bounds the tests parked after delaySlowAfter: a node
+// that has not answered by then is almost always dead and only waits out its
+// timeout, so it hands its slot to the next node instead of holding one of
+// the 64 for the full timeout (#193: 1000 dead nodes in a 7000-node GLOBAL).
+const DelaySlowConcurrency = 448
+
+var delaySlowAfter = 1500 * time.Millisecond
+
+// delayPool holds the slots of every test in flight: fast for the first
+// delaySlowAfter of a test, slow after.
+type delayPool struct{ fast, slow chan struct{} }
+
+func newDelayPool() delayPool {
+	return delayPool{fast: make(chan struct{}, DelayBatchConcurrency), slow: make(chan struct{}, DelaySlowConcurrency)}
+}
 
 // MaxDelayBatch bounds the names of one batch.
 const MaxDelayBatch = 20000
@@ -64,15 +81,15 @@ func (s *Service) ProxyDelays(parent context.Context, request DelayBatchRequest,
 		}()
 		for _, name := range names {
 			select {
-			case s.delaySlots <- struct{}{}:
+			case s.delays.fast <- struct{}{}:
 			case <-ctx.Done():
 				return
 			}
 			workers.Add(1)
 			go func() {
 				defer workers.Done()
-				defer func() { <-s.delaySlots }()
-				delay, err := s.dataplane.ProxyDelay(ctx, name, target, timeout)
+				delay, release, err := s.slotDelay(ctx, name, target, timeout)
+				defer release()
 				if err != nil && !errors.Is(err, ErrNotFound) {
 					fail(err)
 					return
@@ -96,6 +113,36 @@ func (s *Service) ProxyDelays(parent context.Context, request DelayBatchRequest,
 		return failure
 	}
 	return parent.Err()
+}
+
+// slotDelay runs one test that holds a fast slot and answers the release of
+// the slot it holds by then. A test still running after delaySlowAfter moves
+// to a slow slot once one is free, so the fast pool keeps testing the nodes
+// that answer.
+func (s *Service) slotDelay(ctx context.Context, name, target string, timeout time.Duration) (int, func(), error) {
+	var delay int
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		delay, err = s.dataplane.ProxyDelay(ctx, name, target, timeout)
+	}()
+	fast := func() { <-s.delays.fast }
+	slow := time.NewTimer(delaySlowAfter)
+	defer slow.Stop()
+	select {
+	case <-done:
+		return delay, fast, err
+	case <-slow.C:
+	}
+	select {
+	case s.delays.slow <- struct{}{}:
+		fast()
+	case <-done:
+		return delay, fast, err
+	}
+	<-done
+	return delay, func() { <-s.delays.slow }, err
 }
 
 func batchNames(names []string) ([]string, error) {
