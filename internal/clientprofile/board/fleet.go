@@ -220,7 +220,8 @@ func contains(values []string, value string) bool {
 	return false
 }
 
-// Filter keeps the nodes q matches and orders them by q.Sort; ties keep the profile's order.
+// Filter keeps the nodes q matches and orders them by q.Sort (empty: the ones in use now first, busiest first);
+// ties keep the profile's order.
 func Filter(nodes []Node, q Query) []Node {
 	out := make([]Node, 0, len(nodes))
 	for i := range nodes {
@@ -236,6 +237,10 @@ func Filter(nodes []Node, q Query) []Node {
 }
 
 var sorters = map[string]func(a, b *Node) bool{
+	// default: who uses which node is the point of the board, so live nodes lead; idle ones keep the profile's order
+	"": func(a, b *Node) bool {
+		return a.Rate.Up+a.Rate.Down > b.Rate.Up+b.Rate.Down
+	},
 	"name": func(a, b *Node) bool { return a.Name < b.Name },
 	// delay: fastest alive first, then untested, then dead and disabled
 	"delay": func(a, b *Node) bool {

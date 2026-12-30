@@ -102,6 +102,7 @@ func TestFilterAndPageByEveryField(t *testing.T) {
 		{Query{InUse: true}, []string{"🇭🇰 HK 01"}},
 		{Query{Q: "trojan"}, []string{"🇯🇵 JP 01"}},
 		{Query{Sort: "delay"}, []string{"🇭🇰 HK 01", "US 02", "🇯🇵 JP 01", "🇯🇵 JP 09"}},
+		{Query{}, []string{"🇭🇰 HK 01", "🇯🇵 JP 01", "US 02", "🇯🇵 JP 09"}}, // default: in use now first, the rest in profile order
 	}
 	for _, c := range cases {
 		got := []string{}

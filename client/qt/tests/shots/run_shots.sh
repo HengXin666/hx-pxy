@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 界面检查截图: 起 mock (默认 7000 成员的大组, 也进 GLOBAL), 用 xvfb-run 把客户端每页每个弹窗深浅各截一张,
+# 界面检查截图: 起 mock (默认 7000 成员的大组, 也进 GLOBAL; -fleet 长成机主的 17 个组), 用 xvfb-run 把客户端每页每个弹窗深浅各截一张,
 # SHOTS_EXTRA 再截额外的页 (逗号分隔, 前缀 x-)。CI 每个 PR 都跑, 产物 client-qt-shots。
 # 用法: run_shots.sh <hx-pxy-client> [输出目录]; BIG=0 不加大组, PORT 换端口
 set -euo pipefail
@@ -15,7 +15,7 @@ MOCK="$WORK/mock"
 
 big=()
 [ "$BIG" -gt 0 ] && big=(-big-group "$BIG")
-"$MOCK" -addr "127.0.0.1:$PORT" -token-file "$WORK/token" "${big[@]}" > "$OUT/mock.log" 2>&1 &
+"$MOCK" -addr "127.0.0.1:$PORT" -token-file "$WORK/token" -fleet "${big[@]}" > "$OUT/mock.log" 2>&1 &
 mp=$!
 trap 'kill $mp 2>/dev/null || true; rm -rf "$WORK"' EXIT
 for _ in $(seq 100); do [ -s "$WORK/token" ] && break; sleep 0.1; done

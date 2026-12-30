@@ -613,7 +613,7 @@ TUN, 进程, 自启项) 一律只报告, 不动。
   认出 (ISO 代码, 认不出为空, 筛选用 `-`); `groups` 最多 4 个, `groupCount` 是全部; GLOBAL 不算组
 - `consumers` 是最新一次采样里正在用它的使用者, `recent` 是窗口内用过的 (字节多的在前); 页内引用到的使用者在顶层 `consumers` 里给出
   身份 (`kind`: `app` 桌面程序, `agent` 统一入口与最快出口的调用方, `service` hx-pxy 的代理服务, `device` 局域网设备, `local` 本机)
-- `facets` 按整个看板计数, 不随筛选变; `sort`: `name` `delay` (可用的快的在前) `traffic` `tested` (最近测的在前), 空 = 配置顺序;
+- `facets` 按整个看板计数, 不随筛选变; `sort`: `name` `delay` (可用的快的在前) `traffic` `tested` (最近测的在前), 空 = 此刻在用的按实时速率在前, 其余配置顺序;
   `limit` 默认 100, 最大 500
 - 批量: `tag` / `untag` 只改元数据 (按订阅存, 1-32 字), 不动 revision 以外的状态; `disable` / `enable` 改当前订阅 `proxies` 增强层的
   `delete` 列表, `group` 在 `groups` 增强层的 `prepend` 里加 (没有就新建 `select` 组), 都是普通的可见增强, 编译并应用, 带 If-Match;
