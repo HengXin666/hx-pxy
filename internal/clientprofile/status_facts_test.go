@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/HengXin666/hx-pxy/internal/sysproxy"
 )
 
 // factsSystemProxy answers Applied from fixed values.
@@ -19,6 +21,9 @@ func (f *factsSystemProxy) Disable(context.Context) error             { return n
 func (f *factsSystemProxy) Pending() bool                             { return false }
 func (f *factsSystemProxy) Desktop() string                           { return "kde" }
 func (f *factsSystemProxy) Bypass() []string                          { return nil }
+func (f *factsSystemProxy) ReadAll(context.Context) []sysproxy.BackendValue {
+	return []sysproxy.BackendValue{{Name: "gsettings", Mode: "manual", Host: "127.0.0.1", Port: 12334}}
+}
 func (f *factsSystemProxy) Applied(_ context.Context, host string, port int) (bool, error) {
 	f.read++
 	f.host, f.port = host, port
@@ -93,6 +98,9 @@ func TestStatusSystemProxyApplied(t *testing.T) {
 	}
 	if proxy.host != "127.0.0.1" || proxy.port != settings.Ports.Mixed {
 		t.Fatalf("read back %s:%d, want 127.0.0.1:%d", proxy.host, proxy.port, settings.Ports.Mixed)
+	}
+	if backends := status.SystemProxy.Backends; len(backends) != 1 || backends[0].Name != "gsettings" || backends[0].Port != 12334 {
+		t.Fatalf("systemProxy.backends = %+v", backends)
 	}
 
 	proxy.applied, proxy.err = true, errors.New("kreadconfig6: exit status 1")

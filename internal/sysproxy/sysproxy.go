@@ -48,7 +48,9 @@ const commandTimeout = 5 * time.Second
 func (ExecRunner) Run(ctx context.Context, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, name, args...).Output()
+	command := exec.CommandContext(ctx, name, args...)
+	command.Env = sessionEnvironment(os.Environ(), os.Getuid(), pathExists)
+	output, err := command.Output()
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", name, err)
 	}
@@ -110,8 +112,10 @@ type Service struct {
 	config  Config
 	desktop string
 	mu      sync.Mutex
-	// readBack is the last Applied answer (readback.go); guarded by mu.
+	// readBack is the last ReadAll answer (readback.go); guarded by mu.
 	readBack readBack
+	// present is the backends this machine has (backend.go); guarded by mu.
+	present []backend
 }
 
 func (s *Service) now() time.Time {
@@ -191,18 +195,25 @@ func (s *Service) Pending() bool {
 
 func (s *Service) restorePath() string { return filepath.Join(s.config.StateDirectory, "restore.json") }
 
-// restoreRecord is what the desktop had before Enable.
+// restoreRecord is what each backend held before Enable (version 2:
+// Backends by name). Version 1 kept one desktop (Desktop with KDE or
+// GNOME) and the environment file; readRecord turns it into version 2.
 type restoreRecord struct {
-	Version     int               `json:"version"`
-	Desktop     string            `json:"desktop"`
-	KDE         map[string]string `json:"kde,omitempty"`
-	GNOME       map[string]string `json:"gnome,omitempty"`
-	EnvExisted  bool              `json:"envExisted"`
-	EnvContents string            `json:"envContents,omitempty"`
+	Version     int                          `json:"version"`
+	Backends    map[string]map[string]string `json:"backends,omitempty"`
+	Desktop     string                       `json:"desktop,omitempty"`
+	KDE         map[string]string            `json:"kde,omitempty"`
+	GNOME       map[string]string            `json:"gnome,omitempty"`
+	EnvExisted  bool                         `json:"envExisted,omitempty"`
+	EnvContents string                       `json:"envContents,omitempty"`
 }
 
-// Enable records the current values (unless a record already exists, which
-// then still holds the values from before hx-pxy) and writes the proxy.
+// backendOrder is the order Enable writes and Disable restores in.
+var backendOrder = []string{BackendKDE, BackendGSettings, BackendEnv}
+
+// Enable snapshots every present backend the restore record does not hold
+// yet (a first Enable, or a record from a version that wrote fewer
+// backends), then points all present backends at host:port.
 func (s *Service) Enable(ctx context.Context, host string, port int) error {
 	if strings.TrimSpace(host) == "" || port <= 0 || port > 65535 {
 		return fmt.Errorf("invalid system proxy address %s:%d", host, port)
@@ -210,39 +221,51 @@ func (s *Service) Enable(ctx context.Context, host string, port int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.readBack = readBack{}
-	if _, err := s.readRecord(); errors.Is(err, os.ErrNotExist) {
-		record, err := s.capture(ctx)
+	record, err := s.readRecord()
+	if errors.Is(err, os.ErrNotExist) {
+		record, err = restoreRecord{Version: 2, Backends: map[string]map[string]string{}}, nil
+	}
+	if err != nil {
+		return err
+	}
+	present := s.presentBackends(ctx)
+	captured := false
+	for _, candidate := range present {
+		if _, held := record.Backends[candidate.name()]; held {
+			continue
+		}
+		values, err := candidate.read(ctx)
 		if err != nil {
 			return err
 		}
-		// A loopback proxy in the desktop now is another client's (Verge's
-		// 7897) or a stale one of ours: either is a dead port once hx-pxy
-		// turns the proxy off, so the record keeps "no proxy" instead.
-		if dropped := dropLocalProxy(&record, port); dropped != "" {
+		// A loopback proxy now is another client's (Verge's 7897) or a
+		// stale one of ours: either is a dead port once hx-pxy turns the
+		// proxy off, so the record keeps "no proxy" instead.
+		if host, oldPort, dropped := candidate.dropLocal(values); dropped {
 			s.config.Logger.Warn("system proxy restore record treats a local proxy as unset",
-				"component", "sysproxy", "desktop", record.Desktop, "proxy", dropped)
+				"component", "sysproxy", "backend", candidate.name(), "proxy", describeLocal(host, oldPort, port))
 		}
+		record.Backends[candidate.name()] = values
+		captured = true
+	}
+	if captured {
 		if err := s.writeRecord(record); err != nil {
 			return err
 		}
-	} else if err != nil {
-		return err
 	}
-	switch s.desktop {
-	case DesktopKDE:
-		if err := s.writeKDE(ctx, kdeProxyValues(host, port, s.config.Bypass)); err != nil {
-			return err
-		}
-	case DesktopGNOME:
-		if err := s.writeGNOME(ctx, gnomeProxyValues(host, port, s.config.Bypass)); err != nil {
-			return err
+	var failed []error
+	for _, candidate := range present {
+		if err := candidate.write(ctx, candidate.proxyValues(host, port, s.config.Bypass)); err != nil {
+			failed = append(failed, err)
 		}
 	}
-	return writeFileAtomic(s.config.EnvironmentFile, []byte(environmentContents(host, port, s.config.Bypass)), 0o644)
+	return errors.Join(failed...)
 }
 
 // Disable writes back what the restore record holds and removes it. With no
-// record there is nothing of ours to undo.
+// record there is nothing of ours to undo. Every backend is tried; when one
+// fails the record stays for the next Disable (the daemon restores at
+// startup).
 func (s *Service) Disable(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -254,50 +277,33 @@ func (s *Service) Disable(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	switch record.Desktop {
-	case DesktopKDE:
-		if err := s.writeKDE(ctx, record.KDE); err != nil {
-			return err
+	present := map[string]bool{}
+	for _, candidate := range s.presentBackends(ctx) {
+		present[candidate.name()] = true
+	}
+	var failed []error
+	for _, name := range backendOrder {
+		values, held := record.Backends[name]
+		if !held {
+			continue
 		}
-	case DesktopGNOME:
-		if err := s.writeGNOME(ctx, record.GNOME); err != nil {
-			return err
+		if !present[name] {
+			// Its tool is gone, and with it every reader of the store.
+			s.config.Logger.Warn("system proxy backend no longer present; not restored",
+				"component", "sysproxy", "backend", name)
+			continue
+		}
+		if err := s.backendNamed(name).write(ctx, values); err != nil {
+			failed = append(failed, err)
 		}
 	}
-	if record.EnvExisted {
-		if err := writeFileAtomic(s.config.EnvironmentFile, []byte(record.EnvContents), 0o644); err != nil {
-			return err
-		}
-	} else if err := os.Remove(s.config.EnvironmentFile); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove proxy environment file: %w", err)
+	if len(failed) > 0 {
+		return errors.Join(failed...)
 	}
 	if err := os.Remove(s.restorePath()); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove restore record: %w", err)
 	}
 	return nil
-}
-
-func (s *Service) capture(ctx context.Context) (restoreRecord, error) {
-	record := restoreRecord{Version: 1, Desktop: s.desktop}
-	var err error
-	switch s.desktop {
-	case DesktopKDE:
-		if record.KDE, err = s.readKDE(ctx); err != nil {
-			return restoreRecord{}, err
-		}
-	case DesktopGNOME:
-		if record.GNOME, err = s.readGNOME(ctx); err != nil {
-			return restoreRecord{}, err
-		}
-	}
-	contents, err := os.ReadFile(s.config.EnvironmentFile)
-	switch {
-	case err == nil:
-		record.EnvExisted, record.EnvContents = true, string(contents)
-	case !errors.Is(err, os.ErrNotExist):
-		return restoreRecord{}, fmt.Errorf("read proxy environment file: %w", err)
-	}
-	return record, nil
 }
 
 func (s *Service) readRecord() (restoreRecord, error) {
@@ -309,7 +315,30 @@ func (s *Service) readRecord() (restoreRecord, error) {
 	if err := json.Unmarshal(raw, &record); err != nil {
 		return restoreRecord{}, fmt.Errorf("decode restore record: %w", err)
 	}
+	if record.Version < 2 {
+		record = upgradeRecord(record)
+	}
+	if record.Backends == nil {
+		record.Backends = map[string]map[string]string{}
+	}
 	return record, nil
+}
+
+// upgradeRecord turns a version 1 record into version 2.
+func upgradeRecord(old restoreRecord) restoreRecord {
+	record := restoreRecord{Version: 2, Backends: map[string]map[string]string{}}
+	switch {
+	case old.Desktop == DesktopKDE && old.KDE != nil:
+		record.Backends[BackendKDE] = old.KDE
+	case old.Desktop == DesktopGNOME && old.GNOME != nil:
+		record.Backends[BackendGSettings] = old.GNOME
+	}
+	existed := ""
+	if old.EnvExisted {
+		existed = "true"
+	}
+	record.Backends[BackendEnv] = map[string]string{envExistedKey: existed, envContentsKey: old.EnvContents}
+	return record
 }
 
 func (s *Service) writeRecord(record restoreRecord) error {
@@ -321,18 +350,6 @@ func (s *Service) writeRecord(record restoreRecord) error {
 		return fmt.Errorf("encode restore record: %w", err)
 	}
 	return writeFileAtomic(s.restorePath(), append(encoded, '\n'), 0o600)
-}
-
-func environmentContents(host string, port int, bypass []string) string {
-	address := fmt.Sprintf("%s:%d", host, port)
-	noProxy := strings.Join(bypass, ",")
-	lines := []string{
-		"# Written by hx-pxyd; removed when the system proxy is turned off.",
-		"http_proxy=http://" + address, "https_proxy=http://" + address, "all_proxy=socks5://" + address,
-		"HTTP_PROXY=http://" + address, "HTTPS_PROXY=http://" + address, "ALL_PROXY=socks5://" + address,
-		"no_proxy=" + noProxy, "NO_PROXY=" + noProxy,
-	}
-	return strings.Join(lines, "\n") + "\n"
 }
 
 func writeFileAtomic(path string, contents []byte, mode os.FileMode) error {

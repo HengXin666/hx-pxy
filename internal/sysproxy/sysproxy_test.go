@@ -19,6 +19,7 @@ type fakeDesktop struct {
 	signals   int
 	available map[string]bool
 	calls     []string
+	signalErr error
 }
 
 func newFakeDesktop() *fakeDesktop {
@@ -47,7 +48,13 @@ func (f *fakeDesktop) Run(_ context.Context, name string, args ...string) (strin
 		}
 	case "dbus-send":
 		f.signals++
+		if f.signalErr != nil {
+			return "", f.signalErr
+		}
 	case "gsettings":
+		if args[0] == "writable" {
+			return "true", nil
+		}
 		key := args[1] + " " + args[2]
 		if args[0] == "get" {
 			value, ok := f.gnome[key]
@@ -139,8 +146,11 @@ func TestGNOMEEnableDisable(t *testing.T) {
 	}
 }
 
+// TestEnvOnlyKeepsAnExistingFile: a machine with neither kwriteconfig6 nor
+// gsettings has only the environment file.
 func TestEnvOnlyKeepsAnExistingFile(t *testing.T) {
 	fake := newFakeDesktop()
+	fake.available = map[string]bool{}
 	service, config := newTestService(t, "Hyprland", fake)
 	if service.Desktop() != DesktopEnv {
 		t.Fatalf("desktop = %s", service.Desktop())
