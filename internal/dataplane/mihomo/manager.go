@@ -655,13 +655,8 @@ func (m *Manager) waitReadyLocked(ctx context.Context, endpoints []Endpoint, pro
 				break
 			}
 		}
-		if allReady && proxyCount > 0 {
-			connection, err := net.DialTimeout("unix", m.controllerSocket, 250*time.Millisecond)
-			if err != nil {
-				allReady = false
-			} else {
-				_ = connection.Close()
-			}
+		if allReady && proxyCount > 0 && !m.proxiesLoadedLocked(ctx) {
+			allReady = false
 		}
 		if allReady {
 			if len(tunDevice) > 0 && tunDevice[0] != "" && !m.externalProcess {
