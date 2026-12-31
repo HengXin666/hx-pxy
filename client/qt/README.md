@@ -36,7 +36,7 @@ Qt WebSockets 只给远程终端用 (守护进程唯一的双向流); CI 的 `in
 
 ## 构建与运行
 
-CMake 用 FetchContent 拉 HX-UI-Qt 的固定标签 (`GIT_TAG v0.3.1`)。本地开发 (或离线) 指向一个 checkout:
+CMake 用 FetchContent 拉 HX-UI-Qt 的固定标签 (`GIT_TAG v0.17.0`)。本地开发 (或离线) 指向一个 checkout:
 
 ```sh
 cmake -S client/qt -B build/qt -G Ninja -DFETCHCONTENT_SOURCE_DIR_HXUIQT=$HOME/code/HX-UI-Qt   # 不加则从 GitHub 拉
