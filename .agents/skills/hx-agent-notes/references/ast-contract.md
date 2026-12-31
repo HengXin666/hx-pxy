@@ -16,7 +16,7 @@
 
 源码里所有完整 `.agents/notes/...md` 决策词元都参加检查, 包括普通字符串里的伪引用. AGENTS.md 与 README.md 为管理文档, 不算决策锚点. 编写门禁测试时用动态组合的 fixture 路径, 不把测试数据误写成真实决策引用. 函数声明上方合法的第一段注释可以位于文件最开头, 判断依据是 AST 归属, 不是行号阈值
 
-缺 parser, AST ERROR, missing node, 无法读取文件, 非 UTF-8, 源码 symlink, 非法 Git ref 都失败. 不回落到关键词猜测. 这会要求带语法扩展或不完整宏片段的项目先提供可解析的源码边界, 不能静默放宽到文本匹配
+缺 parser, AST ERROR, missing node, 无法读取文件, 非 UTF-8, 源码 symlink, 非法 Git ref 都失败. 不回落到关键词猜测. 这会要求带语法扩展或不完整宏片段的项目先提供可解析的源码边界, 不能静默放宽到文本匹配. 例外只有 Qt 的 `emit` / `Q_EMIT`: 它们是展开为空的宏, `return emit f();` 与 `if (x) emit f();` 在 Tree-sitter 里是语法错误, 解析 C++ 前按原宽度换成空格, 偏移与行号不变, 锚点仍由 AST 判定
 
 Tree-sitter 只证明位置和结构, 不证明理由的真实性. ID 别名导致的语义重复, 空洞的两边各加一行, 以及注释是否真正约束该函数仍由 review 判断
 

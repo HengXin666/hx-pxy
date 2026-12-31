@@ -55,6 +55,10 @@ QHash<int, QByteArray> ProfileModel::roleNames() const {
             {ExpireDaysRole, "expireDays"}, {UpdatingRole, "updating"}};
 }
 
+/*
+ * 订阅卡片原地更新, 只为变了的行发 dataChanged, 卡片动画与滚动位置不丢
+ * .agents/notes/implemented/feature/2026-12-19-client-shell-motion.md
+ */
 void ProfileModel::replace(const api::ProfileList &list) {
     bool sameIds = list.items.size() == m_items.size();
     for (int i = 0; sameIds && i < m_items.size(); ++i) sameIds = m_items.at(i).id == list.items.at(i).id;

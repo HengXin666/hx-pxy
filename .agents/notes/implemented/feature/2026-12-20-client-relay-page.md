@@ -7,7 +7,6 @@ Decision-ID: client-relay-page
 ## Code
 
 - `client/qt/src/core/server_relay.cpp`
-- `client/qt/src/core/server_entry.cpp`
 
 ## Problem
 
@@ -44,6 +43,8 @@ Decision-ID: client-relay-page
 
 ## Alternatives considered
 
+- **什么都不做, 复用 Web 控制台的中转页。** 最强理由: Web 已能查看服务, 共享入口与租户, 客户端零改动。否决: 主人日常只开
+  Qt 客户端, 复制 export, 换槽位, 重置令牌都要切到浏览器; §8 U4 要求客户端自带这一页
 - **页面内建表单新建服务与租户。** 最强理由: 与 Web 完全对齐。否决: 服务表单含来源形态, 钉死节点, 公网端点与 WebSocket
   路径, 照搬是一个大而难测的页面; §7 这一行要的是查看, 开关与复制, 新建留在 Web 控制台
 - **把凭据存在客户端, 复制时直接拼。** 最强理由: 少一次请求。否决: 守护进程不回明文凭据, 分享导出是唯一来源, 本地存一份

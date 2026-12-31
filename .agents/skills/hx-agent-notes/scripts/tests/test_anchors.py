@@ -60,6 +60,13 @@ class Anchors(unittest.TestCase):
     def test_parse_error_fails_closed(self):
         self.assertIn('ast-parse', [e[0] for e in scan('a.ts', BLOCK + 'function ( {')[1]])
 
+    def test_qt_emit_is_an_empty_macro(self):
+        source = BLOCK + 'void A::f(bool ok) {\n    if (!ok) return emit failed(1);\n    for (int i : r) Q_EMIT changed(i);\n}'
+        sites, errors = scan('a.cpp', source)
+        self.assertEqual(errors, [])
+        self.assertEqual(sites, [(NOTE, 2)])
+        self.assertEqual(scan('a.cpp', 'int emit = 1;\nint f() { return emit; }')[1], [])
+
     def test_administrative_docs_are_not_decisions(self):
         path = '.agents/notes/' + 'AGENTS.md'
         self.assertEqual(scan('a.py', f'path = "{path}"')[0], [])

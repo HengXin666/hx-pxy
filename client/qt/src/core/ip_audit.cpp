@@ -27,7 +27,10 @@ QVariantList reasons(const QJsonArray &array) {
 }
 }  // namespace
 
-// Why: .agents/notes/implemented/feature/2026-12-29-ip-quality.md
+/*
+ * IP 验货: 在后台轮询守护进程的验货结果, 页面只读缓存
+ * .agents/notes/implemented/feature/2026-12-29-ip-quality.md
+ */
 IpAudit::IpAudit(api::ApiClient *api, QObject *parent) : QObject(parent), m_api(api) {
     m_poll.setInterval(kPollMs);
     connect(&m_poll, &QTimer::timeout, this, &IpAudit::poll);
