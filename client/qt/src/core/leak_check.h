@@ -32,6 +32,11 @@ class LeakCheck : public QObject {
     Q_PROPERTY(QVariantList processes READ processes NOTIFY changed)
     // [{id, name, rule, chain: [..], nodeUdp: -1 unknown | 0 | 1, exit, severity, detail}] tcp udp quic dns doh ipv6
     Q_PROPERTY(QVariantList protocols READ protocols NOTIFY changed)
+    // the result as the page draws it (leak_view.h): seven check cards, the path once overall and once per
+    // protocol with the leaking hops marked, and the one-click fix
+    Q_PROPERTY(QVariantList checks READ checks NOTIFY changed)
+    Q_PROPERTY(QVariantList chains READ chains NOTIFY changed)
+    Q_PROPERTY(QVariantMap fix READ fix NOTIFY changed)
     // the proxied exits (TCP and UDP through hx-diag) were skipped: the diagnosis listener is not open yet
     Q_PROPERTY(bool proxySkipped READ proxySkipped NOTIFY changed)
     Q_PROPERTY(int leakCount READ leakCount NOTIFY changed)
@@ -57,6 +62,13 @@ public:
         QStringList chain;
         int nodeUdp = -1;
     };
+    struct Exit {
+        QString ip, location, error;
+        bool ok = false, skipped = false;
+    };
+    struct Route {
+        QString target, interface;
+    };
     struct Result {
         bool leaking = false, strictActive = false, strictEnabled = false;
         QString tunOwner, strictIpv6;
@@ -65,6 +77,9 @@ public:
         QList<Finding> findings;
         QList<Process> processes;
         QList<Protocol> protocols;
+        Exit self, selfIpv6, selfUdp, proxy, proxyUdp;
+        QString dnsResolver, timeZone, country, language;
+        QList<Route> routes;
         bool proxySkipped = false;
         bool valid = false;
     };
@@ -95,6 +110,11 @@ public:
     QVariantList findings() const;
     QVariantList processes() const;
     QVariantList protocols() const;
+    QVariantList checks() const;
+    QVariantList chains() const;
+    QVariantMap fix() const;
+    // runs the fix() kind: strict turns strict mode on, proxy opens the diagnosis listener, tun the TUN
+    Q_INVOKABLE void applyFix();
     bool proxySkipped() const { return m_result.proxySkipped; }
     int leakCount() const { return count(QStringLiteral("leak")); }
     int warnCount() const { return count(QStringLiteral("warn")); }
