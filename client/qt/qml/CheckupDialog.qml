@@ -15,12 +15,16 @@ Dialog {
     // the link whose 修复环境 preview is open inline, or ""
     property string inlineFor: ""
     EnvFixDialog { id: envFixDialog }
+    // repin_listeners is previewed and ticked here instead of moving every pin blind (CLIENT_API §3.10.1)
+    RepinDialog { id: repinDialog; onChangedPins: dlg.ck.start() }
+    function opensRepin(check) { return check.action === "repin_listeners"; }
 
     // screenshots overview-checkup-envfix / -repair: once the report is in, press the first link that opens
     // 修复环境 inline, or the first one hx-pxyd repairs itself
     property string demoPress: ""
     function demoEnvFix() { demoPress = "envfix"; }
     function demoRepair() { demoPress = "repair"; }
+    function demoRepin() { repinDialog.openPreview(); repinDemoTick.start(); }
     Connections {
         target: dlg.ck
         function onChanged() {
@@ -28,7 +32,7 @@ Dialog {
             const kind = dlg.demoPress;
             dlg.demoPress = "";
             for (const c of dlg.ck.checks)
-                if (kind === "envfix" ? c.opensEnvFix : c.repairable && !c.opensEnvFix) { dlg.press(c); return; }
+                if (kind === "envfix" ? c.opensEnvFix : c.repairable && !c.opensEnvFix && !dlg.opensRepin(c)) { dlg.press(c); return; }
         }
     }
 
@@ -39,7 +43,9 @@ Dialog {
     }
     // the one button of a red or amber link
     function press(check) {
-        if (check.opensEnvFix) {
+        if (opensRepin(check)) {
+            repinDialog.openPreview();
+        } else if (check.opensEnvFix) {
             inlineFor = inlineFor === check.id ? "" : check.id;
             if (inlineFor.length > 0) envFix.preview();
         } else if (check.repairable) {
@@ -114,9 +120,10 @@ Dialog {
                         visible: link.bad && (link.modelData.repairable || link.modelData.manual.length > 0)
                         size: "sm"
                         kind: link.modelData.status === "fail" && !copies ? "primary" : "secondary"
-                        iconName: copies ? "copy" : link.modelData.opensEnvFix ? "shield" : "zap"
+                        iconName: copies ? "copy" : link.modelData.opensEnvFix ? "shield" : dlg.opensRepin(link.modelData) ? "route" : "zap"
                         text: copies ? "复制命令" : dlg.ck.repairing === link.modelData.action ? "正在修复…"
-                            : link.modelData.opensEnvFix && dlg.inlineFor === link.modelData.id ? "收起" : "修复"
+                            : link.modelData.opensEnvFix && dlg.inlineFor === link.modelData.id ? "收起"
+                            : dlg.opensRepin(link.modelData) ? "预览改钉" : "修复"
                         enabled: !dlg.ck.running
                         onClicked: dlg.press(link.modelData)
                     }
@@ -182,6 +189,9 @@ Dialog {
         color: Theme.destructive
         font.pixelSize: Theme.fontSmall
     }
+
+    // screenshot overview-checkup-repin: the preview opens over the report and ticks one stranded row once the plan is in, so both buttons carry a count
+    Timer { id: repinDemoTick; interval: 600; onTriggered: repinDialog.demoTickStranded() }
 
     TextEdit { id: clip; visible: false }
 

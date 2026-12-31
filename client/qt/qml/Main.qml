@@ -151,7 +151,7 @@ AppWindow {
                       "profiles-import": 2, connections: 3, rules: 4, "rules-expanded": 4, logs: 5, settings: 6, "settings-mid": 6, "settings-about": 6,
                       topology: 7, tests: 8, "tests-dialog": 8, "tests-menu": 8, nodes: 9, "nodes-residential": 9, "nodes-provider": 9, "nodes-channel": 9,
                       exit: 10, "exit-dialog": 10, relay: 11, "relay-lan": 11, "relay-secret": 11, "relay-entry": 11, "relay-service": 11,
-                      "relay-service-edit": 11, "relay-tenant": 11,
+                      "relay-service-edit": 11, "relay-tenant": 11, "relay-repin": 11,
                       servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13,
                       forwards: 14, "forwards-edit": 14, leak: 15, "leak-udp": 15, "leak-fixed": 15,
                       board: 16, "board-groups": 16, "board-consumers": 16, "board-flow": 16, "board-batch": 16 };

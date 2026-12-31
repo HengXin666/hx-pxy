@@ -28,9 +28,10 @@ Decision-ID: retired-pins-repin
 
 ## Alternatives considered
 
+- 什么都不做, 让体检继续报订阅故障: 最强理由是零代码, 节点也许会回来。否决: 41 行的节点已 retired 且无来源, 刷新订阅修不了, 这些行永远被扣下。
 - 编译期自动回落到同组 / 同地区节点并提示: 违背 §三, 调用方拿到 200 和一个能用但不是它钉的出口; 提示没人看时就是静默换出口。
 - 按显示名做改名容错: 实测 37 行只有 4 个同名候选, 且同名不同国家 (`Farah_VPN [US]` vs `[BG]`), 会错钉。
-- 单独的 REST 端点 `POST /listeners/repin`: 体检的修复按钮已经是一键入口, Qt 客户端无需改动; 需要时再加。
+- 单独的 REST 端点 `POST /listeners/repin`: 当时体检的修复按钮已是一键入口。#215 加了预览与勾选 (`Repin(ctx, ids)`, ids 为 nil 即本篇的全改), 见 `.agents/notes/implemented/feature/2026-12-31-repin-preview.md`。
 - 挑 quarantined 节点: 它们正在连续失败, 改过去等于换一种扣下。
 
 ## Consequences

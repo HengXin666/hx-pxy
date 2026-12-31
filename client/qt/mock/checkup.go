@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/checkup"
+	"github.com/HengXin666/hx-pxy/internal/listener"
 )
 
 // The one-click checkup (CLIENT_API §3.10), faked: facts from the mock's state, the daemon's own verdict over them.
@@ -24,7 +25,11 @@ func (s *server) checkupRoutes(m *http.ServeMux) {
 		case checkup.ActionRuleMode:
 			s.mode = "rule"
 		case checkup.ActionRepinListeners:
-			s.pinsRepinned = true
+			var all []any
+			for _, row := range s.repinPlan() {
+				all = append(all, row.ListenerID)
+			}
+			s.dropRepins(all, func(row listener.Repin) bool { return row.NewNodeID != "" })
 		default:
 			writeErr(w, 404, "unknown_action", "no repairer offers this action")
 			return nil, false
@@ -65,13 +70,12 @@ func (s *server) fakeCheckup() checkup.Report {
 		facts.Subscriptions.Value = []checkup.SourceFact{{Kind: "server", Name: "主力机场", Enabled: true, FailureCode: "http_403", ConsecutiveFailures: 3}}
 		facts.Processes.Value = append(facts.Processes.Value, checkup.Process{PID: 3131, Comm: "mihomo"})
 	}
-	if !s.pinsRepinned {
-		facts.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": 37}
-		facts.Pins = checkup.Probe[[]checkup.PinFact]{Ran: true, Value: []checkup.PinFact{
-			{Listener: "pq7965", Node: "https 129.153.93.183", Replacement: "美国LisaMNZ-rl"},
-			{Listener: "pq7966", Node: "https 38.28.193.39", Replacement: "美国极速07-rl"},
-			{Listener: "harklane-04", Node: "🇯🇵 日本 (Japan) 63"},
-		}}
+	if plan := s.repinPlan(); len(plan) > 0 {
+		facts.Dataplane.Withheld = map[string]int{"pinned_node_unavailable": len(plan)}
+		facts.Pins = checkup.Probe[[]checkup.PinFact]{Ran: true}
+		for _, row := range plan {
+			facts.Pins.Value = append(facts.Pins.Value, checkup.PinFact{Listener: row.ListenerName, Node: row.OldNodeName, Replacement: row.NewNodeName})
+		}
 	}
 	report := checkup.Evaluate(facts)
 	for index := range report.Checks {

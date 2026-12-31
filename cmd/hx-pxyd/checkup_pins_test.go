@@ -16,7 +16,13 @@ func (f *fakeCheckupListeners) RepinPlan(context.Context) ([]listener.Repin, err
 	return f.plan, nil
 }
 
-func (f *fakeCheckupListeners) Repin(context.Context) ([]listener.Repin, error) { return f.plan, nil }
+func (f *fakeCheckupListeners) DeleteWithheld(context.Context, []string) ([]listener.Repin, error) {
+	return nil, nil
+}
+
+func (f *fakeCheckupListeners) Repin(context.Context, []string) ([]listener.Repin, error) {
+	return f.plan, nil
+}
 
 func TestPinFactsAndRepinRepair(t *testing.T) {
 	listeners := &fakeCheckupListeners{plan: []listener.Repin{

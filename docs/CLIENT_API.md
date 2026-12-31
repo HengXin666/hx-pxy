@@ -375,6 +375,26 @@
   没登记的动作 404 `unknown_action`, `open_envfix` 400 `client_action`
 - 命令行: `hx-pxyd diagnose` 不带 URL 跑这个体检, 带 URL 仍是 §3.7
 
+#### 3.10.1 改钉预览 `GET/POST /listeners/repin`, 删除扣下的监听器 `POST /listeners/withheld/delete`
+
+`repin_listeners` 的可选版: 先看再勾。挂在体检旁 (有客户端层才有, 否则 404), 不带 If-Match, 不改 revision。
+
+- `GET /listeners/repin` → 只读, 列出钉在已退休 / 停用 / 已删除节点上的**启用**监听器和打算改钉到哪:
+  ```json
+  {"items":[{"listener_id":"l-a","listener_name":"pq7965","old_node_id":"n1","old_node_name":"🇺🇸 美国 33","old_state":"retired",
+             "region":"US","new_node_id":"n9","new_node_name":"🇺🇸 United States 004"},
+            {"listener_id":"l-d","listener_name":"harklane-04","old_node_id":"n2","old_node_name":"🇯🇵 日本 63","old_state":"retired",
+             "region":"JP","reason":"no_live_node_in_region"}]}
+  ```
+  挑节点的规则同 `repin_listeners`。没有 `new_node_id` 的行带 `reason`: `no_live_node_in_region` (同地区没有能用的节点),
+  `region_unknown` (旧节点名认不出地区, 裸 IP 或节点行已删)
+- `POST /listeners/repin` `{"ids":["l-a"]}` → 只改钉勾选的行 (不在预览里或没有替代的 id 忽略), 一次 Apply, 失败整批回滚;
+  回 `{"items":[...]}` 为实际处理的行。`ids` 必填, 缺省 400 (不会当成"全部"); `[]` 什么都不改
+- `POST /listeners/withheld/delete` `{"ids":["l-d"]}` → 删除勾选的、**没有替代**的扣下监听器 (这些监听器本来就被编译器摘掉, 不承载流量),
+  一次 Apply。只要有一个 id 不是"扣下且无替代" (能改钉的、钉在活节点上的、已不存在的), 整批拒绝 422 `validation_failed`, 什么都不删
+- 客户端: 体检里 `repin_listeners` 的「修复」与端口映射页的横幅都打开同一个预览框 (勾选改钉, 无替代的行可勾选批量删除, 删除前二次确认),
+  不直接调 `/checkup/repair`; 旧客户端仍可调 `repin_listeners` 一键全改
+
 ### 3.11 泄露检测 `POST /leak-check` 与严格模式 `PUT /strict-mode`
 
 `POST /leak-check` (无 body) → 总时限 12 秒, 一次只跑一个 (忙时 409 `leak_check_busy`), 不带 If-Match, 不改 revision。

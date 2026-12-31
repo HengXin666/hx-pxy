@@ -57,7 +57,7 @@ func checkupOption(client *clientProfile, manager *mihomo.Manager, subscriptions
 	registerCheckupRepairs(service.Repairs(), client.service, subscriptions, client.envRepairServed)
 	registerTriageRepairs(service.Repairs(), client.service)
 	registerPinRepairs(service.Repairs(), listeners)
-	return []api.Option{api.WithCheckup(service)}
+	return []api.Option{api.WithCheckup(service), api.WithListenerRepin(listeners)}
 }
 
 func registerCheckupRepairs(registry *checkup.Registry, profiles checkupProfiles, sources checkupSources, envRepair bool) {
