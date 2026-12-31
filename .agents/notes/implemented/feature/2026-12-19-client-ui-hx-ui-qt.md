@@ -16,7 +16,7 @@ Decision-ID: client-ui-hx-ui-qt
 
 ## Implementation
 
-- `client/qt/CMakeLists.txt` (FetchContent `HxUiQt` v0.9.0 + `hxui_link`)
+- `client/qt/CMakeLists.txt` (FetchContent `HxUiQt` v0.14.0 + `hxui_link`)
 - `client/qt/qml/Main.qml` (AppWindow, Sidebar, 标题栏的模式与网速)
 - `client/qt/qml/*Page.qml`, `GroupCard.qml`, `ProfileRow.qml`, `EnhancementEditor.qml` (只剩页面与组合视图)
 - `client/qt/src/main.cpp` (`hxui::init`, `hxui::HxUpdater` 的配置)
@@ -27,7 +27,7 @@ Decision-ID: client-ui-hx-ui-qt
   AreaChart, SelectableTile, DataTable, SegmentedControl, TabBar, ToggleSwitch, CodeEditor, Banner, Dialog, Menu 等。
   客户端缺的组件或变体先加进 HX-UI-Qt (保持通用, 不含 hx-pxy 的东西), 打标签, 再用; 客户端里不放任何通用组件的拷贝,
   也不再有 Theme.qml / gen_theme.py / speed_chart。
-- 依赖方式: FetchContent 钉标签 (`GIT_TAG v0.9.0`, 从不跟分支); 本地开发用 `-DFETCHCONTENT_SOURCE_DIR_HXUIQT=<checkout>`。
+- 依赖方式: FetchContent 钉标签 (`GIT_TAG v0.14.0`, 从不跟分支); 本地开发用 `-DFETCHCONTENT_SOURCE_DIR_HXUIQT=<checkout>`。
 - 品牌色用 HX-UI 默认 (靛蓝), 上传 `Theme.chart1` (品牌色), 下载 `Theme.chart2` (青色), 与托盘图标一致。
 - 自更新用 HX-UI-Qt 的 `HxUpdater` (C++ 里建, 作为上下文属性 `updater` 给 QML): owner HengXin666, repo hx-pxy,
   tag 前缀 `client-v`, 资产 `HX-Pxy-{version}-x86_64.AppImage`, `HX_PXY_UPDATE_URL`, 稳定软链 `HX-Pxy.AppImage`,
@@ -36,6 +36,8 @@ Decision-ID: client-ui-hx-ui-qt
   启动请求交给正在退出的旧进程。
 - 后端驱动的开关与分段 (系统代理, TUN, 模式, 主题) 在 `onToggled` / `onActivated` 里发请求后立刻把 `checked` /
   `currentIndex` 重新绑回后端状态: 组件点击会覆盖绑定, 请求失败时界面要回到真实状态。
+- 节点格 (`NodeTile.qml`) 的未测与超时用 `LatencyPill { quiet: true }` 的灰色描边, 一组几百个死节点不把页面刷红;
+  红色超时只留给组的当前节点 (`GroupCard.qml`)。不在客户端手搓灰色 pill
 - 连接与规则表用 `DataTable.sourceModel` 直接显示 C++ 的代理模型 (`ListTableModel` 转发增删改), 排序仍在
   `ConnectionFilter` 里做, 不把 2000 行转成 JS 数组。
 

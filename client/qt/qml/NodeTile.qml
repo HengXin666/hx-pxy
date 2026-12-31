@@ -1,7 +1,7 @@
 // One node in a group's grid: flag or product mark, name, protocol tag (+ UDP), latency pill (click = test only
-// this node, spinner while it measures). A timed-out node stays quiet: grey 超时 outline and faded text, so a
-// group with hundreds of dead nodes does not turn the page red (the red pill is for the group's current node,
-// GroupCard). The current node carries a brand border, tint and check that ease in.
+// this node, spinner while it measures). Untested and timed-out nodes stay quiet: LatencyPill's quiet grey outline
+// and faded text, so a group with hundreds of dead nodes does not turn the page red (the red pill is for the
+// group's current node, GroupCard). The current node carries a brand border, tint and check that ease in.
 // Keyboard: Tab focus, Enter / Space select, T tests, the menu key opens the node menu. flash() pulses a ring
 // (定位当前节点).
 import QtQuick
@@ -149,42 +149,10 @@ B.AbstractButton {
             Behavior on opacity { NumberAnimation { duration: Theme.durBase } }
             Behavior on scale { NumberAnimation { duration: Theme.durBase; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeSpring } }
         }
-        B.AbstractButton {
-            id: quietPill
-            visible: tile.timedOut
-            implicitHeight: 18
-            implicitWidth: Math.max(44, quietRow.implicitWidth + 12)
-            hoverEnabled: true
-            focusPolicy: Qt.NoFocus
-            enabled: backend.connected
-            opacity: enabled ? 1 : 0.4
-            Accessible.name: "超时 · 点击重测"
-            background: Rectangle {
-                radius: height / 2
-                color: quietPill.hovered ? Theme.hover : "transparent"
-                border.width: 1
-                border.color: quietPill.hovered ? Theme.borderStrong : Theme.border
-                Behavior on color { ColorAnimation { duration: Theme.durFast } }
-            }
-            contentItem: Item {
-                Row {
-                    id: quietRow
-                    anchors.centerIn: parent
-                    spacing: 4
-                    Spinner { visible: tile.testing; running: visible; size: 9; color: Theme.textFaint; anchors.verticalCenter: parent.verticalCenter }
-                    Text {
-                        text: "超时"
-                        color: quietPill.hovered ? Theme.mutedForeground : Theme.textFaint
-                        font.pixelSize: Theme.fontCaption
-                    }
-                }
-            }
-            onClicked: tile.testRequested()
-            Tooltip { shown: quietPill.hovered; text: tile.testing ? "测速中…" : "超时 · 点击重测" }
-        }
         LatencyPill {
-            visible: !tile.plain && !tile.timedOut
+            visible: !tile.plain
             size: "sm"
+            quiet: true
             delay: tile.alive ? tile.delay : -1
             testing: tile.testing
             enabled: backend.connected
