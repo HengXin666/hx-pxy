@@ -115,6 +115,7 @@ QVariantMap NodeBoard::consumerChip(const QString &key, const QJsonObject &consu
     const QString kind = c.value("kind").toString(key.section(QLatin1Char(':'), 0, 0));
     QString label = c.value("label").toString();
     if (label.isEmpty()) label = key.section(QLatin1Char(':'), 1);
+    const QStringList chain = strings(c.value("chain").toArray(), 6);
     return {{"key", key},
             {"kind", kind},
             {"kindLabel", kindLabel(kind)},
@@ -122,7 +123,11 @@ QVariantMap NodeBoard::consumerChip(const QString &key, const QJsonObject &consu
             {"brand", c.value("icon").toString()},  // the .desktop icon name; BrandIcon matches it or the label
             {"label", label},
             {"process", c.value("process").toString()},
-            {"user", c.value("user").toString()}};
+            {"user", c.value("user").toString()},
+            // who runs it (webx service > desktop name > systemd unit > process) and how that was found; a chain
+            // of the process alone says nothing the label does not
+            {"caller", c.value("caller").toString()},
+            {"chainText", chain.size() > 1 ? chain.join(QStringLiteral(" → ")) : QString()}};
 }
 
 QVariantMap NodeBoard::nodeRow(const QJsonObject &n, const QJsonObject &consumers, const QJsonArray &regions) {

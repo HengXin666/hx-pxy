@@ -108,7 +108,10 @@ func Identify(flow Flow, apps Apps) Identity {
 		id.Key, id.Label = "agent:"+flow.Inbound, agentInbounds[flow.Inbound]
 		if process != "" {
 			id.Key += "|" + process
-			id.Label += " · " + app
+			id.Label += " · " + id.Caller
+		}
+		if owned != "" {
+			id.Key += "@" + owned
 		}
 	case strings.HasPrefix(flow.Inbound, ServiceInboundPrefix):
 		id.Kind, id.Inbound, id.User = KindService, flow.Inbound, flow.InboundUser

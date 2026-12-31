@@ -78,6 +78,10 @@ func TestIdentifyNamesTheCallerByItsUnit(t *testing.T) {
 	if listener.Kind != KindService || listener.Caller != "hark2api" || listener.Key != "service:hx-in-abc/pq7960|python3@svc:hark2api" {
 		t.Fatalf("listener caller = %+v", listener)
 	}
+	agent := Identify(Flow{Inbound: "hxe-hub", ProcessPath: "/usr/bin/python3", Owner: webx("hark2api", 41)}, apps)
+	if agent.Label != "统一入口 · hark2api" || agent.Key != "agent:hxe-hub|python3@svc:hark2api" {
+		t.Fatalf("agent caller = %+v", agent)
+	}
 }
 
 func TestHopsReadFromConsumerToNode(t *testing.T) {

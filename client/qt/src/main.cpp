@@ -41,6 +41,7 @@
 #include "core/agent_access.h"
 #include "core/leak_check.h"
 #include "core/node_board.h"
+#include "core/used_by.h"
 #include "core/exit_ip.h"
 #include "core/site_test.h"
 #include "daemon/daemon_launcher.h"
@@ -252,10 +253,12 @@ int main(int argc, char *argv[]) {
     ServerRelay serverRelay(backend.apiClient());  // 中转 / 入口 page
     ServerServices serverServices(backend.apiClient());  // its 新建 / 编辑代理服务 dialog
     ServerEntry serverEntry(backend.apiClient());
+    UsedBy usedBy(backend.apiClient());  // 出口组 / 节点池: 使用者 (this daemon's usage ledger)
     // 服务器 page; its target (this daemon or a remote through it) is what every server page above talks to
     ServerRemotes serverRemotes(backend.apiClient());
     QObject::connect(&serverRemotes, &ServerRemotes::targetChanged, &app,
-                     [&serverNodes, &serverResidential, &serverGroups, &serverEgress, &serverRelay, &serverEntry] {
+                     [&serverNodes, &serverResidential, &serverGroups, &serverEgress, &serverRelay, &serverEntry, &usedBy] {
+                         usedBy.refresh();
                          serverNodes.refresh();
                          serverResidential.refresh();
                          serverGroups.refresh();
@@ -281,6 +284,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("clientForwards", &clientForwards);
     engine.rootContext()->setContextProperty("envFix", &envFix);
     engine.rootContext()->setContextProperty("listenerRepin", &listenerRepin);
+    engine.rootContext()->setContextProperty("usedBy", &usedBy);
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
     engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
     engine.rootContext()->setContextProperty("appUpdater", &updater);

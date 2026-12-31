@@ -174,7 +174,7 @@ func (s *server) boardRoutes(m *http.ServeMux) {
 	}))
 	m.HandleFunc("GET "+prefix+"/usage", s.read(func(*http.Request) any {
 		s.boardInit()
-		_, _, consumers := s.boardFlows()
+		nodes, groups, consumers := s.boardFlows()
 		list := make([]*usage.ConsumerView, 0, len(consumers))
 		series := make([]obj, 60)
 		start := time.Now().Truncate(time.Minute).Add(-59 * time.Minute).UTC()
@@ -192,7 +192,7 @@ func (s *server) boardRoutes(m *http.ServeMux) {
 			return list[a].Bytes.Up+list[a].Bytes.Down > list[b].Bytes.Up+list[b].Bytes.Down
 		})
 		return obj{"window": "1h", "stepSeconds": 60, "total": obj{"up": s.upTotal, "down": s.downTotal}, "series": series,
-			"consumers": list, "groups": []obj{}, "nodes": []obj{}}
+			"consumers": list, "groups": busiest(groups), "nodes": busiest(nodes)}
 	}))
 	m.HandleFunc("POST "+prefix+"/board/batch", s.write(func(w http.ResponseWriter, r *http.Request, body obj) (any, bool) {
 		s.boardInit()
@@ -288,4 +288,19 @@ func (s *server) boardLastChange(updatedAt string) any {
 	return obj{"at": at.UTC().Format(time.RFC3339), "nodes": len(s.nodes) - 2, "added": 14, "removed": 3,
 		"addedNames":   []string{"🇭🇰 香港 HGC 31 | IEPL", "🇭🇰 香港 HKT 31 | IEPL", "🇯🇵 日本 东京 36 | IEPL", "🇸🇬 新加坡 DO 21 | IEPL", "🇺🇸 美国 达拉斯 25 | IEPL"},
 		"removedNames": []string{"🇯🇵日本东京04", "🇹🇼 台北 ⚡ 原生", "CF-Tunnel-sjc"}}
+}
+
+// busiest lists flows the way the usage ledger does: most bytes first.
+func busiest(views map[string]*usage.FlowView) []*usage.FlowView {
+	out := make([]*usage.FlowView, 0, len(views))
+	for _, v := range views {
+		out = append(out, v)
+	}
+	sort.Slice(out, func(a, b int) bool {
+		if x, y := out[a].Bytes.Up+out[a].Bytes.Down, out[b].Bytes.Up+out[b].Bytes.Down; x != y {
+			return x > y
+		}
+		return out[a].Name < out[b].Name
+	})
+	return out
 }

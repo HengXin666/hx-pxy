@@ -92,7 +92,8 @@ ColumnLayout {
                                 Text {
                                     Layout.fillWidth: true
                                     visible: text.length > 0
-                                    text: [c.modelData.process, c.modelData.user].filter(s => !!s).join(" · ")
+                                    text: [c.modelData.caller !== c.modelData.label ? c.modelData.caller : "", c.modelData.process, c.modelData.user]
+                                          .filter((s, i, a) => !!s && a.indexOf(s) === i).join(" · ")
                                     color: Theme.textFaint
                                     font.family: Theme.fontMono
                                     font.pixelSize: Theme.fontCaption

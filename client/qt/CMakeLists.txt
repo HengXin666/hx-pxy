@@ -52,6 +52,7 @@ add_library(hxpxy_core STATIC
     src/core/leak_check.cpp src/core/leak_check.h src/core/leak_view.cpp src/core/leak_view.h
     src/core/ip_audit.cpp src/core/ip_audit_auto.cpp src/core/ip_audit.h
     src/core/node_board.cpp src/core/node_board_rows.cpp src/core/node_board.h
+    src/core/used_by.cpp src/core/used_by.h
     src/core/env_fix.cpp src/core/env_fix.h
     src/core/listener_repin.cpp src/core/listener_repin.h
     src/core/agent_access.cpp src/core/agent_access.h
@@ -187,6 +188,11 @@ if(HXPXY_TESTS)
     target_link_libraries(test_node_board PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME node_board COMMAND test_node_board)
     set_tests_properties(node_board PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # 被谁使用 (#233), apart from the shared list for the same reason
+    add_executable(test_used_by tests/test_used_by.cpp)
+    target_link_libraries(test_used_by PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME used_by COMMAND test_used_by)
+    set_tests_properties(used_by PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # 概览 connection line (#192), apart from the list above so parallel branches adding tests do not collide on one line
     add_executable(test_connection_state tests/test_connection_state.cpp)
     target_link_libraries(test_connection_state PRIVATE hxpxy_core Qt6::Test)

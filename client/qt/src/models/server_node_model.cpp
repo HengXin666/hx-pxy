@@ -9,6 +9,7 @@ ServerNode ServerNode::fromJson(const QJsonObject &o) {
     n.protocol = o.value("protocol").toString();
     n.state = o.value("lifecycle_state").toString();
     n.error = o.value("last_error_message").toString();
+    n.fingerprint = o.value("fingerprint").toString().trimmed();
     if (o.contains("last_latency_ms")) n.latencyMs = o.value("last_latency_ms").toInt(-1);
     for (const auto &v : o.value("sources").toArray()) {
         const QString s = v.toObject().value("subscription_name").toString();
@@ -42,6 +43,7 @@ QVariant ServerNodeModel::data(const QModelIndex &index, int role) const {
     case LatencyRole: return n.latencyMs;
     case SourcesRole: return n.sources.join(QStringLiteral(", "));
     case ErrorRole: return n.error;
+    case FingerprintRole: return n.fingerprint;
     }
     return {};
 }
@@ -49,7 +51,7 @@ QVariant ServerNodeModel::data(const QModelIndex &index, int role) const {
 QHash<int, QByteArray> ServerNodeModel::roleNames() const {
     return {{IdRole, "nodeId"},           {NameRole, "name"},       {ProtocolRole, "protocol"},
             {StateRole, "state"},         {StateTextRole, "stateText"}, {LatencyRole, "latency"},
-            {SourcesRole, "sources"},     {ErrorRole, "error"}};
+            {SourcesRole, "sources"},     {ErrorRole, "error"},         {FingerprintRole, "fingerprint"}};
 }
 
 void ServerNodeModel::replace(const QJsonArray &items) {

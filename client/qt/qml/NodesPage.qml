@@ -1,6 +1,7 @@
 // 节点: the daemon's own node pool (docs/CLIENT_UNIFY.md §7, U3), separate from the Verge-style profiles.
 // One folded row per source (subscription, scraped pool, manual) with its counts; opening a row (or searching)
-// lists its nodes a page at a time as the list scrolls, so a pool of thousands never loads at once. 检测已展开,
+// lists its nodes a page at a time as the list scrolls, so a pool of thousands never loads at once; each node row
+// shows who went through it in the last 24 hours (usedBy, this daemon only). 检测已展开,
 // 添加节点 (share links / YAML, or an SSH server). The 住宅 tab lists residential channels and providers.
 import QtQuick
 import QtQuick.Controls.Basic as B
@@ -53,8 +54,9 @@ Page {
         Button { visible: page.pool; size: "sm"; kind: "primary"; iconName: "plus"; text: "添加"; tip: "粘贴分享链接或 Clash YAML"; onClicked: addDlg.openAs("links") }
     ]
 
-    onVisibleChanged: if (visible) { serverNodes.refresh(); if (!pool) serverResidential.refresh(); }
-    Component.onCompleted: { serverNodes.refresh(); serverResidential.refresh(); }
+    onVisibleChanged: if (visible) { serverNodes.refresh(); usedBy.refresh(); if (!pool) serverResidential.refresh(); }
+    Component.onCompleted: { serverNodes.refresh(); serverResidential.refresh(); usedBy.refresh(); }
+    Timer { interval: 20000; repeat: true; running: page.visible && page.pool; onTriggered: usedBy.refresh() }  // 使用者 stay current
 
     TabBar {
         Layout.fillWidth: true
@@ -205,6 +207,7 @@ Page {
             Text { Layout.fillWidth: true; text: "名称  " + list.caption; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
             Text { Layout.preferredWidth: 90; text: "协议"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
             Text { Layout.preferredWidth: 160; text: "来源"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            Text { Layout.preferredWidth: 96; visible: usedBy.available; text: "使用者"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
             Text { Layout.preferredWidth: 70; text: "状态"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
             Text { Layout.preferredWidth: 80; text: "延迟"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
             Item { Layout.preferredWidth: Theme.space2 }
@@ -218,6 +221,7 @@ Page {
             required property string stateText
             required property int latency
             required property string error
+            required property string fingerprint
             width: list.width
             height: 40
             color: hover.hovered ? Theme.muted : "transparent"
@@ -229,6 +233,12 @@ Page {
                 Text { Layout.fillWidth: true; text: row.name; color: Theme.foreground; font.pixelSize: Theme.fontBody; elide: Text.ElideRight }
                 Text { Layout.preferredWidth: 90; text: row.protocol; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall; font.family: Theme.fontMono }
                 Text { Layout.preferredWidth: 160; text: row.sources; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }
+                Item {
+                    Layout.preferredWidth: 96
+                    Layout.fillHeight: true
+                    visible: usedBy.available
+                    UsedByStack { anchors.verticalCenter: parent.verticalCenter; fingerprint: row.fingerprint; limit: 3 }
+                }
                 Badge {
                     Layout.preferredWidth: 70
                     text: row.stateText

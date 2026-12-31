@@ -294,19 +294,32 @@
  "series":[{"at":"…","up":20,"down":1600}],
  "consumers":[{"key":"app:/usr/lib/firefox/firefox","kind":"app","label":"Firefox","app":"Firefox","process":"firefox",
                "path":"/usr/lib/firefox/firefox","icon":"firefox","source":"198.18.0.1",
+               "unit":"app-firefox.service","pid":3120,"caller":"Firefox","chain":["app-firefox@5f1c.service","firefox (pid 3120)"],
                "bytes":{"up":900,"down":70000},"rate":{"up":10,"down":800},"connections":12,"spark":[0,1600],
                "groups":["节点选择"],"nodes":["🇭🇰香港01"],
                "chains":[{"hops":["节点选择","🇭🇰香港01"],"rule":"Match","connections":12}]}],
  "groups":[{"name":"节点选择","type":"Selector","now":"🇭🇰香港01","icon":"","hidden":false,
-            "bytes":{…},"rate":{…},"connections":12,"spark":[…],"consumers":["app:/usr/lib/firefox/firefox"],"nodes":["🇭🇰香港01"],
+            "bytes":{…},"rate":{…},"connections":12,"spark":[…],"consumers":["app:/usr/lib/firefox/firefox"],
+            "recent":["app:/usr/lib/firefox/firefox"],"nodes":["🇭🇰香港01"],
             "health":{"size":6739,"alive":5100,"dead":900,"untested":739,"aliveRatio":0.85,"p50":180,"p90":620,
                       "latency":[{"max":100,"count":800},{"max":200,"count":2000},{"max":300,"count":1200},
                                  {"max":500,"count":700},{"max":1000,"count":300},{"max":0,"count":100}]}}],
- "nodes":[{"name":"🇭🇰香港01","bytes":{…},"rate":{…},"connections":12,"spark":[…],"consumers":["…"],"groups":["节点选择"]}]}
+ "nodes":[{"name":"🇭🇰香港01","bytes":{…},"rate":{…},"connections":12,"spark":[…],"consumers":["…"],"recent":["…"],"groups":["节点选择"]}]}
 ```
 - 使用者 `kind` 与 `key` 的识别顺序: 从 hx-pxy 的 Listener (`hx-in-*`) 进来 → `service`, `label` 为服务名, `user` 为槽位,
   `app` `process` 为背后的进程 (有时); 有进程 → `app`, `label` 取 XDG `.desktop` 的 `Name[zh_CN]` / `Name`, 没有就是进程名;
   来源地址不是本机 → `device`; 其余 → `local` (按入口类型)
+- 进程背后是谁: 新连接出现时按来源地址查一次 `/proc/net/{tcp,udp}{,6}` 的 socket, 从 `/proc/*/fd` 找到持有它的进程, 读
+  `/proc/<pid>/cgroup` 的 systemd 单元, 之后跟着连接走 (没找到的在连接开始 8 秒内重试; 守护进程读不到别的用户的进程时这些字段为空)。
+  `service` HX-webx 服务名 (`hxwebx-<名>-<时间>.scope`, `hx-app-svc-<名>[-6 位十六进制].service`, 启动器的 `hx-app-<id>.service`),
+  `unit` 去掉每次运行后缀的单元 (菜单启动的 `app-<desktop>@<hex>.service` → `app-<desktop>.service`; 登录会话, `user@.service`
+  等通用单元不算), `container` Docker 容器短 id, `pid` 持有 socket 的进程。`caller` 是显示名: webx 服务名 > 桌面显示名 > 容器
+  (`容器 <id>`) > `unit` 去掉 `.service` `.scope` > 进程名; `kind` 为 `app` 时 `label` 就是 `caller`, `agent` 为 `<入口> · <caller>`。`chain` 是怎么找到的, 从外往里:
+  `["webx 服务 hark2api","hx-app-svc-hark2api-1a2b3c.service","python3 (pid 4242)"]`, 只有进程一步时就是 `["firefox"]`
+- 同一个可执行文件跑成不同 webx 服务, 容器或单元时分成不同使用者: `app` 的 `key` 后面接 `@svc:<服务>` / `@docker:<id>` / `@<单元>`
+  (如 `app:/usr/bin/python3@svc:hark2api`), `agent` `service` 的 `key` 同样接在后面
+- 组和节点的 `consumers` 是最新一次采样里正经过它的使用者, `recent` 是窗口内经过它的全部使用者 (含 `consumers`), 字节多的在前;
+  客户端的出口组页按组名, 节点池页按 `hx-node-<指纹前 16 位>` 在 `groups` `nodes` 里找使用者
 - `chains[].hops` 从使用者往外读: 规则选中的组在前, 节点在后 (与 `/connections` 的 `chains` 顺序相反); 只列当前活跃连接的前 3 条
 - `bytes` `spark` `series`: 窗口内的字节; `15m` `1h` 每步 1 分钟, `24h` 每步 1 小时。`rate` `connections` `groups` `nodes`
   `chains` 来自最新一次采样, 采样超过 5 秒就为空

@@ -2,7 +2,7 @@
 // desktop app, and an Agent or proxy service whose app is known (Claude Code through the unified entry), with a small
 // badge of its kind (Agent sparkles, proxy service send). The rest show the icon of their kind (LAN device wifi, this
 // machine house); an app without a mark gets a tinted letter tile. Hover names it.
-// chip: a NodeBoard consumer map {kind, kindLabel, iconName, brand, label, process, user, live}
+// chip: a NodeBoard consumer map {kind, kindLabel, iconName, brand, label, process, user, caller, chainText, live}
 import QtQuick
 import HxUi
 
@@ -56,11 +56,13 @@ Item {
             color: root.kindColor
         }
     }
-    HoverHandler { id: hover }
-    Tooltip {
-        shown: hover.hovered
-        text: (root.chip.label || "") + " · " + (root.chip.kindLabel || "") + (root.chip.user ? " · " + root.chip.user : "")
-              + (root.chip.process && (root.chip.label || "").indexOf(root.chip.process) < 0 ? " · " + root.chip.process : "")
-              + (root.chip.live === false ? " · 窗口内用过" : "")
-    }
+    // the hover text: name, kind, user, who runs it, and the call chain on a second line
+    readonly property string tipText: (chip.label || "") + " · " + (chip.kindLabel || "") + (chip.user ? " · " + chip.user : "")
+              + (chip.caller && chip.caller !== chip.label ? " · " + chip.caller
+                 : chip.process && (chip.label || "").indexOf(chip.process) < 0 ? " · " + chip.process : "")
+              + (chip.live === false ? " · 窗口内用过" : "")
+              + (chip.chainText ? "\n" + chip.chainText : "")
+    property bool tip: true  // false when a larger parent shows tipText itself
+    HoverHandler { id: hover; enabled: root.tip }
+    Tooltip { shown: root.tip && hover.hovered; text: root.tipText }
 }

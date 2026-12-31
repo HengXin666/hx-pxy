@@ -1,6 +1,6 @@
 // 出口 (docs/CLIENT_UNIFY.md §7): hx-pxy's own proxy groups (members, type, current pick, 串联 / 并联, how they
-// test), the interface Mihomo dials out of, and the site aliases with their scope. All state is in serverGroups /
-// serverEgress (C++); this page shows it and forwards clicks.
+// test), who went through each in the last 24 hours, the interface Mihomo dials out of, and the site aliases with
+// their scope. All state is in serverGroups / serverEgress / usedBy (C++); this page shows it and forwards clicks.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -8,7 +8,7 @@ import HxUi
 Page {
     id: page
     function closeOverlays() { groupDlg.close(); confirm.close(); }
-    function refresh() { serverGroups.refresh(); serverEgress.refresh(); }
+    function refresh() { serverGroups.refresh(); serverEgress.refresh(); usedBy.refresh(); }
     // screenshot mode: "exit" expands the first group with members, "exit-dialog" opens the create dialog
     property string demoName: ""
     Connections {
@@ -34,6 +34,7 @@ Page {
 
     onVisibleChanged: if (visible) refresh()
     Component.onCompleted: refresh()
+    Timer { interval: 20000; repeat: true; running: page.visible; onTriggered: usedBy.refresh() }  // 使用者 stay current
 
     Banner { Layout.fillWidth: true; shown: serverGroups.error.length > 0; tone: "error"; text: serverGroups.error }
     Banner { Layout.fillWidth: true; shown: serverEgress.error.length > 0; tone: "error"; text: serverEgress.error }
@@ -68,6 +69,7 @@ Page {
                 onToggled: want => serverGroups.setExpanded(rowId, want)
                 opacity: enabled ? 1 : 0.6
                 trailing: [
+                    UsedByStack { anchors.verticalCenter: parent ? parent.verticalCenter : undefined; group: grp.name },
                     Badge { text: grp.typeText; tone: grp.typeText === "住宅" ? "brand" : "neutral" },
                     Badge { visible: grp.chainText.length > 0; text: grp.chainText; tone: "info"; iconName: "link" },
                     Badge { visible: grp.parallelText.length > 0; text: grp.parallelText; tone: "info"; iconName: "git-branch" },
@@ -117,6 +119,7 @@ Page {
                     color: Theme.textFaint
                     font.pixelSize: Theme.fontCaption
                 }
+                UsedByRow { Layout.fillWidth: true; Layout.topMargin: Theme.space1; group: grp.name }
             }
         }
         EmptyState {
