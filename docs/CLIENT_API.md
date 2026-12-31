@@ -395,6 +395,31 @@
 - 客户端: 体检里 `repin_listeners` 的「修复」与端口映射页的横幅都打开同一个预览框 (勾选改钉, 无替代的行可勾选批量删除, 删除前二次确认),
   不直接调 `/checkup/repair`; 旧客户端仍可调 `repin_listeners` 一键全改
 
+#### 3.10.2 监听器用量 `GET /listeners/usage`, 删除闲置监听器 `POST /listeners/unused/delete`
+
+中转页的「最近使用 / 从未」与闲置清理。挂在客户端层 (没有时 404), 不带 If-Match, 不改 revision。数据来自 `traffic_totals`
+(docs/TRAFFIC_STATS.md「监听器最近使用」): 共享入口的连接按 (入口名, 用户名) 记到成员监听器, 同时记到承载端口的聚合行。
+
+- `GET /listeners/usage` → 每个监听器一行 (含没流量的), 按监听器顺序:
+  ```json
+  {"shared_member_tracked_since":"2027-01-01T10:00:00Z",
+   "items":[{"listener_id":"l-a","upload_bytes":1048576,"download_bytes":8388608,"connections":42,"active_connections":0,
+             "last_used_at":"2026-12-30T08:01:00Z","tracked_since":"2026-11-20T03:00:00Z"},
+            {"listener_id":"l-b","upload_bytes":0,"download_bytes":0,"connections":0,"active_connections":0,
+             "last_used_at":null,"tracked_since":"2027-01-01T10:00:00Z"}]}
+  ```
+  - `last_used_at`: 最后一个有连接的分钟 (每分钟落库一次, 精度到分钟); `null` = `tracked_since` 之后没有连接, **不是**「从来没用过」
+  - `tracked_since`: 这个监听器从什么时候开始记账: 创建时间; 共享入口成员取创建时间与 `shared_member_tracked_since` 的较晚者
+    (之前的版本只把共享入口的流量记到聚合行, 成员没有自己的账)
+  - `active_connections`: 上一次落库时它上面开着的连接数
+- `POST /listeners/unused/delete` `{"ids":["l-b"],"idle_days":30}` → 删除勾选的闲置监听器, 一次 Apply, 回 `{"items":[...]}` 为删掉的行。
+  `ids` 与 `idle_days` 都必填, 缺一个 400。守护进程逐个复核, 只要有一个不符整批 422 `validation_failed`, 什么都不删:
+  - `idle_days` > 0: 最近 `idle_days` 天没有连接, **且**记账满 `idle_days` 天 (`tracked_since` 早于窗口起点)
+  - `idle_days` = 0: `tracked_since` 之后从没有连接
+  - 此刻有连接的、共享入口的聚合行 (承载端口, 不是服务)、已不存在的 id 都拒绝
+- 客户端: 中转页每个服务行显示「最近使用 · N 天前 / 从未 (记账 N 天)」, 可按它排序; 筛选「从未使用 / 30 天未用」后可全选,
+  二次确认 (列出名字, 记账不满 7 天的单独提示) 再调删除。只对本机守护进程显示, 经远程服务器时不读
+
 ### 3.11 泄露检测 `POST /leak-check` 与严格模式 `PUT /strict-mode`
 
 `POST /leak-check` (无 body) → 总时限 12 秒, 一次只跑一个 (忙时 409 `leak_check_busy`), 不带 If-Match, 不改 revision。

@@ -65,19 +65,21 @@ func (s *Store) WriteTraffic(ctx context.Context, writes []TrafficWrite, updated
 		if write.UploadBytes < 0 || write.DownloadBytes < 0 || write.ConnectionCount < 0 || write.ActiveConnections < 0 {
 			return errors.New("traffic counters cannot be negative")
 		}
+		stamp := updatedAt.UTC().Format(time.RFC3339Nano)
 		if _, err := transaction.ExecContext(ctx, `
 INSERT INTO traffic_totals(
     resource_type, resource_id, upload_bytes, download_bytes,
-    connection_count, active_connections, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?)
+    connection_count, active_connections, updated_at, last_used_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(resource_type, resource_id) DO UPDATE SET
     upload_bytes = upload_bytes + excluded.upload_bytes,
     download_bytes = download_bytes + excluded.download_bytes,
     connection_count = connection_count + excluded.connection_count,
     active_connections = excluded.active_connections,
-    updated_at = excluded.updated_at
+    updated_at = excluded.updated_at,
+    last_used_at = CASE WHEN excluded.last_used_at = '' THEN last_used_at ELSE excluded.last_used_at END
 `, write.ResourceType, write.ResourceID, write.UploadBytes, write.DownloadBytes,
-			write.ConnectionCount, write.ActiveConnections, updatedAt.UTC().Format(time.RFC3339Nano)); err != nil {
+			write.ConnectionCount, write.ActiveConnections, stamp, lastUsed(write, stamp)); err != nil {
 			return fmt.Errorf("upsert traffic total: %w", err)
 		}
 		if _, err := transaction.ExecContext(ctx, `

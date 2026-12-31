@@ -88,6 +88,11 @@ func mapTrafficConnections(connections []runtimeConnection, identities map[strin
 		if matched, exists := identities[connection.Metadata.InboundName]; exists {
 			resources = append(resources, matched...)
 		}
+		if connection.Metadata.InboundUser != "" {
+			if matched, exists := identities[sharedMemberKey(connection.Metadata.InboundName, connection.Metadata.InboundUser)]; exists {
+				resources = append(resources, matched...)
+			}
+		}
 		if matched, exists := identities[connection.Metadata.SpecialProxy]; exists {
 			resources = append(resources, matched...)
 		}

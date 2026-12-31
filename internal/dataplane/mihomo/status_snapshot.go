@@ -18,6 +18,7 @@ package mihomo
 type runtimeView struct {
 	status            Status
 	endpoints         []Endpoint
+	sharedMembers     []SharedMember
 	clientGroups      []string
 	clientRuleSources []string
 	// tunDevice and tunWithheld are the accepted document's TUN facts (R13).
@@ -31,6 +32,7 @@ func (m *Manager) publishLocked() {
 	view := &runtimeView{
 		status:            m.status,
 		endpoints:         m.lastCompiled.Endpoints,
+		sharedMembers:     m.lastCompiled.SharedMembers,
 		clientGroups:      m.lastCompiled.ClientGroups,
 		clientRuleSources: m.lastCompiled.ClientRuleSources,
 		tunDevice:         m.lastCompiled.TUNDevice,

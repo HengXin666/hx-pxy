@@ -80,6 +80,7 @@ add_library(hxpxy_core STATIC
     src/core/server_egress.cpp src/core/server_egress.h
     src/core/server_residential.cpp src/core/server_residential.h
     src/models/relay_rows.cpp src/models/relay_rows.h
+    src/models/relay_usage.cpp src/models/relay_usage.h
     src/models/service_form.cpp src/models/service_form.h
     src/core/server_relay.cpp src/core/server_relay.h
     src/core/server_services.cpp src/core/server_services.h
@@ -173,6 +174,10 @@ if(HXPXY_TESTS)
     add_test(NAME env_fix COMMAND test_env_fix)
     set_tests_properties(env_fix PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # 改钉预览 (#215), apart from the shared list for the same reason
+    add_executable(test_relay_usage tests/test_relay_usage.cpp)
+    target_link_libraries(test_relay_usage PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME relay_usage COMMAND test_relay_usage)
+    set_tests_properties(relay_usage PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(test_listener_repin tests/test_listener_repin.cpp)
     target_link_libraries(test_listener_repin PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME listener_repin COMMAND test_listener_repin)

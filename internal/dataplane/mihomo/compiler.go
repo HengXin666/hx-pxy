@@ -43,8 +43,21 @@ type Endpoint struct {
 	Port        int    `json:"port"`
 }
 
+// SharedMember is one service behind a shared inbound: Mihomo reports its
+// connections under the carrier's Inbound name with Username as inboundUser.
+// CarrierID is the listener row that binds the shared port.
+type SharedMember struct {
+	Inbound    string
+	Username   string
+	ListenerID string
+	CarrierID  string
+}
+
 type Compiled struct {
-	TUNDevice string
+	// SharedMembers maps shared-inbound connections back to the member
+	// listener their username selects (traffic_identity.go).
+	SharedMembers []SharedMember
+	TUNDevice     string
 	// TUNWithheld is why this document leaves off a client TUN the profile
 	// turns on: clientprofile.TUNReasonForeignTUN (another TUN is up) or
 	// TUNReasonNoCapability (Mihomo lacks CAP_NET_ADMIN); empty when nothing
@@ -381,6 +394,10 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 		return Compiled{}, err
 	}
 	sharedInboundRules = append(sharedInboundRules, sharedRules...)
+	sharedMembers := make([]SharedMember, 0, len(sharedRules))
+	for _, rule := range sharedRules {
+		sharedMembers = append(sharedMembers, rule.Member)
+	}
 	for _, shared := range sharedListeners {
 		// Every protocol of one aggregate family deliberately shares one bind
 		// address and port: Mihomo demultiplexes the protocols on that single
@@ -523,6 +540,7 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 			return ""
 		}(),
 		ClientTUN:         client.tun,
+		SharedMembers:     sharedMembers,
 		YAML:              encoded,
 		Endpoints:         endpoints,
 		ProxyCount:        len(proxies) + client.proxyCount,
