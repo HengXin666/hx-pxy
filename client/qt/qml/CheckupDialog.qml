@@ -63,7 +63,8 @@ Dialog {
     text: "从守护进程一路查到出口, 第一条红线就是原因; 10 秒内出结果"
     iconName: "radar"
     dialogWidth: 680
-    onClosed: { demoPress = ""; if (ck.running) ck.cancel(); }
+    // the repin preview belongs to the report and closes with it, so it cannot outlive it into later shots
+    onClosed: { demoPress = ""; repinDialog.close(); if (ck.running) ck.cancel(); }
 
     RowLayout {
         Layout.fillWidth: true
