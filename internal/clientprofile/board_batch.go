@@ -45,10 +45,6 @@ type BoardBatchResult struct {
 
 // BoardBatch applies one action to many nodes. Tags only touch metadata; disable, enable and group write
 // an ordinary, visible enhancement layer of the active profile, compiled and applied like any edit.
-/*
-批量操作: 标签存元数据, 停用 / 启用 / 建组写当前 profile 的增强层, 可在 配置 → 增强 里看到并撤销
-.agents/notes/implemented/feature/2026-12-30-node-board.md
-*/
 func (s *Service) BoardBatch(ctx context.Context, request BoardBatchRequest, expected *uint64) (BoardBatchResult, error) {
 	names := cleanNames(request.Names)
 	if len(names) == 0 {

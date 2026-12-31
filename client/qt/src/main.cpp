@@ -106,6 +106,10 @@ void raise(QQuickWindow *w) {
 
 }  // namespace
 
+/*
+ * 界面只用 HX-UI-Qt: hxui::init 装令牌与外壳, 自更新交给 HxUpdater
+ * .agents/notes/implemented/feature/2026-12-19-client-ui-hx-ui-qt.md
+ */
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     QApplication::setOrganizationName("HX");

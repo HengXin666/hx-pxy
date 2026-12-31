@@ -7,13 +7,9 @@ Decision-ID: client-node-board
 ## Code
 
 - `internal/clientprofile/board/fleet.go`
-- `internal/clientprofile/board/page.go`
 - `internal/clientprofile/board_view.go`
-- `internal/clientprofile/board_batch.go`
 - `internal/api/client_board.go`
-- `internal/dataplane/mihomo/compiler_client.go`
 - `client/qt/src/core/node_board.cpp`
-- `client/qt/qml/NodeBoardPage.qml`
 
 ## Problem
 

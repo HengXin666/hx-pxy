@@ -18,6 +18,8 @@ WRAPPERS = {'export_statement', 'decorated_definition', 'lexical_declaration', '
 BINDINGS = {'export_statement', 'lexical_declaration', 'variable_declaration', 'interface_declaration',
             'type_alias_declaration', 'enum_declaration', 'ambient_declaration', 'function_signature',
             'method_signature', 'abstract_method_signature', 'assignment'}
+# Qt's emit and Q_EMIT expand to nothing; blank them at equal width so offsets stay exact
+QT_EMIT = re.compile(rb'\b(?:Q_EMIT|emit)\b(?=\s+[A-Za-z_])')
 REF = re.compile(r'[^\s`\x22\x27<>()[\]]*\.agents/notes/[^\s`\x22\x27<>()[\]]+\.md')
 
 
@@ -90,7 +92,9 @@ def docstring(node, data):
 
 def scan(path, text):
     data = text.encode()
-    tree = parser_for(LANGUAGES[PurePosixPath(path).suffix]).parse(data)
+    language = LANGUAGES[PurePosixPath(path).suffix]
+    source = QT_EMIT.sub(lambda m: b' ' * len(m[0]), data) if language == 'cpp' else data
+    tree = parser_for(language).parse(source)
     errors, sites = [], []
     if tree.root_node.has_error:
         bad = next((n for n in walk(tree.root_node) if n.type == 'ERROR' or n.is_missing), tree.root_node)

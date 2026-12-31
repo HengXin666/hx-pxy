@@ -11,7 +11,6 @@ using api::Reply;
 
 /**
  * 统一入口的租户与槽位: 换槽位就是释放绑定, 重置密码同时换掉订阅令牌, 新密码只显示一次
- * .agents/notes/implemented/feature/2026-12-20-client-relay-page.md
  */
 ServerEntry::ServerEntry(ApiClient *main, QObject *parent)
     : QObject(parent),
