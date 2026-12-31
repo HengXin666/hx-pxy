@@ -119,22 +119,32 @@ func (s *Service) DeleteWithheld(ctx context.Context, ids []string) ([]Repin, er
 		}
 		targets = append(targets, item)
 	}
+	rows := make([]store.ListenerRecord, len(targets))
 	for index, item := range targets {
-		record := records[item.ListenerID]
+		rows[index] = records[item.ListenerID]
+	}
+	deleted, err := s.deleteAndApply(ctx, rows)
+	return targets[:deleted], err
+}
+
+// deleteAndApply deletes the rows in order and applies once. On a failed
+// delete the earlier deletes are still applied; it reports how many went.
+func (s *Service) deleteAndApply(ctx context.Context, rows []store.ListenerRecord) (int, error) {
+	for index, record := range rows {
 		if err := s.repository.DeleteListener(ctx, record.ID, record.Version); err != nil {
 			err = mapStoreError(err)
 			if index > 0 {
 				if applyErr := s.reconciler.Apply(ctx); applyErr != nil {
-					return targets[:index], fmt.Errorf("delete %s: %w; applying the earlier deletes also failed: %v", item.ListenerName, err, applyErr)
+					return index, fmt.Errorf("delete %s: %w; applying the earlier deletes also failed: %v", record.Name, err, applyErr)
 				}
 			}
-			return targets[:index], fmt.Errorf("delete %s: %w", item.ListenerName, err)
+			return index, fmt.Errorf("delete %s: %w", record.Name, err)
 		}
 	}
 	if err := s.reconciler.Apply(ctx); err != nil {
-		return targets, fmt.Errorf("%w: %v", ErrApplyFailed, err)
+		return len(rows), fmt.Errorf("%w: %v", ErrApplyFailed, err)
 	}
-	return targets, nil
+	return len(rows), nil
 }
 
 // selectRepins keeps the plan rows whose listener is in ids; nil keeps all.

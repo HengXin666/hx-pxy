@@ -64,6 +64,7 @@ func (s *Server) clientRoutes() http.Handler {
 	s.envRepairRoutes(mux)
 	s.checkupRoutes(mux)
 	s.repinRoutes(mux)
+	s.listenerUsageRoutes(mux)
 	s.ipAuditRoutes(mux, p)
 	s.boardRoutes(mux, p)
 	mux.HandleFunc(ClientPrefix, func(w http.ResponseWriter, r *http.Request) {

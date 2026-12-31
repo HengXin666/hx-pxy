@@ -19,6 +19,16 @@ HX-Pxy 从 Mihomo External Controller 的连接快照采集统计。普通入口
 采集器因此同时把住宅渠道拥有的所有 Listener 映射到 `residential_channel:<channel-id>`；轮换、
 空闲释放和重新分配都继续累计到同一渠道。删除渠道时才清理对应总计和趋势。
 
+## 监听器最近使用
+
+- 共享入口 (docs/SHARED_INBOUND.md) 的连接在 Mihomo 里都报同一个入口名 `hx-in-shared-<家族>-<协议>`, 用户名在 `inboundUser`。
+  编译器把 (入口名, 用户名) → 成员监听器的映射随文档一起交给采集器, 一条连接同时记到聚合行与成员监听器。
+  在此之前成员监听器没有任何流量记录。
+- `traffic_totals.last_used_at` (迁移 49): 只有这一分钟有字节、新连接或开着的连接才前移; `updated_at` 每次落库都会动, 不能当最近使用。
+  升级时已有流量的行取 `updated_at` 回填, 累计值原样保留。
+- 迁移 49 的 `schema_migrations.applied_at` 就是成员开始单独记账的时间, 接口按它算共享成员的 `tracked_since`。
+  所以升级当天的共享成员显示「从未 (记账 0 天)」, 不会被「30 天未用」筛中。接口见 CLIENT_API §3.10.2。
+
 ## 聚合与保留
 
 - 每秒读取一次连接快照并在内存计算字节增量。

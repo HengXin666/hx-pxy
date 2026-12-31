@@ -568,6 +568,11 @@ func run(logger *slog.Logger) error {
 	}
 	apiOptions = append(apiOptions, client.apiOptions(proxyLogService, mihomoManager, logger)...)
 	apiOptions = append(apiOptions, checkupOption(client, mihomoManager, subscriptionService, listenerService, cfg.ProfileName())...)
+	listenerUsage, err := listener.NewUsageService(listenerService, database)
+	if err != nil {
+		return err
+	}
+	apiOptions = append(apiOptions, api.WithListenerUsage(listenerUsage))
 	apiServer, err := api.NewServer(transfers, logger, apiOptions...)
 	if err != nil {
 		return err
