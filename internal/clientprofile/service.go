@@ -14,6 +14,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/store"
 	"github.com/HengXin666/hx-pxy/internal/sysproxy"
 
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/procunit"
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
 )
 
@@ -89,6 +90,7 @@ type Service struct {
 	traffic     trafficCache
 	usage       *usage.Ledger
 	apps        usage.Apps
+	owners      OwnerResolver
 	// delays is shared by every ProxyDelays batch (delay_batch.go)
 	delays delayPool
 	// composed is the document a commit validated, served to the apply's
@@ -107,6 +109,9 @@ func WithLogger(logger *slog.Logger) Option    { return func(s *Service) { s.log
 func WithClock(now func() time.Time) Option    { return func(s *Service) { s.now = now } }
 func WithDataplane(dataplane Dataplane) Option { return func(s *Service) { s.dataplane = dataplane } }
 func WithApps(apps usage.Apps) Option          { return func(s *Service) { s.apps = apps } }
+
+// WithOwners replaces the /proc reader that names the process behind a local connection (tests pass a fake).
+func WithOwners(owners OwnerResolver) Option { return func(s *Service) { s.owners = owners } }
 
 // WithVergeDetector turns on the Clash Verge leftover detection behind
 // Status.ForeignProxy and the startup warning; without it both find nothing.
@@ -127,6 +132,7 @@ func NewService(repository Repository, cipher Cipher, options ...Option) (*Servi
 		delays:     newDelayPool(),
 		usage:      usage.NewLedger(),
 		apps:       usage.NewDesktopApps(),
+		owners:     procunit.NewResolver("/proc"),
 	}
 	for _, option := range options {
 		option(service)

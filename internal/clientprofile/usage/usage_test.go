@@ -43,9 +43,40 @@ func TestIdentifyPrefersListenerThenAppThenDeviceThenLocal(t *testing.T) {
 			Identity{Key: "agent:hxe-hub", Kind: KindAgent, Label: "统一入口", Inbound: "hxe-hub", User: "hxe-node-1"}},
 	}
 	for _, c := range cases {
-		if got := Identify(c.flow, apps); got != c.want {
+		got := Identify(c.flow, apps)
+		got.Caller, got.Chain = "", nil // TestIdentifyNamesTheCallerByItsUnit covers them
+		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
+	}
+}
+
+// Two python3 processes under different webx services are two consumers named by their service, with the
+// chain service -> unit -> process; a desktop app keeps its display name over its menu scope.
+func TestIdentifyNamesTheCallerByItsUnit(t *testing.T) {
+	apps := fakeApps{"code": {"Visual Studio Code", "vscode"}}
+	webx := func(service string, pid int) Owner {
+		return Owner{PID: pid, Process: "python3", Service: service, Unit: "hxwebx-" + service + ".scope", Raw: "hxwebx-" + service + "-1767.scope"}
+	}
+	a := Identify(Flow{ProcessPath: "/usr/bin/python3", Source: "198.18.0.1:5000", Owner: webx("hark2api", 41)}, apps)
+	b := Identify(Flow{ProcessPath: "/usr/bin/python3", Source: "198.18.0.1:5001", Owner: webx("pq-runner", 42)}, apps)
+	if a.Key == b.Key || a.Label != "hark2api" || b.Label != "pq-runner" {
+		t.Fatalf("webx services not told apart: %+v / %+v", a, b)
+	}
+	if want := []string{"webx 服务 hark2api", "hxwebx-hark2api-1767.scope", "python3 (pid 41)"}; !reflect.DeepEqual(a.Chain, want) {
+		t.Fatalf("chain = %v, want %v", a.Chain, want)
+	}
+	unit := Identify(Flow{ProcessPath: "/usr/bin/node", Owner: Owner{PID: 7, Process: "node", Unit: "hx-island.service", Raw: "hx-island.service"}}, apps)
+	if unit.Label != "hx-island" || unit.Key != "app:/usr/bin/node@hx-island.service" {
+		t.Fatalf("unit caller = %+v", unit)
+	}
+	desktop := Identify(Flow{Process: "code", ProcessPath: "/usr/bin/code", Owner: Owner{PID: 9, Process: "code", Desktop: "code", Unit: "app-code.scope"}}, apps)
+	if desktop.Label != "Visual Studio Code" || desktop.Key != "app:/usr/bin/code" {
+		t.Fatalf("desktop caller = %+v", desktop)
+	}
+	listener := Identify(Flow{Inbound: "hx-in-abc", InboundUser: "pq7960", ProcessPath: "/usr/bin/python3", Owner: webx("hark2api", 41)}, apps)
+	if listener.Kind != KindService || listener.Caller != "hark2api" || listener.Key != "service:hx-in-abc/pq7960|python3@svc:hark2api" {
+		t.Fatalf("listener caller = %+v", listener)
 	}
 }
 

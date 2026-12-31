@@ -4,6 +4,7 @@ package usage
 import (
 	"net/netip"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -45,6 +46,22 @@ type Identity struct {
 	Inbound string `json:"inbound,omitempty"`
 	User    string `json:"user,omitempty"`
 	Source  string `json:"source,omitempty"`
+	// Service is the HX-webx service the process runs under, Unit its systemd unit (per-run suffix removed),
+	// Container a Docker container's short id; Caller the best name of the process behind a connection
+	// (Service > desktop name > Unit > process) and Chain how it was found, outermost first.
+	Service   string   `json:"service,omitempty"`
+	Unit      string   `json:"unit,omitempty"`
+	Container string   `json:"container,omitempty"`
+	PID       int      `json:"pid,omitempty"`
+	Caller    string   `json:"caller,omitempty"`
+	Chain     []string `json:"chain,omitempty"`
+}
+
+// Owner is who holds a connection's local socket, when the daemon could read it (procunit).
+type Owner struct {
+	PID                         int
+	Process, Unit, Raw          string
+	Service, Desktop, Container string
 }
 
 // Flow is one connection in one sample: its identity facts, its route and the bytes since the previous sample.
@@ -54,6 +71,7 @@ type Flow struct {
 	Source, Rule, RulePayload, Host      string
 	Chains                               []string
 	UpDelta, DownDelta, UpRate, DownRate int64
+	Owner                                Owner
 }
 
 // Apps names a desktop application from its executable.
@@ -83,6 +101,7 @@ func Identify(flow Flow, apps Apps) Identity {
 		}
 	}
 	id := Identity{App: app, Process: process, Path: flow.ProcessPath, Icon: icon, Source: sourceHost(flow.Source)}
+	owned := withOwner(&id, flow.Owner, app != process)
 	switch {
 	case agentInbounds[flow.Inbound] != "":
 		id.Kind, id.Inbound, id.User = KindAgent, flow.Inbound, flow.InboundUser
@@ -100,12 +119,18 @@ func Identify(flow Flow, apps Apps) Identity {
 		if process != "" {
 			id.Key += "|" + process
 		}
+		if owned != "" {
+			id.Key += "@" + owned
+		}
 		id.Label = flow.Inbound
 	case process != "":
-		id.Kind, id.Label = KindApp, app
+		id.Kind, id.Label = KindApp, id.Caller
 		id.Key = "app:" + process
 		if flow.ProcessPath != "" {
 			id.Key = "app:" + flow.ProcessPath
+		}
+		if owned != "" {
+			id.Key += "@" + owned
 		}
 	case id.Source != "" && !isThisMachine(id.Source):
 		id.Kind, id.Label, id.Key = KindDevice, id.Source, "device:"+id.Source
@@ -120,6 +145,54 @@ func Identify(flow Flow, apps Apps) Identity {
 		}
 	}
 	return id
+}
+
+// withOwner fills the unit facts and the caller name, and returns what tells this caller apart from other
+// processes of the same executable (the webx service, else the unit), empty when nothing does.
+/*
+使用者名字: webx 服务名 > 桌面显示名 > systemd unit > 进程名, 附调用链
+.agents/notes/implemented/feature/2027-01-01-listener-used-by.md
+*/
+func withOwner(id *Identity, owner Owner, desktopNamed bool) string {
+	id.Service, id.Unit, id.Container, id.PID = owner.Service, owner.Unit, owner.Container, owner.PID
+	if id.Process == "" {
+		id.Process = owner.Process
+		id.App = owner.Process
+	}
+	switch {
+	case owner.Service != "":
+		id.Caller = owner.Service
+	case desktopNamed:
+		id.Caller = id.App
+	case owner.Container != "":
+		id.Caller = "容器 " + owner.Container
+	case owner.Unit != "" && owner.Desktop == "":
+		id.Caller = strings.TrimSuffix(strings.TrimSuffix(owner.Unit, ".service"), ".scope")
+	default:
+		id.Caller = id.App
+	}
+	if owner.Service != "" {
+		id.Chain = append(id.Chain, "webx 服务 "+owner.Service)
+	}
+	if owner.Raw != "" {
+		id.Chain = append(id.Chain, owner.Raw)
+	}
+	if id.Process != "" {
+		step := id.Process
+		if owner.PID > 0 {
+			step += " (pid " + strconv.Itoa(owner.PID) + ")"
+		}
+		id.Chain = append(id.Chain, step)
+	}
+	switch {
+	case owner.Service != "":
+		return "svc:" + owner.Service
+	case owner.Container != "":
+		return "docker:" + owner.Container
+	case owner.Unit != "" && owner.Desktop == "":
+		return owner.Unit
+	}
+	return ""
 }
 
 func sourceHost(source string) string {

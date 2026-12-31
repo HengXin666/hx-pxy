@@ -2,11 +2,13 @@ package clientprofile
 
 import (
 	"context"
+	"net/netip"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/procunit"
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
 )
 
@@ -133,6 +135,16 @@ type trafficCache struct {
 	snapshot ConnectionsSnapshot
 	rate     Traffic
 	previous map[string]connectionTotals
+	// owners is who holds each live connection's local socket, looked up once when the connection appears
+	owners map[string]usage.Owner
+}
+
+// ownerRetry is how long a connection whose owner was not found is asked about again.
+const ownerRetry = 8 * time.Second
+
+// OwnerResolver names the processes holding local sockets (procunit.Resolver).
+type OwnerResolver interface {
+	Owners([]procunit.Socket) map[procunit.Socket]procunit.Owner
 }
 
 // Connections is GET /connections with per-connection speeds.
@@ -169,6 +181,7 @@ func (s *Service) sample(ctx context.Context) (ConnectionsSnapshot, Traffic, err
 		rate.Down = perSecond(fresh.DownloadTotal-cache.snapshot.DownloadTotal, elapsed)
 	}
 	totals := make(map[string]connectionTotals, len(fresh.Items))
+	owners := s.connectionOwners(cache.owners, fresh.Items)
 	flows := make([]usage.Flow, len(fresh.Items))
 	for index := range fresh.Items {
 		item := &fresh.Items[index]
@@ -179,13 +192,57 @@ func (s *Service) sample(ctx context.Context) (ConnectionsSnapshot, Traffic, err
 		}
 		totals[item.ID] = connectionTotals{upload: item.Upload, download: item.Download}
 		flows[index] = usageFlow(item, before, seen, !cache.at.IsZero())
+		flows[index].Owner = owners[item.ID]
 	}
 	if s.usage != nil {
 		s.usage.Observe(now, flows, s.apps)
 	}
 	rate = splitTraffic(rate, fresh.Items)
-	cache.at, cache.snapshot, cache.rate, cache.previous = now, fresh, rate, totals
+	cache.at, cache.snapshot, cache.rate, cache.previous, cache.owners = now, fresh, rate, totals, owners
 	return copySnapshot(fresh), copyTraffic(rate), nil
+}
+
+// connectionOwners keeps the owners of connections already seen and asks /proc once for the new ones.
+/*
+新连接按来源端口查一次持有进程和它的 systemd unit, 之后跟着连接走
+.agents/notes/implemented/feature/2027-01-01-listener-used-by.md
+*/
+func (s *Service) connectionOwners(previous map[string]usage.Owner, items []Connection) map[string]usage.Owner {
+	out := make(map[string]usage.Owner, len(items))
+	if s.owners == nil {
+		return out
+	}
+	ask := map[procunit.Socket][]string{}
+	sockets := []procunit.Socket{}
+	for index := range items {
+		item := &items[index]
+		// a miss is retried while the connection is young: the resolver walks /proc/*/fd at most every 5 s
+		if owner, known := previous[item.ID]; known && (owner.PID != 0 || s.now().Sub(item.Start) > ownerRetry) {
+			out[item.ID] = owner
+			continue
+		}
+		source, err := netip.ParseAddrPort(item.Source)
+		if err != nil {
+			continue
+		}
+		network := strings.ToLower(item.Network)
+		if network != "tcp" && network != "udp" {
+			continue
+		}
+		socket := procunit.Socket{Network: network, Source: source}
+		if ask[socket] == nil {
+			sockets = append(sockets, socket)
+		}
+		ask[socket] = append(ask[socket], item.ID)
+		out[item.ID] = usage.Owner{}
+	}
+	for socket, owner := range s.owners.Owners(sockets) {
+		for _, id := range ask[socket] {
+			out[id] = usage.Owner{PID: owner.PID, Process: owner.Process, Unit: owner.Unit, Raw: owner.Raw,
+				Service: owner.Service, Desktop: owner.Desktop, Container: owner.Container}
+		}
+	}
+	return out
 }
 
 // usageFlow is a connection as the usage ledger reads it. A connection that opened since the previous sample
