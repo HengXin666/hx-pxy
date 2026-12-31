@@ -41,10 +41,11 @@ type sharedMember struct {
 	// groupID is set for a group-backed member and empty when the listener is
 	// pinned to one node. Callers use this instead of parsing the rule text,
 	// because a group name may itself contain the "), " separator.
-	groupID  string
-	kind     string
-	uuid     string
-	password string
+	groupID    string
+	listenerID string
+	kind       string
+	uuid       string
+	password   string
 }
 
 // compileSharedInbounds turns the aggregate listeners into Mihomo listener
@@ -243,10 +244,11 @@ func (c *Compiler) sharedMemberFor(
 		groupID = ""
 	}
 	member := sharedMember{
-		username: strings.TrimSpace(auth.Username),
-		action:   action,
-		groupID:  groupID,
-		kind:     record.Kind,
+		username:   strings.TrimSpace(auth.Username),
+		action:     action,
+		groupID:    groupID,
+		listenerID: record.ID,
+		kind:       record.Kind,
 	}
 	if member.username == "" {
 		return sharedMember{}, fmt.Errorf("listener %q has an empty shared-inbound username", record.Name)
@@ -299,6 +301,7 @@ func (c *Compiler) compileSharedListenerConfig(
 		rules = append(rules, sharedUserRule{
 			Text:    "AND,((IN-NAME," + name + "),(IN-USER," + member.username + "))," + member.action,
 			GroupID: member.groupID,
+			Member:  SharedMember{Inbound: name, Username: member.username, ListenerID: member.listenerID, CarrierID: record.ID},
 		})
 	}
 	if len(users) == 0 {

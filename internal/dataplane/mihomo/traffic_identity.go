@@ -57,7 +57,7 @@ func (m *Manager) trafficIdentities(ctx context.Context, view *runtimeView) (map
 	if cache.byName != nil && cache.key == key && now.Sub(cache.builtAt) < trafficIdentityMaxAge {
 		return cache.byName, nil
 	}
-	byName, err := m.buildTrafficIdentities(ctx, view.endpoints)
+	byName, err := m.buildTrafficIdentities(ctx, view.endpoints, view.sharedMembers)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (m *Manager) trafficIdentities(ctx context.Context, view *runtimeView) (map
 	return byName, nil
 }
 
-func (m *Manager) buildTrafficIdentities(ctx context.Context, endpoints []Endpoint) (map[string][]metrics.Resource, error) {
+func (m *Manager) buildTrafficIdentities(ctx context.Context, endpoints []Endpoint, members []SharedMember) (map[string][]metrics.Resource, error) {
 	nodes, err := m.compiler.repository.ListNodeConfigs(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("list traffic node identities: %w", err)
@@ -88,6 +88,7 @@ func (m *Manager) buildTrafficIdentities(ctx context.Context, endpoints []Endpoi
 	for _, endpoint := range endpoints {
 		addTrafficIdentity(identities, listenerConfigName(endpoint.ID), metrics.Resource{Type: store.TrafficResourceListener, ID: endpoint.ID})
 	}
+	addSharedMemberIdentities(identities, members)
 	for _, channel := range channels {
 		resource := metrics.Resource{Type: store.TrafficResourceResidentialChannel, ID: channel.ID}
 		addTrafficIdentity(identities, listenerConfigName(channel.ListenerID), resource)
@@ -96,6 +97,29 @@ func (m *Manager) buildTrafficIdentities(ctx context.Context, endpoints []Endpoi
 		}
 	}
 	return identities, nil
+}
+
+// sharedMemberKey names one member of a shared inbound in the identity map:
+// the carrier's inbound name and the username Mihomo reports as inboundUser.
+// The NUL cannot occur in either, so it never collides with a proxy name.
+func sharedMemberKey(inbound, username string) string { return inbound + "\x00" + username }
+
+// addSharedMemberIdentities credits a shared-inbound connection to both the
+// carrier row (the shared port) and the member listener its username selects.
+/*
+共享入口的连接按 (入口名, 用户名) 同时记到聚合行和成员监听器
+.agents/notes/implemented/feature/2027-01-01-listener-used-by.md
+*/
+func addSharedMemberIdentities(identities map[string][]metrics.Resource, members []SharedMember) {
+	carriers := map[string]bool{}
+	for _, member := range members {
+		if !carriers[member.Inbound] && member.CarrierID != "" {
+			carriers[member.Inbound] = true
+			addTrafficIdentity(identities, member.Inbound, metrics.Resource{Type: store.TrafficResourceListener, ID: member.CarrierID})
+		}
+		addTrafficIdentity(identities, sharedMemberKey(member.Inbound, member.Username),
+			metrics.Resource{Type: store.TrafficResourceListener, ID: member.ListenerID})
+	}
 }
 
 func addTrafficIdentity(identities map[string][]metrics.Resource, name string, resource metrics.Resource) {

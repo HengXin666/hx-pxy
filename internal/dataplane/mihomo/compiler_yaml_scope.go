@@ -8,6 +8,9 @@ package mihomo
 type sharedUserRule struct {
 	Text    string
 	GroupID string
+	// Member is who the rule selects: traffic accounting reads it to credit
+	// the member listener instead of only the shared carrier.
+	Member SharedMember
 }
 
 func scopeSet(ids []string) map[string]struct{} {

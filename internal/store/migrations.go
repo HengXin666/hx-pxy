@@ -1364,6 +1364,20 @@ CREATE TABLE client_ip_exits (
 ) STRICT;
 `,
 	},
+	{
+		version: 49,
+		name:    TrafficLastUsedMigration,
+		// 被谁使用 (docs/TRAFFIC_STATS.md): last_used_at moves only when a
+		// flush carried a connection, where updated_at moves on every write.
+		// Rows that already counted traffic take their updated_at, the last
+		// time they could have had any. This migration's applied_at is when
+		// shared-inbound members started being counted on their own.
+		sql: `
+ALTER TABLE traffic_totals ADD COLUMN last_used_at TEXT NOT NULL DEFAULT '';
+UPDATE traffic_totals SET last_used_at = updated_at
+WHERE upload_bytes > 0 OR download_bytes > 0 OR connection_count > 0 OR active_connections > 0;
+`,
+	},
 }
 
 /*
