@@ -44,7 +44,7 @@ Page {
             serverEntry.resetSecret(serverEntry.tenants.idAt(0));
             demoName = "";
         }
-        if (name === "relay-repin") { repinDlg.openPreview(); demoName = ""; }
+        if (name === "relay-repin") { repinDlg.openPreview(); repinDlg.demoUntickOne(); demoName = ""; }
         if (name === "relay-service") { serviceDlg.demoFill(); demoName = ""; }
         if (name === "relay-service-edit" && serverRelay.services.count > 0) { serviceDlg.openEdit(serverRelay.services.idAt(0)); demoName = ""; }
         if (name === "relay-tenant" && serverEntry.tenants.count > 0) { tenantDlg.openEdit(serverEntry.tenants.idAt(0)); demoName = ""; }

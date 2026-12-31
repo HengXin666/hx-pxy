@@ -13,6 +13,9 @@ Dialog {
     id: dlg
     readonly property var rp: listenerRepin
     readonly property bool idle: rp.busy.length === 0
+    readonly property var repinRows: rp.rows.filter(r => r.repinnable)
+    readonly property var strandedRows: rp.rows.filter(r => !r.repinnable)
+    readonly property var blankRow: ({ id: "", name: "", checked: false, repinnable: false, region: "", oldNode: "", newNode: "", oldStateLabel: "", reasonLabel: "" })
     signal changedPins()
 
     function openPreview() {
@@ -24,53 +27,47 @@ Dialog {
         for (const r of rp.rows)
             if (!r.repinnable) { rp.setChecked(r.id, true); return; }
     }
+    // screenshot relay-repin: untick one row once the plan is in, so the section's select-all shows partial
+    function demoUntickOne() { demoUntick.start(); }
+    Timer { id: demoUntick; interval: 600; onTriggered: if (dlg.repinRows.length > 1) dlg.rp.setChecked(dlg.repinRows[1].id, false) }
 
     title: "重新钉监听器"
     text: "这些代理服务钉住的节点已被订阅下线或删掉, 编译时已摘除, 现在不承载流量。勾选要改钉的; 没有同地区替代的可以删掉"
     iconName: "route"
     dialogWidth: 720
 
-    component Header: RowLayout {
+    // a section's select-all: partial while only some of its rows are ticked; a click from partial ticks them all
+    component Header: CheckBox {
         property string label
         property int count
-        property bool allOn
+        property int ticked
         signal toggleAll(bool on)
-        Layout.fillWidth: true
         Layout.topMargin: Theme.space2
         visible: count > 0
-        Text {
-            Layout.fillWidth: true
-            text: parent.label + " · " + parent.count
-            color: Theme.foreground
-            font.pixelSize: Theme.fontSmall
-            font.weight: Font.DemiBold
-        }
-        Button {
-            size: "sm"
-            kind: "ghost"
-            text: parent.allOn ? "全不选" : "全选"
-            enabled: dlg.idle
-            onClicked: parent.toggleAll(!parent.allOn)
-        }
+        enabled: dlg.idle
+        text: label + " · " + count
+        font.pixelSize: Theme.fontSmall
+        font.weight: Font.DemiBold
+        checkState: ticked === 0 ? Qt.Unchecked : ticked === count ? Qt.Checked : Qt.PartiallyChecked
+        onToggled: toggleAll(checked)
     }
 
+    // rows are looked up by index so a tick does not rebuild the delegates and the check mark can draw in
     component PinRow: RowLayout {
         id: row
-        required property var modelData
+        required property int index
+        property var rows: []
+        readonly property var modelData: rows[index] || dlg.blankRow
         Layout.fillWidth: true
         spacing: Theme.space3
-        ToggleSwitch {
+        CheckBox {
+            Layout.preferredWidth: 166
+            text: row.modelData.name
+            font.pixelSize: Theme.fontSmall
+            font.weight: Font.DemiBold
             checked: row.modelData.checked
             enabled: dlg.idle
             onToggled: dlg.rp.setChecked(row.modelData.id, checked)
-        }
-        Text {
-            Layout.preferredWidth: 140
-            text: row.modelData.name
-            color: Theme.foreground
-            font.pixelSize: Theme.fontSmall
-            font.weight: Font.DemiBold
-            elide: Text.ElideRight
         }
         ColumnLayout {
             Layout.fillWidth: true
@@ -141,22 +138,22 @@ Dialog {
             Header {
                 label: "可改钉到同地区节点"
                 count: dlg.rp.repinnableCount
-                allOn: dlg.rp.checkedRepinCount === dlg.rp.repinnableCount
+                ticked: dlg.rp.checkedRepinCount
                 onToggleAll: on => dlg.rp.checkAllRepinnable(on)
             }
             Repeater {
-                model: dlg.rp.rows.filter(r => r.repinnable)
-                delegate: PinRow {}
+                model: dlg.repinRows.length
+                delegate: PinRow { rows: dlg.repinRows }
             }
             Header {
                 label: "没有替代"
                 count: dlg.rp.strandedCount
-                allOn: dlg.rp.checkedDeleteCount === dlg.rp.strandedCount
+                ticked: dlg.rp.checkedDeleteCount
                 onToggleAll: on => dlg.rp.checkAllStranded(on)
             }
             Repeater {
-                model: dlg.rp.rows.filter(r => !r.repinnable)
-                delegate: PinRow {}
+                model: dlg.strandedRows.length
+                delegate: PinRow { rows: dlg.strandedRows }
             }
         }
     }

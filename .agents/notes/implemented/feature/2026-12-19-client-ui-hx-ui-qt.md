@@ -16,7 +16,7 @@ Decision-ID: client-ui-hx-ui-qt
 
 ## Implementation
 
-- `client/qt/CMakeLists.txt` (FetchContent `HxUiQt` v0.14.0 + `hxui_link`)
+- `client/qt/CMakeLists.txt` (FetchContent `HxUiQt` v0.17.0 + `hxui_link`)
 - `client/qt/qml/Main.qml` (AppWindow, Sidebar, 标题栏的模式与网速)
 - `client/qt/qml/*Page.qml`, `GroupCard.qml`, `ProfileRow.qml`, `EnhancementEditor.qml` (只剩页面与组合视图)
 - `client/qt/src/main.cpp` (`hxui::init`, `hxui::HxUpdater` 的配置)
@@ -24,10 +24,10 @@ Decision-ID: client-ui-hx-ui-qt
 ## Decision
 
 - 通用组件只来自 HX-UI-Qt (`import HxUi`): 外壳 (AppWindow 无边框 + 标题栏, Sidebar 带应用头像), Page, Card, StatTile,
-  AreaChart, SelectableTile, DataTable, SegmentedControl, TabBar, ToggleSwitch, CodeEditor, Banner, Dialog, Menu 等。
+  AreaChart, SelectableTile, DataTable, SegmentedControl, TabBar, ToggleSwitch, CheckBox, CodeEditor, Banner, Dialog, Menu 等。
   客户端缺的组件或变体先加进 HX-UI-Qt (保持通用, 不含 hx-pxy 的东西), 打标签, 再用; 客户端里不放任何通用组件的拷贝,
   也不再有 Theme.qml / gen_theme.py / speed_chart。
-- 依赖方式: FetchContent 钉标签 (`GIT_TAG v0.14.0`, 从不跟分支); 本地开发用 `-DFETCHCONTENT_SOURCE_DIR_HXUIQT=<checkout>`。
+- 依赖方式: FetchContent 钉标签 (`GIT_TAG v0.17.0`, 从不跟分支); 本地开发用 `-DFETCHCONTENT_SOURCE_DIR_HXUIQT=<checkout>`。
 - 品牌色用 HX-UI 默认 (靛蓝), 上传 `Theme.chart1` (品牌色), 下载 `Theme.chart2` (青色), 与托盘图标一致。
 - 自更新用 HX-UI-Qt 的 `HxUpdater` (C++ 里建, 作为上下文属性 `updater` 给 QML): owner HengXin666, repo hx-pxy,
   tag 前缀 `client-v`, 资产 `HX-Pxy-{version}-x86_64.AppImage`, `HX_PXY_UPDATE_URL`, 稳定软链 `HX-Pxy.AppImage`,
