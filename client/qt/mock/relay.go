@@ -17,6 +17,7 @@ type relay struct {
 	tenants   []obj
 	slots     []obj
 	creds     map[string][2]string // listener id -> username, password (the share export carries them)
+	usage     map[string]usageFake // 最近使用 (relay_usage.go)
 	seq       int
 }
 
@@ -44,6 +45,7 @@ func newRelay() *relay {
 	add("l_agg", "hx-shared-inbound-standard", "mixed", "0.0.0.0", 7890, "grp_1", false, obj{"shared_inbound": "standard", "shared_inbound_aggregate": true, "share_path": ""})
 	r.creds["l_5"] = [2]string{"asia", "k3y-asia"}
 	r.creds["l_6"] = [2]string{"fallback", "k3y-fb"}
+	r.addUsageRows()
 	r.settings = obj{"log_retention_days": 30, "shared_inbound": obj{"mode": "shared", "mixed_bind_address": "127.0.0.1", "mixed_port": 7890, "ws_port": 7891}}
 	r.tenants = []obj{
 		{"id": "t_1", "name": "alice", "pools": []string{"sub", "subresi", "group:亚洲自动"}, "resi_quota_bytes": 0, "resi_used_bytes": 0,
@@ -146,6 +148,7 @@ func (s *server) relayRoutes(m *http.ServeMux, locked func(func(http.ResponseWri
 	}))
 	s.entryRoutes(m, locked)
 	s.relayEditRoutes(m, locked)
+	s.relayUsageRoutes(m, locked)
 }
 
 func (r *relay) dockerAccess(id string) obj {

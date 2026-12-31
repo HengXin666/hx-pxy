@@ -8,7 +8,7 @@ import HxUi
 
 Page {
     id: page
-    function closeOverlays() { repinDlg.close(); lanDlg.close(); resetDlg.close(); dockerDlg.close(); secretDlg.close(); serviceDlg.close(); tenantDlg.close(); }
+    function closeOverlays() { unusedDlg.close(); repinDlg.close(); lanDlg.close(); resetDlg.close(); dockerDlg.close(); secretDlg.close(); serviceDlg.close(); tenantDlg.close(); }
     function refresh() {
         serverRelay.refresh();
         serverEntry.refresh();
@@ -30,9 +30,20 @@ Page {
         target: serverEntry.slotRows
         function onCountChanged() { if (page.demoName === "relay-entry") page.demo(page.demoName); }
     }
+    Connections {
+        target: serverRelay
+        function onStateChanged() {
+            if (page.demoName === "relay-unused-confirm" && serverRelay.usageAvailable && serverRelay.services.count > 0) {
+                page.demoName = "";
+                page.askDeleteUnused();
+            }
+        }
+    }
     function demo(name) {
         demoName = name;
         contentY = 0;
+        serverRelay.idleFilter = name === "relay-unused" ? "never" : name === "relay-unused-confirm" ? "idle30" : "";
+        serverRelay.useSort = name === "relay-unused" ? "idle" : "";
         if (name === "relay-entry") Qt.callLater(() => page.contentY = Math.max(0, page.contentHeight - page.height));
         if (name === "relay-lan") {
             for (let i = 0; i < serverRelay.services.count; ++i) {
@@ -45,11 +56,17 @@ Page {
             demoName = "";
         }
         if (name === "relay-repin") { repinDlg.openPreview(); repinDlg.demoUntickOne(); demoName = ""; }
+        if (name === "relay-unused") demoName = "";
+        if (name === "relay-unused-confirm" && serverRelay.usageAvailable && serverRelay.services.count > 0) { demoName = ""; askDeleteUnused(); }
         if (name === "relay-service") { serviceDlg.demoFill(); demoName = ""; }
         if (name === "relay-service-edit" && serverRelay.services.count > 0) { serviceDlg.openEdit(serverRelay.services.idAt(0)); demoName = ""; }
         if (name === "relay-tenant" && serverEntry.tenants.count > 0) { tenantDlg.openEdit(serverEntry.tenants.idAt(0)); demoName = ""; }
     }
 
+    function askDeleteUnused() {
+        unusedDlg.text = serverRelay.deleteFilteredText();
+        unusedDlg.open();
+    }
     function askLan(id, on) {
         if (!on) return serverRelay.setLan(id, false);
         const risk = serverRelay.lanRisk(id);
@@ -66,7 +83,7 @@ Page {
     }
 
     title: "中转"
-    subtitle: serverRelay.services.count + " 个代理服务 · " + (serverRelay.sharedOn ? "共享入口 " + serverRelay.sharedAddress : "共享入口未启用")
+    subtitle: serverRelay.totalCount + " 个代理服务 · " + (serverRelay.sharedOn ? "共享入口 " + serverRelay.sharedAddress : "共享入口未启用")
               + (serverEntry.available && serverEntry.listen.length > 0 ? " · 统一入口 " + serverEntry.listen : "")
     actions: [
         Button { size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"; loading: serverRelay.loading || serverEntry.loading; onClicked: page.refresh() },
@@ -106,9 +123,49 @@ Page {
         text: serverRelay.lanCount + " 个代理服务开放在局域网; 同一网络里的设备能连上它们, 不用时请关掉"
     }
 
+    // 最近使用 (CLIENT_API §3.10.2): filter to what nobody used, sort by last use, delete what the filter shows
+    RowLayout {
+        Layout.fillWidth: true
+        visible: serverRelay.usageAvailable && serverRelay.totalCount > 0
+        spacing: Theme.space2
+        Tag {
+            iconName: "unplug"
+            text: "从未使用 " + serverRelay.neverCount
+            selected: serverRelay.idleFilter === "never"
+            enabled: selected || serverRelay.neverCount > 0
+            onClicked: serverRelay.idleFilter = selected ? "" : "never"
+        }
+        Tag {
+            iconName: "clock"
+            text: "30 天未用 " + serverRelay.idle30Count
+            selected: serverRelay.idleFilter === "idle30"
+            enabled: selected || serverRelay.idle30Count > 0
+            onClicked: serverRelay.idleFilter = selected ? "" : "idle30"
+        }
+        InfoTip { text: "按每个服务自己的用户名记账: 共享入口的成员从升级到这个版本起才有自己的账, 记账不满 30 天的不会算进「30 天未用」" }
+        Item { Layout.fillWidth: true }
+        Button {
+            visible: serverRelay.idleFilter.length > 0 && serverRelay.services.count > 0
+            size: "sm"
+            kind: "danger"
+            iconName: "trash-2"
+            text: "删除这 " + serverRelay.services.count + " 个"
+            loading: serverRelay.deleting
+            onClicked: page.askDeleteUnused()
+        }
+        SegmentedControl {
+            size: "sm"
+            readonly property var sorts: ["", "recent", "idle"]
+            model: [{ text: "默认" }, { text: "最近使用" }, { text: "久未使用" }]
+            currentIndex: Math.max(0, sorts.indexOf(serverRelay.useSort))
+            onActivated: i => serverRelay.useSort = sorts[i]
+        }
+    }
+
     Card {
         Layout.fillWidth: true
         title: "代理服务"
+        visible: serverRelay.idleFilter.length === 0 || serverRelay.services.count > serverRelay.sharedShown
         subtitle: "每个服务是一个入口端口, 经一个代理组出网; 默认只监听本机, 开到局域网必须带账号认证"
         Repeater {
             model: serverRelay.services
@@ -122,7 +179,7 @@ Page {
         }
         EmptyState {
             Layout.fillWidth: true
-            visible: serverRelay.services.count === 0 && !serverRelay.loading
+            visible: serverRelay.totalCount === 0 && !serverRelay.loading
             iconName: "plug"
             title: "还没有代理服务"
             text: "选出口来源, 入口协议与登录账号, 一次建好入口与它的代理组"
@@ -132,9 +189,20 @@ Page {
         }
     }
 
+    EmptyState {
+        Layout.fillWidth: true
+        visible: serverRelay.idleFilter.length > 0 && serverRelay.services.count === 0
+        iconName: "activity"
+        title: "没有符合的服务"
+        text: "每个代理服务都在筛选的时间里有过连接"
+        actionText: "看全部"
+        onAction: serverRelay.idleFilter = ""
+    }
+
     Card {
         Layout.fillWidth: true
         title: "共享入口"
+        visible: serverRelay.idleFilter.length === 0 || serverRelay.sharedShown > 0
         subtitle: serverRelay.sharedOn ? "HTTP / SOCKS5 / Mixed 服务共用 " + serverRelay.sharedAddress + ", 用户名决定走哪个组; 一条 URL 就够"
                                        : "未启用: 每个服务各开一个端口; 在 Web 控制台的 全局配置 里打开"
         RowLayout {
@@ -186,6 +254,13 @@ Page {
         function onSaved(ok, error) { if (ok) serverRelay.refresh(); }
     }
 
+    ConfirmDialog {
+        id: unusedDlg
+        title: serverRelay.idleFilter === "idle30" ? "删除 30 天未用的代理服务" : "删除从未使用的代理服务"
+        confirmText: "删除"
+        danger: true
+        onAccepted: serverRelay.deleteFiltered()
+    }
     ConfirmDialog {
         id: lanDlg
         property string serviceId: ""

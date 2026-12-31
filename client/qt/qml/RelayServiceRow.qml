@@ -1,7 +1,8 @@
 // One proxy service on the 中转 page: name, protocol, group, address, auth, and the loopback / LAN switch; the
 // menu copies `export http_proxy=…`, the connection URL, the Clash subscription and the Docker address, or resets
 // the share token, or opens the edit dialog. Rows come from serverRelay.services; `lanAsked`, `resetAsked` and
-// `editAsked` go to the page's dialogs.
+// `editAsked` go to the page's dialogs. 最近使用 (CLIENT_API §3.10.2) sits before the address when this machine's
+// daemon reports it: a dot (green in use, grey used, hollow never) and "3 天前" / "从未", the counters on hover.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -51,6 +52,39 @@ RowLayout {
             font.pixelSize: Theme.fontSmall
             font.family: row.memberView ? Theme.fontMono : Theme.fontSans
         }
+    }
+    Item {
+        id: lastUse
+        visible: row.model.usageKnown === true
+        Layout.preferredWidth: 92
+        implicitHeight: lastUseRow.implicitHeight
+        readonly property string tone: row.model.lastUsedTone ?? "muted"
+        RowLayout {
+            id: lastUseRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+            Rectangle {
+                Layout.preferredWidth: 7
+                Layout.preferredHeight: 7
+                radius: 3.5
+                color: lastUse.tone === "success" ? Theme.success : lastUse.tone === "neutral" ? Theme.mutedForeground : "transparent"
+                border.width: lastUse.tone === "muted" ? 1 : 0
+                border.color: Theme.mutedForeground
+                SequentialAnimation on opacity {
+                    running: lastUse.tone === "success" && lastUse.visible
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.35; duration: 900; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1; duration: 900; easing.type: Easing.InOutSine }
+                }
+            }
+            Text {
+                text: row.model.lastUsed ?? ""
+                color: lastUse.tone === "success" ? Theme.success : lastUse.tone === "muted" ? Theme.mutedForeground : Theme.foreground
+                font.pixelSize: Theme.fontSmall
+            }
+        }
+        HoverHandler { id: lastUseHover }
+        Tooltip { shown: lastUseHover.hovered; text: row.model.lastUsedTip ?? "" }
     }
     Text {
         visible: !row.memberView

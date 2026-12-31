@@ -1,5 +1,6 @@
 #include "core/server_relay.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 
 #include "api/api_client.h"
@@ -19,7 +20,8 @@ ServerRelay::ServerRelay(ApiClient *main, QObject *parent)
       m_api(new ApiClient(this)),
       m_pub(new ApiClient(this)),
       m_services(new KeyedRowModel({"id", "name", "kind", "kindText", "target", "address", "lan", "lanNote", "auth",
-                                    "shared", "dockerFor", "hasShare", "enabled", "username"},
+                                    "shared", "dockerFor", "hasShare", "enabled", "username", "lastUsed", "lastUsedTone",
+                                    "lastUsedTip", "usageKnown", "lastUsedSort", "neverUsed", "trackedDays"},
                                    this)) {
     m_api->setPrefix(QStringLiteral("/api/v1"));
     m_pub->setPrefix(QString());
@@ -53,6 +55,7 @@ void ServerRelay::setError(const QString &e) {
 void ServerRelay::refresh() {
     sync();
     setError({});
+    loadUsage();
     begin();
     m_api->get(QStringLiteral("/settings"), this, [this](const Reply &s) {
         if (s.ok()) applySettings(s.json().object());
@@ -103,24 +106,119 @@ void ServerRelay::applyListeners(const QJsonArray &items, const QJsonArray &grou
 void ServerRelay::rebuild() {
     m_raw.clear();
     QList<QVariantMap> rows;
-    m_lanCount = 0;
+    m_lanCount = m_totalCount = m_neverCount = m_idle30Count = m_sharedShown = 0;
     const QString sharedBind = m_shared.value("bind").toString();
+    const relayusage::Filter filter = m_usageLoaded ? relayusage::filterOf(m_idleFilter) : relayusage::Filter::All;
     for (const auto &v : std::as_const(m_listeners)) {
         const QJsonObject l = v.toObject();
         if (!relayrows::listed(l)) continue;
-        m_raw.insert(l.value("id").toString(), l);
+        const QString id = l.value("id").toString();
+        m_raw.insert(id, l);
+        ++m_totalCount;
         QVariantMap row = relayrows::serviceRow(l, m_groupNames, m_nodeNames, sharedBind);
-        const QUrl uri = m_uris.value(row.value("id").toString());
+        const QUrl uri = m_uris.value(id);
         if (!uri.isEmpty()) row.insert("username", uri.userName());
         if (row.value("lan").toBool() && !row.value("shared").toBool()) ++m_lanCount;
+        const auto usage = m_usage.constFind(id);
+        const bool known = m_usageLoaded && usage != m_usage.cend();
+        row.insert(known ? relayusage::fields(*usage, m_usageAt) : relayusage::unknownFields());
+        if (known) {
+            m_neverCount += relayusage::matches(*usage, relayusage::Filter::Never, m_usageAt);
+            m_idle30Count += relayusage::matches(*usage, relayusage::Filter::Idle30, m_usageAt);
+        }
+        if (filter != relayusage::Filter::All && !(known && relayusage::matches(*usage, filter, m_usageAt))) continue;
+        m_sharedShown += row.value("shared").toBool();
         rows << row;
     }
-    // shared members first (one port, told apart by username), then dedicated ports in port order
-    std::stable_sort(rows.begin(), rows.end(), [](const QVariantMap &a, const QVariantMap &b) {
-        return a.value("shared").toBool() && !b.value("shared").toBool();
+    // shared members first (one port, told apart by username), then dedicated ports in port order; or by last use
+    std::stable_sort(rows.begin(), rows.end(), [this](const QVariantMap &a, const QVariantMap &b) {
+        if (a.value("shared").toBool() != b.value("shared").toBool()) return a.value("shared").toBool();
+        if (m_useSort.isEmpty()) return false;
+        const qint64 x = a.value("lastUsedSort").toLongLong(), y = b.value("lastUsedSort").toLongLong();
+        return m_useSort == QLatin1String("idle") ? x > y : x < y;
     });
     m_services->replace(rows);
     emit stateChanged();
+}
+
+/*
+中转页「最近使用」只读本机守护进程; 筛选与守护进程复核同一条规则, 删除一次请求整批复核
+.agents/notes/implemented/feature/2027-01-01-listener-used-by.md
+*/
+void ServerRelay::loadUsage() {
+    if (m_main->serverRemote()) {
+        if (m_usageLoaded) applyUsage({}, {});
+        m_usageLoaded = false;
+        return;
+    }
+    m_main->get(QStringLiteral("/listeners/usage"), this, [this](const Reply &r) {
+        if (!r.ok()) {  // an older daemon without §3.10.2: no column, no filter
+            m_usageLoaded = false;
+            m_idleFilter.clear();
+            rebuild();
+            return;
+        }
+        m_usageLoaded = true;
+        applyUsage(relayusage::parse(r.body), QDateTime::currentDateTimeUtc());
+    });
+}
+
+void ServerRelay::applyUsage(const relayusage::Entries &usage, const QDateTime &now) {
+    m_usage = usage;
+    m_usageAt = now;
+    m_usageLoaded = now.isValid();
+    rebuild();
+}
+
+void ServerRelay::setIdleFilter(const QString &f) {
+    const QString next = relayusage::filterOf(f) == relayusage::Filter::All ? QString() : f;
+    if (next == m_idleFilter) return;
+    m_idleFilter = next;
+    rebuild();
+}
+
+void ServerRelay::setUseSort(const QString &s) {
+    if (s == m_useSort) return;
+    m_useSort = s;
+    rebuild();
+}
+
+QStringList ServerRelay::filteredIds() const {
+    if (relayusage::filterOf(m_idleFilter) == relayusage::Filter::All) return {};
+    QStringList ids;
+    for (const QVariantMap &row : m_services->rows()) ids << row.value("id").toString();
+    return ids;
+}
+
+QString ServerRelay::deleteFilteredText() const {
+    QStringList names, young;
+    for (const QVariantMap &row : m_services->rows()) {
+        names << row.value("name").toString();
+        if (row.value("trackedDays").toInt() < 7) young << row.value("name").toString();
+    }
+    return relayusage::confirmText(relayusage::filterOf(m_idleFilter), names, young);
+}
+
+void ServerRelay::deleteFiltered() {
+    const QStringList ids = filteredIds();
+    if (ids.isEmpty() || m_deleting || m_main->serverRemote()) return;
+    m_deleting = true;
+    emit stateChanged();
+    const QJsonObject body{{"ids", QJsonArray::fromStringList(ids)},
+                           {"idle_days", relayusage::idleDays(relayusage::filterOf(m_idleFilter))}};
+    m_main->sendJson("POST", QStringLiteral("/listeners/unused/delete"), QJsonDocument(body), this,
+                     [this](const Reply &r) {
+                         m_deleting = false;
+                         if (!r.ok()) {
+                             emit result(errtext::forCode(r.code, r.message), true);
+                         } else {
+                             const int n = int(r.json().object().value("items").toArray().size());
+                             emit result(QStringLiteral("已删除 %1 个闲置代理服务").arg(n), false);
+                             m_idleFilter.clear();
+                         }
+                         refresh();
+                     },
+                     false);
 }
 
 void ServerRelay::applyShare(const QString &id, const QString &exportText) {

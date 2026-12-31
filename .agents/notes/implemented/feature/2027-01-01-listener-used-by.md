@@ -10,6 +10,8 @@ Decision-ID: listener-used-by
 - `internal/store/traffic_usage.go`
 - `internal/listener/usage.go`
 - `internal/api/client_listener_usage.go`
+- `client/qt/src/core/server_relay.cpp`
+- `client/qt/src/models/relay_usage.cpp`
 
 ## Problem
 
@@ -21,6 +23,7 @@ Issue #231。中转页 40 多个监听器看不出哪些还有人用。共享入
 - 迁移 49 给 `traffic_totals` 加 `last_used_at`: 这一分钟有字节、新连接或开着的连接才前移; 已有流量的行用 `updated_at` 回填, 累计不动。迁移的 `applied_at` 就是共享成员开始单独记账的时间, 不另建表。
 - `listener.UsageService`: 每个监听器的 `tracked_since` (创建时间, 共享成员取它与记账起点的较晚者), `last_used_at` 为 null 只表示记账后没用过。删除闲置要求记账满窗口、窗口内无连接、此刻无连接、不是聚合行; 任一不符整批拒绝, 删完一次 Apply (与 #218 共用 `deleteAndApply`)。
 - REST 挂在客户端层: `GET /api/v1/client/listeners/usage`, `POST /api/v1/client/listeners/unused/delete` (`ids`, `idle_days` 都必填)。
+- Qt 中转页: 每行「最近使用」一格 (使用中绿点呼吸, 用过灰点 + 「3 天前」, 从未空心点), 悬停看累计与记账起点; 顶部两个筛选 Tag「从未使用 N / 30 天未用 N」与排序「默认 / 最近使用 / 久未使用」; 筛选后「删除这 N 个」, ConfirmDialog 列名字并单独点出记账不满 7 天的行。筛选规则在 `relay_usage.cpp` 与守护进程同一条, 删除仍以守护进程复核为准。只读本机守护进程, 远程服务器时不显示。
 
 ## Alternatives considered
 
