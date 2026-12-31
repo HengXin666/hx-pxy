@@ -3,7 +3,7 @@
 # workflow overwrites both pointers with the new commit and pushes them.
 # Each consumer holds a write deploy key whose private half is the secret
 # named in the matrix; the consumers run no sync workflow of their own.
-# See .agents/notes/implemented/architecture/2026-12-19-single-source-submodule-sync.md
+# See docs/SUBMODULE_SYNC.md
 name: Sync consumers
 
 on:
