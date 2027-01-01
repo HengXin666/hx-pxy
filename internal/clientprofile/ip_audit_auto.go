@@ -236,7 +236,7 @@ func (s *Service) auditLeaves(ctx context.Context) ([]string, error) {
 	for _, group := range groups {
 		for _, member := range group.All {
 			name := strings.TrimSpace(member.Name)
-			if name == "" || seen[name] || isGroup[name] || builtinProxy(name) || HiddenGroup(name) {
+			if name == "" || seen[name] || isGroup[name] || builtinProxy(name) || HiddenGroup(name) || member.Origin == "egress" || member.Placeholder {
 				continue
 			}
 			seen[name] = true
