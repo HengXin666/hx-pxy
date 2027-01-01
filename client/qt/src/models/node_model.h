@@ -13,11 +13,15 @@
 class NodeModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+    // visible members a latency test measures (no DIRECT / REJECT, no info entry)
+    Q_PROPERTY(int testableCount READ testableCount NOTIFY countChanged)
 public:
     enum Role { NameRole = Qt::UserRole + 1, TypeRole, UdpRole, DelayRole, AliveRole, DelayTextRole, SelectedRole, TestingRole,
                 FlagRole,    // leading flag emoji of the name, or ""
                 LabelRole,   // the name without that flag
-                BrandRole }; // product mark the name mentions (brand::forName), or ""
+                BrandRole,   // product mark the name mentions (brand::forName), or ""
+                RegionRole,  // ISO code the daemon read from the name, or ""
+                SourceRole }; // 中文 place and origin for the tile's second line: 日本 · 出口组 · 代理组
     enum class Sort { Config, Name, Latency };
 
     explicit NodeModel(QObject *parent = nullptr);
@@ -31,6 +35,13 @@ public:
     // Order (config order, name, latency with timeouts and untested last) and whether timed-out nodes are hidden
     // (the selected one always stays). Resets only when the visible order actually changes.
     void setView(Sort sort, bool hideDead);
+    // Only members of this ISO region (the selected one always stays); "" for every region.
+    void setRegion(const QString &region);
+    // Visible members a latency test measures, in view order.
+    QStringList testable() const;
+    int testableCount() const { return int(testable().size()); }
+    static bool measurable(const api::ProxyNode &n);
+    static QString regionName(const QString &code);
     // The nodes a streaming test is still waiting for (spinner on their tiles); empty for none.
     void setPending(const QSet<QString> &names);
     // Nodes a single-node test (a click on its latency pill) is measuring; shown like pending ones.
@@ -76,4 +87,5 @@ private:
     QSet<QString> m_single;
     Sort m_sort = Sort::Config;
     bool m_hideDead = false;
+    QString m_region;
 };

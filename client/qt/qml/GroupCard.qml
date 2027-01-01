@@ -25,6 +25,8 @@ Card {
     required property string progress   // "3/18" while a group test runs
     required property int aliveCount
     required property bool userHidden
+    required property string roleText   // what the group is used for (route_summary.h)
+    required property bool onChain      // on the path unmatched traffic takes now
     property var nodeMenu: null
     property var groupMenu: null
     property var flick: null            // the page, for the sticky header and 定位
@@ -157,6 +159,15 @@ Card {
                         Tooltip { shown: kindHover.hovered; text: card.kind[1] }
                     }
                     Badge { visible: card.userHidden; text: "已隐藏"; iconName: "eye-off" }
+                    Badge { visible: card.onChain; text: "当前出口链"; iconName: "route"; tone: "brand" }
+                    Text {
+                        visible: card.roleText.length > 0
+                        Layout.maximumWidth: header.width * 0.35
+                        text: card.roleText
+                        color: card.onChain ? Theme.foreground : Theme.mutedForeground
+                        font.pixelSize: Theme.fontCaption
+                        elide: Text.ElideRight
+                    }
                 }
                 Text {
                     Layout.fillWidth: true
@@ -196,7 +207,7 @@ Card {
                 iconSize: 15
                 busy: card.testing
                 tip: card.testing ? "测速中 " + card.progress + " · 点击停止"
-                     : backend.prefs.latencyMode === "real" ? "逐个测真延迟" : "测整组延迟"
+                     : (backend.prefs.latencyMode === "real" ? "逐个测真延迟" : "测延迟") + ": 显示的 " + (card.nodes ? card.nodes.testableCount : 0) + " 个"
                 enabled: backend.connected
                 onClicked: card.testing ? backend.cancelGroupTest(card.name) : backend.testGroupLatency(card.name)
             }
@@ -205,7 +216,7 @@ Card {
                 iconName: "trophy"
                 size: 28
                 iconSize: 15
-                tip: "优选: 测整组并选最快"
+                tip: "优选: 测显示的 " + (card.nodes ? card.nodes.testableCount : 0) + " 个并选最快"
                 enabled: backend.connected && !card.testing
                 onClicked: backend.bestGroup(card.name)
             }
@@ -291,6 +302,7 @@ Card {
                             label: model.label
                             flag: model.flag
                             brand: model.brand
+                            source: model.source
                             type: model.type
                             udp: model.udp
                             delay: model.delay

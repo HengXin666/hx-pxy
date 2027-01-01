@@ -109,8 +109,13 @@ Backend::Backend(AppSettings *settings, QObject *parent)
     });
     connect(m_settings, &AppSettings::connectionChanged, this, &Backend::reconnect);
     connect(m_status, &ClientStatus::changed, this, &Backend::proxyCommandChanged);
+    /**
+     * 代理页路由总览跟着模式和规则走
+     * .agents/notes/implemented/feature/2027-01-01-proxies-intent-and-routes.md
+     */
     connect(m_status, &ClientStatus::changed, this, [this] {
         m_groups->setShowGlobal(m_status->mode() == QLatin1String("global"));
+        m_groups->setMode(m_status->mode());
     });
     connect(m_api, &api::ApiClient::unauthorized, this,
             [this] { setConnected(false, errtext::forCode("unauthorized", {})); });
@@ -347,7 +352,10 @@ void Backend::refreshProfiles() {
 
 void Backend::refreshRules() {
     m_api->get("/rules", this, [this](const api::Reply &r) {
-        if (r.ok()) m_ruleModel->replace(api::rulesFromJson(r.json().array()));
+        if (!r.ok()) return;
+        const QList<api::Rule> rules = api::rulesFromJson(r.json().array());
+        m_ruleModel->replace(rules);
+        m_groups->setRules(rules);
     });
     refreshRuleView();
     m_api->get("/rule-providers", this, [this](const api::Reply &r) {

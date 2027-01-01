@@ -15,6 +15,7 @@ B.AbstractButton {
     property string label: name
     property string flag: ""
     property string brand: ""
+    property string source: ""   // 日本 / 自建出口组 / 代理组
     property string type: ""
     property bool udp: false
     property int delay: 0
@@ -136,6 +137,13 @@ B.AbstractButton {
                     color: Theme.textFaint
                     font.pixelSize: Theme.fontCaption
                     font.family: Theme.fontMono
+                }
+                Text {
+                    visible: tile.source.length > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: tile.source
+                    color: Theme.mutedForeground
+                    font.pixelSize: Theme.fontCaption
                 }
             }
         }

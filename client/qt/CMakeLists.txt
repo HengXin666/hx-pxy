@@ -64,6 +64,7 @@ add_library(hxpxy_core STATIC
     src/models/node_filter.cpp src/models/node_filter.h
     src/models/brand_match.cpp src/models/brand_match.h
     src/models/group_model.cpp src/models/group_model.h
+    src/models/route_summary.cpp src/models/route_summary.h
     src/models/log_model.cpp src/models/log_model.h
     src/models/rule_model.cpp src/models/rule_model.h
     src/models/rule_group_model.cpp src/models/rule_group_model.h
@@ -187,6 +188,11 @@ if(HXPXY_TESTS)
     target_link_libraries(test_node_board PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME node_board COMMAND test_node_board)
     set_tests_properties(node_board PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # 代理页先筛后测与路由总览 (#242, #243), apart from the shared list for the same reason
+    add_executable(test_proxies_intent tests/test_proxies_intent.cpp)
+    target_link_libraries(test_proxies_intent PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME proxies_intent COMMAND test_proxies_intent)
+    set_tests_properties(proxies_intent PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # 概览 connection line (#192), apart from the list above so parallel branches adding tests do not collide on one line
     add_executable(test_connection_state tests/test_connection_state.cpp)
     target_link_libraries(test_connection_state PRIVATE hxpxy_core Qt6::Test)

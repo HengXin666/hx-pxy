@@ -112,6 +112,9 @@ ProxyNode ProxyNode::fromJson(const QJsonObject &o) {
     n.udp = o.value("udp").toBool();
     n.delay = o.value("delay").toInt();
     n.alive = o.value("alive").toBool();
+    n.origin = o.value("origin").toString();
+    n.region = o.value("region").toString();
+    n.placeholder = o.value("placeholder").toBool();
     return n;
 }
 

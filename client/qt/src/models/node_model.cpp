@@ -32,6 +32,12 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const {
     case FlagRole: return brand::flagOf(n.name);
     case LabelRole: return brand::withoutFlag(n.name);
     case BrandRole: return brand::forName(n.name);
+    case RegionRole: return n.region;
+    case SourceRole: {
+        if (n.origin == QLatin1String("egress")) return QStringLiteral("自建出口组");
+        if (n.origin == QLatin1String("group")) return QStringLiteral("代理组");
+        return regionName(n.region);
+    }
     default: return {};
     }
 }
@@ -44,10 +50,39 @@ int NodeModel::rowOf(const QString &name) const {
 QHash<int, QByteArray> NodeModel::roleNames() const {
     return {{NameRole, "name"},   {TypeRole, "type"},          {UdpRole, "udp"},          {DelayRole, "delay"},
             {AliveRole, "alive"}, {DelayTextRole, "delayText"}, {SelectedRole, "selected"}, {TestingRole, "testing"},
-            {FlagRole, "flag"},   {LabelRole, "label"},         {BrandRole, "brand"}};
+            {FlagRole, "flag"},   {LabelRole, "label"},         {BrandRole, "brand"},
+            {RegionRole, "region"}, {SourceRole, "source"}};
+}
+
+bool NodeModel::measurable(const api::ProxyNode &n) {
+    return n.type != QLatin1String("direct") && n.type != QLatin1String("reject") && !n.placeholder;
+}
+
+QString NodeModel::regionName(const QString &code) {
+    static const QHash<QString, QString> names{
+        {"HK", "香港"}, {"TW", "台湾"}, {"JP", "日本"}, {"SG", "新加坡"}, {"US", "美国"}, {"KR", "韩国"}, {"GB", "英国"},
+        {"DE", "德国"}, {"FR", "法国"}, {"NL", "荷兰"}, {"CA", "加拿大"}, {"AU", "澳大利亚"}, {"RU", "俄罗斯"},
+        {"IN", "印度"}, {"TR", "土耳其"}, {"BR", "巴西"}, {"AR", "阿根廷"}, {"VN", "越南"}, {"TH", "泰国"},
+        {"MY", "马来西亚"}, {"PH", "菲律宾"}, {"MO", "澳门"}, {"CN", "中国"}};
+    return names.value(code, code);
+}
+
+QStringList NodeModel::testable() const {
+    QStringList out;
+    for (int i : m_visible)
+        if (measurable(m_all.at(i))) out << m_all.at(i).name;
+    return out;
+}
+
+void NodeModel::setRegion(const QString &region) {
+    if (region == m_region) return;
+    m_region = region;
+    refreshVisible({}, {});
 }
 
 bool NodeModel::accepts(const api::ProxyNode &n) const {
+    if (n.name != m_now && n.placeholder) return false;
+    if (!m_region.isEmpty() && n.name != m_now && n.region != m_region) return false;
     if (m_hideDead && n.name != m_now && !n.alive && n.type != QLatin1String("direct") && n.type != QLatin1String("reject"))
         return false;
     return m_parsed.accepts(n);
