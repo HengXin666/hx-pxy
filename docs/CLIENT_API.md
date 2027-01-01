@@ -419,6 +419,10 @@
   - `tracked_since`: 这个监听器从什么时候开始记账: 创建时间; 共享入口成员取创建时间与 `shared_member_tracked_since` 的较晚者
     (之前的版本只把共享入口的流量记到聚合行, 成员没有自己的账)
   - `active_connections`: 上一次落库时它上面开着的连接数
+  - `consumers`: 守护进程启动以来经它连接过的程序, 最近的在前, 每个监听器最多 16 个 (只在内存, 重启后从新连接重新认):
+    `[{"key":"/usr/bin/curl","process":"curl","process_path":"/usr/bin/curl","connections":12,"active":1,"last_seen":"…"}]`;
+    认不出进程时 (局域网设备) `key` 为 `ip:<源地址>` 并给 `source_ip`; `active` 是上一次采样 (每秒) 开着的连接数。
+    共享入口的连接同时记在成员监听器和聚合行上, 所以出口组的 "谁在用" 取指向它的成员监听器
 - `POST /listeners/unused/delete` `{"ids":["l-b"],"idle_days":30}` → 删除勾选的闲置监听器, 一次 Apply, 回 `{"items":[...]}` 为删掉的行。
   `ids` 与 `idle_days` 都必填, 缺一个 400。守护进程逐个复核, 只要有一个不符整批 422 `validation_failed`, 什么都不删:
   - `idle_days` > 0: 最近 `idle_days` 天没有连接, **且**记账满 `idle_days` 天 (`tracked_since` 早于窗口起点)

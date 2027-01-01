@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/HengXin666/hx-pxy/internal/metrics"
 	"github.com/HengXin666/hx-pxy/internal/store"
 )
 
@@ -28,6 +29,13 @@ type Usage struct {
 	ActiveConnections int64      `json:"active_connections"`
 	LastUsedAt        *time.Time `json:"last_used_at"`
 	TrackedSince      time.Time  `json:"tracked_since"`
+	// Consumers are the programs that connected through it since the daemon started, most recent first
+	Consumers []metrics.Consumer `json:"consumers"`
+}
+
+// ConsumerSource is the traffic collector's memory of who dialed each listener.
+type ConsumerSource interface {
+	ListenerConsumers() map[string][]metrics.Consumer
 }
 
 // unused reports whether nothing used the listener in the idleDays before
@@ -49,7 +57,11 @@ func (u Usage) unused(now time.Time, idleDays int) bool {
 type UsageService struct {
 	listeners *Service
 	usage     UsageReader
+	consumers ConsumerSource
 }
+
+// SetConsumers adds who uses each listener to Usage.
+func (s *UsageService) SetConsumers(source ConsumerSource) { s.consumers = source }
 
 func NewUsageService(listeners *Service, usage UsageReader) (*UsageService, error) {
 	if listeners == nil || usage == nil {
@@ -72,9 +84,18 @@ func (s *UsageService) Usage(ctx context.Context) ([]Usage, time.Time, error) {
 	if err != nil {
 		return nil, time.Time{}, err
 	}
+	var consumers map[string][]metrics.Consumer
+	if s.consumers != nil {
+		consumers = s.consumers.ListenerConsumers()
+	}
 	out := make([]Usage, 0, len(records))
 	for _, record := range records {
-		out = append(out, usage[record.ID])
+		item := usage[record.ID]
+		item.Consumers = consumers[record.ID]
+		if item.Consumers == nil {
+			item.Consumers = []metrics.Consumer{}
+		}
+		out = append(out, item)
 	}
 	return out, since, nil
 }

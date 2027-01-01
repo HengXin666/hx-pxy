@@ -1,6 +1,7 @@
 #include "models/exit_rows.h"
 
 #include <QJsonArray>
+#include <QSet>
 #include <QUrl>
 
 namespace exitrows {
@@ -169,6 +170,60 @@ QVariantMap interfaceRow(const QJsonObject &iface, const QString &bound) {
 bool clashesWithProfile(const QString &name, const QStringList &profileNames, const QStringList &ownNames) {
     const QString n = name.trimmed();
     return !n.isEmpty() && profileNames.contains(n) && !ownNames.contains(n);
+}
+
+}  // namespace exitrows
+
+namespace exitrows {
+
+QString consumerLabel(const relayusage::Consumer &c) {
+    if (!c.process.isEmpty()) return c.process;
+    if (!c.processPath.isEmpty()) return c.processPath.section(QLatin1Char('/'), -1).section(QLatin1Char('\\'), -1);
+    if (!c.sourceIp.isEmpty()) return QStringLiteral("局域网 ") + c.sourceIp;
+    return QStringLiteral("未知程序");
+}
+
+/*
+出口组谁在用: 指向组的监听器 + 守护进程记下的拨入程序, 每个入口一段, 最多列 6 个程序
+.agents/notes/implemented/feature/2027-01-01-egress-consumers.md
+*/
+QVariantMap usersPatch(const QString &groupId, const QJsonArray &listeners, const relayusage::Entries &usage, bool usageKnown) {
+    constexpr int kMaxPrograms = 6;
+    constexpr int kMaxEntrances = 3;
+    QStringList entrances, parts;
+    QSet<QString> everyone;
+    int shown = 0, hidden = 0;
+    for (const auto &v : listeners) {
+        const QJsonObject l = v.toObject();
+        if (l.value("shared_inbound_aggregate").toBool() || l.value("proxy_group_id").toString() != groupId) continue;
+        const QString name = l.value("name").toString();
+        entrances << name;
+        if (!usageKnown) continue;
+        QStringList programs;
+        for (const auto &c : usage.value(l.value("id").toString()).consumers) {
+            const QString label = consumerLabel(c);
+            everyone.insert(label);
+            if (programs.contains(label)) continue;
+            if (shown >= kMaxPrograms) {
+                ++hidden;
+                continue;
+            }
+            programs << label;
+            ++shown;
+        }
+        if (!programs.isEmpty()) parts << programs.join(QStringLiteral(" · ")) + QStringLiteral(" (经 %1 入口)").arg(name);
+    }
+    const auto patch = [&everyone](const QString &text) {
+        return QVariantMap{{"usersText", text}, {"userCount", int(everyone.size())}};
+    };
+    if (entrances.isEmpty()) return patch(QStringLiteral("没有代理服务用它"));
+    if (!parts.isEmpty())
+        return patch(QStringLiteral("谁在用: ") + parts.join(QStringLiteral("; ")) +
+                     (hidden > 0 ? QStringLiteral(" · 还有 %1 个").arg(hidden) : QString()));
+    QString list = QStringList(entrances.mid(0, kMaxEntrances)).join(QStringLiteral(" · "));
+    if (entrances.size() > kMaxEntrances) list += QStringLiteral(" 等 %1 个").arg(entrances.size());
+    if (!usageKnown) return patch(QStringLiteral("入口: ") + list);
+    return patch(QStringLiteral("谁在用: 守护进程启动后还没有连接 · 入口 ") + list);
 }
 
 }  // namespace exitrows

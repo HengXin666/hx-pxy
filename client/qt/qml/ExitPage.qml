@@ -68,6 +68,7 @@ Page {
                 onToggled: want => serverGroups.setExpanded(rowId, want)
                 opacity: enabled ? 1 : 0.6
                 trailing: [
+                    Badge { visible: (grp.model.userCount ?? 0) > 0; text: grp.model.userCount + " 个程序在用"; tone: "success"; iconName: "users" },
                     Badge { text: grp.typeText; tone: grp.typeText === "住宅" ? "brand" : "neutral" },
                     Badge { visible: grp.chainText.length > 0; text: grp.chainText; tone: "info"; iconName: "link" },
                     Badge { visible: grp.parallelText.length > 0; text: grp.parallelText; tone: "info"; iconName: "git-branch" },
@@ -93,6 +94,19 @@ Page {
                         elide: Text.ElideRight
                         text: grp.model.memberCount === undefined ? "正在读取成员…"
                             : grp.model.memberCount + " 个成员" + ((grp.model.nowLabel ?? "").length > 0 ? " · 当前 " + grp.model.nowLabel : "")
+                        color: Theme.mutedForeground
+                        font.pixelSize: Theme.fontSmall
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: (grp.model.usersText ?? "").length > 0
+                    spacing: Theme.space3
+                    Icon { name: "users"; size: 13; color: Theme.mutedForeground; Layout.alignment: Qt.AlignTop }
+                    Text {
+                        Layout.fillWidth: true
+                        text: grp.model.usersText ?? ""
+                        wrapMode: Text.Wrap
                         color: Theme.mutedForeground
                         font.pixelSize: Theme.fontSmall
                     }

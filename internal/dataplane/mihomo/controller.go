@@ -44,6 +44,8 @@ type connectionMetadata struct {
 	InboundName     string `json:"inboundName"`
 	InboundUser     string `json:"inboundUser"`
 	SpecialProxy    string `json:"specialProxy"`
+	Process         string `json:"process"`
+	ProcessPath     string `json:"processPath"`
 }
 
 func (m *Manager) TrafficSnapshot(ctx context.Context) (metrics.RuntimeSnapshot, error) {
@@ -106,6 +108,7 @@ func mapTrafficConnections(connections []runtimeConnection, identities map[strin
 				SourceIP: connection.Metadata.SourceIP, SourcePort: connection.Metadata.SourcePort,
 				Destination: connection.Metadata.DestinationIP, DestinationPort: connection.Metadata.DestinationPort,
 				Network: connection.Metadata.Network, Inbound: connection.Metadata.InboundName,
+				Process: connection.Metadata.Process, ProcessPath: connection.Metadata.ProcessPath,
 			},
 			ID: connection.ID, Upload: connection.Upload, Download: connection.Download, Resources: resources,
 		})

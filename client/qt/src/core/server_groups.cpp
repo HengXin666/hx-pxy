@@ -21,7 +21,7 @@ ServerGroups::ServerGroups(ApiClient *main, const GroupModel *running, QObject *
       m_running(running),
       m_groups(new KeyedRowModel({"id", "name", "type", "typeText", "strategy", "strategyText", "enabled", "selectable",
                                   "sourceText", "parallelText", "chainText", "checkText", "expanded", "members",
-                                  "memberCount", "now", "nowLabel"},
+                                  "memberCount", "now", "nowLabel", "usersText", "userCount"},
                                  this)) {
     m_api->setPrefix(QStringLiteral("/api/v1"));
 }
@@ -64,6 +64,33 @@ void ServerGroups::refresh() {
             for (const auto &id : std::as_const(m_expanded)) loadMembers(id);
         });
     });
+    loadUsers();
+}
+
+/*
+出口组谁在用: 监听器列表来自当前服务器, 使用者只有本机守护进程记 (远程服务器只列入口)
+.agents/notes/implemented/feature/2027-01-01-egress-consumers.md
+*/
+void ServerGroups::loadUsers() {
+    m_api->get(QStringLiteral("/listeners"), this, [this](const Reply &r) {
+        if (!r.ok()) return;
+        const QJsonArray listeners = r.json().object().value("items").toArray();
+        if (m_main->serverRemote()) return applyUsers(listeners, {}, false);
+        m_main->get(QStringLiteral("/listeners/usage"), this, [this, listeners](const Reply &u) {
+            applyUsers(listeners, u.ok() ? relayusage::parse(u.body) : relayusage::Entries{}, u.ok());
+        });
+    });
+}
+
+void ServerGroups::applyUsers(const QJsonArray &listeners, const relayusage::Entries &usage, bool known) {
+    m_listeners = listeners;
+    m_usage = usage;
+    m_usageKnown = known;
+    QStringList ids;
+    for (const auto &row : m_groups->rows()) ids << row.value("id").toString();
+    for (const auto &id : std::as_const(ids)) {
+        m_groups->patch(id, exitrows::usersPatch(id, m_listeners, m_usage, m_usageKnown));
+    }
 }
 
 void ServerGroups::applySubscriptions(const QJsonArray &items) {
@@ -90,6 +117,8 @@ void ServerGroups::applyGroups(const QJsonArray &items) {
     for (const auto &v : items) {
         QVariantMap row = exitrows::groupRow(v.toObject(), m_subNames, m_groupNames);
         row.insert("expanded", m_expanded.contains(row.value("id").toString()));
+        if (!m_listeners.isEmpty())
+            row.insert(exitrows::usersPatch(row.value("id").toString(), m_listeners, m_usage, m_usageKnown));
         rows << row;
     }
     m_groups->replace(rows);

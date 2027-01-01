@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QSet>
@@ -48,6 +49,8 @@ public:
     void applySubscriptions(const QJsonArray &items);
     void applyNodes(const QJsonArray &items) { m_labels = exitrows::nodeLabels(items); }
     void applyMembers(const QString &id, const QJsonObject &view);
+    // GET /api/v1/listeners items and the client's /listeners/usage (known=false: remote or older daemon) -> usersText
+    void applyUsers(const QJsonArray &listeners, const relayusage::Entries &usage, bool known);
     static QString saveError(const QString &code, const QString &message, const QString &name);
 
 signals:
@@ -63,6 +66,7 @@ private:
     void begin();
     void end();
     void loadMembers(const QString &id);
+    void loadUsers();
 
     api::ApiClient *m_main;
     api::ApiClient *m_api;
@@ -72,6 +76,9 @@ private:
     exitrows::Names m_subNames, m_groupNames, m_labels;
     QVariantList m_subscriptions;
     QSet<QString> m_expanded;
+    QJsonArray m_listeners;
+    relayusage::Entries m_usage;
+    bool m_usageKnown = false;
     int m_pending = 0;
     QString m_error;
 };
