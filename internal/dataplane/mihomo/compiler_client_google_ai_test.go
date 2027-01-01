@@ -62,7 +62,8 @@ func TestGoogleAIRouteGoesBeforeTheProfileRules(t *testing.T) {
 	provider := got["rule-providers"].(map[string]any)[googleAIName].(map[string]any)
 	payload := toStringList(provider["payload"])
 	if provider["type"] != "inline" || provider["behavior"] != "classical" ||
-		!slices.Contains(payload, "DOMAIN-KEYWORD,cloudcode-pa.googleapis.com") {
+		!slices.Contains(payload, "DOMAIN-KEYWORD,cloudcode-pa.googleapis.com") ||
+		!slices.Contains(payload, "DOMAIN-SUFFIX,accounts.google.com") || !slices.Contains(payload, "DOMAIN-SUFFIX,oauth2.googleapis.com") {
 		t.Fatalf("hx-google-ai provider = %v", provider)
 	}
 }

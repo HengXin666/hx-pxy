@@ -27,7 +27,8 @@ Issue #235。机主本机 Antigravity 报 `not eligible for Gemini Code Assist .
   重验之前不进组, 宁可少不可错
 - 编译 (`compiler_client_google_ai.go`, 紧跟 PCDN): `Document.RouteGoogleAI` 为真且文档里 `Gemini 可用` 组有非 REJECT 成员时,
   加 inline classical 规则集 `hx-google-ai` (名单 `google-ai.list`: Code Assist, Gemini API 与网页, AI Studio, Vertex, NotebookLM,
-  Antigravity), 再加隐藏 url-test 组 `hx-google-ai` (成员同分类组; 内联成员原样, provider 成员沿用分类组的 filter;
+  Antigravity; 另加 Google 登录 `accounts.google.com` 与 `oauth2.googleapis.com`, 让 Antigravity 登录, 刷新令牌与 Code Assist
+  从同一地区出去, #237), 再加隐藏 url-test 组 `hx-google-ai` (成员同分类组; 内联成员原样, provider 成员沿用分类组的 filter;
   `generate_204` 健康检查, 300 s, lazy), 把 `RULE-SET,hx-google-ai,hx-google-ai` 插在开头的 client 规则之后、订阅规则之前。
   分类组为空或只有 REJECT 时什么都不加, 由订阅规则照旧决定, 不会把 Google AI 送进 REJECT。订阅里有同名组或规则集 `name_conflict`
 - 设置 `Settings.RouteGoogleAI` 默认 true (旧文档按 `DefaultSettings` 解码即 true); `SetRouteGoogleAI` 经 `updateSettings`
@@ -46,6 +47,7 @@ Issue #235。机主本机 Antigravity 报 `not eligible for Gemini Code Assist .
 ## Consequences
 
 - 名单随发版更新; Google 换了 AI 服务的域名要改 `google-ai.list`
+- 两个登录域名不只服务 Google AI: 浏览器里的 Google 账号登录也走 `Gemini 可用` 的出口 (机主 2027-01-01 要求, #237); 搜索, YouTube 不受影响
 - 升级后 `Gemini 可用` 在下一遍验货 (默认 24 h 内, 手动验货立即) 才有成员, 之前行为同旧版
 - 机主全局 merge 里手加的 `# ===== hx-google-ai` 一段 (#235 线上止血) 装上本版本且 `Gemini 可用` 有成员后删除
 - Qt 设置页还没有开关, 只能经 API 关 (后续)

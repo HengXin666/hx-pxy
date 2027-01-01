@@ -463,7 +463,7 @@ Google 的 Code Assist / Gemini 按出口地区拒绝服务。订阅常用一条
 日志 `Detected location: CN`)。「Google AI 分流」(默认开, `routeGoogleAI`, `CLIENT_API.md` §3.1) 让这类流量只走 `Gemini 可用` 组里的出口
 
 - 验货判 Gemini 时看 Gemini 自己报出的地区: 中国大陆, 香港, 澳门, 朝鲜, 伊朗, 古巴, 叙利亚, 俄罗斯, 白俄罗斯算不可用
-- 名单随客户端发布 (`internal/dataplane/mihomo/google-ai.list`), 只收 Google AI 专用的域名; 搜索, YouTube, 登录仍听订阅
+- 名单随客户端发布 (`internal/dataplane/mihomo/google-ai.list`), 收 Google AI 专用的域名, 外加 Google 登录 `accounts.google.com` / `oauth2.googleapis.com` (Antigravity 登录与 Code Assist 同一地区, #237); 搜索, YouTube 仍听订阅
 - 组 `hx-google-ai` 隐藏, url-test 选最快的可用出口; `Gemini 可用` 为空 (还没验到) 时不加规则
 - 升级说明: 机主全局 merge 里手加的 `# ===== hx-google-ai` 一段 (#235 止血), 装上内置版本且 `Gemini 可用` 有成员后删掉
 

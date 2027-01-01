@@ -1,6 +1,8 @@
 # Google AI: Gemini Code Assist / Antigravity, the Gemini API and apps, Vertex AI.
 # One classical rule per line; Google answers these by the exit's region, so they
-# go to the Gemini class's exits (#235). Keep to hosts whose only job is Google AI.
+# go to the Gemini class's exits (#235). Keep to hosts whose only job is Google AI,
+# plus the Google sign-in hosts Antigravity signs in and refreshes tokens through,
+# so sign-in and Code Assist leave from the same region (#237).
 DOMAIN-KEYWORD,cloudcode-pa.googleapis.com
 DOMAIN-KEYWORD,aicode.googleapis.com
 DOMAIN-KEYWORD,aiplatform.googleapis.com
@@ -13,3 +15,5 @@ DOMAIN-SUFFIX,makersuite.google.com
 DOMAIN-SUFFIX,notebooklm.google.com
 DOMAIN-SUFFIX,notebooklm.google
 DOMAIN-SUFFIX,antigravity.google
+DOMAIN-SUFFIX,accounts.google.com
+DOMAIN-SUFFIX,oauth2.googleapis.com
