@@ -105,6 +105,14 @@ func collectOpenAI(ctx context.Context, env Env, out *Notes) error {
 
 var geminiRegion = regexp.MustCompile(`,2,1,200,"([A-Z]{3})"`)
 
+// geminiUnsupported are the regions (as the Gemini page reports them) where
+// Gemini and Gemini Code Assist refuse service; the page itself still opens
+// there, so only the region tells. Google Code Assist answered "Detected
+// location: CN" on the owner's machine (#235)
+var geminiUnsupported = map[string]bool{
+	"CHN": true, "HKG": true, "MAC": true, "PRK": true, "IRN": true, "CUB": true, "SYR": true, "RUS": true, "BLR": true,
+}
+
 var geminiRefusals = [][]byte{[]byte("not available in your country"), []byte("supported in your country")}
 
 func collectGemini(ctx context.Context, env Env, out *Notes) error {
@@ -122,9 +130,13 @@ func collectGemini(ctx context.Context, env Env, out *Notes) error {
 			out.aiAnswer(ServiceGemini, page, true, "Gemini 网页正常打开")
 		}
 		if match := geminiRegion.FindSubmatch(web.Body); match != nil {
+			region := string(match[1])
 			out.At(page)
-			out.add(Finding{Axis: AxisAI, Check: aiRegionCheck(ServiceGemini), Value: string(match[1]), Signal: SignalInfo,
-				Note: "Gemini 看到的地区 " + string(match[1])})
+			out.add(Finding{Axis: AxisAI, Check: aiRegionCheck(ServiceGemini), Value: region, Signal: SignalInfo,
+				Note: "Gemini 看到的地区 " + region})
+			if geminiUnsupported[region] {
+				out.aiAnswer(ServiceGemini, page, false, "Gemini 看到的地区 "+region+" 不在 Gemini 支持的地区里")
+			}
 		}
 	}
 	const api = "https://generativelanguage.googleapis.com/v1beta/models?key=hx-pxy-audit"

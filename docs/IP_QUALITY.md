@@ -120,11 +120,12 @@ API 见 `docs/CLIENT_API.md` §3.12。Qt 代理页: 节点菜单「IP 验货单�
 | residential-clean | 住宅干净 | 住宅或移动, 等级 A/B |
 | datacenter-clean | 机房干净 | 机房或伪家宽, 等级 A/B |
 | ai | AI 可用 | Claude, OpenAI, Gemini 都可用, 等级 A..C |
+| gemini | Gemini 可用 | Gemini 可用且它报出的地区受支持 (标签 `gemini-region`; 不含中国大陆, 香港, 澳门等), 等级 A..C; 内置 Google AI 分流跟着它 (#235) |
 | streaming | 流媒体可用 | Netflix 非自制剧可看, 等级 A..C |
 | polluted | 已污染 | 等级 D/F |
 
 - select 组, 成员按分数从高到低, 默认选中的就是最好的; 加在所有增强层之后, 规则 (含增强层) 可以写 `DOMAIN-SUFFIX,anthropic.com,AI 可用`
-- 有任何摘要后五个组都在, 空组只放 REJECT (指向它的流量被拒, 不会直连漏出去); 关掉自动验货也不删, 免得引用它们的规则让配置校验失败
+- 有任何摘要后六个组都在, 空组只放 REJECT (指向它的流量被拒, 不会直连漏出去); 关掉自动验货也不删, 免得引用它们的规则让配置校验失败
 - 配置里已有同名的组或节点时让给配置; provider 里的成员用 `include-all-providers` + 锚定 `filter` 匹配
 - 成员签名变了才重新应用配置: 一遍跑得久时最多每 5 分钟一次, 一遍结束再一次; 重启后第一次编译就从库里带上
 

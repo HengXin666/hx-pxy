@@ -455,3 +455,15 @@ B 站等视频站会把播放请求调度到 PCDN (用户家里的盒子) 与 MC
   `*pcdn*.biliapi.net`, `bilivideo.com|cn` 的 PCDN 端口 4480-4483/8082/9102; 迅雷 / 网心云 / 派欧云 / 云帆等 PCDN 厂商; 虎牙, 斗鱼,
   爱奇艺, 优酷, 快手, 腾讯, 搜狐, 喜马拉雅, 芒果 TV 的 P2P 域名。主 CDN (`upos-*`, `hdslb.com`, 各家主站) 不收, 单测逐个核对
 - 升级说明: 内置版本发布前机主在全局 merge 里手加过同样的 `prepend-rules` (`# ===== hx-pcdn` 一段), 装上内置版本后删掉那一段
+
+## 20. Google AI 分流 (#235)
+
+Google 的 Code Assist / Gemini 按出口地区拒绝服务。订阅常用一条 `DOMAIN-KEYWORD,google` 把所有 Google 流量交给通用组,
+机场出口即使在新加坡也可能被 Google 定位到 CN (机主 2027-01-01: Antigravity 报 `not currently available in your location`,
+日志 `Detected location: CN`)。「Google AI 分流」(默认开, `routeGoogleAI`, `CLIENT_API.md` §3.1) 让这类流量只走 `Gemini 可用` 组里的出口
+
+- 验货判 Gemini 时看 Gemini 自己报出的地区: 中国大陆, 香港, 澳门, 朝鲜, 伊朗, 古巴, 叙利亚, 俄罗斯, 白俄罗斯算不可用
+- 名单随客户端发布 (`internal/dataplane/mihomo/google-ai.list`), 只收 Google AI 专用的域名; 搜索, YouTube, 登录仍听订阅
+- 组 `hx-google-ai` 隐藏, url-test 选最快的可用出口; `Gemini 可用` 为空 (还没验到) 时不加规则
+- 升级说明: 机主全局 merge 里手加的 `# ===== hx-google-ai` 一段 (#235 止血), 装上内置版本且 `Gemini 可用` 有成员后删掉
+

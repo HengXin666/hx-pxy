@@ -224,6 +224,9 @@ type Status struct {
 	StrictMode StrictMode `json:"strictMode"`
 	// BlockPCDN: the built-in PCDN / P2P list is rejected (pcdn.go).
 	BlockPCDN bool `json:"blockPCDN"`
+	// RouteGoogleAI: the built-in Google AI list goes to the Gemini class's
+	// exits (google_ai.go).
+	RouteGoogleAI bool `json:"routeGoogleAI"`
 	// Role is service or desktop proxy (role.go). In the service role
 	// tun.enabled and systemProxy.enabled read false and tun.reason is
 	// service_role; the stored switches come back with the desktop role.
@@ -306,6 +309,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		StrictMode:    settings.StrictMode,
 		ModeNotice:    settings.ModeNotice,
 		BlockPCDN:     settings.BlockPCDN,
+		RouteGoogleAI: settings.RouteGoogleAI,
 	}
 	if s.systemProxy != nil {
 		status.SystemProxy.Desktop = s.systemProxy.Desktop()

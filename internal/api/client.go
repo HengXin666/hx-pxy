@@ -39,6 +39,7 @@ type ClientService interface {
 	Diagnose(context.Context, clientprofile.DiagnoseRequest) (clientprofile.DiagnoseResult, error)
 	SetStrictMode(context.Context, clientprofile.StrictMode, *uint64) error
 	SetBlockPCDN(context.Context, bool, *uint64) error
+	SetRouteGoogleAI(context.Context, bool, *uint64) error
 	LeakCheck(context.Context) (clientprofile.LeakCheckResult, error)
 	StartIPAudit(context.Context, clientprofile.IPAuditRequest) (clientprofile.IPAuditRun, error)
 	IPAuditRun(id string) (clientprofile.IPAuditRun, error)

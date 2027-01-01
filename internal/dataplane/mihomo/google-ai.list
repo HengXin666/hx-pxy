@@ -1,0 +1,15 @@
+# Google AI: Gemini Code Assist / Antigravity, the Gemini API and apps, Vertex AI.
+# One classical rule per line; Google answers these by the exit's region, so they
+# go to the Gemini class's exits (#235). Keep to hosts whose only job is Google AI.
+DOMAIN-KEYWORD,cloudcode-pa.googleapis.com
+DOMAIN-KEYWORD,aicode.googleapis.com
+DOMAIN-KEYWORD,aiplatform.googleapis.com
+DOMAIN-SUFFIX,generativelanguage.googleapis.com
+DOMAIN-SUFFIX,jetski-webchannel.googleapis.com
+DOMAIN-SUFFIX,alkalimakersuite-pa.clients6.google.com
+DOMAIN-SUFFIX,gemini.google.com
+DOMAIN-SUFFIX,aistudio.google.com
+DOMAIN-SUFFIX,makersuite.google.com
+DOMAIN-SUFFIX,notebooklm.google.com
+DOMAIN-SUFFIX,notebooklm.google
+DOMAIN-SUFFIX,antigravity.google

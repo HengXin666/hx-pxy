@@ -23,7 +23,7 @@ Decision-ID: ip-auto-class
 - `internal/clientprofile/ip_audit_slots.go` IPAuditSlots 个验货入口: 每个一个隐藏 select 组 hx-audit-N 加一个 loopback listener, 端口存 Settings.Ports.Audit; `internal/dataplane/mihomo/compiler_client_audit.go` 把它们编进文档
 - `internal/clientprofile/ip_audit_pass.go` 一遍: 每个到期节点 trace 一次, 按出口去重; 新出口先验, 再是节点换到的出口, 再是过期出口; 出口在周期内有报告的节点只花 trace; 摘要变了才写库, 批量写
 - `internal/clientprofile/ip_audit_auto.go` 守护进程自己的循环: 连上满 2 分钟后第一遍, 每遍开始前要 2 分钟内没有测速/手动验货, 之后每 10 分钟看一次到期节点; 用户测延迟/网速期间及之后 15 s, 或手动验货时暂停; 设置可关, 周期 1..168 h
-- `internal/clientprofile/ip_audit_classes.go` 分类组: 住宅干净, 机房干净, AI 可用, 流媒体可用, 已污染; 成员按分数排序; 成员签名变了才 apply; 空组只放 REJECT
+- `internal/clientprofile/ip_audit_classes.go` 分类组: 住宅干净, 机房干净, AI 可用, Gemini 可用 (#235: 要 `gemini-region` 标签, 即 Gemini 报出的地区受支持; 内置 Google AI 分流跟着它, 见 google-ai-route), 流媒体可用, 已污染; 成员按分数排序; 成员签名变了才 apply; 空组只放 REJECT
 - `internal/store/client_ip_audit.go` 迁移 48 `client_ip_exits`: 完整报告按出口存一份, 节点行只留摘要, 读报告时按出口回填
 - `internal/api/client_ip_audit.go` `GET/PUT /ip-audit/auto`, `POST /ip-audit/auto/run`, `GET /ip-audit/classes`, `GET /ip-audit?class=`
 - `scripts/ipaudit-e2e` 假出口 + 假互联网, 用真 mihomo 跑 7000 节点

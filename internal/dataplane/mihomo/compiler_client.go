@@ -233,6 +233,9 @@ func mergeClientDocument(document map[string]any, client clientprofile.Document,
 	if mergedRules, mergedSources, err = addPCDNBlock(document, client, mergedRules, mergedSources); err != nil {
 		return clientMerge{}, err
 	}
+	if mergedRules, mergedSources, err = addGoogleAIRoute(document, client, mergedRules, mergedSources); err != nil {
+		return clientMerge{}, err
+	}
 	document["rules"], result.ruleSources = mergedRules, mergedSources
 	if mode, _ := document["find-process-mode"].(string); mode != "always" {
 		// The usage board names the app behind every connection (CLIENT_API §3.4.2); strict only looks
