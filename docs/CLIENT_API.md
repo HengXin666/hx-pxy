@@ -742,7 +742,7 @@ TUN, 进程, 自启项) 一律只报告, 不动。
   它排在订阅与增强层的 DIRECT 之前, 所以订阅把 `bilivideo.com` 写成 DIRECT 也挡得住 PCDN 边缘。订阅里有同名规则集时 `name_conflict`
 - `routeGoogleAI` (§3.1) 开且文档里 `Gemini 可用` 组有 REJECT 以外的成员时, 同一位置插入 `RULE-SET,hx-google-ai,hx-google-ai`:
   inline `classical` 规则集是 `internal/dataplane/mihomo/google-ai.list` (Code Assist / Antigravity, Gemini API 与网页, AI Studio,
-  Vertex, NotebookLM), 隐藏 url-test 组 `hx-google-ai` 的成员同 `Gemini 可用` (provider 成员沿用它的 filter), `generate_204` 健康检查
+  Vertex, NotebookLM, Google 登录 accounts.google.com / oauth2.googleapis.com), 隐藏 url-test 组 `hx-google-ai` 的成员同 `Gemini 可用` (provider 成员沿用它的 filter), `generate_204` 健康检查
   300 s。订阅的 `DOMAIN-KEYWORD,google` 这类规则因此挡不住它; 分类组为空时不插, 由订阅照旧决定。同名组或规则集 `name_conflict`
 - hx-pxy 自有的监听器, 共享入口, 统一入口 hub 与它们的 `sub-rules` 原样保留, 与 profile 合并;
   profile 里的节点或组与 hx-pxy 自有名字冲突时编译失败 (`name_conflict`), 不静默覆盖
