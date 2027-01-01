@@ -236,7 +236,7 @@ func (m *Manager) ClientGroups(ctx context.Context) ([]clientprofile.Group, erro
 		return nil, err
 	}
 	view, _ := m.currentView()
-	return payload.Groups(view.clientGroups), nil
+	return annotateMembers(payload.Groups(view.clientGroups), view.clientGroups, view.egressGroups), nil
 }
 
 // ClientGroupNow answers the member one of the groups ClientGroups lists has

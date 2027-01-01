@@ -93,6 +93,9 @@ type Compiled struct {
 	// server profile. See compiler_client.go.
 	ClientGroups      []string
 	ClientRuleSources []string
+	// ClientEgressGroups are the control plane's groups the client GLOBAL
+	// offers whole (compiler_client_global.go)
+	ClientEgressGroups []string
 	// ClientLayerError is why the client layer was left out of this
 	// document; only set when the layer is optional (a server profile with
 	// HX_PXY_CLIENT_LAYER=1). See compiler_client.go compileServing.
@@ -539,20 +542,21 @@ func (c *Compiler) compileDocument(ctx context.Context, hub EntryHub, clientDocu
 			}
 			return ""
 		}(),
-		ClientTUN:         client.tun,
-		SharedMembers:     sharedMembers,
-		YAML:              encoded,
-		Endpoints:         endpoints,
-		ProxyCount:        len(proxies) + client.proxyCount,
-		ClientGroups:      client.groups,
-		ClientRuleSources: client.ruleSources,
-		TUNBypassDomains:  client.bypassDomains,
-		Coexist:           coexist,
-		ControllerSocket:  c.controllerSocket,
-		GroupMembers:      members.memberships(groupNameByID),
-		SelectOrder:       selectOrder,
-		Entry:             entryCatalog,
-		WithheldEntries:   withheldEntries,
+		ClientTUN:          client.tun,
+		SharedMembers:      sharedMembers,
+		YAML:               encoded,
+		Endpoints:          endpoints,
+		ProxyCount:         len(proxies) + client.proxyCount,
+		ClientGroups:       client.groups,
+		ClientEgressGroups: client.egressGroups,
+		ClientRuleSources:  client.ruleSources,
+		TUNBypassDomains:   client.bypassDomains,
+		Coexist:            coexist,
+		ControllerSocket:   c.controllerSocket,
+		GroupMembers:       members.memberships(groupNameByID),
+		SelectOrder:        selectOrder,
+		Entry:              entryCatalog,
+		WithheldEntries:    withheldEntries,
 	}, nil
 }
 

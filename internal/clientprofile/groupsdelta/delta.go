@@ -16,12 +16,23 @@ type Group struct {
 	All        []GroupMember `json:"all"`
 }
 
+/*
+客户端文档写显式 GLOBAL: 订阅组, 出口组 (整组), 订阅节点; 不放服务端 hx-node 与占位节点
+.agents/notes/implemented/feature/2027-01-01-client-global-slim.md
+*/
 type GroupMember struct {
 	Name  string `json:"name"`
 	Type  string `json:"type"`
 	UDP   bool   `json:"udp"`
 	Delay int    `json:"delay"`
 	Alive bool   `json:"alive"`
+	// Origin is where the member comes from: builtin (DIRECT, REJECT), group (a profile group), egress (a
+	// group or node of hx-pxy's own egress groups) or proxy (a node of the subscription)
+	Origin string `json:"origin,omitempty"`
+	// Region is the ISO 3166 code the name reads as (board.RegionOf), empty when it says nothing
+	Region string `json:"region,omitempty"`
+	// Placeholder marks a subscription's info entry (剩余流量, 套餐到期) that is no node to pick or test
+	Placeholder bool `json:"placeholder,omitempty"`
 	// Tested is when the last delay was measured (Unix seconds, 0 never). Not sent: the 节点 board
 	// reads it from GET /fleet/nodes, and seven thousand members times every group would swell each event.
 	Tested int64 `json:"-"`

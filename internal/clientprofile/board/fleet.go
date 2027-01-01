@@ -72,6 +72,7 @@ var builtins = map[string]bool{"direct": true, "reject": true, "reject-drop": tr
 /*
 节点看板的行: 组列表里每个叶子节点去重, 组列表变了才重建, 每次请求只 Join
 .agents/notes/implemented/feature/2026-12-30-node-board.md
+.agents/notes/implemented/feature/2027-01-01-client-global-slim.md
 */
 func Build(groups []groupsdelta.Group, disabled []string) []Node {
 	groupNames := make(map[string]bool, len(groups))
@@ -107,7 +108,7 @@ func Build(groups []groupsdelta.Group, disabled []string) []Node {
 			continue
 		}
 		for _, member := range group.All {
-			if _, seen := index[member.Name]; !seen && !groupNames[member.Name] && !builtins[member.Type] {
+			if _, seen := index[member.Name]; !seen && !groupNames[member.Name] && !builtins[member.Type] && member.Origin != "egress" {
 				index[member.Name] = len(nodes)
 				nodes = append(nodes, newNode(member))
 			}

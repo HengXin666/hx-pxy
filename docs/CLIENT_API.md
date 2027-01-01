@@ -197,8 +197,12 @@
 `GET /groups` (顺序同配置; 含 GLOBAL)
 ```json
 [{"name":"良心云","type":"select","now":"🇺🇸美国洛杉矶01","hidden":false,"icon":"",
-  "all":[{"name":"🇺🇸美国洛杉矶01","type":"vless","udp":true,"delay":182,"alive":true}]}]
+  "all":[{"name":"🇺🇸美国洛杉矶01","type":"vless","udp":true,"delay":182,"alive":true,"origin":"proxy","region":"US"}]}]
 ```
+- 成员的 `origin`: `builtin` (DIRECT, REJECT), `group` (订阅的组), `egress` (hx-pxyd 自己的出口组, 整组), `proxy` (订阅节点);
+  `region` 是名字认出的 ISO 地区 (与 §3.13 看板同一套, 认不出不给); `placeholder: true` 是订阅塞的信息条 (剩余流量, 套餐到期), 不是能选能测的节点。旧守护进程三个字段都不给
+- GLOBAL 由守护进程写进配置 (订阅自带 GLOBAL 时用订阅的): `DIRECT`, `REJECT`, 订阅的组, 出口组整组, 订阅自己的节点 (去掉占位);
+  不含出口组里的节点 (`hx-node-*`), 它们只经出口组本身使用
 - `type` 用配置里的写法: `select` `url-test` `fallback` `load-balance` `relay` (Mihomo 运行时的 `Selector` 等已换算)
 - `PUT /groups/{name}` `{"now":"节点名"}` → 该组; 选择持久化 (按 profile 记住, 切回时恢复); 成员变了且 `closeOnSwitch` 时关闭经过该组的连接 (§3.1)
 - `POST /groups/{name}/delay` `{"url":"https://www.gstatic.com/generate_204","timeoutMs":5000}` → `{"节点名":182,"另一个":0}` (0 = 超时)

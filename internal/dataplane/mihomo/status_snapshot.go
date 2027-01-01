@@ -20,6 +20,7 @@ type runtimeView struct {
 	endpoints         []Endpoint
 	sharedMembers     []SharedMember
 	clientGroups      []string
+	egressGroups      []string
 	clientRuleSources []string
 	// tunDevice and tunWithheld are the accepted document's TUN facts (R13).
 	tunDevice   string
@@ -34,6 +35,7 @@ func (m *Manager) publishLocked() {
 		endpoints:         m.lastCompiled.Endpoints,
 		sharedMembers:     m.lastCompiled.SharedMembers,
 		clientGroups:      m.lastCompiled.ClientGroups,
+		egressGroups:      m.lastCompiled.ClientEgressGroups,
 		clientRuleSources: m.lastCompiled.ClientRuleSources,
 		tunDevice:         m.lastCompiled.TUNDevice,
 		tunWithheld:       m.lastCompiled.TUNWithheld,

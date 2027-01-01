@@ -138,11 +138,13 @@ var builtinPolicies = map[string]struct{}{
 }
 
 type clientMerge struct {
-	endpoints   []Endpoint
-	groups      []string
-	ruleSources []string
-	proxyCount  int
-	tun         bool
+	endpoints []Endpoint
+	groups    []string
+	// egressGroups are the control plane's groups GLOBAL offers whole
+	egressGroups []string
+	ruleSources  []string
+	proxyCount   int
+	tun          bool
 	// bypassDomains are the TUN bypass domains, empty while TUN is off.
 	bypassDomains []string
 }
@@ -218,6 +220,10 @@ func mergeClientDocument(document map[string]any, client clientprofile.Document,
 			continue
 		}
 		document[key] = value
+	}
+	result.egressGroups = egressGroupNames(hxGroups)
+	if !profileDefinesGlobal(result.groups) {
+		groups = append(groups, globalGroup(profile, result.groups, result.egressGroups))
 	}
 	document["proxies"] = proxies
 	document["proxy-groups"] = groups
