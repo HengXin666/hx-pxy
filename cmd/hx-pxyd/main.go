@@ -572,6 +572,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	listenerUsage.SetConsumers(trafficService)
 	apiOptions = append(apiOptions, api.WithListenerUsage(listenerUsage))
 	apiServer, err := api.NewServer(transfers, logger, apiOptions...)
 	if err != nil {

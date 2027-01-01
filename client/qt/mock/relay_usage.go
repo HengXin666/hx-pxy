@@ -16,6 +16,7 @@ type usageFake struct {
 	up, down int64
 	conns    int64
 	active   int64
+	users    []obj // consumers: programs (or LAN addresses) that dialed it since the daemon started (#245)
 }
 
 const upgradeAgo = 2 * 24 * time.Hour
@@ -48,6 +49,19 @@ func (r *relay) addUsageRows() {
 		"l_hl0": {lastUsed: 52 * day, tracked: 140 * day, up: 2 << 20, down: 9 << 20, conns: 66},
 		"l_hl1": {tracked: 140 * day},
 	}
+	seen := func(ago time.Duration) string { return time.Now().Add(-ago).UTC().Format(time.RFC3339) }
+	u := r.usage["l_1"]
+	u.users = []obj{
+		{"key": "/usr/bin/claude", "process": "claude", "process_path": "/usr/bin/claude", "connections": 812, "active": 3, "last_seen": seen(0)},
+		{"key": "/usr/bin/curl", "process": "curl", "process_path": "/usr/bin/curl", "connections": 14, "active": 1, "last_seen": seen(time.Minute)},
+	}
+	r.usage["l_1"] = u
+	u = r.usage["l_7"]
+	u.users = []obj{{"key": "ip:172.17.0.4", "source_ip": "172.17.0.4", "connections": 40, "active": 0, "last_seen": seen(5 * time.Hour)}}
+	r.usage["l_7"] = u
+	u = r.usage["l_2"]
+	u.users = []obj{{"key": "/usr/bin/python3.13", "process": "python3.13", "process_path": "/usr/bin/python3.13", "connections": 9, "active": 0, "last_seen": seen(3 * 24 * time.Hour)}}
+	r.usage["l_2"] = u
 	for i := 0; i < 8; i++ {
 		r.usage[fmt.Sprintf("l_pq%02d", i)] = usageFake{tracked: upgradeAgo}
 	}
@@ -78,7 +92,7 @@ func (s *server) relayUsageRoutes(m *http.ServeMux, locked func(func(http.Respon
 				u.tracked = 7 * 24 * time.Hour
 			}
 			items = append(items, obj{"listener_id": l["id"], "upload_bytes": u.up, "download_bytes": u.down, "connections": u.conns,
-				"active_connections": u.active, "last_used_at": stamp(u.lastUsed), "tracked_since": stamp(u.tracked)})
+				"active_connections": u.active, "last_used_at": stamp(u.lastUsed), "tracked_since": stamp(u.tracked), "consumers": orEmpty(u.users)})
 		}
 		writeJSON(w, obj{"shared_member_tracked_since": stamp(upgradeAgo), "items": items})
 	}))
@@ -112,4 +126,11 @@ func (s *server) relayUsageRoutes(m *http.ServeMux, locked func(func(http.Respon
 		r.listeners = kept
 		writeJSON(w, obj{"items": deleted})
 	}))
+}
+
+func orEmpty(users []obj) []obj {
+	if users == nil {
+		return []obj{}
+	}
+	return users
 }

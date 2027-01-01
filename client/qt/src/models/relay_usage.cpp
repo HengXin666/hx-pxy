@@ -25,6 +25,13 @@ Entries parse(const QByteArray &body) {
         e.down = o.value("download_bytes").toInteger();
         e.connections = o.value("connections").toInteger();
         e.active = o.value("active_connections").toInteger();
+        for (const auto &c : o.value("consumers").toArray()) {
+            const QJsonObject co = c.toObject();
+            e.consumers << Consumer{co.value("process").toString(), co.value("process_path").toString(),
+                                    co.value("source_ip").toString(), co.value("connections").toInteger(),
+                                    co.value("active").toInteger(),
+                                    QDateTime::fromString(co.value("last_seen").toString(), Qt::ISODateWithMs)};
+        }
         out.insert(id, e);
     }
     return out;

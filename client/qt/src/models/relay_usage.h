@@ -5,11 +5,22 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QList>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
 
 namespace relayusage {
+
+// One program that dialed a listener since the daemon started (`consumers`, CLIENT_API §3.10.2).
+struct Consumer {
+    QString process;      // executable name, empty for a LAN device
+    QString processPath;
+    QString sourceIp;     // set when no process is known
+    qint64 connections = 0;
+    qint64 active = 0;
+    QDateTime lastSeen;
+};
 
 struct Entry {
     QDateTime lastUsed;  // invalid: no connection since `tracked`
@@ -18,6 +29,7 @@ struct Entry {
     qint64 down = 0;
     qint64 connections = 0;
     qint64 active = 0;
+    QList<Consumer> consumers;  // most recently seen first; empty from a daemon before #245
 };
 
 using Entries = QHash<QString, Entry>;  // listener id -> usage

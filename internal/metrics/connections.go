@@ -18,6 +18,8 @@ type ConnectionDetail struct {
 	DestinationPort string `json:"destination_port"`
 	Network         string `json:"network"`
 	Inbound         string `json:"inbound"`
+	Process         string `json:"process,omitempty"`
+	ProcessPath     string `json:"process_path,omitempty"`
 	Origin          string `json:"origin"`
 	Upload          int64  `json:"upload"`
 	Download        int64  `json:"download"`

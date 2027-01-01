@@ -119,6 +119,7 @@ type Service struct {
 	liveHistory     []LiveSample
 	connections     ActiveConnections
 	subscribers     map[chan LiveSample]struct{}
+	consumers       consumerBook
 }
 
 func NewService(repository Repository, source Source, logger *slog.Logger, config Config) (*Service, error) {
@@ -151,6 +152,7 @@ func NewService(repository Repository, source Source, logger *slog.Logger, confi
 		active:      make(map[Resource]int64),
 		lastActive:  make(map[Resource]int64),
 		subscribers: make(map[chan LiveSample]struct{}),
+		consumers:   consumerBook{},
 	}, nil
 }
 
@@ -245,12 +247,14 @@ func (s *Service) Collect(ctx context.Context) error {
 	active := make(map[Resource]int64)
 	deltas := make(map[Resource]counters)
 	var totalUpload, totalDownload, activeConnections int64
+	s.consumers.resetActive()
 	for _, connection := range snapshot.Connections {
 		if connection.ID == "" || connection.Upload < 0 || connection.Download < 0 {
 			continue
 		}
 		activeConnections++
 		previous, existed := s.observed[connection.ID]
+		s.consumers.observe(connection, !existed, now)
 		uploadDelta := nonnegativeDelta(connection.Upload, previous.upload)
 		downloadDelta := nonnegativeDelta(connection.Download, previous.download)
 		totalUpload += uploadDelta
