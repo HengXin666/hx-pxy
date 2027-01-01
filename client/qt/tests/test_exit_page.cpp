@@ -220,6 +220,7 @@ private slots:
  {"id":"l1","name":"claude","proxy_group_id":"g1"},
  {"id":"l2","name":"家里 NAS","proxy_group_id":"g1"},
  {"id":"l3","name":"落地口","proxy_group_id":"g2"},
+ {"id":"l4","name":"美国落地入口","proxy_group_id":"g3"},
  {"id":"agg","name":"hx-shared-inbound-standard","proxy_group_id":"g2","shared_inbound_aggregate":true}])");
         const relayusage::Entries usage = relayusage::parse(R"({"items":[
  {"listener_id":"l1","consumers":[
@@ -227,6 +228,7 @@ private slots:
    {"key":"\/opt\/tool\/bin\/runner","process_path":"\/opt\/tool\/bin\/runner","connections":1,"active":0,"last_seen":"2027-01-01T09:00:00Z"}]},
  {"listener_id":"l2","consumers":[{"key":"ip:192.168.1.20","source_ip":"192.168.1.20","connections":2,"active":0,"last_seen":"2027-01-01T08:00:00Z"}]},
  {"listener_id":"l3","consumers":[]},
+ {"listener_id":"l4","consumers":[{"key":"curl","process":"curl","connections":1,"active":0,"last_seen":"2027-01-01T08:00:00Z"}]},
  {"listener_id":"agg","consumers":[{"key":"curl","process":"curl","connections":1,"active":0,"last_seen":"2027-01-01T08:00:00Z"}]}]})");
         QCOMPARE(usage.value("l1").consumers.size(), 2);
         QCOMPARE(usage.value("l1").consumers.first().active, 1);
@@ -238,7 +240,7 @@ private slots:
         // the aggregate row of the shared inbound repeats its members' connections and is not an entrance
         QCOMPARE(role(m, 1, "usersText").toString(), QString("谁在用: 守护进程启动后还没有连接 · 入口 落地口"));
         QCOMPARE(role(m, 1, "userCount").toInt(), 0);
-        QCOMPARE(role(m, 2, "usersText").toString(), QString("没有代理服务用它"));
+        QCOMPARE(role(m, 2, "usersText").toString(), QString("谁在用: curl (经 美国落地入口)"));
         sg.applyGroups(arr(kGroups));  // a refetch keeps the line
         QCOMPARE(role(m, 0, "userCount").toInt(), 3);
         sg.applyUsers(listeners, {}, false);  // remote server or an older daemon: entrances only
@@ -255,6 +257,7 @@ private slots:
         const QVariantMap p = exitrows::usersPatch("g", listeners, usage, true);
         QCOMPARE(p.value("usersText").toString(), QString("谁在用: p0 · p1 · p2 · p3 · p4 · p5 (经 共享 入口) · 还有 3 个"));
         QCOMPARE(p.value("userCount").toInt(), 9);
+        QCOMPARE(exitrows::usersPatch("none", listeners, usage, true).value("usersText").toString(), QString("没有代理服务用它"));
     }
 };
 

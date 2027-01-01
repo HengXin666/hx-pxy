@@ -211,7 +211,9 @@ QVariantMap usersPatch(const QString &groupId, const QJsonArray &listeners, cons
             programs << label;
             ++shown;
         }
-        if (!programs.isEmpty()) parts << programs.join(QStringLiteral(" · ")) + QStringLiteral(" (经 %1 入口)").arg(name);
+        // a service named "美国落地入口" reads "经 美国落地入口", not "经 美国落地入口 入口"
+        const QString via = name.endsWith(QStringLiteral("入口")) ? name : name + QStringLiteral(" 入口");
+        if (!programs.isEmpty()) parts << programs.join(QStringLiteral(" · ")) + QStringLiteral(" (经 %1)").arg(via);
     }
     const auto patch = [&everyone](const QString &text) {
         return QVariantMap{{"usersText", text}, {"userCount", int(everyone.size())}};
