@@ -6,6 +6,7 @@
 #include <QSet>
 
 #include "api/types.h"
+#include "models/route_summary.h"
 
 class NodeModel;
 
@@ -20,6 +21,16 @@ class GroupModel : public QAbstractListModel {
     // groups the user hid for the active profile (CLIENT_API §3.3.1): left out unless showHidden
     Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY showHiddenChanged)
     Q_PROPERTY(int hiddenCount READ hiddenCount NOTIFY countChanged)
+    // one ISO region every group shows ("" = all) and the regions the members read as, most nodes first:
+    // [{code, label, flag, count}]
+    Q_PROPERTY(QString region READ region WRITE setRegion NOTIFY regionChanged)
+    Q_PROPERTY(QVariantList regions READ regions NOTIFY regionsChanged)
+    // the routing overview (route_summary.h): mode, MATCH / GLOBAL entry, its chain, rule counts per layer
+    Q_PROPERTY(QString routeMode READ routeMode NOTIFY routeChanged)
+    Q_PROPERTY(QString routeEntry READ routeEntry NOTIFY routeChanged)
+    Q_PROPERTY(QStringList routeChain READ routeChain NOTIFY routeChanged)
+    Q_PROPERTY(QVariantList routeLayers READ routeLayers NOTIFY routeChanged)
+    Q_PROPERTY(int ruleTotal READ ruleTotal NOTIFY routeChanged)
 public:
     enum Role {
         NameRole = Qt::UserRole + 1,
@@ -36,6 +47,9 @@ public:
         ProgressRole,  // "3/18" while a streaming latency test runs, else ""
         AliveCountRole,
         UserHiddenRole,
+        RoleTextRole,  // what the group is used for (兜底 / 被 N 条规则使用 / 只在全局模式生效 ...)
+        OnChainRole,   // on the chain unmatched traffic takes right now
+        RuleCountRole,
     };
 
     // A group bigger than this never opens by itself (the page would build a tile per member on open); the
@@ -76,8 +90,20 @@ public:
     void setShowHidden(bool on);
     int hiddenCount() const;
     void setHideUnreachable(bool on);
-    // member names of a group that a latency test should measure (no DIRECT / REJECT)
+    // member names of a group that a latency test should measure: the members the page shows for it (filter,
+    // region, 隐藏超时), without DIRECT / REJECT and info entries
     QStringList testableMembers(const QString &group) const;
+
+    QString region() const { return m_region; }
+    void setRegion(const QString &code);
+    QVariantList regions() const { return m_regions; }
+    void setRules(const QList<api::Rule> &rules);
+    void setMode(const QString &mode);
+    QString routeMode() const { return m_route.mode; }
+    QString routeEntry() const { return m_route.entry; }
+    QStringList routeChain() const { return m_route.chain; }
+    QVariantList routeLayers() const;
+    int ruleTotal() const { return m_route.total; }
 
     // Every group from the last event, hidden ones included (the tray builds its menus from this).
     const QList<api::Group> &all() const { return m_all; }
@@ -88,6 +114,9 @@ signals:
     void showGlobalChanged();
     void showHiddenChanged();
     void viewChanged();
+    void regionChanged();
+    void regionsChanged();
+    void routeChanged();
 
 private:
     struct Row {
@@ -100,6 +129,8 @@ private:
     static int delayOf(const api::Group &g);
     void applyView(NodeModel *nodes) const;
     QList<api::Group> withOverlay(QList<api::Group> groups) const;
+    void updateRegions();
+    void updateRoutes();
 
     QList<api::Group> m_all;
     QList<Row> m_rows;
@@ -118,4 +149,9 @@ private:
     QHash<QString, int> m_overlay;          // sticky real-latency results by node name
     QHash<QString, QString> m_progress;     // group -> "3/18"
     QSet<QString> m_single;                 // nodes a single-node test is measuring
+    QString m_region;
+    QVariantList m_regions;
+    QList<api::Rule> m_rules;
+    QString m_mode;
+    routes::Summary m_route;
 };

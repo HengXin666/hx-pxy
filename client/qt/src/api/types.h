@@ -72,6 +72,10 @@ struct ProxyNode {
     bool udp = false;
     int delay = 0;  // ms; 0 = timeout or untested
     bool alive = false;
+    // builtin | group | egress | proxy, the ISO region the name reads as, and a subscription's info entry
+    // (CLIENT_API §3.3); empty / false from an older daemon
+    QString origin, region;
+    bool placeholder = false;
 
     static ProxyNode fromJson(const QJsonObject &o);
     bool operator==(const ProxyNode &) const = default;

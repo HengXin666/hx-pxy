@@ -2,6 +2,8 @@
 
 #include "models/node_model.h"
 
+#include <algorithm>
+
 GroupModel::GroupModel(QObject *parent) : QAbstractListModel(parent) {}
 
 int GroupModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
@@ -37,6 +39,9 @@ QVariant GroupModel::data(const QModelIndex &index, int role) const {
     case ExpandedRole: return expandedOf(index.row());
     case ProgressRole: return m_progress.value(g.name);
     case UserHiddenRole: return g.userHidden;
+    case RoleTextRole: return m_route.role.value(g.name);
+    case OnChainRole: return m_route.chain.contains(g.name);
+    case RuleCountRole: return m_route.ruleCount.value(g.name);
     case AliveCountRole: {
         int alive = 0;
         for (const auto &n : g.all) alive += n.alive && n.delay > 0;
@@ -53,7 +58,8 @@ QHash<int, QByteArray> GroupModel::roleNames() const {
             {NodesRole, "nodes"},       {NodeCountRole, "nodeCount"},
             {SelectableRole, "selectable"}, {TestingRole, "testing"},
             {ExpandedRole, "expanded"}, {ProgressRole, "progress"}, {AliveCountRole, "aliveCount"},
-            {UserHiddenRole, "userHidden"}};
+            {UserHiddenRole, "userHidden"}, {RoleTextRole, "roleText"}, {OnChainRole, "onChain"},
+            {RuleCountRole, "ruleCount"}};
 }
 
 QList<api::Group> GroupModel::visibleOf(const QList<api::Group> &groups) const {
@@ -75,6 +81,7 @@ void GroupModel::rebuild(const QList<api::Group> &visible) {
         applyView(r.nodes);
         r.nodes->setNodes(g.all, g.now);
         r.nodes->setFilter(m_filter);
+        r.nodes->setRegion(m_region);
         r.nodes->setSingleTesting(m_single);
         m_rows << r;
     }
@@ -102,6 +109,8 @@ void GroupModel::applyView(NodeModel *nodes) const {
 void GroupModel::replace(const QList<api::Group> &incoming) {
     const QList<api::Group> groups = withOverlay(incoming);
     m_all = groups;
+    updateRegions();
+    updateRoutes();
     const QList<api::Group> visible = visibleOf(groups);
     bool same = visible.size() == m_rows.size();
     for (int i = 0; same && i < visible.size(); ++i) same = visible.at(i).name == m_rows.at(i).group.name;
@@ -117,6 +126,7 @@ void GroupModel::replace(const QList<api::Group> &incoming) {
         emit dataChanged(index(i), index(i), {TypeRole, NowRole, NowDelayRole, NowDelayTextRole, IconRole,
                                               NodeCountRole, SelectableRole, AliveCountRole, UserHiddenRole});
     }
+    if (!m_rows.isEmpty()) emit dataChanged(index(0), index(int(m_rows.size()) - 1), {RoleTextRole, OnChainRole, RuleCountRole});
     emit countChanged();  // hiddenCount may have moved without a reset
 }
 
@@ -182,11 +192,72 @@ void GroupModel::setShowHidden(bool on) {
 }
 
 QStringList GroupModel::testableMembers(const QString &group) const {
-    QStringList out;
+    if (const int row = rowOf(group); row >= 0) return m_rows.at(row).nodes->testable();
+    QStringList out;  // a group the page does not show (the tray's menus): every measurable member
     for (const auto &g : m_all)
         if (g.name == group)
             for (const auto &n : g.all)
-                if (n.type != QLatin1String("direct") && n.type != QLatin1String("reject")) out << n.name;
+                if (NodeModel::measurable(n)) out << n.name;
+    return out;
+}
+
+void GroupModel::setRegion(const QString &code) {
+    if (code == m_region) return;
+    m_region = code;
+    for (auto &r : m_rows) r.nodes->setRegion(code);
+    emit regionChanged();
+}
+
+// Regions of the subscription's nodes, each node counted once however many groups list it
+void GroupModel::updateRegions() {
+    QHash<QString, int> counts;
+    QSet<QString> seen;
+    for (const auto &g : m_all)
+        for (const auto &n : g.all)
+            if (!n.region.isEmpty() && !n.placeholder && !seen.contains(n.name)) {
+                seen.insert(n.name);
+                ++counts[n.region];
+            }
+    QList<QPair<QString, int>> sorted;
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it) sorted << qMakePair(it.key(), it.value());
+    std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) {
+        return a.second != b.second ? a.second > b.second : a.first < b.first;
+    });
+    QVariantList next;
+    for (const auto &[code, count] : sorted) {
+        QString flag;  // regional indicator symbols spell the flag of a two-letter code
+        for (const QChar c : code) flag += QString::fromUcs4(std::u32string{char32_t(0x1F1E6 + (c.unicode() - 'A'))}.data(), 1);
+        next << QVariantMap{{"code", code}, {"label", NodeModel::regionName(code)}, {"flag", flag}, {"count", count}};
+    }
+    if (next == m_regions) return;
+    m_regions = next;
+    emit regionsChanged();
+}
+
+void GroupModel::setRules(const QList<api::Rule> &rules) {
+    m_rules = rules;
+    updateRoutes();
+    if (!m_rows.isEmpty()) emit dataChanged(index(0), index(int(m_rows.size()) - 1), {RoleTextRole, OnChainRole, RuleCountRole});
+}
+
+void GroupModel::setMode(const QString &mode) {
+    if (mode == m_mode) return;
+    m_mode = mode;
+    updateRoutes();
+    if (!m_rows.isEmpty()) emit dataChanged(index(0), index(int(m_rows.size()) - 1), {RoleTextRole, OnChainRole, RuleCountRole});
+}
+
+void GroupModel::updateRoutes() {
+    routes::Summary next = routes::summarize(m_rules, m_all, m_mode);
+    const bool changed = next.mode != m_route.mode || next.entry != m_route.entry || next.chain != m_route.chain ||
+                         next.layers != m_route.layers || next.total != m_route.total;
+    m_route = std::move(next);
+    if (changed) emit routeChanged();
+}
+
+QVariantList GroupModel::routeLayers() const {
+    QVariantList out;
+    for (const auto &l : m_route.layers) out << QVariantMap{{"key", l.key}, {"label", l.label}, {"count", l.count}};
     return out;
 }
 

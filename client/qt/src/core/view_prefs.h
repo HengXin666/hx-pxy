@@ -29,7 +29,7 @@ class UiPrefs : public QObject {
     HXPXY_PREF(bool, speedBarGraph, setSpeedBarGraph, true)
     // 代理 page: config | name | latency, and hide timed-out nodes
     HXPXY_PREF(QString, proxySort, setProxySort, QStringLiteral("config"))
-    HXPXY_PREF(bool, hideUnreachable, setHideUnreachable, false)
+    HXPXY_PREF(bool, hideUnreachable, setHideUnreachable, true)
     // latency button: url (Mihomo URL test, fast, whole group at once) | real (真延迟, one node after another)
     HXPXY_PREF(QString, latencyMode, setLatencyMode, QStringLiteral("url"))
     // speed test (GET /speedtest)

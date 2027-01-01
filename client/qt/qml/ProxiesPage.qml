@@ -1,12 +1,17 @@
 // 代理: proxy groups as collapsible cards with node grids, like Clash Verge; filter, test a whole group,
-// click to select, right click a node for more. One toolbar row sets node order and the latency test kind (menus),
-// hides timed-out nodes and opens the speed test; the longer explanation and filter syntax sit in 了解更多.
+// click to select, right click a node for more. On top, 路由总览: the mode, where unmatched traffic goes (MATCH or
+// GLOBAL and its chain of selections down to a node) and how many rules each layer adds; each group card says
+// what it is used for. Below it the region chips and one toolbar row (order, latency test kind, 只看可用, speed
+// test); a group test measures only the members the page shows. The filter syntax sits in 了解更多.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
 
 Page {
     id: page
+    signal navigate(int page)
+    readonly property int rulesPage: 4
+    readonly property var modeKeys: ["rule", "global", "direct"]
 
     function closeOverlays() { demoTimer.stop(); contentY = 0; menu.close(); sortMenu.close(); modeMenu.close(); groupActions.close(); speedDialog.close(); confirmDelete.close(); refused.close(); auditDialog.close(); }
     // screenshot: a group test halfway (tiles streaming in), the ⋯ menu, the refused delete
@@ -49,6 +54,24 @@ Page {
         Qt.callLater(() => menu.openFor("", "香港 01", true, page.width / 2 - 120, 260));
     }
 
+    // a click on the 路由总览 chain: a group scrolls to its card, a node is located inside the group before it
+    function showGroup(name) {
+        const chain = backend.groups.routeChain;
+        for (let i = 0; i < groupRep.count; ++i) {
+            const c = groupRep.itemAt(i);
+            if (!c || c.name !== name) continue;
+            backend.groups.setExpanded(name, true);
+            const p = c.mapToItem(page.contentItem, 0, 0);
+            page.contentY = Math.max(0, Math.min(p.y - Theme.space4, page.contentHeight - page.height));
+            return;
+        }
+        const at = chain.indexOf(name);
+        for (let i = 0; at > 0 && i < groupRep.count; ++i) {
+            const c = groupRep.itemAt(i);
+            if (c && c.name === chain[at - 1]) { c.locate(); return; }
+        }
+    }
+
     // on open, bring the node in use into view (its group is the one that starts expanded)
     property bool located: false
     onVisibleChanged: if (visible && !located) locateTimer.restart()
@@ -65,14 +88,13 @@ Page {
     }
 
     title: "代理组"
-    subtitle: "给每个代理组选节点, 测延迟\n" + backend.groups.count + " 组"
-              + (backend.status.mode === "global" ? " · 全局: 走 GLOBAL" : "")
-              + (backend.status.mode === "direct" ? " · 直连: 选择不生效" : "")
+    subtitle: "流量按规则进某个组, 组再选出口节点; 先看路由总览, 再切组里的节点\n" + backend.groups.count + " 组"
     actions: [
         InfoTip {
             anchors.verticalCenter: parent.verticalCenter
             label: "了解更多"
             text: "代理组来自当前订阅: 本机流量按规则进某个组, 组再选出口节点\n"
+                  + "GLOBAL 只在全局模式生效, 成员是订阅的组, 自建出口组 (整组) 和订阅节点\n"
                   + "几百个成员以上的大组默认收起, 展开后边滚边显示\n"
                   + "筛选对所有组生效: 名称或协议 香港 · 多选 香港|日本 · 正则 /^HK\\d+/\n"
                   + "延迟 delay<200 · delay=timeout · 协议 type=vless · udp; 空格分隔为且, ! 取反"
@@ -85,6 +107,88 @@ Page {
             onTextChanged: backend.groups.filter = text
         }
     ]
+
+    // 路由总览: what a switch on this page affects
+    Card {
+        Layout.fillWidth: true
+        padding: Theme.space3
+        spacing: Theme.space2
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.space3
+            Text { text: "模式"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            SegmentedControl {
+                size: "sm"
+                model: [{ text: "规则" }, { text: "全局" }, { text: "直连" }]
+                currentIndex: Math.max(0, page.modeKeys.indexOf(backend.status.mode))
+                enabled: backend.connected
+                onActivated: i => { if (page.modeKeys[i] !== backend.status.mode) backend.setMode(page.modeKeys[i]); }
+            }
+            Text {
+                visible: backend.groups.routeMode === "direct"
+                Layout.fillWidth: true
+                text: "所有流量直连, 下面的选择不生效"
+                color: Theme.mutedForeground
+                font.pixelSize: Theme.fontSmall
+            }
+            // the chain of selections: MATCH target › its node (› ...); a click opens that group's card
+            ChainFlow {
+                Layout.fillWidth: true
+                visible: backend.groups.routeChain.length > 0
+                interactive: true
+                hopMinWidth: 120
+                model: backend.groups.routeChain.map((n, i, all) => ({
+                    name: i === 0 ? (backend.groups.routeMode === "global" ? "全局" : "兜底 MATCH") : i === all.length - 1 ? "出口节点" : "选中",
+                    label: n, tone: i === all.length - 1 ? "success" : "info" }))
+                onClicked: i => page.showGroup(backend.groups.routeChain[i])
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: backend.groups.ruleTotal > 0
+            spacing: Theme.space2
+            Text { text: "规则 " + backend.groups.ruleTotal + " 条, 自上而下:"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+            Repeater {
+                model: backend.groups.routeLayers
+                delegate: RowLayout {
+                    required property var modelData
+                    required property int index
+                    spacing: Theme.space1
+                    Icon { visible: index > 0; name: "chevron-right"; size: 12; color: Theme.textFaint }
+                    Badge { text: modelData.label + " " + modelData.count; tone: modelData.key === "profile" ? "brand" : "neutral" }
+                }
+            }
+            Text { text: "› 兜底 MATCH"; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
+            Item { Layout.fillWidth: true }
+            Button { size: "sm"; kind: "ghost"; iconName: "list"; text: "看规则"; onClicked: page.navigate(page.rulesPage) }
+        }
+    }
+
+    // 地区: one tap narrows every group to that region (the selected node always stays)
+    RowLayout {
+        Layout.fillWidth: true
+        visible: backend.groups.regions.length > 0
+        spacing: Theme.space1
+        Text { Layout.preferredWidth: 36; text: "地区"; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall }
+        Flow {
+            Layout.fillWidth: true
+            spacing: Theme.space1
+            Tag {
+                text: "全部"
+                selected: backend.groups.region === ""
+                onClicked: backend.groups.region = ""
+            }
+            Repeater {
+                model: backend.groups.regions.slice(0, 14)
+                delegate: Tag {
+                    required property var modelData
+                    text: modelData.flag + " " + modelData.label + " " + modelData.count
+                    selected: backend.groups.region === modelData.code
+                    onClicked: backend.groups.region = selected ? "" : modelData.code
+                }
+            }
+        }
+    }
 
     // view and test controls in one row; every choice persists in UiPrefs
     RowLayout {
@@ -116,7 +220,8 @@ Page {
             checked: backend.prefs.hideUnreachable
             onToggled: backend.prefs.hideUnreachable = checked
         }
-        Text { text: "隐藏超时"; color: Theme.foreground; font.pixelSize: Theme.fontSmall }
+        Text { text: "只看可用"; color: Theme.foreground; font.pixelSize: Theme.fontSmall }
+        InfoTip { text: "隐藏测过超时的节点 (当前选中的始终显示); 剩余流量 / 套餐到期 这类信息条一直不显示\n测速和优选只测这里显示出来的节点" }
         ToggleSwitch {
             visible: backend.groups.hiddenCount > 0 || backend.groups.showHidden
             Layout.leftMargin: Theme.space2

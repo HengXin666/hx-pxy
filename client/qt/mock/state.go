@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HengXin666/hx-pxy/internal/clientprofile/board"
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/groupsdelta"
 )
 
@@ -130,10 +131,15 @@ func (s *server) groupView(g *group) groupsdelta.Group {
 	all := make([]groupsdelta.GroupMember, 0, len(g.All))
 	for _, n := range g.All {
 		if nd, ok := s.nodes[n]; ok {
-			all = append(all, groupsdelta.GroupMember{Name: nd.Name, Type: nd.Type, UDP: nd.UDP, Delay: nd.Delay, Alive: nd.Alive})
+			origin := "proxy"
+			if nd.Type == "direct" || nd.Type == "reject" {
+				origin = "builtin"
+			}
+			all = append(all, groupsdelta.GroupMember{Name: nd.Name, Type: nd.Type, UDP: nd.UDP, Delay: nd.Delay, Alive: nd.Alive,
+				Origin: origin, Region: board.RegionOf(nd.Name), Placeholder: strings.Contains(nd.Name, "剩余流量")})
 		} else { // a group used as a member
 			d := s.resolve(n)
-			all = append(all, groupsdelta.GroupMember{Name: n, Type: "group", UDP: true, Delay: d.Delay, Alive: d.Alive})
+			all = append(all, groupsdelta.GroupMember{Name: n, Type: "group", UDP: true, Delay: d.Delay, Alive: d.Alive, Origin: "group"})
 		}
 	}
 	return groupsdelta.Group{Name: g.Name, Type: g.Type, Now: g.Now, Hidden: g.Hidden, UserHidden: s.isHidden(g.Name), Icon: g.Icon, All: all}

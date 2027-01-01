@@ -503,7 +503,7 @@ AppWindow {
                 }
             }
             PageHost { id: overviewHost; current: win.page === 0; sourceComponent: Component { OverviewPage { onNavigate: p => win.page = p } } }
-            PageHost { id: proxiesHost; current: win.page === 1; sourceComponent: Component { ProxiesPage {} } }
+            PageHost { id: proxiesHost; current: win.page === 1; sourceComponent: Component { ProxiesPage { onNavigate: p => win.page = p } } }
             PageHost { id: profilesHost; current: win.page === 2; sourceComponent: Component { ProfilesPage {} } }
             PageHost { current: win.page === 3; sourceComponent: Component { ConnectionsPage {} } }
             PageHost { id: rulesHost; current: win.page === 4; sourceComponent: Component { RulesPage {} } }
