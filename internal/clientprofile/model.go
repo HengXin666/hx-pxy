@@ -167,6 +167,10 @@ type Settings struct {
 	// BlockPCDN rejects the built-in PCDN / P2P list before every profile
 	// rule (pcdn.go); like CloseOnSwitch an older document reads true.
 	BlockPCDN bool `json:"blockPCDN"`
+	// RouteGoogleAI sends the built-in Google AI list to the Gemini class's
+	// exits before every profile rule (google_ai.go); an older document
+	// reads true.
+	RouteGoogleAI bool `json:"routeGoogleAI"`
 	// Role is service or desktop (role.go); empty until Startup resolves it,
 	// which reads as desktop. RoleReason is why (RoleReason*).
 	Role       Role   `json:"role,omitempty"`
@@ -191,7 +195,7 @@ type IPAuditSettings struct {
 const DefaultIPAuditHours = 24
 
 func DefaultSettings() Settings {
-	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}, CloseOnSwitch: true, BlockPCDN: true,
+	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}, CloseOnSwitch: true, BlockPCDN: true, RouteGoogleAI: true,
 		IPAudit: IPAuditSettings{Auto: true, EveryHours: DefaultIPAuditHours}}
 }
 
@@ -210,6 +214,9 @@ type Document struct {
 	// BlockPCDN: the compiler rejects the built-in PCDN list first, in
 	// either role (Settings.BlockPCDN).
 	BlockPCDN bool
+	// RouteGoogleAI: the compiler routes the built-in Google AI list to the
+	// Gemini class's exits first, in either role (Settings.RouteGoogleAI).
+	RouteGoogleAI bool
 	// Service: the service role (role.go). TUN is then false, and the data
 	// plane compiler leaves the desktop's outbound, DNS and routes alone.
 	Service bool

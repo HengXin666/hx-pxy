@@ -43,16 +43,17 @@ func Compose(ctx context.Context, input ComposeInput) (Document, error) {
 	}
 	config["rules"] = texts
 	return Document{
-		Config:      config,
-		RuleSources: sources.list(),
-		Mode:        input.ClientSettings.Mode,
-		TUN:         input.ClientSettings.TUN && input.ClientSettings.desktop(),
-		Service:     !input.ClientSettings.desktop(),
-		AllowLAN:    input.ClientSettings.AllowLAN,
-		Ports:       input.ClientSettings.Ports,
-		TUNBypass:   input.ClientSettings.TUNBypass,
-		Strict:      input.ClientSettings.StrictMode,
-		BlockPCDN:   input.ClientSettings.BlockPCDN,
+		Config:        config,
+		RuleSources:   sources.list(),
+		Mode:          input.ClientSettings.Mode,
+		TUN:           input.ClientSettings.TUN && input.ClientSettings.desktop(),
+		Service:       !input.ClientSettings.desktop(),
+		AllowLAN:      input.ClientSettings.AllowLAN,
+		Ports:         input.ClientSettings.Ports,
+		TUNBypass:     input.ClientSettings.TUNBypass,
+		Strict:        input.ClientSettings.StrictMode,
+		BlockPCDN:     input.ClientSettings.BlockPCDN,
+		RouteGoogleAI: input.ClientSettings.RouteGoogleAI,
 	}, nil
 }
 

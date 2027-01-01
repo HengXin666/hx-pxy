@@ -26,6 +26,7 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("POST "+p+"/leak-check", s.handleClientLeakCheck)
 	mux.HandleFunc("PUT "+p+"/strict-mode", s.handleClientStrictMode)
 	mux.HandleFunc("PUT "+p+"/block-pcdn", s.handleClientBlockPCDN)
+	mux.HandleFunc("PUT "+p+"/google-ai-route", s.handleClientRouteGoogleAI)
 	mux.HandleFunc("GET "+p+"/explain", s.handleClientExplain)
 	mux.HandleFunc("GET "+p+"/profiles", s.handleClientProfiles)
 	mux.HandleFunc("POST "+p+"/profiles", s.handleClientCreateProfile)

@@ -84,6 +84,7 @@
   "closeOnSwitch": true,
   "modeNotice": "",
   "blockPCDN": true,
+  "routeGoogleAI": true,
   "schemaNewer": false
 }
 ```
@@ -143,6 +144,8 @@
 测试入口 `hx-probe` 的选择都不关。不改数据面文档, 不触发应用
 `PUT /block-pcdn` `{"enabled":false}` → 新的 `/status`; `blockPCDN` (默认 true, 旧设置没有这个字段也读作 true; 老守护进程不报这个字段,
 前端读作 false): 编译时在订阅与增强层的全部规则之前 REJECT 内置的 PCDN / P2P 名单 (§5), 服务与桌面代理两种角色都生效; 立即应用
+`PUT /google-ai-route` `{"enabled":false}` → 新的 `/status`; `routeGoogleAI` (默认 true, 旧设置没有这个字段也读作 true; 老守护进程不报,
+前端读作 false): `Gemini 可用` 分类组 (§3.12) 有成员时, 编译时把内置 Google AI 名单在订阅与增强层规则之前送进 url-test 组 `hx-google-ai` (§5, #235); 立即应用
 
 ### 3.2 配置 (Clash 订阅 + 增强层)
 
@@ -631,7 +634,7 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 | POST | `/ip-audit/auto/run` | 现在就检查一遍到期节点; 202 回同 GET |
 | GET | `/ip-audit/classes` | 自动分类组: `[{"id": "ai", "group": "AI 可用", "rule": "...", "count": 12}]`, 顺序固定 |
 
-自动验货 (`docs/IP_QUALITY.md`「自动验货」): 守护进程连上满 2 分钟且 2 分钟内没有测延迟/网速才跑第一遍, 之后每 10 分钟看一次; trace 每分钟最多 120 次; 每个到期节点经 4 个隐藏验货入口 (`hx-audit-1..4`, 与测试入口分开) 之一 trace 一次拿出口 IP, 同一出口只验一次, 新出口先验; 用户测延迟/网速时以及之后 15 s 暂停。分类组 `住宅干净`, `机房干净`, `AI 可用`, `流媒体可用`, `已污染` 出现在 `/groups` 里, 可以选, 规则可以指向它们; 成员变了才重新应用配置。给看板等前端的稳定字段是分类 `id` (`residential-clean`, `datacenter-clean`, `ai`, `streaming`, `polluted`), 组名只用于显示和规则
+自动验货 (`docs/IP_QUALITY.md`「自动验货」): 守护进程连上满 2 分钟且 2 分钟内没有测延迟/网速才跑第一遍, 之后每 10 分钟看一次; trace 每分钟最多 120 次; 每个到期节点经 4 个隐藏验货入口 (`hx-audit-1..4`, 与测试入口分开) 之一 trace 一次拿出口 IP, 同一出口只验一次, 新出口先验; 用户测延迟/网速时以及之后 15 s 暂停。分类组 `住宅干净`, `机房干净`, `AI 可用`, `Gemini 可用`, `流媒体可用`, `已污染` 出现在 `/groups` 里, 可以选, 规则可以指向它们; 成员变了才重新应用配置。给看板等前端的稳定字段是分类 `id` (`residential-clean`, `datacenter-clean`, `ai`, `gemini`, `streaming`, `polluted`), 组名只用于显示和规则
 
 ### 3.13 节点看板 `/board`
 
@@ -737,6 +740,10 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 - `blockPCDN` (§3.1) 开时, 紧跟在这些客户端规则 (进程, TUN 绕过, 自有入站) 之后插入 `RULE-SET,hx-pcdn,REJECT`, 规则集是 inline
   `classical`, 内容是随客户端发布的 `internal/dataplane/mihomo/pcdn.list` (只收纯 PCDN / P2P / STUN 域名, 不收主 CDN);
   它排在订阅与增强层的 DIRECT 之前, 所以订阅把 `bilivideo.com` 写成 DIRECT 也挡得住 PCDN 边缘。订阅里有同名规则集时 `name_conflict`
+- `routeGoogleAI` (§3.1) 开且文档里 `Gemini 可用` 组有 REJECT 以外的成员时, 同一位置插入 `RULE-SET,hx-google-ai,hx-google-ai`:
+  inline `classical` 规则集是 `internal/dataplane/mihomo/google-ai.list` (Code Assist / Antigravity, Gemini API 与网页, AI Studio,
+  Vertex, NotebookLM), 隐藏 url-test 组 `hx-google-ai` 的成员同 `Gemini 可用` (provider 成员沿用它的 filter), `generate_204` 健康检查
+  300 s。订阅的 `DOMAIN-KEYWORD,google` 这类规则因此挡不住它; 分类组为空时不插, 由订阅照旧决定。同名组或规则集 `name_conflict`
 - hx-pxy 自有的监听器, 共享入口, 统一入口 hub 与它们的 `sub-rules` 原样保留, 与 profile 合并;
   profile 里的节点或组与 hx-pxy 自有名字冲突时编译失败 (`name_conflict`), 不静默覆盖
 - server 形态 + `HX_PXY_CLIENT_LAYER=1` 时客户端层可选: 已落库的合并失败让数据面退回纯服务端文档 (下游监听器不断),

@@ -84,7 +84,7 @@ func TestClientIPAutoAuditAPI(t *testing.T) {
 	}
 	got = clientRequest(t, handler, http.MethodGet, prefix+"/classes", "", nil)
 	var classes []clientprofile.IPAuditClass
-	if err := json.Unmarshal(got.Body.Bytes(), &classes); got.Code != http.StatusOK || err != nil || len(classes) != 5 || classes[2].Group != "AI 可用" {
+	if err := json.Unmarshal(got.Body.Bytes(), &classes); got.Code != http.StatusOK || err != nil || len(classes) != 6 || classes[2].Group != "AI 可用" || classes[3].Group != "Gemini 可用" {
 		t.Fatalf("classes = %d %s", got.Code, got.Body)
 	}
 	if got = clientRequest(t, handler, http.MethodGet, prefix+"?class=ai", "", nil); got.Code != http.StatusOK || strings.TrimSpace(got.Body.String()) != "[]" {
