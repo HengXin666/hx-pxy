@@ -217,6 +217,19 @@ func (s *Store) ListClientSelections(ctx context.Context, profileID string) ([]C
 	return records, nil
 }
 
+// DeleteClientSelection forgets the member a group selected; one never
+// remembered is no error. The smart selection's unpin uses it (#254).
+/*
+智能选配: 每个用途 × 地区槽按延迟, 网速, 纯净档打分, 连续两轮好 20% 才换, 手选钉住
+.agents/notes/implemented/feature/2027-01-02-smart-pick.md
+*/
+func (s *Store) DeleteClientSelection(ctx context.Context, profileID, groupName string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM client_selections WHERE profile_id = ? AND group_name = ?`, profileID, groupName); err != nil {
+		return fmt.Errorf("delete client selection: %w", err)
+	}
+	return nil
+}
+
 // PutClientSelection remembers the member a group selected.
 func (s *Store) PutClientSelection(ctx context.Context, record ClientSelectionRecord) error {
 	_, err := s.db.ExecContext(ctx, `

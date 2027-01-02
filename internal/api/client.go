@@ -102,6 +102,9 @@ type ClientService interface {
 	SpeedSampler(context.Context) (clientprofile.SpeedSamplerStatus, error)
 	SetSpeedSampler(context.Context, clientprofile.SpeedSampleUpdate) (clientprofile.SpeedSamplerStatus, error)
 	RunSpeedSampler()
+	SmartPick(context.Context) (clientprofile.SmartPickView, error)
+	SetSmartSlot(context.Context, string, bool) (clientprofile.SmartSlot, error)
+	UnpinSmartSlot(context.Context, string) (clientprofile.SmartSlot, error)
 }
 
 // WithClient registers /api/v1/client/* with the local bearer token.

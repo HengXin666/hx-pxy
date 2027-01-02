@@ -32,6 +32,7 @@ type Repository interface {
 	PutClientEnhancement(context.Context, store.ClientEnhancementRecord) error
 	ListClientSelections(context.Context, string) ([]store.ClientSelectionRecord, error)
 	PutClientSelection(context.Context, store.ClientSelectionRecord) error
+	DeleteClientSelection(ctx context.Context, profileID, groupName string) error
 	GetMetadata(context.Context, string) (string, error)
 	SetMetadata(context.Context, string, string) error
 }
@@ -105,6 +106,8 @@ type Service struct {
 	// switchCloser is the close path every exit change takes
 	// (switch_close.go); nil closes nothing.
 	switchCloser atomic.Pointer[switchclose.Closer]
+	// smart is the smart selection's slots state and loop (smart_pick.go)
+	smart *smartPicker
 }
 
 type Option func(*Service)
@@ -136,6 +139,7 @@ func NewService(repository Repository, cipher Cipher, options ...Option) (*Servi
 		delays:     newDelayPool(),
 		usage:      usage.NewLedger(),
 		apps:       usage.NewDesktopApps(),
+		smart:      newSmartPicker(),
 	}
 	for _, option := range options {
 		option(service)

@@ -772,6 +772,33 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 - `reason` (`state=waiting`): `metered` 用户标了按流量计费, `budget` 当天预算用完, `user_test` 用户刚测过, `no_candidate` 没有该测的节点, `probe_busy` 测试入口被占
 - 默认 `auto: true`, `dailyMB: 300`; 按流量计费目前由用户在这里标, 不读系统的计量连接状态
 
+### 3.15 智能选配 `/smart-pick` (#254)
+
+槽 (slot) 是「用途 × 地区」: 用途是 `default` (入口组, MATCH 规则的目标) 或一个 IP 验货分类组 (`residential-clean`, `datacenter-clean`,
+`ai`, `gemini`, `streaming`; `已污染` 不算用途); 地区是 `any` 或出口国家 ISO 代码 (先看验货定位的国家, 没验过看节点名, 与看板一致)。
+槽 id 为 `<用途>:<地区>`, 如 `ai:JP`。打开的槽让该用途的 select 组停在这个地区里分最高的节点; 一个组只能选一个成员, 所以同一用途同时只开一个地区,
+打开一个会关掉同用途的其它地区。默认全关, 只存打开的槽 (元数据 `client_smart_pick`)。
+
+- 节奏: 与自动抽样 (§3.14) 同节奏, 约每 20 分钟 (±25%) 一轮, 每轮最多 4 个槽 (`slotsPerRound`, 轮转); 用户测延迟或网速时让路。每个没钉住的槽每轮对组跑一次延迟测试
+- 打分 (0..100) = 100 × (0.35 延迟 + 0.40 网速 + 0.25 纯净), 每项 0..1: 延迟 ≤50 ms 为 1, ≥1000 ms 为 0, 线性; 网速取最新一条结果的中位数,
+  ≤100 KB/s 为 0, ≥12.5 MB/s (100 Mbps) 为 1, 对数; 没测过为 0.5; 纯净档 `native-residential` 1, `clean` 0.8, `fair` 0.5, `unknown` 0.3, `polluted` 0。没响应延迟测试的节点不是候选
+- 滞回: 同一个候选连续两轮 (`confirmRounds`) 都比当前节点高至少 20% (`switchMargin` 1.2) 才换; 当前节点没响应或不在这个地区时立即换成最高分的。
+  数据面重载后组回到第一个成员时, 上一次的选择直接放回 (`restored_pick`)
+- 手选钉住: 用户在组上选过的成员 (记住的选择, `PUT /groups/{name}`) 钉住这个组, 智能选配只打分不换, 直到 `unpin`。打开与取消钉住会立即评估该槽一次, 但挑战者从零计数, 所以确认换节点总要等下一轮
+- 换节点走同一条关闭路径 (`switchClose`, §3.1), 原因记为 `autopick`
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/smart-pick` | `{"weights":{"latency","speed","purity"},"switchMargin","confirmRounds","slotsPerRound","nextAt","slots":[<slot>]}`; 列出运行文档里每个用途的 `any` 和各地区槽, 以及组已不在的已开槽; 不跑测试 |
+| PUT | `/smart-pick/slots/{id}` | `{"enabled": bool}` (必填); 回 `<slot>`; 未知用途或地区不是两个字母 400 |
+| POST | `/smart-pick/slots/{id}/unpin` | 忘掉用户在该组上的选择, 回 `<slot>`; 运行文档没有该用途的组 404 |
+
+`<slot>`: `{"id","purpose","purposeLabel","region","regionLabel","group","enabled","pinned","current","candidates","reason","score"?,"best"?,"pending"?:{"node","rounds"},"lastSwitch"?:{"from","to","reason","at"},"roundAt"?}`;
+`score` (当前节点) 与 `best` 为 `{"node","delayMs","medianBytesPerSec","speedKnown","band","latency","speed","purity","total"}`。
+
+- `reason`: `disabled`, `waiting` (还没评估), `pinned`, `no_group` (运行文档没有该用途的 select 组), `no_candidates`, `keep_best`, `within_margin`,
+  `confirming`, `switched_better`, `switched_current_gone`, `restored_pick`, `switch_failed`
+
 ## 4. 事件流
 
 `GET /events?topics=state,traffic,connections,logs,forwards` (SSE, 默认 `state,traffic`), 15 秒心跳注释行
