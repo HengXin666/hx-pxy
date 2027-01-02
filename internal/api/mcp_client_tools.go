@@ -64,7 +64,7 @@ func (s *Server) clientMCPTools() []mcpTool {
 				"alive_only": map[string]any{"type": "boolean"}, "sort": map[string]any{"type": "string", "enum": []string{"config", "delay"}}},
 			Required: []string{"name"}},
 		{Name: "select", Title: "切换节点", Call: s.mcpSelect,
-			Description: "[写入: 改变机主的网络] 在 select 类型的组里选中一个成员 (节点或子组); 默认会断开经过该组的旧连接 (closeOnSwitch)。选择按配置持久化。",
+			Description: "[写入: 改变机主的网络] 在 select 类型的组里选中一个成员 (节点或子组); 按 switchClose 模式断开还挂在原成员上的旧连接 (默认 smart: 原成员还通时保留 SSH 等长连接)。选择按配置持久化。",
 			Properties:  map[string]any{"group": str("组名"), "node": str("要选中的成员名"), "revision": revision},
 			Required:    []string{"group", "node"}},
 		{Name: "set_mode", Title: "切换模式", Call: s.mcpSetMode,
@@ -181,7 +181,7 @@ func (s *Server) mcpStatus(ctx context.Context, _ map[string]any) (any, error) {
 		"tun":         map[string]any{"enabled": status.TUN.Enabled, "active": status.TUN.Active, "available": status.TUN.Available, "reason": status.TUN.Reason, "activeReason": status.TUN.ActiveReason},
 		"systemProxy": map[string]any{"enabled": status.SystemProxy.Enabled, "applied": status.SystemProxy.Applied},
 		"dataplane":   map[string]any{"serving": status.Dataplane.Running, "version": status.Dataplane.Version, "lastApplyError": status.Dataplane.LastApplyError},
-		"mixedPort":   status.Ports.Mixed, "closeOnSwitch": status.CloseOnSwitch,
+		"mixedPort":   status.Ports.Mixed, "closeOnSwitch": status.CloseOnSwitch, "switchClose": status.SwitchClose,
 		"role": map[string]any{"current": status.Role.Current, "reason": status.Role.Reason, "summary": status.Role.Summary},
 	}, nil
 }

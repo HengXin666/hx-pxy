@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/switchclose"
 )
 
 // autoPickTimeout bounds one delay test; a dead node answers nothing, so the
@@ -39,6 +41,7 @@ func (s *Service) pickWorkingNodes(ctx context.Context, remembered map[string]bo
 		if global, ok := byName["GLOBAL"]; ok && !remembered["GLOBAL"] && global.Now == "DIRECT" && entry != "" {
 			if err := s.dataplane.SelectProxy(ctx, "GLOBAL", entry); err == nil {
 				s.logger.Info("global mode routed to the entry group", "component", "clientprofile", "group", entry)
+				s.closeAfterSwitch(ctx, switchclose.Switch{Group: "GLOBAL", Previous: global.Now, Next: entry, Reason: switchclose.ReasonAutoPick})
 			}
 		}
 	}
@@ -61,6 +64,7 @@ func (s *Service) pickWorkingNodes(ctx context.Context, remembered map[string]bo
 			if err := s.dataplane.SelectProxy(ctx, name, best); err == nil {
 				s.logger.Info("entry group moved off a node that does not answer", "component", "clientprofile",
 					"group", name, "from", group.Now, "to", best)
+				s.closeAfterSwitch(ctx, switchclose.Switch{Group: name, Previous: group.Now, Next: best, Reason: switchclose.ReasonAutoPick})
 			}
 		}
 	}
@@ -122,9 +126,16 @@ func (s *Service) restoreSelections(ctx context.Context, profileID string) {
 	}
 	remembered := make(map[string]bool, len(selections))
 	for _, selection := range selections {
-		// A group or member the new document no longer has is skipped.
+		// A group or member the new document no longer has is skipped. A
+		// restore to the member the group is already on closes nothing; one
+		// to a different member is a switch (#254). A group whose member
+		// cannot be read is restored without closing.
+		previous, readErr := s.dataplane.ClientGroupNow(ctx, selection.GroupName)
 		if s.dataplane.SelectProxy(ctx, selection.GroupName, selection.Now) == nil {
 			remembered[selection.GroupName] = true
+			if readErr == nil {
+				s.closeAfterSwitch(ctx, switchclose.Switch{Group: selection.GroupName, Previous: previous, Next: selection.Now, Reason: switchclose.ReasonRestore})
+			}
 		}
 	}
 	s.pickWorkingNodes(ctx, remembered, settings.Mode)

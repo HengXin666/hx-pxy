@@ -11,27 +11,39 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/switchclose"
 )
 
 func switchGroups() []Group {
 	return []Group{{Name: "节点选择", Type: "select", Now: "a", All: []GroupMember{{Name: "a"}, {Name: "b"}}}}
 }
 
+// onBoth is one connection on each member of 节点选择 and one elsewhere.
+func onBoth() []Connection {
+	return []Connection{
+		{ID: "on-a", Chains: []string{"a", "节点选择"}},
+		{ID: "on-b", Chains: []string{"b", "节点选择"}},
+		{ID: "other", Chains: []string{"a", "流媒体"}},
+	}
+}
+
 func TestSelectGroupClosesConnectionsOnlyWhenTheMemberChanges(t *testing.T) {
 	service, dataplane, _ := newTestService(t)
 	ctx := context.Background()
 	dataplane.groups = switchGroups()
+	dataplane.connections = onBoth()
 	if _, err := service.SelectGroup(ctx, "节点选择", "b", nil); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(dataplane.closedVia, []string{"a→节点选择"}) {
-		t.Fatalf("closed via %v after a switch, want the left member a of the group", dataplane.closedVia)
+	if got := dataplane.closedIDs(); !slices.Equal(got, []string{"on-a"}) {
+		t.Fatalf("closed %v after a switch, want the connection on the left member a only", got)
 	}
 	if _, err := service.SelectGroup(ctx, "节点选择", "b", nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(dataplane.closedVia) != 1 {
-		t.Fatalf("selecting the current member again closed connections: %v", dataplane.closedVia)
+	if got := dataplane.closedIDs(); len(got) != 1 {
+		t.Fatalf("selecting the current member again closed connections: %v", got)
 	}
 	if err := service.SetCloseOnSwitch(ctx, false, nil); err != nil {
 		t.Fatal(err)
@@ -39,51 +51,76 @@ func TestSelectGroupClosesConnectionsOnlyWhenTheMemberChanges(t *testing.T) {
 	if _, err := service.SelectGroup(ctx, "节点选择", "a", nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(dataplane.closedVia) != 1 {
-		t.Fatalf("switch with closeOnSwitch off closed connections: %v", dataplane.closedVia)
+	if got := dataplane.closedIDs(); len(got) != 1 {
+		t.Fatalf("switch with the mode off closed connections: %v", got)
 	}
 }
 
-func TestRestoredSelectionsAndTheProbeCloseNothing(t *testing.T) {
+// A restore to the member the group is already on closes nothing; a restore
+// to a different member (Mihomo put the group back on its first member on
+// reload) closes what the group left.
+func TestRestoredSelectionsCloseOnlyOnADifferentMember(t *testing.T) {
 	service, dataplane, _ := newTestService(t)
 	ctx := context.Background()
-	content := "proxies: []\nproxy-groups:\n  - {name: 选择, type: select, proxies: [DIRECT, REJECT]}\nrules: [MATCH,选择]\n"
-	profile := createLocal(t, service, "a", content)
+	content := "proxies: []\nproxy-groups:\n  - {name: 节点选择, type: select, proxies: [a, b]}\nrules: [MATCH,节点选择]\n"
+	profile := createLocal(t, service, "p", content)
 	if err := service.ActivateProfile(ctx, profile.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.SelectGroup(ctx, "选择", "REJECT", nil); err != nil {
+	dataplane.groups = switchGroups()
+	if _, err := service.SelectGroup(ctx, "节点选择", "b", nil); err != nil {
 		t.Fatal(err)
 	}
-	closed := len(dataplane.closedVia)
-	if err := service.SetMode(ctx, ModeGlobal, nil); err != nil { // re-applies and restores 选择 = REJECT
+	dataplane.connections = onBoth()
+	if err := service.SetMode(ctx, ModeGlobal, nil); err != nil { // re-applies and restores 节点选择 = b
 		t.Fatal(err)
 	}
-	if len(dataplane.closedVia) != closed {
-		t.Fatalf("restoring selections after an apply closed connections: %v", dataplane.closedVia)
+	if got := dataplane.closedIDs(); len(got) != 0 {
+		t.Fatalf("restoring the member the group is on closed %v", got)
+	}
+	dataplane.mu.Lock()
+	dataplane.selections = map[string]string{} // the reload put 节点选择 back on a
+	dataplane.mu.Unlock()
+	if err := service.SetMode(ctx, ModeRule, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := dataplane.closedIDs(); !slices.Equal(got, []string{"on-a"}) {
+		t.Fatalf("restore from a to b closed %v, want on-a", got)
 	}
 }
 
-func TestCloseOnSwitchDefaultsOnForOlderSettings(t *testing.T) {
+func TestSwitchCloseModeAndLegacySettings(t *testing.T) {
 	service, _, database := newTestService(t)
 	ctx := context.Background()
 	if err := database.SetMetadata(ctx, SettingsMetadataKey, `{"mode":"global","ports":{"mixed":7897}}`); err != nil {
 		t.Fatal(err)
 	}
 	settings, err := service.Settings(ctx)
-	if err != nil || !settings.CloseOnSwitch || settings.Mode != ModeGlobal {
-		t.Fatalf("settings = %+v, %v; a document without closeOnSwitch reads true", settings, err)
+	if err != nil || !settings.CloseOnSwitch || settings.SwitchCloseMode() != switchclose.ModeSmart || settings.Mode != ModeGlobal {
+		t.Fatalf("settings = %+v, %v; a document without either field reads smart", settings, err)
+	}
+	if err := database.SetMetadata(ctx, SettingsMetadataKey, `{"mode":"rule","closeOnSwitch":false}`); err != nil {
+		t.Fatal(err)
+	}
+	if mode := service.SwitchCloseMode(ctx); mode != switchclose.ModeOff {
+		t.Fatalf("legacy closeOnSwitch false reads %q, want off", mode)
 	}
 	revision := service.Revision()
-	if err := service.SetCloseOnSwitch(ctx, false, nil); err != nil {
+	if err := service.SetSwitchClose(ctx, switchclose.ModeAll, nil); err != nil {
 		t.Fatal(err)
 	}
 	status, err := service.Status(ctx)
-	if err != nil || status.CloseOnSwitch || status.Revision != revision+1 {
+	if err != nil || status.SwitchClose != switchclose.ModeAll || !status.CloseOnSwitch || status.Revision != revision+1 {
 		t.Fatalf("status = %+v, %v", status, err)
 	}
+	if err := service.SetCloseOnSwitch(ctx, true, nil); err != nil || service.SwitchCloseMode(ctx) != switchclose.ModeAll {
+		t.Fatalf("enabled=true keeps a mode that already closes: %v %q", err, service.SwitchCloseMode(ctx))
+	}
+	if err := service.SetSwitchClose(ctx, "bogus", nil); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown mode: %v", err)
+	}
 	stale := revision
-	if err := service.SetCloseOnSwitch(ctx, true, &stale); !errors.Is(err, ErrRevisionConflict) {
+	if err := service.SetCloseOnSwitch(ctx, false, &stale); !errors.Is(err, ErrRevisionConflict) {
 		t.Fatalf("stale If-Match: %v", err)
 	}
 }

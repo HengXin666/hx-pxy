@@ -256,6 +256,9 @@ func run(logger *slog.Logger) error {
 	if !cfg.MihomoExternal {
 		mihomoManager.StartSupervisor(context.Background(), 0)
 	}
+	// Every exit change closes through one path (#254); set up before the
+	// client layer's first apply restores its selections.
+	switching := newSwitchClose(mihomoManager, client, logger)
 	subscriptionService, err := subscription.NewService(
 		database,
 		secretBox,
@@ -333,7 +336,7 @@ func run(logger *slog.Logger) error {
 		secretBox,
 		proxyGroupService,
 		listenerService,
-		residential.WithSelector(mihomoManager),
+		residential.WithSelector(switching.selector(mihomoManager)),
 		residential.WithReachabilityChecker(mihomoManager),
 		residential.WithSessionRouter(mihomoManager),
 	)
@@ -549,6 +552,7 @@ func run(logger *slog.Logger) error {
 		api.WithRoutingRules(routingRulesService),
 		api.WithLogs(logHandler),
 		api.WithDataPlane(mihomoManager),
+		api.WithSwitchCloser(switching.closer),
 		api.WithDataplaneReadiness(dataplaneReadiness(mihomoManager)),
 		api.WithOverview(mihomoManager),
 		api.WithAuth(authService),
@@ -677,6 +681,7 @@ func run(logger *slog.Logger) error {
 	runBackground("log_retention", logRetentionRunner.Run)
 	runBackground("docker_entry_watch", mihomoManager.RunDockerEntryWatch)
 	runBackground("egress_watch", mihomoManager.RunEgressWatch)
+	runBackground("switch_close_watch", switching.watcher.Run)
 	runBackground("tun_bypass_routes", mihomoManager.RunTUNBypassRoutes)
 	if clientTask != nil {
 		runBackground("client_profile_auto_update", clientTask)
