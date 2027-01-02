@@ -3,12 +3,17 @@ package ipaudit
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
 
 // ErrRateLimited is a source answering 429, or one still resting after it
 var ErrRateLimited = errors.New("rate limited")
+
+// ErrQuotaExhausted is a keyed source whose daily quota is spent, by our
+// own cap or by the provider's answer; it rests until the next UTC day
+var ErrQuotaExhausted = fmt.Errorf("daily quota exhausted: %w", ErrRateLimited)
 
 // ErrNoKey is a source that needs a key the owner has not set
 var ErrNoKey = errors.New("no key")
@@ -86,10 +91,18 @@ type Limiter struct {
 	sleep   func(context.Context, time.Duration) error
 	next    map[string]time.Time
 	resting map[string]time.Time
+	daily   map[string]dayCount
+}
+
+// dayCount is how many calls one keyed source made on one UTC day
+type dayCount struct {
+	day   string
+	count int
 }
 
 func NewLimiter(now func() time.Time) *Limiter {
-	return &Limiter{now: now, sleep: sleep, next: map[string]time.Time{}, resting: map[string]time.Time{}}
+	return &Limiter{now: now, sleep: sleep, next: map[string]time.Time{}, resting: map[string]time.Time{},
+		daily: map[string]dayCount{}}
 }
 
 func sleep(ctx context.Context, wait time.Duration) error {
@@ -144,4 +157,35 @@ func (l *Limiter) Rest(name string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.resting[name] = l.now().Add(rateLimitPenalty)
+}
+
+// Spend counts one call to name against a per-UTC-day cap, the free tier
+// of a keyed source; past the cap it fails until the next UTC day. A cap
+// of 0 or less is no cap
+func (l *Limiter) Spend(name string, cap int) error {
+	if cap <= 0 {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	day := l.now().UTC().Format(time.DateOnly)
+	used := l.daily[name]
+	if used.day != day {
+		used = dayCount{day: day}
+	}
+	if used.count >= cap {
+		return ErrQuotaExhausted
+	}
+	used.count++
+	l.daily[name] = used
+	return nil
+}
+
+// RestDay stops calls to name until the next UTC midnight, when daily
+// quotas renew
+func (l *Limiter) RestDay(name string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now().UTC()
+	l.resting[name] = time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.UTC)
 }

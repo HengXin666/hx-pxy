@@ -703,7 +703,7 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 | DELETE | `/ip-audit/runs/{id}` | 停止; 已完成的节点保留报告 |
 | GET | `/ip-audit?tag=ai-clean&class=ai` | 已存的摘要: `node`, `exitIp`, `type`, `grade`, `score`, `tags`, `country` (定位多数, ISO 代码), `origin` (`native` / `broadcast` / `unknown`), `band` (纯净档, 见 `docs/IP_QUALITY.md`「纯净档」), `classes` (所在的自动分类组 id), `checkedAt`; 不带 tag / class 列全部 |
 | GET | `/ip-audit/report?node=<名>` | 一个节点的完整验货单; 没有回 404 |
-| GET | `/ip-audit/keys` | 哪些密钥已设: `{"abuseipdb": true, "ipinfo": false, ...}`; 不回密钥本身 |
+| GET | `/ip-audit/keys` | 哪些密钥已设: `{"abuseipdb": true, "ipinfo": false, ...}`; 键: `ipinfo`, `ip2location`, `proxycheck`, `abuseipdb`, `scamalyticsUser`, `scamalytics`, `cloudflare`, `ipqualityscore`, `ipdata`; 不回密钥本身 |
 | PUT | `/ip-audit/keys` | `{"abuseipdb": "...", "clear": ["ipinfo"]}`: 非空字段设置, `clear` 删除, 其余不变 |
 | GET | `/ip-audit/auto` | 自动验货: `auto`, `everyHours`, `slots`, `state` (off, idle, running, paused), `pausedFor` (latency_test, manual_run), `error`, `current` / `last` (一遍的计数: `nodes`, `traced`, `traceFailed`, `uniqueExits`, `audited`, `auditFailed`, `cacheHits`, `shared`, `startedAt`, `finishedAt`), `nextAt` |
 | PUT | `/ip-audit/auto` | `{"auto": false, "everyHours": 12}`: 缺的字段不变; `everyHours` 1..168, 否则 400; 回同 GET |
