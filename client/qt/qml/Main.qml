@@ -133,6 +133,14 @@ AppWindow {
         target: serverServices
         function onResult(text, error) { win.toast(text, error ? "error" : "success"); }
     }
+    Connections {
+        target: smartPick
+        function onDone(message, error) { win.toast(message, error ? "error" : "success"); }
+    }
+    Connections {
+        target: nodeCleanup
+        function onDone(message, error) { win.toast(message, error ? "error" : "success"); }
+    }
 
     // Screenshot mode drives the UI through this (ScreenshotRunner). Pages load lazily; screenshot mode loads them
     // synchronously, so the page's item exists right after `page` is set.
@@ -156,7 +164,9 @@ AppWindow {
                       servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13,
                       forwards: 14, "forwards-edit": 14, leak: 15, "leak-udp": 15, "leak-fixed": 15,
                       board: 16, "board-groups": 16, "board-consumers": 16, "board-flow": 16, "board-batch": 16,
-                      "rule-topology": 17, "rule-topology-picker": 17, "rule-topology-group": 17 };
+                      "rule-topology": 17, "rule-topology-picker": 17, "rule-topology-group": 17,
+                      "smart-pick": 18, "smart-pick-more": 18, "nodes-cleanup": 9, "nodes-cleanup-confirm": 9, "nodes-cleanup-done": 9,
+                      "nodes-cleanup-deleted": 9 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
@@ -169,6 +179,7 @@ AppWindow {
         if (name.startsWith("board")) boardHost.item.demo(name);
         if (name.startsWith("leak")) leakHost.item.demo(name);
         if (name.startsWith("rule-topology")) ruleTopoHost.item.demo(name);
+        if (name.startsWith("smart-pick")) smartPickHost.item.demo(name);
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
@@ -523,6 +534,7 @@ AppWindow {
             PageHost { id: leakHost; current: win.page === 15; sourceComponent: Component { LeakPage {} } }
             PageHost { id: boardHost; current: win.page === 16; sourceComponent: Component { NodeBoardPage {} } }
             PageHost { id: ruleTopoHost; current: win.page === 17; sourceComponent: Component { RuleTopologyPage {} } }
+            PageHost { id: smartPickHost; current: win.page === 18; sourceComponent: Component { SmartPickPage {} } }
         }
     }
 }

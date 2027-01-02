@@ -127,6 +127,8 @@ type server struct {
 	board   *boardState // 节点看板 tags and disabled nodes (board.go)
 	// topoData: retargeted rules and the user's node groups (topology.go); nil until first used
 	topoData *topoState
+	smart    *smartState   // 智能选配 slots (smartpick.go)
+	cleanup  *cleanupState // 失效节点清理 plans and tombstones (cleanup.go)
 }
 
 const prefix = "/api/v1/client"
@@ -147,7 +149,7 @@ func main() {
 	_, _ = rand.Read(b)
 	s := &server{token: hex.EncodeToString(b), mode: "rule", sysProxy: true, enh: map[string]string{},
 		nodes: map[string]*node{}, subs: map[chan [2]string]map[string]bool{}, deltas: map[chan [2]string]*deltaStream{},
-		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}, pool: newPool(), relay: newRelay(), remotes: newRemotes(), forwards: newForwards(), terminals: newTerminals()}
+		hidden: map[string][]string{"p_1": {"CF-Tunnel"}}, pool: newPool(), smart: newSmartState(), cleanup: newCleanupState(), relay: newRelay(), remotes: newRemotes(), forwards: newForwards(), terminals: newTerminals()}
 	if *foreign {
 		s.foreign = []string{"Meta"}
 	}

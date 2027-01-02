@@ -24,6 +24,7 @@ QtObject {
         { p: 0, s: "overview", t: "概览", local: true },
         { p: 1, s: "proxies", t: "代理组", i: "globe", local: true },
         { p: 16, s: "proxies", t: "节点看板", i: "table", local: true },
+        { p: 18, s: "proxies", t: "智能选配", i: "sparkles", local: true },
         { p: 2, s: "profiles", t: "订阅", local: true },
         { p: 3, s: "traffic", t: "连接", i: "arrow-up-down", local: true },
         { p: 7, s: "traffic", t: "流量拓扑", i: "network", local: true },
