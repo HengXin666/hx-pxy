@@ -239,6 +239,11 @@ func upsertSnapshotNode(
 	snapshot SubscriptionSnapshotRecord,
 	node NodeImportRecord,
 ) error {
+	// A node a confirmed cleanup deleted stays deleted until its tombstone is
+	// undone (node_tombstones.go).
+	if tombstoned, err := nodeTombstoned(ctx, transaction, node.Fingerprint); err != nil || tombstoned {
+		return err
+	}
 	if _, err := transaction.ExecContext(ctx, `
 INSERT INTO nodes(
     id, fingerprint, display_name, protocol, canonical_config_encrypted,

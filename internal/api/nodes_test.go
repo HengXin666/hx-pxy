@@ -417,6 +417,88 @@ func (service *fakeNodeService) CleanupPlan(_ context.Context, criteria node.Cle
 	return node.CleanupPlan{DryRun: true, Criteria: criteria, Items: []node.CleanupItem{}}, nil
 }
 
+func (service *fakeNodeService) CreateCleanupPlan(ctx context.Context, criteria node.CleanupCriteria) (node.CleanupPlan, error) {
+	plan, err := service.CleanupPlan(ctx, criteria)
+	plan.PlanID = "cp-test"
+	return plan, err
+}
+
+func (service *fakeNodeService) ConfirmCleanup(_ context.Context, planID string, request node.CleanupConfirmRequest) (node.CleanupResult, error) {
+	switch {
+	case planID == "cp-gone":
+		return node.CleanupResult{}, node.ErrCleanupPlanNotFound
+	case planID == "cp-old":
+		return node.CleanupResult{}, node.ErrCleanupPlanExpired
+	case !request.Confirm:
+		return node.CleanupResult{}, node.ErrCleanupNotConfirmed
+	}
+	return node.CleanupResult{PlanID: planID, Deleted: len(request.SourceDelete), Items: []node.CleanupEntryResult{}}, nil
+}
+
+func (service *fakeNodeService) Tombstones(context.Context, int, int) ([]node.Tombstone, error) {
+	return []node.Tombstone{{NodeID: "node-1"}}, nil
+}
+
+func (service *fakeNodeService) RestoreTombstone(_ context.Context, nodeID string) (node.RestoreResult, error) {
+	if nodeID != "node-1" {
+		return node.RestoreResult{}, node.ErrNotFound
+	}
+	return node.RestoreResult{NodeID: nodeID, Restored: true}, nil
+}
+
+func TestNodeCleanupConfirmRoutes(t *testing.T) {
+	testServer := httptest.NewServer(newNodeTestServer(t, nil).Handler())
+	defer testServer.Close()
+	post := func(path, body string) (int, string) {
+		response, err := http.Post(testServer.URL+path, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		data, _ := io.ReadAll(response.Body)
+		return response.StatusCode, string(data)
+	}
+	if status, body := post("/api/v1/nodes/cleanup-plan", `{"min_failures":3,"dead_for":"48h"}`); status != http.StatusOK ||
+		!strings.Contains(body, `"plan_id":"cp-test"`) || !strings.Contains(body, `"min_failures":3`) {
+		t.Fatalf("POST plan = %d %s", status, body)
+	}
+	cases := []struct {
+		path, body string
+		status     int
+		want       string
+	}{
+		{"/api/v1/nodes/cleanup/cp-1/confirm", `{"confirm":true,"source_delete":["a"]}`, http.StatusOK, `"deleted":1`},
+		{"/api/v1/nodes/cleanup/cp-1/confirm", `{}`, http.StatusUnprocessableEntity, "confirmation_required"},
+		{"/api/v1/nodes/cleanup/cp-gone/confirm", `{"confirm":true}`, http.StatusNotFound, "cleanup_plan_not_found"},
+		{"/api/v1/nodes/cleanup/cp-old/confirm", `{"confirm":true}`, http.StatusConflict, "cleanup_plan_expired"},
+		{"/api/v1/nodes/cleanup/cp-1/confirm", `{"confirm":true,"extra":1}`, http.StatusBadRequest, "invalid_request"},
+		{"/api/v1/nodes/tombstones/node-1/restore", ``, http.StatusOK, `"restored":true`},
+		{"/api/v1/nodes/tombstones/node-9/restore", ``, http.StatusNotFound, ""},
+	}
+	for _, test := range cases {
+		if status, body := post(test.path, test.body); status != test.status || !strings.Contains(body, test.want) {
+			t.Errorf("POST %s %s = %d %s; want %d %s", test.path, test.body, status, body, test.status, test.want)
+		}
+	}
+	response, err := http.Get(testServer.URL + "/api/v1/nodes/tombstones?limit=5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(data), `"node_id":"node-1"`) {
+		t.Fatalf("GET tombstones = %d %s", response.StatusCode, data)
+	}
+	bad, err := http.Get(testServer.URL + "/api/v1/nodes/tombstones?limit=0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.Body.Close()
+	if bad.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("limit=0 status %d", bad.StatusCode)
+	}
+}
+
 func TestNodeCleanupPlanReadsCriteria(t *testing.T) {
 	testServer := httptest.NewServer(newNodeTestServer(t, nil).Handler())
 	defer testServer.Close()
@@ -442,12 +524,13 @@ func TestNodeCleanupPlanReadsCriteria(t *testing.T) {
 			t.Errorf("%s: status %d, want 422", query, bad.StatusCode)
 		}
 	}
-	post, err := http.Post(testServer.URL+"/api/v1/nodes/cleanup-plan", "application/json", nil)
+	request, _ := http.NewRequest(http.MethodDelete, testServer.URL+"/api/v1/nodes/cleanup-plan", nil)
+	deleted, err := http.DefaultClient.Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	post.Body.Close()
-	if post.StatusCode != http.StatusMethodNotAllowed {
-		t.Errorf("POST status %d, want 405", post.StatusCode)
+	deleted.Body.Close()
+	if deleted.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("DELETE status %d, want 405", deleted.StatusCode)
 	}
 }

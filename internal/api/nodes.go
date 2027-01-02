@@ -157,6 +157,9 @@ func (s *Server) handleNode(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	parts := strings.Split(path, "/")
+	if s.handleNodeCleanupRoutes(writer, request, parts) {
+		return
+	}
 	if len(parts) == 2 && parts[1] == "check" {
 		if request.Method != http.MethodPost {
 			methodNotAllowed(writer, request, http.MethodPost)

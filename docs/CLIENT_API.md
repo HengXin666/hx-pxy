@@ -238,6 +238,13 @@
   `kind`: `rule` (规则的任一目标字段, 含 MATCH, RULE-SET, AND/OR) | `sub-rule` (`<子规则名>: <规则>`) | `group` (别的组的成员) |
   `proxy` (`dialer-proxy`) | `listener` (`proxy`); 最多列 50 条, `total` 为总数。配置里没有的组 (含 GLOBAL) 404
 
+#### 3.3.2 死节点清理 (服务器形态, #254)
+
+客户端形态的节点来自 Clash 配置, 没有这套清理。管理远程服务器 (§7) 的前端走服务器的 `/api/v1/nodes/cleanup-plan`
+(`GET` 演练, `POST` 出带 `plan_id` / `expires_at` 的计划), `POST /api/v1/nodes/cleanup/{planId}/confirm`,
+`GET /api/v1/nodes/tombstones` 与 `POST /api/v1/nodes/tombstones/{nodeId}/restore`; 字段与状态码见 `docs/SUBSCRIPTIONS.md`。
+界面要点: 每条显示 `action` 与 `source_deletable`, 源头删除只对 `source_deletable` 为真的条目给勾选框, 确认后逐条展示 `local` / `source`。
+
 ### 3.5 测试入口与网速测试
 
 第一次真延迟或网速测试时, 守护进程挑一个空闲的环回端口存进 `ports.probe`, 并在编译结果里加一个隐藏的 select 组

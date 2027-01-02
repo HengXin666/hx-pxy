@@ -1422,6 +1422,30 @@ CREATE INDEX client_speed_results_node ON client_speed_results(node, tested_at);
 CREATE INDEX client_speed_results_source ON client_speed_results(source, tested_at);
 `,
 	},
+	{
+		version: 52,
+		name:    NodeTombstonesMigration,
+		// 死节点清理执行 (#254, docs/SUBSCRIPTIONS.md): a confirmed cleanup
+		// deletes the node row and keeps what undo needs here. Subscription
+		// refresh skips a tombstoned fingerprint, so the node stays gone.
+		sql: `
+CREATE TABLE node_tombstones (
+    node_id TEXT PRIMARY KEY,
+    fingerprint TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    protocol TEXT NOT NULL,
+    canonical_config_encrypted BLOB NOT NULL,
+    origin TEXT NOT NULL,
+    origin_ref TEXT NOT NULL,
+    first_seen_at TEXT NOT NULL,
+    links_json TEXT NOT NULL DEFAULT '[]',
+    reason TEXT NOT NULL,
+    plan_id TEXT NOT NULL DEFAULT '',
+    source_result TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+) STRICT;
+`,
+	},
 }
 
 /*
