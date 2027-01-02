@@ -690,7 +690,7 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 | POST | `/ip-audit/runs` | `{"group": "节点选择", "proxies": ["香港 01"], "fresh": false}`, 组展开到叶子节点并去重, 跳过 DIRECT 等内置; 最多 500 个; 202 回 run; 已有一批在跑回 409 `ip_audit_busy` |
 | GET | `/ip-audit/runs/{id}` | run: `id`, `state` (running, done, canceled), `total`, `done`, `nodes[]` (`node`, `state` pending / running / done / failed, `type`, `grade`, `error`); `id` 可写 `current` |
 | DELETE | `/ip-audit/runs/{id}` | 停止; 已完成的节点保留报告 |
-| GET | `/ip-audit?tag=ai-clean&class=ai` | 已存的摘要: `node`, `exitIp`, `type`, `grade`, `score`, `tags`, `classes` (所在的自动分类组 id), `checkedAt`; 不带 tag / class 列全部 |
+| GET | `/ip-audit?tag=ai-clean&class=ai` | 已存的摘要: `node`, `exitIp`, `type`, `grade`, `score`, `tags`, `country` (定位多数, ISO 代码), `origin` (`native` / `broadcast` / `unknown`), `band` (纯净档, 见 `docs/IP_QUALITY.md`「纯净档」), `classes` (所在的自动分类组 id), `checkedAt`; 不带 tag / class 列全部 |
 | GET | `/ip-audit/report?node=<名>` | 一个节点的完整验货单; 没有回 404 |
 | GET | `/ip-audit/keys` | 哪些密钥已设: `{"abuseipdb": true, "ipinfo": false, ...}`; 不回密钥本身 |
 | PUT | `/ip-audit/keys` | `{"abuseipdb": "...", "clear": ["ipinfo"]}`: 非空字段设置, `clear` 删除, 其余不变 |
@@ -708,27 +708,32 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/board/nodes?q=&region=HK&type=vless&state=alive&tag=&group=&consumer=&inUse=1&sort=delay&offset=0&limit=100&window=1h` | 一页, 见下; `names=1` 时只回 `{"names": [...], "truncated": false}` (最多 20000), 给批量用 |
+| GET | `/board/nodes?q=&region=HK&exitCountry=JP&band=clean&grade=A&type=vless&state=alive&tag=&group=&consumer=&inUse=1&sort=delay&offset=0&limit=100&window=1h` | 一页, 见下; `names=1` 时只回 `{"names": [...], "truncated": false}` (最多 20000), 给批量用 |
 | GET | `/board/groups?window=1h` | `{"window", "subscription": <§3.1 的订阅视图, 含 nextUpdateAt, 加 lastChange>, "groups": [<§3.4.2 groups[] 的形状>], "consumers": {key: 使用者}}` |
 | POST | `/board/batch` | `{"action": "tag" \| "untag" \| "disable" \| "enable" \| "group", "names": [...] 或 "filter": {同 GET 的筛选字段}, "tag": "常用", "group": "常用家宽"}` → `{"action", "changed", "scope", "kind"}` |
 
 ```json
 {"total":7000,"matched":312,"offset":0,"limit":100,"window":"1h",
- "items":[{"name":"🇭🇰 HK 01","type":"vless","region":"HK","state":"alive","delay":90,"testedAt":"2026-12-30T10:00:00Z",
+ "items":[{"name":"🇭🇰 HK 01","type":"vless","region":"HK","exitCountry":"JP","band":"native-residential","state":"alive","delay":90,"testedAt":"2026-12-30T10:00:00Z",
            "groups":["节点选择","香港"],"groupCount":5,"tags":["常用"],
-           "ip":{"exitIp":"198.51.100.4","type":"residential","grade":"A","tags":["住宅","原生"],"checkedAt":"…"},
+           "ip":{"exitIp":"198.51.100.4","type":"residential","grade":"A","tags":["住宅","原生"],"country":"JP","origin":"native","band":"native-residential","checkedAt":"…"},
            "connections":4,"rate":{"up":100,"down":1948},"bytes":{"up":1024,"down":90000},
            "consumers":["app:/usr/bin/telegram-desktop"],"recent":["agent:hxe-hub|claude"]}],
  "facets":{"regions":[{"key":"HK","label":"香港","count":1200},{"key":"-","label":"未知","count":40}],
-           "types":[{"key":"vless","count":5000}],"states":[{"key":"alive","count":5100}],"tags":[{"key":"常用","count":12}],"inUse":9},
+           "types":[{"key":"vless","count":5000}],"states":[{"key":"alive","count":5100}],"tags":[{"key":"常用","count":12}],
+           "exitCountries":[{"key":"JP","label":"日本","count":800},{"key":"-","label":"未知","count":3000}],
+           "bands":[{"key":"native-residential","label":"原生住宅","count":40},{"key":"unknown","label":"未知","count":3000}],
+           "grades":[{"key":"A","label":"A","count":900},{"key":"unknown","label":"未评级","count":3000}],"inUse":9},
  "consumers":{"app:/usr/bin/telegram-desktop":{"key":"…","kind":"app","label":"Telegram","icon":"telegram","process":"telegram-desktop"}}}
 ```
 - `state`: `alive` 测过有延迟, `dead` 上次失败, `untested`, `disabled` (用户停用, 已不在任何组); `region` 由节点名里的地名或旗帜
-  认出 (ISO 代码, 认不出为空, 筛选用 `-`); `groups` 最多 4 个, `groupCount` 是全部; GLOBAL 不算组
+  认出 (ISO 代码, 认不出为空, 筛选用 `-`); `exitCountry` 是 IP 验货定位的出口国家 (与名字无关, 没验过为空, 筛选用 `-`);
+  `band` 纯净档 `native-residential` 原生住宅, `clean` 干净, `fair` 一般, `polluted` 已污染, `unknown` 未知 (没验过或没评级), 规则见
+  `docs/IP_QUALITY.md`「纯净档」; `grade` 筛选 `A`..`F` 或 `unknown` (含没验过的); `groups` 最多 4 个, `groupCount` 是全部; GLOBAL 不算组
 - `consumers` 是最新一次采样里正在用它的使用者, `recent` 是窗口内用过的 (字节多的在前); 页内引用到的使用者在顶层 `consumers` 里给出
   身份 (`kind`: `app` 桌面程序, `agent` 统一入口与最快出口的调用方, `service` hx-pxy 的代理服务, `device` 局域网设备, `local` 本机)
 - `subscription.lastChange`: 上次 **成功** 刷新对节点列表的改动 `{"at", "nodes", "added", "removed", "addedNames": [...], "removedNames": [...]}` (名字各按字典序留前 8 个, 计数精确); 从没成功刷新过时 null。
-- `facets` 按整个看板计数, 不随筛选变; `sort`: `name` `delay` (可用的快的在前) `traffic` `tested` (最近测的在前), 空 = 此刻在用的按实时速率在前, 其余配置顺序;
+- `facets` 按整个看板计数, 不随筛选变; `bands` 与 `grades` 按固定顺序 (从纯到未知, A..F 再未评级), 只列有节点的值; `sort`: `name` `delay` (可用的快的在前) `traffic` `tested` (最近测的在前), 空 = 此刻在用的按实时速率在前, 其余配置顺序;
   `limit` 默认 100, 最大 500
 - 批量: `tag` / `untag` 只改元数据 (按订阅存, 1-32 字), 不动 revision 以外的状态; `disable` / `enable` 改当前订阅 `proxies` 增强层的
   `delete` 列表, `group` 在 `groups` 增强层的 `prepend` 里加 (没有就新建 `select` 组), 都是普通的可见增强, 编译并应用, 带 If-Match;

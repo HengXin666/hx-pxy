@@ -12,7 +12,8 @@
 namespace {
 constexpr int kPollMs = 5000;
 constexpr int kFlowConsumers = 10;  // the busiest live users in 关系; TopologyGraph folds the rest of a column
-const QStringList kFilterKeys = {"q", "region", "type", "state", "tag", "group", "consumer", "inUse", "sort"};
+const QStringList kFilterKeys = {"q", "region", "exitCountry", "band", "grade", "type",
+                                 "state", "tag", "group", "consumer", "inUse", "sort"};
 
 }  // namespace
 

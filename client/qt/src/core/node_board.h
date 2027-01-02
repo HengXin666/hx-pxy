@@ -25,14 +25,14 @@ class NodeBoard : public QObject {
     // polls the shown tab every 5 s while true (the page sets it from its visibility)
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY changed)
     Q_PROPERTY(QString tab READ tab WRITE setTab NOTIFY changed)  // nodes | groups | consumers | flow
-    Q_PROPERTY(QVariantMap filter READ filter NOTIFY changed)      // q region type state tag group consumer inUse sort
+    Q_PROPERTY(QVariantMap filter READ filter NOTIFY changed)      // q region exitCountry band grade type state tag group consumer inUse sort
     // one page of rows, see nodeRow(); total is every node, matched the filtered count
     Q_PROPERTY(QVariantList nodes READ nodes NOTIFY changed)
     Q_PROPERTY(int total READ total NOTIFY changed)
     Q_PROPERTY(int matched READ matched NOTIFY changed)
     Q_PROPERTY(int offset READ offset NOTIFY changed)
     Q_PROPERTY(int pageSize READ pageSize CONSTANT)
-    // {regions, types, states, tags: [{key, label, count}], inUse}
+    // {regions, types, states, tags, exitCountries, bands, grades: [{key, label, count}], inUse}
     Q_PROPERTY(QVariantMap facets READ facets NOTIFY changed)
     Q_PROPERTY(QVariantList groups READ groups NOTIFY changed)          // see groupRow()
     Q_PROPERTY(QVariantMap subscription READ subscription NOTIFY changed)  // see subscriptionView(); empty without one
@@ -97,6 +97,9 @@ public:
     static QString stateLabel(const QString &state);
     static QString stateTone(const QString &state);  // Badge tone
     static QString groupTypeLabel(const QString &type);
+    // purity band of the IP audit (CLIENT_API §3.13): native-residential clean fair polluted unknown
+    static QString bandLabel(const QString &band);
+    static QString bandTone(const QString &band);  // Badge tone
     static QString actionText(const QString &action, int changed, const QString &arg);
     // JSON → what QML draws; consumers maps a key to its identity (the answer's "consumers")
     static QVariantMap consumerChip(const QString &key, const QJsonObject &consumers);

@@ -18,9 +18,18 @@ type ClientIPAuditRecord struct {
 	Grade     string
 	Score     int
 	Tags      []string
+	Country   string // located country, ISO alpha-2
+	Origin    string // native | broadcast | unknown
 	Report    string
 	CheckedAt time.Time
 }
+
+const upsertClientIPAudit = `
+INSERT INTO client_ip_audits(node, exit_ip, ip_type, grade, score, tags, country, origin, report, checked_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(node) DO UPDATE SET exit_ip = excluded.exit_ip, ip_type = excluded.ip_type, grade = excluded.grade,
+    score = excluded.score, tags = excluded.tags, country = excluded.country, origin = excluded.origin,
+    report = excluded.report, checked_at = excluded.checked_at`
 
 // PutClientIPAudit stores or replaces the report of one node
 /*
@@ -32,13 +41,9 @@ func (s *Store) PutClientIPAudit(ctx context.Context, record ClientIPAuditRecord
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `
-INSERT INTO client_ip_audits(node, exit_ip, ip_type, grade, score, tags, report, checked_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(node) DO UPDATE SET exit_ip = excluded.exit_ip, ip_type = excluded.ip_type, grade = excluded.grade,
-    score = excluded.score, tags = excluded.tags, report = excluded.report, checked_at = excluded.checked_at`,
-		record.Node, record.ExitIP, record.Type, record.Grade, record.Score, string(tags), record.Report,
-		record.CheckedAt.UTC().Format(time.RFC3339Nano))
+	_, err = s.db.ExecContext(ctx, upsertClientIPAudit,
+		record.Node, record.ExitIP, record.Type, record.Grade, record.Score, string(tags), record.Country, record.Origin,
+		record.Report, record.CheckedAt.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return fmt.Errorf("put ip audit %q: %w", record.Node, err)
 	}
@@ -48,7 +53,7 @@ ON CONFLICT(node) DO UPDATE SET exit_ip = excluded.exit_ip, ip_type = excluded.i
 // ListClientIPAudits lists every node's summary, by node name
 func (s *Store) ListClientIPAudits(ctx context.Context) ([]ClientIPAuditRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
-SELECT node, exit_ip, ip_type, grade, score, tags, checked_at FROM client_ip_audits ORDER BY node`)
+SELECT node, exit_ip, ip_type, grade, score, tags, country, origin, checked_at FROM client_ip_audits ORDER BY node`)
 	if err != nil {
 		return nil, fmt.Errorf("list ip audits: %w", err)
 	}
@@ -57,7 +62,8 @@ SELECT node, exit_ip, ip_type, grade, score, tags, checked_at FROM client_ip_aud
 	for rows.Next() {
 		var record ClientIPAuditRecord
 		var tags, checked string
-		if err := rows.Scan(&record.Node, &record.ExitIP, &record.Type, &record.Grade, &record.Score, &tags, &checked); err != nil {
+		if err := rows.Scan(&record.Node, &record.ExitIP, &record.Type, &record.Grade, &record.Score, &tags,
+			&record.Country, &record.Origin, &checked); err != nil {
 			return nil, fmt.Errorf("scan ip audit: %w", err)
 		}
 		_ = json.Unmarshal([]byte(tags), &record.Tags)
@@ -72,10 +78,11 @@ func (s *Store) GetClientIPAudit(ctx context.Context, node string) (ClientIPAudi
 	var record ClientIPAuditRecord
 	var tags, checked string
 	err := s.db.QueryRowContext(ctx, `
-SELECT a.node, a.exit_ip, a.ip_type, a.grade, a.score, a.tags,
+SELECT a.node, a.exit_ip, a.ip_type, a.grade, a.score, a.tags, a.country, a.origin,
     CASE WHEN a.report != '' THEN a.report ELSE COALESCE(e.report, '') END, a.checked_at
 FROM client_ip_audits a LEFT JOIN client_ip_exits e ON e.exit_ip = a.exit_ip WHERE a.node = ?`, node).
-		Scan(&record.Node, &record.ExitIP, &record.Type, &record.Grade, &record.Score, &tags, &record.Report, &checked)
+		Scan(&record.Node, &record.ExitIP, &record.Type, &record.Grade, &record.Score, &tags, &record.Country, &record.Origin,
+			&record.Report, &checked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ClientIPAuditRecord{}, ErrNotFound
 	}
@@ -133,11 +140,7 @@ func (s *Store) PutClientIPAudits(ctx context.Context, records []ClientIPAuditRe
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	statement, err := tx.PrepareContext(ctx, `
-INSERT INTO client_ip_audits(node, exit_ip, ip_type, grade, score, tags, report, checked_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(node) DO UPDATE SET exit_ip = excluded.exit_ip, ip_type = excluded.ip_type, grade = excluded.grade,
-    score = excluded.score, tags = excluded.tags, report = excluded.report, checked_at = excluded.checked_at`)
+	statement, err := tx.PrepareContext(ctx, upsertClientIPAudit)
 	if err != nil {
 		return err
 	}
@@ -148,7 +151,7 @@ ON CONFLICT(node) DO UPDATE SET exit_ip = excluded.exit_ip, ip_type = excluded.i
 			return err
 		}
 		if _, err := statement.ExecContext(ctx, record.Node, record.ExitIP, record.Type, record.Grade, record.Score,
-			string(tags), record.Report, record.CheckedAt.UTC().Format(time.RFC3339Nano)); err != nil {
+			string(tags), record.Country, record.Origin, record.Report, record.CheckedAt.UTC().Format(time.RFC3339Nano)); err != nil {
 			return fmt.Errorf("put ip audit %q: %w", record.Node, err)
 		}
 	}

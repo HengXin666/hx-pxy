@@ -1,4 +1,4 @@
-// NodeBoardRow: one node of the 节点看板: select, state, name, protocol, region, delay, groups, tags and IP grade,
+// NodeBoardRow: one node of the 节点看板: select, state, name, protocol, region, delay, groups, tags, IP grade and band,
 // who uses it (icons, live ones solid) and its live rate. row: a NodeBoard node map (src/core/node_board.h).
 import QtQuick
 import QtQuick.Layouts
@@ -55,6 +55,7 @@ Rectangle {
             spacing: Theme.space1
             clip: true
             Badge { visible: !!root.row.ipGrade; text: "IP " + (root.row.ipGrade || ""); tone: root.row.ipGrade === "A" ? "success" : root.row.ipGrade === "B" ? "info" : "warning" }
+            Badge { visible: !!root.row.band && root.row.band !== "unknown"; text: root.row.bandLabel || ""; tone: root.row.bandTone || "neutral" }
             Repeater {
                 model: (root.row.tags || []).concat(root.row.ipTags || []).slice(0, 2)
                 delegate: Badge { required property var modelData; text: modelData; tone: "brand" }

@@ -1,5 +1,6 @@
 // NodeBoardFilters: search, sort and the facet chips of the 节点看板 (counts are over every node, so they do not
-// jump while filtering). A chip toggles its filter; one value per dimension. board: the page's NodeBoard.
+// jump while filtering); 地区 reads node names, 出口, 纯净 and 等级 read the IP audit. A chip toggles its filter;
+// one value per dimension. board: the page's NodeBoard.
 import QtQuick
 import QtQuick.Layouts
 import HxUi
@@ -60,6 +61,9 @@ ColumnLayout {
     Repeater {
         model: [{ key: "state", label: "状态", items: root.facets.states || [], max: 4 },
                 { key: "region", label: "地区", items: root.facets.regions || [], max: 12 },
+                { key: "exitCountry", label: "出口", items: root.facets.exitCountries || [], max: 12 },
+                { key: "band", label: "纯净", items: root.facets.bands || [], max: 5 },
+                { key: "grade", label: "等级", items: root.facets.grades || [], max: 6 },
                 { key: "type", label: "协议", items: root.facets.types || [], max: 8 },
                 { key: "tag", label: "标签", items: root.facets.tags || [], max: 10 }]
         delegate: RowLayout {
@@ -81,8 +85,9 @@ ColumnLayout {
                     model: dim.modelData.items.slice(0, dim.modelData.max)
                     delegate: Tag {
                         required property var modelData
-                        readonly property string value: dim.modelData.key === "region" && modelData.key === "-" ? "-" : modelData.key
-                        iconName: dim.modelData.key === "region" ? "globe" : dim.modelData.key === "tag" ? "tag" : ""
+                        readonly property string value: modelData.key
+                        iconName: dim.modelData.key === "region" || dim.modelData.key === "exitCountry" ? "globe"
+                                  : dim.modelData.key === "band" ? "shield" : dim.modelData.key === "tag" ? "tag" : ""
                         text: modelData.label + " " + modelData.count
                         selected: (root.f[dim.modelData.key] || "") === value
                         onClicked: root.board.setFilter(dim.modelData.key, selected ? "" : value)

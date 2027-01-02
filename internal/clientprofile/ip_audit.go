@@ -91,6 +91,9 @@ type IPAuditSummary struct {
 	Grade     string          `json:"grade"`
 	Score     int             `json:"score"`
 	Tags      []string        `json:"tags"`
+	Country   string          `json:"country"`
+	Origin    string          `json:"origin"`
+	Band      ipaudit.Band    `json:"band"`
 	Classes   []ipaudit.Class `json:"classes"`
 	CheckedAt time.Time       `json:"checkedAt"`
 }
@@ -386,7 +389,8 @@ func (s *Service) IPAudits(ctx context.Context, tag, class string) ([]IPAuditSum
 			continue
 		}
 		summaries = append(summaries, IPAuditSummary{Node: record.Node, ExitIP: record.ExitIP, Type: record.Type,
-			Grade: record.Grade, Score: record.Score, Tags: record.Tags, Classes: classes, CheckedAt: record.CheckedAt})
+			Grade: record.Grade, Score: record.Score, Tags: record.Tags, Country: record.Country, Origin: record.Origin,
+			Band: recordBand(record), Classes: classes, CheckedAt: record.CheckedAt})
 	}
 	return summaries, nil
 }

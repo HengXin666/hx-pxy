@@ -22,7 +22,11 @@ type Facets struct {
 	Types   []Facet `json:"types"`
 	States  []Facet `json:"states"`
 	Tags    []Facet `json:"tags"`
-	InUse   int     `json:"inUse"`
+	// ExitCountries, Bands and Grades come from the IP audit; "-" / unknown counts the nodes without one
+	ExitCountries []Facet `json:"exitCountries"`
+	Bands         []Facet `json:"bands"`
+	Grades        []Facet `json:"grades"`
+	InUse         int     `json:"inUse"`
 }
 
 // Page is one page of the filtered board.
@@ -103,6 +107,7 @@ func Count(all []Node) Facets {
 	facets.Types = ranked(types, nil)
 	facets.States = ranked(states, nil)
 	facets.Tags = ranked(tags, nil)
+	facets.ExitCountries, facets.Bands, facets.Grades = countAudit(all)
 	return facets
 }
 
