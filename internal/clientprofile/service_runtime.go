@@ -112,6 +112,7 @@ func (s *Service) Startup(ctx context.Context) error {
 	s.warnForeignProxy(found, settings)
 	s.takeOverVerge(ctx, found, settings)
 	s.startAutoAudit()
+	s.startSpeedSampler()
 	return s.reconcileSystemProxy(ctx)
 }
 
@@ -180,6 +181,7 @@ or kill never gets here; Startup and FollowDataPlane still repair those.
 .agents/notes/implemented/feature/2026-12-23-invisible-daemon-restart.md
 */
 func (s *Service) Shutdown(ctx context.Context) error {
+	s.stopSpeedSampler()
 	s.stopIPAudit()
 	if s.systemProxy == nil || !s.systemProxy.Pending() {
 		return nil

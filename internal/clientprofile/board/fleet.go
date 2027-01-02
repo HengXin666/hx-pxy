@@ -54,6 +54,7 @@ type Node struct {
 	GroupCount int        `json:"groupCount"`
 	Tags       []string   `json:"tags"`
 	IP         *IP        `json:"ip"`
+	Speed      *Speed     `json:"speed"`
 	// Connections, Rate and Consumers are the newest traffic sample; Bytes and Recent cover the window.
 	Connections int           `json:"connections"`
 	Rate        usage.Counter `json:"rate"`
@@ -69,6 +70,7 @@ type Joins struct {
 	Usage map[string]usage.FlowView
 	IP    map[string]IP
 	Tags  map[string][]string
+	Speed map[string]Speed
 }
 
 // builtins are Mihomo's own outbounds; they are members, not nodes.
@@ -168,6 +170,9 @@ func join(node *Node, in Joins) {
 			node.Band = ip.Band
 		}
 	}
+	if speed, ok := in.Speed[node.Name]; ok {
+		node.Speed = &speed
+	}
 	node.Consumers, node.Recent = []string{}, []string{}
 	if flow, ok := in.Usage[node.Name]; ok {
 		node.Connections, node.Rate, node.Bytes = flow.Connections, flow.Rate, flow.Bytes
@@ -190,7 +195,7 @@ type Query struct {
 	Group       string
 	Consumer    string // a consumer key, live or in the window
 	InUse       bool   // carried traffic in the window or now
-	Sort        string // name | delay | traffic | tested; empty keeps the profile's order
+	Sort        string // name | delay | traffic | tested | speed | video; empty keeps the profile's order
 }
 
 // Matches reports whether a node passes every set field of q.
@@ -281,6 +286,8 @@ var sorters = map[string]func(a, b *Node) bool{
 		}
 		return a.Bytes.Up+a.Bytes.Down > b.Bytes.Up+b.Bytes.Down
 	},
+	"speed": bySpeed,
+	"video": byVideo,
 	// tested: most recently tested first, never tested last
 	"tested": func(a, b *Node) bool {
 		if (a.TestedAt == nil) != (b.TestedAt == nil) {

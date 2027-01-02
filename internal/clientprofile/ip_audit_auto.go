@@ -324,17 +324,19 @@ func (s *Service) autoUnsettled() time.Duration {
 	return 0
 }
 
-// userTest marks a latency or speed test for its duration; defer the
-// returned func
+// userTest marks a latency or speed test for its duration and stops a
+// running speed sample first; defer the returned func
 func (s *Service) userTest() func() {
+	endSample := s.speed.userTest(s.now)
 	if s.ipAudit == nil {
-		return func() {}
+		return endSample
 	}
 	auto := &s.ipAudit.auto
 	auto.userTests.Add(1)
 	return func() {
 		auto.lastTest.Store(s.now().UnixNano())
 		auto.userTests.Add(-1)
+		endSample()
 	}
 }
 
