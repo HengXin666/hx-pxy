@@ -354,6 +354,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	nodeService.SetSourceResolver(cleanupSources{residential: residentialService, fleet: fleetService})
 	trafficService, err := metrics.NewService(database, mihomoManager, logger, metrics.Config{})
 	if err != nil {
 		return err

@@ -13,7 +13,7 @@ import (
 )
 
 // The dead-node report: which nodes a cleanup would remove and why. It only
-// reads; nothing here deletes, disables or applies.
+// reads; cleanup_confirm.go executes a confirmed plan.
 
 // ErrInvalidCleanup marks cleanup criteria the API answers with 422.
 var ErrInvalidCleanup = errors.New("invalid node cleanup criteria")
@@ -32,7 +32,13 @@ const (
 
 	CleanupActionRemove         = "remove"
 	CleanupActionSkipReferenced = "skip_referenced"
+	// CleanupActionSkipRecentTraffic: the usage ledger saw traffic through the
+	// node within CleanupQuietFor, so it is not treated as dead.
+	CleanupActionSkipRecentTraffic = "skip_recent_traffic"
 )
+
+// CleanupQuietFor is how long a node must have carried no traffic to be removed.
+const CleanupQuietFor = 7 * 24 * time.Hour
 
 // CleanupCriteria decides which nodes count as dead.
 type CleanupCriteria struct {
@@ -61,12 +67,23 @@ type CleanupItem struct {
 	// ReferencedBy lists the groups naming this node in node_ids; such a node
 	// is skipped until the group is reassigned.
 	ReferencedBy []string `json:"referenced_by"`
-	Action       string   `json:"action"`
+	// ReferencedByListeners lists listeners bound to this node; also skipped.
+	ReferencedByListeners []string   `json:"referenced_by_listeners"`
+	LastUsedAt            *time.Time `json:"last_used_at,omitempty"`
+	// Origin is subscription or residential; Source says whether a confirm
+	// can also delete the node where it came from.
+	Origin          string       `json:"origin"`
+	Source          SourceTarget `json:"source"`
+	SourceDeletable bool         `json:"source_deletable"`
+	Action          string       `json:"action"`
 }
 
-// CleanupPlan is the dry-run answer of GET /api/v1/nodes/cleanup-plan.
+// CleanupPlan is the answer of GET (dry run, no plan_id) and POST (a plan to
+// confirm before expires_at) /api/v1/nodes/cleanup-plan. Neither changes anything.
 type CleanupPlan struct {
 	DryRun      bool            `json:"dry_run"`
+	PlanID      string          `json:"plan_id,omitempty"`
+	ExpiresAt   *time.Time      `json:"expires_at,omitempty"`
 	GeneratedAt time.Time       `json:"generated_at"`
 	Criteria    CleanupCriteria `json:"criteria"`
 	Scanned     int             `json:"scanned"`
@@ -106,7 +123,7 @@ func NormalizeCleanupCriteria(criteria CleanupCriteria) (CleanupCriteria, error)
 }
 
 /*
-死节点报告: 只读演练, 按连续失败与宽限期判死, 被组引用的标 skip
+死节点报告: 按连续失败与宽限期判死, 被引用或近期有流量的标 skip; 执行见 cleanup_confirm.go
 .agents/notes/implemented/feature/2027-01-02-node-dead-cleanup.md
 */
 func (s *Service) CleanupPlan(ctx context.Context, criteria CleanupCriteria) (CleanupPlan, error) {
@@ -172,7 +189,7 @@ func cleanupItem(record store.NodeRecord, reason string) CleanupItem {
 		LifecycleState: record.LifecycleState, Reason: reason,
 		ConsecutiveFailures: record.ConsecutiveProbeFailures, LastCheckedAt: record.LastCheckedAt,
 		LastErrorCode: record.LastErrorCode, FirstSeenAt: record.FirstSeenAt, RetiredAt: record.RetiredAt,
-		Sources: []Source{}, ReferencedBy: []string{}, Action: CleanupActionRemove,
+		Sources: []Source{}, ReferencedBy: []string{}, ReferencedByListeners: []string{}, Action: CleanupActionRemove,
 	}
 }
 
@@ -202,15 +219,33 @@ func (s *Service) attachCleanupContext(ctx context.Context, items []CleanupItem)
 			return err
 		}
 	}
+	facts, err := s.repository.NodeCleanupFacts(ctx, ids)
+	if err != nil {
+		return err
+	}
+	described := map[string]SourceTarget{}
+	now := s.now().UTC()
 	for index := range items {
 		item := &items[index]
 		if found := byNode[item.NodeID]; found != nil {
 			item.Sources = found
 		}
+		fact := facts[item.NodeID]
+		item.Origin = originOrDefault(fact.Origin)
+		item.Source = s.describeSource(ctx, described, item.Origin, fact.OriginRef)
+		item.SourceDeletable = item.Source.Deletable
+		item.LastUsedAt = fact.LastUsedAt
+		item.ReferencedByListeners = append([]string{}, fact.ListenerIDs...)
+		item.Action = CleanupActionRemove
 		if groups := references[item.NodeID]; len(groups) > 0 {
 			item.ReferencedBy = append([]string(nil), groups...)
 			sort.Strings(item.ReferencedBy)
+		}
+		switch {
+		case len(item.ReferencedBy) > 0 || len(item.ReferencedByListeners) > 0:
 			item.Action = CleanupActionSkipReferenced
+		case item.LastUsedAt != nil && now.Sub(*item.LastUsedAt) < CleanupQuietFor:
+			item.Action = CleanupActionSkipRecentTraffic
 		}
 	}
 	return nil

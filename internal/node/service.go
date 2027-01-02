@@ -36,6 +36,12 @@ type Repository interface {
 	SetNodeLifecycleState(context.Context, string, string) error
 	GetMetadata(context.Context, string) (string, error)
 	SetMetadata(context.Context, string, string) error
+	// Cleanup execution (cleanup_confirm.go).
+	NodeCleanupFacts(context.Context, []string) (map[string]store.NodeCleanupFacts, error)
+	TombstoneNode(context.Context, string, string, string, time.Time) (store.NodeTombstoneRecord, error)
+	SetNodeTombstoneSourceResult(context.Context, string, string) error
+	ListNodeTombstones(context.Context, int, int) ([]store.NodeTombstoneRecord, error)
+	RestoreNodeTombstone(context.Context, string, time.Time) (bool, error)
 }
 
 type Prober interface {
@@ -138,6 +144,9 @@ type Service struct {
 	now        func() time.Time
 	// references marks nodes groups still name (cleanup.go); nil lists none.
 	references ReferenceLister
+	// sources classifies and deletes nodes at their source (cleanup_source.go).
+	sources SourceResolver
+	cleanup cleanupPlans
 }
 
 /*

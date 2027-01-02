@@ -133,6 +133,10 @@ POST   /api/v1/subscriptions/{id}/refresh
 GET    /api/v1/nodes?search=&protocol=&state=&source_id=&limit=&offset=
 GET    /api/v1/nodes/sources
 GET    /api/v1/nodes/cleanup-plan?min_failures=5&dead_for=72h
+POST   /api/v1/nodes/cleanup-plan              {"min_failures":5,"dead_for":"72h"} (可省略)
+POST   /api/v1/nodes/cleanup/{planId}/confirm  {"confirm":true,"node_ids":[],"source_delete":[]}
+GET    /api/v1/nodes/tombstones?limit=200&offset=0
+POST   /api/v1/nodes/tombstones/{nodeId}/restore
 GET    /api/v1/nodes/{id}
 ```
 
@@ -140,7 +144,30 @@ GET    /api/v1/nodes/{id}
 且首次出现早于 `dead_for` (默认 72h, 1h..8760h, 也可写小时数) 的节点, 以及退役 (`retired`) 超过 `dead_for` 的节点列为
 `reason` = `probe_failed` / `retired`; 停用 (`disabled`) 的是管理员自己的决定, 不列。每项带活动来源 `sources` 与在 `node_ids`
 里点名它的组 `referenced_by`, 被引用的 `action` 为 `skip_referenced` (改派前不会清), 其余为 `remove`; `removable` 是后者的数量。
-一次最多扫 20000 个节点, 超出时 `truncated` 为真。参数不合法返回 422 `validation_failed`。执行 (墓碑, 源头删除) 见 #254 后续。
+一次最多扫 20000 个节点, 超出时 `truncated` 为真。参数不合法返回 422 `validation_failed`。
+
+每项还带: `referenced_by_listeners` (绑定该节点的 Listener, 同样 `skip_referenced`); `last_used_at` (用量账本最后一次有流量,
+近 7 天有流量的 `action` 为 `skip_recent_traffic`); `origin` (`subscription` / `residential`); `source` = `{kind, deletable, ref, detail}`
+与 `source_deletable`。`kind`: `subscription` (机场订阅没有删除 API, 只能本地墓碑) | `residential` (住宅供应商没有单节点删除) |
+`wspxy_session` (HX-CF-WsPxy 会话, 经控制 API 销毁) | `cf_worker` (fleet 部署的 CF Worker, `DeleteWorker` 删掉整个 Worker 即该渠道的全部节点,
+同时停用其供应商并删 fleet 记录, fleet 之后可能补一个新 Worker; 非 fleet 部署的 Worker 不可删)。
+
+执行 (#254 第三刀):
+
+- `POST cleanup-plan` 返回同样的报告加 `plan_id` (`cp-…`) 与 `expires_at` (10 分钟); 计划只存内存, 最多 8 个, 重启即失效
+- `POST cleanup/{planId}/confirm`: `confirm` 必须为 true (否则 422 `confirmation_required`); `node_ids` 缩小到这些条目, 省略时为计划里
+  `action` = `remove` 的全部; `source_delete` 逐条勾选源头删除, 必须是本次确认的条目。名字不在计划里 422 `validation_failed`;
+  计划不存在 404 `cleanup_plan_not_found`; 过期或已确认过 409 `cleanup_plan_expired` (计划只能确认一次, 校验失败不消耗计划); 一次最多 1000 条
+- 确认时逐条复核, 变了就跳过不删: 不再满足判死条件 (含宽限期) → `skipped_recovered`; 被组 `node_ids` 或 Listener 引用 → `skipped_referenced`
+  (不自动改派, 先改组再清); 近 7 天有流量 → `skipped_recent_traffic`; 已不存在 → `gone`
+- 源头删除先做 (它要读节点行), 并发 4, 每个 20s, 总共 90s, 在任何数据库事务之外; 同一 Worker 的多个节点只删一次。
+  失败不挡本地删除: 该条 `source` = `failed` 并带 `error`; 不支持的为 `unsupported`, 随节点被跳过的为 `skipped`, 没勾的为 `not_requested`
+- 本地删除 = 墓碑: 一个事务里把节点行 (含加密配置, 活动快照关联) 存进 `node_tombstones` 再删节点 (质量记录, 出口画像随外键删除);
+  订阅刷新遇到墓碑里的指纹直接跳过, 节点不会复活; 组成员随下次原子 Apply 消失。住宅节点的生命周期归住宅服务, 会话还在时它可能以同一指纹重建,
+  所以住宅节点应配合源头删除
+- 回答 `{plan_id, applied_at, deleted, skipped, source_deleted, items:[{node_id, display_name, local, source, source_kind, source_detail, error}]}`
+- 撤销: `POST tombstones/{nodeId}/restore` 以原 id 恢复为 `candidate` (失败计数清零), 仍为活动快照的关联一并恢复, 否则下次刷新重新关联;
+  若来源已用同一指纹重建了节点, 只删墓碑, 回答 `restored: false`。源头删除不可撤销。墓碑不存在 404
 
 更新时 `source_config` 可省略；此时服务端保留已加密的原来源，只修改名称、启用状态和刷新计划。
 只有显式提交新的 `source_config` 才会替换来源并重新加密。由于来源明文永不回显，管理面默认采用该

@@ -69,6 +69,11 @@ type NodeService interface {
 	Enable(context.Context, string) (node.Node, error)
 	// CleanupPlan backs GET /api/v1/nodes/cleanup-plan, a read-only dry run.
 	CleanupPlan(context.Context, node.CleanupCriteria) (node.CleanupPlan, error)
+	// CreateCleanupPlan backs POST cleanup-plan: the same report with a plan_id.
+	CreateCleanupPlan(context.Context, node.CleanupCriteria) (node.CleanupPlan, error)
+	ConfirmCleanup(context.Context, string, node.CleanupConfirmRequest) (node.CleanupResult, error)
+	Tombstones(context.Context, int, int) ([]node.Tombstone, error)
+	RestoreTombstone(context.Context, string) (node.RestoreResult, error)
 	QualitySettings(context.Context) (node.QualitySettings, error)
 	UpdateQualitySettings(context.Context, node.QualitySettings) (node.QualitySettings, error)
 }
@@ -842,8 +847,14 @@ func (s *Server) handleError(writer http.ResponseWriter, request *http.Request, 
 		s.writeAPIError(writer, request, http.StatusNotFound, "not_found", "artifact not found")
 	case errors.Is(err, bundle.ErrSecretBundleDisabled):
 		s.writeAPIError(writer, request, http.StatusUnprocessableEntity, "secret_export_disabled", err.Error())
-	case errors.Is(err, node.ErrInvalidSettings), errors.Is(err, node.ErrInvalidCleanup):
+	case errors.Is(err, node.ErrInvalidSettings), errors.Is(err, node.ErrInvalidCleanup), errors.Is(err, node.ErrCleanupUnknownEntry):
 		s.writeAPIError(writer, request, http.StatusUnprocessableEntity, "validation_failed", err.Error())
+	case errors.Is(err, node.ErrCleanupNotConfirmed):
+		s.writeAPIError(writer, request, http.StatusUnprocessableEntity, "confirmation_required", err.Error())
+	case errors.Is(err, node.ErrCleanupPlanNotFound):
+		s.writeAPIError(writer, request, http.StatusNotFound, "cleanup_plan_not_found", err.Error())
+	case errors.Is(err, node.ErrCleanupPlanExpired):
+		s.writeAPIError(writer, request, http.StatusConflict, "cleanup_plan_expired", err.Error())
 	case errors.Is(err, listener.ErrUsernameTaken):
 		s.writeAPIError(writer, request, http.StatusConflict, "shared_inbound_username_taken", err.Error())
 	case errors.Is(err, proxygroup.ErrInvalid), errors.Is(err, listener.ErrInvalid), errors.Is(err, routingrules.ErrInvalid):
