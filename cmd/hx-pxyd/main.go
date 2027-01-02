@@ -286,6 +286,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	nodeService.SetReferenceLister(proxyGroupService)
 	listenerService, err := listener.NewService(database, secretBox, mihomoManager)
 	if err != nil {
 		return err

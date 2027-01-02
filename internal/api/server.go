@@ -67,6 +67,8 @@ type NodeService interface {
 	CheckManyProgress(context.Context, []string, func(node.CheckProgress) error) error
 	Disable(context.Context, string) (node.Node, error)
 	Enable(context.Context, string) (node.Node, error)
+	// CleanupPlan backs GET /api/v1/nodes/cleanup-plan, a read-only dry run.
+	CleanupPlan(context.Context, node.CleanupCriteria) (node.CleanupPlan, error)
 	QualitySettings(context.Context) (node.QualitySettings, error)
 	UpdateQualitySettings(context.Context, node.QualitySettings) (node.QualitySettings, error)
 }
@@ -840,7 +842,7 @@ func (s *Server) handleError(writer http.ResponseWriter, request *http.Request, 
 		s.writeAPIError(writer, request, http.StatusNotFound, "not_found", "artifact not found")
 	case errors.Is(err, bundle.ErrSecretBundleDisabled):
 		s.writeAPIError(writer, request, http.StatusUnprocessableEntity, "secret_export_disabled", err.Error())
-	case errors.Is(err, node.ErrInvalidSettings):
+	case errors.Is(err, node.ErrInvalidSettings), errors.Is(err, node.ErrInvalidCleanup):
 		s.writeAPIError(writer, request, http.StatusUnprocessableEntity, "validation_failed", err.Error())
 	case errors.Is(err, listener.ErrUsernameTaken):
 		s.writeAPIError(writer, request, http.StatusConflict, "shared_inbound_username_taken", err.Error())

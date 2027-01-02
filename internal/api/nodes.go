@@ -152,6 +152,10 @@ func (s *Server) handleNode(writer http.ResponseWriter, request *http.Request) {
 		s.handleNodeSources(writer, request)
 		return
 	}
+	if path == "cleanup-plan" {
+		s.handleNodeCleanupPlan(writer, request)
+		return
+	}
 	parts := strings.Split(path, "/")
 	if len(parts) == 2 && parts[1] == "check" {
 		if request.Method != http.MethodPost {

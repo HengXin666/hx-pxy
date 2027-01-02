@@ -24,8 +24,8 @@ func TestSelectGroupClosesConnectionsOnlyWhenTheMemberChanges(t *testing.T) {
 	if _, err := service.SelectGroup(ctx, "节点选择", "b", nil); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(dataplane.closedVia, []string{"节点选择"}) {
-		t.Fatalf("closed via %v after a switch, want the group", dataplane.closedVia)
+	if !slices.Equal(dataplane.closedVia, []string{"a→节点选择"}) {
+		t.Fatalf("closed via %v after a switch, want the left member a of the group", dataplane.closedVia)
 	}
 	if _, err := service.SelectGroup(ctx, "节点选择", "b", nil); err != nil {
 		t.Fatal(err)
