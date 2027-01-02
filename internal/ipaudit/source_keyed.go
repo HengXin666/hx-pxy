@@ -13,10 +13,7 @@ import (
 // Opt-in fraud-intel sources: each runs only with the owner's key, caps its
 // calls a day under the provider's free tier, and adds nothing to a report
 // when the key is not set, so grades without them stay as they were
-/*
-IPQS 与 ipdata: 机主自带密钥才跑, 每日封顶, 不设密钥时报告不变
-.agents/notes/implemented/feature/2027-01-02-ipaudit-keyed-sources.md
-*/
+
 const (
 	// ipqsDailyCap keeps under IPQS's free 1,000 lookups a month
 	ipqsDailyCap = 30
@@ -24,6 +21,11 @@ const (
 	ipdataDailyCap = 1400
 )
 
+// ipqsSource is IPQualityScore's Proxy & VPN Detection API
+/*
+IPQS 与 ipdata: 机主自带密钥才跑, 每日封顶, 不设密钥时报告不变
+.agents/notes/implemented/feature/2027-01-02-ipaudit-keyed-sources.md
+*/
 func ipqsSource() Source {
 	return Source{Name: "ipqualityscore", Phase: 1, Interval: 2 * time.Second, DailyCap: ipqsDailyCap, Collect: collectIPQS}
 }

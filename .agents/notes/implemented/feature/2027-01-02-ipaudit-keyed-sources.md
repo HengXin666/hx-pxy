@@ -27,6 +27,7 @@ Issue #253 w4。机主要更多公认的 IP 纯净度来源。AbuseIPDB, IP2Loca
 
 ## Alternatives considered
 
+- 什么都不做 / 复用现有方案: 已有的 AbuseIPDB, IP2Location.io, Scamalytics, proxycheck 覆盖举报, 代理与欺诈分, 但没有 IPQS 的近期滥用与 connection_type, 也没有 ipdata 的攻击 / 滥用汇总; 机主点名要更多公认来源, 否决。
 - IPQS 密钥放 URL 路径 (文档首选写法): 否决, 路径里的密钥会进任何打印 URL 的地方; 头更稳。
 - 全局每月计数持久化: 否决, 每日上限在内存里, 出口 24 h 缓存已经把调用压到每个出口每天一次; 进程重启最坏多用一天的量。
 
