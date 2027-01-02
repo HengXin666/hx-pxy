@@ -29,7 +29,8 @@ const (
 // tests, AI, then the ASN context that needs an ASN
 func DefaultSources() []Source {
 	sources := []Source{ipinfoSource(), ip2locationSource(), ipapiIsSource(), ipAPISource(), ippureSource(), rdapSource(),
-		proxycheckSource(), layer3Source(), greynoiseSource(), dnsblSource(), abuseIPDBSource(), scamalyticsSource(), shodanSource()}
+		proxycheckSource(), layer3Source(), greynoiseSource(), dnsblSource(), abuseIPDBSource(), scamalyticsSource(),
+		ipqsSource(), ipdataSource(), shodanSource()}
 	sources = append(sources, guestSources()...)
 	sources = append(sources, aiSources()...)
 	sources = append(sources, streamSources()...)
@@ -163,12 +164,20 @@ func (a *Auditor) runSource(ctx context.Context, env Env, source Source) sourceR
 	if err := a.Limits.Wait(ctx, limit, source.Interval); err != nil {
 		return skip(SkipRateLimited, err)
 	}
+	if limit == source.Name {
+		if err := a.Limits.Spend(limit, source.DailyCap); err != nil {
+			return skip(SkipRateLimited, err)
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
 	err := source.Collect(ctx, env, notes)
 	switch {
 	case errors.Is(err, ErrNoKey):
 		return skip(SkipNoKey, err)
+	case errors.Is(err, ErrQuotaExhausted):
+		a.Limits.RestDay(limit)
+		return skip(SkipRateLimited, err)
 	case errors.Is(err, ErrRateLimited):
 		a.Limits.Rest(limit)
 		return skip(SkipRateLimited, err)
@@ -183,7 +192,8 @@ func (a *Auditor) runSource(ctx context.Context, env Env, source Source) sourceR
 // with the owner's key shares that key's quota across every exit
 func limiterKey(source string, env Env) string {
 	keyed := map[string]string{"ipinfo": env.Keys.IPInfo, "ip2location": env.Keys.IP2Location, "proxycheck": env.Keys.ProxyCheck,
-		"abuseipdb": env.Keys.AbuseIPDB, "scamalytics": env.Keys.Scamalytics, "cloudflare-radar": env.Keys.Cloudflare}
+		"abuseipdb": env.Keys.AbuseIPDB, "scamalytics": env.Keys.Scamalytics, "cloudflare-radar": env.Keys.Cloudflare,
+		"ipqualityscore": env.Keys.IPQualityScore, "ipdata": env.Keys.IPData}
 	if keyed[source] != "" {
 		return source
 	}

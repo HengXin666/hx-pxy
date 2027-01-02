@@ -36,7 +36,7 @@ func (s *server) ipAuditRoutes(m *http.ServeMux) {
 		writeJSON(w, auditReport(r.URL.Query().Get("node")))
 	})
 	m.HandleFunc("GET "+prefix+"/ip-audit/keys", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, obj{"abuseipdb": false, "ipinfo": false, "cloudflare": false})
+		writeJSON(w, obj{"abuseipdb": false, "ipinfo": false, "cloudflare": false, "ipqualityscore": false, "ipdata": false})
 	})
 }
 

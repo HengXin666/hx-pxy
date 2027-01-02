@@ -144,16 +144,17 @@ func TestIPAuditOneRunAtATimeAndCancel(t *testing.T) {
 
 func TestIPAuditKeysAreWriteOnly(t *testing.T) {
 	service, _, database := newTestService(t)
-	state, err := service.SetIPAuditKeys(context.Background(), IPAuditKeysUpdate{Keys: ipaudit.Keys{AbuseIPDB: " k1 "}})
-	if err != nil || !state["abuseipdb"] || state["ipinfo"] {
+	state, err := service.SetIPAuditKeys(context.Background(), IPAuditKeysUpdate{Keys: ipaudit.Keys{AbuseIPDB: " owner-key-one ", IPData: "owner-key-two"}})
+	if err != nil || !state["abuseipdb"] || !state["ipdata"] || state["ipinfo"] || state["ipqualityscore"] {
 		t.Fatalf("state = %v, %v", state, err)
 	}
 	raw, _ := database.GetMetadata(context.Background(), ipAuditKeysMetadataKey)
-	if raw == "" || strings.Contains(raw, "k1") {
+	// a long value: a two-letter one shows up in base64 by chance
+	if raw == "" || strings.Contains(raw, "owner-key") {
 		t.Fatal("keys must be sealed at rest")
 	}
 	keys, _ := service.ipAuditKeys(context.Background())
-	if keys.AbuseIPDB != "k1" {
+	if keys.AbuseIPDB != "owner-key-one" || keys.IPData != "owner-key-two" {
 		t.Fatalf("keys = %+v", keys)
 	}
 	state, err = service.SetIPAuditKeys(context.Background(), IPAuditKeysUpdate{Clear: []string{"abuseipdb"}})

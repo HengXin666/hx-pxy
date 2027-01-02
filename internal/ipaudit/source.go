@@ -23,6 +23,10 @@ type Keys struct {
 	Scamalytics     string `json:"scamalytics,omitempty"`
 	// Cloudflare is a Radar read token
 	Cloudflare string `json:"cloudflare,omitempty"`
+	// IPQualityScore is an IPQS API key, sent in the IPQS-KEY header
+	IPQualityScore string `json:"ipqualityscore,omitempty"`
+	// IPData is an ipdata.co API key
+	IPData string `json:"ipdata,omitempty"`
 }
 
 // Env is what a source gets: the fetcher through the node, the exit IP the
@@ -41,6 +45,9 @@ type Source struct {
 	Name     string
 	Phase    int
 	Interval time.Duration
+	// DailyCap is how many calls a day the owner's key may make, kept under
+	// the provider's free tier; 0 is no cap. Keyless calls are not capped
+	DailyCap int
 	Collect  func(ctx context.Context, env Env, out *Notes) error
 }
 

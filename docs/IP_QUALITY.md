@@ -46,15 +46,20 @@
 | Instagram 公开主页强制登录 | 10 |
 | Threads 公开主页强制登录 | 5 |
 | Tor 出口标记 | 40 |
-| VPN / 代理标记 (ipinfo privacy, ip-api, IP2Location, ipapi.is, Layer3) | 10 |
+| VPN / 代理标记 (ipinfo privacy, ip-api, IP2Location, ipapi.is, Layer3, IPQS, ipdata) | 10 |
 | proxycheck 认定代理, 或风险 >= 67 | 15 |
 | ipapi.is abuser | 25 |
 | AbuseIPDB 置信度 >= 50 / >= 10 | 30 / 10 |
 | Scamalytics very high / high / medium | 35 / 25 / 10 |
+| IPQS 欺诈分 >= 90 / >= 85 / >= 75 | 25 / 15 / 10 |
+| IPQS 频繁滥用或高危攻击 / 近期滥用 | 20 / 10 |
+| ipdata 已知攻击来源 / 已知滥用来源 (取重的一条) | 30 / 15 |
 | GreyNoise 恶意 / 扫描噪声 | 30 / 10 |
 | Spamhaus (非 PBL) / SpamCop / DroneBL 列入 | 20 / 15 / 20 |
 
-只记录不计分: IPPure fraudScore, ipapi.is abuser_score, proxycheck 风险分与设备估计, Layer3 同 /24 住宅代理出口数, Shodan 开放端口, Spamhaus PBL, Cloudflare Radar 人类流量占比与用户估计。
+只记录不计分: IPPure fraudScore, ipapi.is abuser_score, proxycheck 风险分与设备估计, Layer3 同 /24 住宅代理出口数, Shodan 开放端口, Spamhaus PBL, Cloudflare Radar 人类流量占比与用户估计, IPQS 机器人流量, ipdata 汇总的黑名单名单与信任分。
+
+IPQS 与 ipdata 只在机主设了密钥时跑; 没设时记 `no_key`, 不产生任何发现, 等级与纯净档和没有它们时完全一样。它们的好结果也算独立信誉家族 (IPQS: threat + reports, ipdata: threat), 所以有密钥时 A 更容易凑齐两类干净来源, 坏结果照上表扣分。
 
 ## 来源
 
@@ -76,6 +81,8 @@
 | DNSBL | Spamhaus ZEN, SpamCop, DroneBL | `https://cloudflare-dns.com/dns-query` | 无 |
 | AbuseIPDB | 90 天举报 | `https://api.abuseipdb.com/api/v2/check` | 需要 `abuseipdb` |
 | Scamalytics | 欺诈分 | `https://api11.scamalytics.com/v3/{user}/` | 需要 `scamalyticsUser` + `scamalytics` |
+| IPQualityScore | 欺诈分, 代理 / VPN / Tor, connection_type (住宅, 移动, 企业, 教育, 机房), 近期滥用 | `https://www.ipqualityscore.com/api/json/ip?ip={ip}&strictness=1` (密钥走 `IPQS-KEY` 头) | 需要 `ipqualityscore`; 每天最多 30 次 (免费档每月 1000 次) |
+| ipdata | threat (Tor, VPN, 代理, 机房, 已知攻击 / 滥用, 黑名单), asn.type | `https://api.ipdata.co/{ip}?fields=ip,country_code,asn,threat` | 需要 `ipdata`; 每天最多 1400 次 (免费档每天 1500 次, UTC 0 点重置) |
 | Cloudflare Radar | ASN 人类流量占比, 用户估计 | `https://api.cloudflare.com/client/v4/radar/...` | 需要 `cloudflare` (Radar 读令牌) |
 | Google, Reddit, Instagram, Threads | 游客实测 | 搜索页, `/r/popular/`, `instagram.com/instagram/`, `threads.com/@instagram` | 无 |
 | Claude, OpenAI, Gemini | AI 可用 | 网页与 API 端点 (`api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`), cdn-cgi/trace 看地区 | 无 |
@@ -96,7 +103,7 @@ AbuseIPDB 与 Scamalytics 的条款不许抓网页, 只走官方 API; 没有密�
 
 ## 成本与节奏
 
-一个节点约 30 个请求, 来源并发 4, 每个请求 10 s 超时, 每个来源 25 s; 出口 24 h 内命中缓存只花 1 个 trace 请求。手动一次只跑一批, 节点轮流用 hx-probe (节点级并发 1)。每源按间隔限速: 免密钥来源的额度按调用方 IP 计, 所以按 来源 + 出口 分开限速, 出口之间不互等; 用了机主密钥的来源按密钥共用一个间隔; 429 后该来源 (在那个出口上) 休息 10 分钟。
+一个节点约 30 个请求, 来源并发 4, 每个请求 10 s 超时, 每个来源 25 s; 出口 24 h 内命中缓存只花 1 个 trace 请求。手动一次只跑一批, 节点轮流用 hx-probe (节点级并发 1)。每源按间隔限速: 免密钥来源的额度按调用方 IP 计, 所以按 来源 + 出口 分开限速, 出口之间不互等; 用了机主密钥的来源按密钥共用一个间隔; 429 后该来源 (在那个出口上) 休息 10 分钟。带每日上限的密钥来源 (IPQS, ipdata) 按 UTC 日计数, 到上限或服务方回额度用尽 (IPQS `insufficient credits`, ipdata 403 `quota`) 就跳过并休息到下一个 UTC 0 点, 记 `rate_limited`。
 
 ## 客户端
 

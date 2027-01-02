@@ -92,7 +92,7 @@ func keyFields(keys *ipaudit.Keys) map[string]*string {
 	return map[string]*string{
 		"ipinfo": &keys.IPInfo, "ip2location": &keys.IP2Location, "proxycheck": &keys.ProxyCheck,
 		"abuseipdb": &keys.AbuseIPDB, "scamalyticsUser": &keys.ScamalyticsUser, "scamalytics": &keys.Scamalytics,
-		"cloudflare": &keys.Cloudflare,
+		"cloudflare": &keys.Cloudflare, "ipqualityscore": &keys.IPQualityScore, "ipdata": &keys.IPData,
 	}
 }
 
