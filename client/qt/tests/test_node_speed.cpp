@@ -114,7 +114,11 @@ private slots:
         const QString p = NodeSpeed::testPath("🇯🇵 日本/01 & x", false);
         QVERIFY(p.startsWith("/speed/test?node="));
         QVERIFY(p.contains("mode=light"));
-        QVERIFY(!p.contains(' ') && !p.contains("/01"));
+        QVERIFY(!p.contains(' '));
+        // the name comes back whole ('&' and '+' encoded, '/' may stay: it is legal in a query)
+        const QUrlQuery q(QUrl(QStringLiteral("http://x") + p, QUrl::StrictMode));
+        QCOMPARE(q.queryItemValue("node", QUrl::FullyDecoded), QString("🇯🇵 日本/01 & x"));
+        QCOMPARE(q.queryItemValue("mode"), QString("light"));
         QVERIFY(NodeSpeed::testPath("a", true).contains("mode=full"));
         QVERIFY(NodeSpeed::historyPath("a b").startsWith("/speed/history?node=a%20b"));
     }
