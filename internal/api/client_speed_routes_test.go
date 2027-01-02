@@ -49,14 +49,15 @@ func TestClientSpeedAPI(t *testing.T) {
 		t.Fatalf("history = %d %s", got.Code, got.Body)
 	}
 	got = clientRequest(t, handler, http.MethodGet, prefix+"/sampler", "", nil)
-	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"auto":true`) || !strings.Contains(got.Body.String(), `"dailyBudgetBytes":300000000`) {
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"auto":false`) ||
+		!strings.Contains(got.Body.String(), `"bytes":500000000`) || !strings.Contains(got.Body.String(), `"traffic":{`) {
 		t.Fatalf("sampler = %d %s", got.Code, got.Body)
 	}
-	if got = clientRequest(t, handler, http.MethodPut, prefix+"/sampler", `{"dailyMB":0}`, nil); got.Code != http.StatusBadRequest {
+	if got = clientRequest(t, handler, http.MethodPut, prefix+"/sampler", `{"monthlyMB":-1}`, nil); got.Code != http.StatusBadRequest {
 		t.Fatalf("bad budget = %d %s", got.Code, got.Body)
 	}
-	got = clientRequest(t, handler, http.MethodPut, prefix+"/sampler", `{"metered":true,"dailyMB":50}`, nil)
-	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"metered":true`) || !strings.Contains(got.Body.String(), `"dailyBudgetBytes":50000000`) {
+	got = clientRequest(t, handler, http.MethodPut, prefix+"/sampler", `{"metered":true,"monthlyMB":50}`, nil)
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"metered":true`) || !strings.Contains(got.Body.String(), `"bytes":50000000`) {
 		t.Fatalf("set sampler = %d %s", got.Code, got.Body)
 	}
 }

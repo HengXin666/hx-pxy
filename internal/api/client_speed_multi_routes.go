@@ -20,7 +20,7 @@ func (s *Server) handleClientMultiSpeedTest(writer http.ResponseWriter, request 
 	maxBytes, _ := strconv.ParseInt(query.Get("maxBytesPerDest"), 10, 64)
 	maxSeconds, _ := strconv.Atoi(query.Get("maxSecondsPerDest"))
 	maxTotal, _ := strconv.ParseInt(query.Get("maxTotalBytes"), 10, 64)
-	testRequest := clientprofile.MultiSpeedRequest{Proxy: query.Get("proxy"), Destinations: splitList(query.Get("dest")),
+	testRequest := clientprofile.MultiSpeedRequest{Proxy: query.Get("proxy"), Mode: query.Get("mode"), Destinations: splitList(query.Get("dest")),
 		URLs: query["url"], MaxBytesPerDest: maxBytes, MaxSecondsPerDest: maxSeconds, MaxTotalBytes: maxTotal}
 	flusher, ok := writer.(http.Flusher)
 	if !ok {

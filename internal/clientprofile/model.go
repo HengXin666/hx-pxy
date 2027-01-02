@@ -183,8 +183,8 @@ type Settings struct {
 	RoleReason string `json:"roleReason,omitempty"`
 	// IPAudit is the automatic IP audit (ip_audit_auto.go)
 	IPAudit IPAuditSettings `json:"ipAudit"`
-	// SpeedSample is the automatic speed sampler (speed_sampler.go); an
-	// older document reads on with the default budget
+	// SpeedSample is the automatic speed sampler (speed_sampler.go), off by
+	// default; an older document that never chose reads as off
 	SpeedSample SpeedSampleSettings `json:"speedSample"`
 	// ModeChosen: the user picked the mode (SetMode). ModeNotice is what
 	// Startup changed without asking (mode_migrate.go), shown until the
@@ -210,8 +210,7 @@ func (s Settings) SwitchCloseMode() switchclose.Mode {
 
 func DefaultSettings() Settings {
 	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}, CloseOnSwitch: true, BlockPCDN: true, RouteGoogleAI: true,
-		IPAudit:     IPAuditSettings{Auto: true, EveryHours: DefaultIPAuditHours},
-		SpeedSample: SpeedSampleSettings{Auto: true, DailyMB: DefaultSpeedSampleDailyMB}}
+		IPAudit: IPAuditSettings{Auto: true, EveryHours: DefaultIPAuditHours}}
 }
 
 // Document is the active profile after every enhancement layer, plus the
