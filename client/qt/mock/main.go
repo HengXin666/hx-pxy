@@ -125,6 +125,8 @@ type server struct {
 	// service is the service role (CLIENT.md §18); the zero value is the desktop proxy
 	service bool
 	board   *boardState // 节点看板 tags and disabled nodes (board.go)
+	// topoData: retargeted rules and the user's node groups (topology.go); nil until first used
+	topoData *topoState
 }
 
 const prefix = "/api/v1/client"

@@ -41,6 +41,7 @@
 #include "core/agent_access.h"
 #include "core/leak_check.h"
 #include "core/node_board.h"
+#include "core/rule_topology.h"
 #include "core/exit_ip.h"
 #include "core/site_test.h"
 #include "daemon/daemon_launcher.h"
@@ -87,6 +88,9 @@ void registerTypes() {
     qmlRegisterAnonymousType<RuleGroupModel>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<RuleProviderModel>("HxPxy.Backend", 1);
     qmlRegisterAnonymousType<KeyedRowModel>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<TopologyRuleRows>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<TargetSearch>("HxPxy.Backend", 1);
+    qmlRegisterAnonymousType<NodeGroups>("HxPxy.Backend", 1);
     // created by pages (import HxPxy.Backend): the 拓扑 aggregation and the 概览 出口 IP lookup
     qmlRegisterType<TopologyModel>("HxPxy.Backend", 1, 0, "TopologyModel");
     qmlRegisterType<ExitIpProbe>("HxPxy.Backend", 1, 0, "ExitIpProbe");
@@ -267,6 +271,7 @@ int main(int argc, char *argv[]) {
     ClientForwards clientForwards(backend.apiClient());  // 端口映射 page: this machine's ssh -L forwards
     EnvFix envFix(backend.apiClient());  // 设置 · 修复环境
     ListenerRepin listenerRepin(backend.apiClient());  // 体检 / 中转: 改钉预览
+    RuleTopology ruleTopology(backend.apiClient());  // 规则拓扑: every rule and where it goes, retarget, node groups
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("serverNodes", &serverNodes);
@@ -281,6 +286,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("clientForwards", &clientForwards);
     engine.rootContext()->setContextProperty("envFix", &envFix);
     engine.rootContext()->setContextProperty("listenerRepin", &listenerRepin);
+    engine.rootContext()->setContextProperty("ruleTopology", &ruleTopology);
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
     engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
     engine.rootContext()->setContextProperty("appUpdater", &updater);

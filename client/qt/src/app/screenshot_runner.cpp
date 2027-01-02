@@ -94,7 +94,8 @@ QStringList ScreenshotRunner::allShots() {
             "relay-service", "relay-service-edit", "relay-tenant",
             "servers", "servers-add", "servers-remote", "terminal-code", "terminal", "forwards", "forwards-edit",
             "board", "board-groups", "board-consumers", "board-flow", "board-batch", "overview-firstrun", "leak", "leak-udp", "leak-fixed",
-            "nodes-add", "connections-diagnose", "overview-checkup-envfix", "overview-checkup-repair", "overview-checkup-repin", "settings-ipaudit", "relay-repin", "relay-unused", "relay-unused-confirm"};
+            "nodes-add", "connections-diagnose", "overview-checkup-envfix", "overview-checkup-repair", "overview-checkup-repin", "settings-ipaudit", "relay-repin", "relay-unused", "relay-unused-confirm",
+            "rule-topology", "rule-topology-picker", "rule-topology-group"};
 }
 
 void ScreenshotRunner::start() {

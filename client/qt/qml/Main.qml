@@ -145,6 +145,7 @@ AppWindow {
         relayHost.item?.closeOverlays();
         serversHost.item?.closeOverlays();
         forwardsHost.item?.closeOverlays();
+        ruleTopoHost.item?.closeOverlays();
         win.clearToasts();
         if (win.remote && name !== "servers-remote" && !name.startsWith("terminal")) serverRemotes.switchLocal();
         const map = { overview: 0, "overview-guide": 0, "overview-checkup": 0, proxies: 1, "proxies-menu": 1, "proxies-speedtest": 1, "proxies-streaming": 1, "proxies-groupmenu": 1, "proxies-refused": 1, "proxies-hidden": 1, profiles: 2, "profiles-editor": 2,
@@ -154,7 +155,8 @@ AppWindow {
                       "relay-service-edit": 11, "relay-tenant": 11, "relay-repin": 11, "relay-unused": 11, "relay-unused-confirm": 11,
                       servers: 12, "servers-add": 12, "servers-remote": 12, terminal: 13, "terminal-code": 13,
                       forwards: 14, "forwards-edit": 14, leak: 15, "leak-udp": 15, "leak-fixed": 15,
-                      board: 16, "board-groups": 16, "board-consumers": 16, "board-flow": 16, "board-batch": 16 };
+                      board: 16, "board-groups": 16, "board-consumers": 16, "board-flow": 16, "board-batch": 16,
+                      "rule-topology": 17, "rule-topology-picker": 17, "rule-topology-group": 17 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
@@ -166,6 +168,7 @@ AppWindow {
         if (name.startsWith("forwards")) forwardsHost.item.demo(name);
         if (name.startsWith("board")) boardHost.item.demo(name);
         if (name.startsWith("leak")) leakHost.item.demo(name);
+        if (name.startsWith("rule-topology")) ruleTopoHost.item.demo(name);
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();
@@ -519,6 +522,7 @@ AppWindow {
             PageHost { id: forwardsHost; current: win.page === 14; sourceComponent: Component { ForwardsPage {} } }
             PageHost { id: leakHost; current: win.page === 15; sourceComponent: Component { LeakPage {} } }
             PageHost { id: boardHost; current: win.page === 16; sourceComponent: Component { NodeBoardPage {} } }
+            PageHost { id: ruleTopoHost; current: win.page === 17; sourceComponent: Component { RuleTopologyPage {} } }
         }
     }
 }

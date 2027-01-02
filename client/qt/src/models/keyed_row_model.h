@@ -18,6 +18,8 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     void replace(QList<QVariantMap> rows);
+    // Adds rows at the end (the next page of a paged list) without resetting the view.
+    void append(QList<QVariantMap> rows);
     // Merges `fields` into the row with this id; false when there is none.
     bool patch(const QString &id, const QVariantMap &fields);
     int rowOf(const QString &id) const;
