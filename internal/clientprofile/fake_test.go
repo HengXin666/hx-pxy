@@ -31,7 +31,7 @@ type fakeDataplane struct {
 	rules      []Rule
 	providers  []RuleProvider
 	refreshed  []string
-	// connections answers Connections; closedVia records CloseConnectionsVia
+	// connections answers Connections; closedVia records CloseConnectionsVia as previous→group
 	connections []Connection
 	closedVia   []string
 	// proxyDelays overrides ProxyDelay's 42 per proxy name (0 = timeout)
@@ -163,10 +163,10 @@ func (f *fakeDataplane) Connections(context.Context) (ConnectionsSnapshot, error
 	defer f.mu.Unlock()
 	return ConnectionsSnapshot{Items: append([]Connection(nil), f.connections...)}, nil
 }
-func (f *fakeDataplane) CloseConnectionsVia(_ context.Context, name string) (int, error) {
+func (f *fakeDataplane) CloseConnectionsVia(_ context.Context, group, previous string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.closedVia = append(f.closedVia, name)
+	f.closedVia = append(f.closedVia, previous+"→"+group)
 	return 0, nil
 }
 func (f *fakeDataplane) DNSQuery(context.Context, string) ([]string, error) {

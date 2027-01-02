@@ -238,7 +238,7 @@ func (s *Service) SelectGroup(ctx context.Context, group, member string, expecte
 		return Group{}, err
 	}
 	if settings.CloseOnSwitch && previous != member {
-		s.closeAfterSwitch(ctx, group)
+		s.closeAfterSwitch(ctx, group, previous)
 	}
 	if settings.ActiveProfile != "" {
 		if err := s.repository.PutClientSelection(ctx, store.ClientSelectionRecord{
@@ -267,19 +267,20 @@ const closeSwitchTimeout = 5 * time.Second
 
 // closeAfterSwitch closes the connections still pinned to the member the
 // user just left, so programs reconnect through the new one instead of
-// hanging on a tunnel to the old node (issue #53). Only the user's own
-// selection does this: the probe group (probe.go) and the selections
-// restored after an apply (service.go apply) call SelectProxy directly.
-func (s *Service) closeAfterSwitch(ctx context.Context, group string) {
+// hanging on a tunnel to the old node (issue #53). Connections already on the
+// new member stay open (#254). Only the user's own selection does this: the
+// probe group (probe.go) and the selections restored after an apply
+// (service.go apply) call SelectProxy directly.
+func (s *Service) closeAfterSwitch(ctx context.Context, group, previous string) {
 	closeContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeSwitchTimeout)
 	defer cancel()
-	closed, err := s.dataplane.CloseConnectionsVia(closeContext, group)
+	closed, err := s.dataplane.CloseConnectionsVia(closeContext, group, previous)
 	if err != nil {
-		s.logger.Warn("close connections after switch failed", "component", "clientprofile", "group", group, "closed", closed, "error", err)
+		s.logger.Warn("close connections after switch failed", "component", "clientprofile", "group", group, "previous", previous, "closed", closed, "error", err)
 		return
 	}
 	if closed > 0 {
-		s.logger.Info("closed connections after switch", "component", "clientprofile", "group", group, "closed", closed)
+		s.logger.Info("closed connections after switch", "component", "clientprofile", "group", group, "previous", previous, "closed", closed)
 	}
 }
 

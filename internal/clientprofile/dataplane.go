@@ -33,9 +33,10 @@ type Dataplane interface {
 	Connections(ctx context.Context) (ConnectionsSnapshot, error)
 	CloseConnection(ctx context.Context, id string) error
 	CloseConnections(ctx context.Context) error
-	// CloseConnectionsVia closes every live connection whose chain passes
-	// through the named group or proxy and reports how many it closed.
-	CloseConnectionsVia(ctx context.Context, name string) (int, error)
+	// CloseConnectionsVia closes every live connection whose chain reaches
+	// group through previous (the member just left) and reports how many it
+	// closed; an empty previous closes every connection through group.
+	CloseConnectionsVia(ctx context.Context, group, previous string) (int, error)
 	// DNSQuery resolves host with the data plane's own resolver (A and
 	// AAAA); ControllerPing is one round trip to its controller and answers
 	// its version. Both serve the diagnosis (diagnose.go).

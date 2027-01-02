@@ -136,6 +136,8 @@ type Service struct {
 	repository Repository
 	prober     Prober
 	now        func() time.Time
+	// references marks nodes groups still name (cleanup.go); nil lists none.
+	references ReferenceLister
 }
 
 /*

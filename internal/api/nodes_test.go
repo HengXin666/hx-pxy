@@ -408,3 +408,46 @@ func TestNodeAPISourceCounts(t *testing.T) {
 		t.Fatalf("source_id did not reach the service: %+v", nodes.lastFilter)
 	}
 }
+
+func (service *fakeNodeService) CleanupPlan(_ context.Context, criteria node.CleanupCriteria) (node.CleanupPlan, error) {
+	criteria, err := node.NormalizeCleanupCriteria(criteria)
+	if err != nil {
+		return node.CleanupPlan{}, err
+	}
+	return node.CleanupPlan{DryRun: true, Criteria: criteria, Items: []node.CleanupItem{}}, nil
+}
+
+func TestNodeCleanupPlanReadsCriteria(t *testing.T) {
+	testServer := httptest.NewServer(newNodeTestServer(t, nil).Handler())
+	defer testServer.Close()
+	response, err := http.Get(testServer.URL + "/api/v1/nodes/cleanup-plan?min_failures=3&dead_for=48")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var plan node.CleanupPlan
+	if err := json.NewDecoder(response.Body).Decode(&plan); err != nil || response.StatusCode != http.StatusOK {
+		t.Fatalf("status %d, %v", response.StatusCode, err)
+	}
+	if !plan.DryRun || plan.Criteria.MinFailures != 3 || plan.Criteria.DeadForText != "48h0m0s" {
+		t.Fatalf("plan = %+v", plan)
+	}
+	for _, query := range []string{"min_failures=x", "min_failures=0&dead_for=1m", "dead_for=soon"} {
+		bad, err := http.Get(testServer.URL + "/api/v1/nodes/cleanup-plan?" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bad.Body.Close()
+		if bad.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%s: status %d, want 422", query, bad.StatusCode)
+		}
+	}
+	post, err := http.Post(testServer.URL+"/api/v1/nodes/cleanup-plan", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post.Body.Close()
+	if post.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("POST status %d, want 405", post.StatusCode)
+	}
+}

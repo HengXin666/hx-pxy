@@ -18,19 +18,20 @@ import (
 // closeConcurrency bounds the DELETE /connections/{id} calls in flight.
 const closeConcurrency = 8
 
-// CloseConnectionsVia closes every live connection whose chain names the
-// group or proxy. Mihomo has no bulk close by chain, so it reads the table
-// once and closes the matches; one that closed meanwhile (404) still counts.
+// CloseConnectionsVia closes every live connection whose chain reaches group
+// through previous, the member just left; with previous empty, every one
+// through group. Mihomo has no bulk close by chain, so it reads the table once
+// and closes the matches; one that closed meanwhile (404) still counts.
 /*
 切换节点后断开旧连接; 分阶段诊断慢在哪一段
 .agents/notes/implemented/feature/2026-12-20-client-diagnose.md
 */
-func (m *Manager) CloseConnectionsVia(ctx context.Context, name string) (int, error) {
+func (m *Manager) CloseConnectionsVia(ctx context.Context, group, previous string) (int, error) {
 	snapshot, err := m.Connections(ctx)
 	if err != nil {
 		return 0, err
 	}
-	ids := connectionsVia(snapshot.Items, name)
+	ids := connectionsVia(snapshot.Items, group, previous)
 	if len(ids) == 0 {
 		return 0, nil
 	}
@@ -67,15 +68,26 @@ func (m *Manager) CloseConnectionsVia(ctx context.Context, name string) (int, er
 	return closed, firstErr
 }
 
-// connectionsVia lists the ids of the connections whose chain contains name.
-func connectionsVia(items []clientprofile.Connection, name string) []string {
+// connectionsVia lists the ids of the connections whose chain reaches group
+// through previous. Mihomo orders chains from the exit outwards, so the entry
+// just before group is the member that connection went through; connections
+// made on the new member after the switch do not match.
+func connectionsVia(items []clientprofile.Connection, group, previous string) []string {
 	var ids []string
 	for _, item := range items {
-		if slices.Contains(item.Chains, name) {
+		if chainVia(item.Chains, group, previous) {
 			ids = append(ids, item.ID)
 		}
 	}
 	return ids
+}
+
+func chainVia(chains []string, group, previous string) bool {
+	index := slices.Index(chains, group)
+	if index < 0 {
+		return false
+	}
+	return previous == "" || (index > 0 && chains[index-1] == previous)
 }
 
 // DNSQuery resolves host with Mihomo's own resolver (/dns/query, A and

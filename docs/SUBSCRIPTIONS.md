@@ -132,8 +132,15 @@ DELETE /api/v1/subscriptions/{id}?version={version}
 POST   /api/v1/subscriptions/{id}/refresh
 GET    /api/v1/nodes?search=&protocol=&state=&source_id=&limit=&offset=
 GET    /api/v1/nodes/sources
+GET    /api/v1/nodes/cleanup-plan?min_failures=5&dead_for=72h
 GET    /api/v1/nodes/{id}
 ```
+
+`cleanup-plan` 是死节点清理的只读演练 (#254), 不删除, 不停用, 不应用任何东西: 连续探测失败 ≥ `min_failures` (默认 5, 1..1000)
+且首次出现早于 `dead_for` (默认 72h, 1h..8760h, 也可写小时数) 的节点, 以及退役 (`retired`) 超过 `dead_for` 的节点列为
+`reason` = `probe_failed` / `retired`; 停用 (`disabled`) 的是管理员自己的决定, 不列。每项带活动来源 `sources` 与在 `node_ids`
+里点名它的组 `referenced_by`, 被引用的 `action` 为 `skip_referenced` (改派前不会清), 其余为 `remove`; `removable` 是后者的数量。
+一次最多扫 20000 个节点, 超出时 `truncated` 为真。参数不合法返回 422 `validation_failed`。执行 (墓碑, 源头删除) 见 #254 后续。
 
 更新时 `source_config` 可省略；此时服务端保留已加密的原来源，只修改名称、启用状态和刷新计划。
 只有显式提交新的 `source_config` 才会替换来源并重新加密。由于来源明文永不回显，管理面默认采用该

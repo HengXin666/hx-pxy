@@ -56,7 +56,7 @@ func (d *clientDataplane) Connections(context.Context) (clientprofile.Connection
 }
 func (d *clientDataplane) CloseConnection(context.Context, string) error { return nil }
 func (d *clientDataplane) CloseConnections(context.Context) error        { return nil }
-func (d *clientDataplane) CloseConnectionsVia(context.Context, string) (int, error) {
+func (d *clientDataplane) CloseConnectionsVia(context.Context, string, string) (int, error) {
 	return 0, nil
 }
 func (d *clientDataplane) DNSQuery(context.Context, string) ([]string, error) {
