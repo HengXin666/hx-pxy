@@ -324,6 +324,49 @@
   `latency` 为存活成员的延迟分布, `max` 为上界毫秒, `0` 表示最后一档 (>1000)
 
 
+#### 3.4.3 规则路由拓扑 `GET /topology`
+
+当前 profile **编译后**的全部规则, 按匹配顺序, 每条去哪; 不依赖实时连接, 实时连接只叠加命中数 (#252):
+```json
+{"revision":12,"profile":"p1","allRules":412,"total":412,"offset":0,"limit":200,"hitsKnown":true,"connections":37,
+ "kinds":{"group":120,"direct":280,"reject":11,"node":1},
+ "rules":[{"index":0,"text":"DOMAIN-SUFFIX,openai.com,AI","type":"DOMAIN-SUFFIX","payload":"openai.com","target":"AI",
+           "targetKind":"group","source":"profile","fallback":false,"edited":false,"hits":2,"rate":1200}],
+ "groups":{"AI":{"name":"AI","type":"select","now":"US-01","size":8,"user":false,"rules":3}}}
+```
+- 查询串: `q` (规则文本子串, 不分大小写), `target` (目标名), `kind`, `hit=1` (只看有命中), `edited=1` (只看改过目标的),
+  `offset`, `limit` (默认 200, 最多 500, 超出 400 `invalid_request`)
+- `targetKind`: `group` | `node` | `direct` | `reject` (含 `REJECT-DROP`) | `sub-rule` | `other` (`PASS` 等) | `missing` (配置里没有这个名字)
+- `fallback`: `MATCH` 兜底, 即其余流量; `source` 同 `GET /rules`; `edited`: 目标被 `retarget` 改过
+- `hits` / `rate`: 当前连接按 (规则类型, 内容) 归到第一条相同的规则, 类型比较忽略大小写和 `-` (`DOMAIN-SUFFIX` = Mihomo 的 `DomainSuffix`);
+  逻辑规则 (AND/OR/NOT) 的内容写法与 Mihomo 报的不同, 不计命中; 读不到连接时 `hitsKnown:false`
+- `groups`: 只含本页规则指向的组; `now` 来自运行中的数据面, `user` 为用户自建节点组 (§3.4.4), `rules` 为全表指向它的规则数。
+  组的成员用 `GET /groups/{name}/members` 分页取, 切换用 `PUT /groups/{name}`
+- hx-pxy 自己在编译末尾加的规则 (严格模式, 屏蔽 PCDN, Google AI 路由) 不在这张表里, 见 `GET /rules`
+
+`PUT /topology/rules/target` body `{"rule":"<topology 给的 text>","target":"<组 | 节点 | DIRECT | REJECT | REJECT-DROP | PASS>"}` (可带 `If-Match`)
+→ `{"rule":"新的规则文本","key":"DOMAIN-SUFFIX,openai.com","target":"我的美国","scope":"<profile id>","kind":"rules"}`。
+写当前 profile 的 rules 增强层 `retarget` 映射 (键为规则去掉目标后的文本, 保留选项如 `no-resolve`), 规则原位改目标, 顺序不变;
+订阅刷新后只要规则还在就仍生效。`target` 为空删除该条映射 (规则回到订阅原目标)。走配置事务: 编译 → 校验 → 持久化 → 热重载,
+失败回滚。错误: 规则不存在 404; 目标不存在, `SUB-RULE` / 无目标规则, 或规则来自 rules 层之后的 script / 全局层 400 `invalid_request`
+```yaml
+# rules 增强层里的样子 (Clash Verge 会忽略这个键)
+retarget:
+  DOMAIN-SUFFIX,openai.com: 我的美国
+```
+
+#### 3.4.4 自建节点组 `/node-groups`
+
+用户自己挑一组节点 (可跨订阅), 由 Mihomo 在组内自动选 (`url-test` 最快, `fallback` 故障转移, `load-balance` 分担) 或手选 (`select`):
+- `GET /node-groups` → `[{"name":"我的美国","type":"url-test","proxies":["US-01","US-07"],"url":"https://www.gstatic.com/generate_204","interval":300,"tolerance":50}]`
+- `PUT /node-groups/{name}` body `{"type":"fallback","proxies":[…],"url":"…","interval":300,"tolerance":0,"strategy":"…"}` (可带 `If-Match`; body 最多 1 MiB)
+  → 规范化后的组。写当前 profile 的 groups 增强层 `prepend` (同名则替换), 走配置事务。规则: 名字 1 到 64 字节无逗号, 不能是内置名;
+  成员 1 到 10000 个, 不重复, 不含自己, 必须是配置里已有的节点, 组或 `DIRECT` / `REJECT`; `url` 只收 http(s), 默认 generate_204;
+  `interval` 10 到 86400 秒, 默认 300; `tolerance` 只对 `url-test`; `strategy` 只对 `load-balance` (`consistent-hashing` 默认, `round-robin`, `sticky-sessions`)。
+  名字已被订阅的组或节点占用 422 `name_conflict`
+- `DELETE /node-groups/{name}` → 204。仍被规则, 别的组等引用时 409 `group_referenced` (同 §3.3.1); 不是自建组 404
+- 自建组会出现在 `GET /groups`, 可作为 `PUT /topology/rules/target` 的目标
+
 ### 3.7 诊断 `POST /diagnose`
 
 `{"url":"https://www.google.com"}` (空 = 这个地址; 没有 scheme 时补 `https://`; 只接受 http/https) → 总时限 20 秒, 一次只跑一个
