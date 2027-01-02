@@ -11,6 +11,7 @@
     "client/qt/src/core/leak_check.cpp",
     "client/qt/src/core/listener_repin.cpp",
     "client/qt/src/core/node_board.cpp",
+    "client/qt/src/core/node_speed.cpp",
     "client/qt/src/core/rule_topology.cpp",
     "client/qt/src/core/server_entry.cpp",
     "client/qt/src/core/server_groups.cpp",

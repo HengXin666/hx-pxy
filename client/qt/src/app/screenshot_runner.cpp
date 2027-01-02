@@ -40,6 +40,11 @@ constexpr Extra kExtras[] = {
     {"overview-checkup-repair", "overview-checkup", "CheckupDialog", "demoRepair"},
     {"overview-checkup-repin", "overview-checkup", "CheckupDialog", "demoRepin"},
     {"settings-ipaudit", "settings", "SettingsPage", "demoIpAudit"},
+    // 网速 (#253, #259): 测一下 running, the board by speed, one node's results; the sampler and 切换后断开旧连接 in 设置
+    {"board-speed-testing", "board", "NodeBoardPage", "demoSpeedTesting"},
+    {"board-speed", "board", "NodeBoardPage", "demoSpeed"},
+    {"board-speed-history", "board", "NodeBoardPage", "demoSpeedHistory"},
+    {"settings-speed", "settings", "SettingsPage", "demoSpeed"},
 };
 
 const Extra *extraFor(const QString &shot) {
@@ -95,7 +100,8 @@ QStringList ScreenshotRunner::allShots() {
             "servers", "servers-add", "servers-remote", "terminal-code", "terminal", "forwards", "forwards-edit",
             "board", "board-groups", "board-consumers", "board-flow", "board-batch", "overview-firstrun", "leak", "leak-udp", "leak-fixed",
             "nodes-add", "connections-diagnose", "overview-checkup-envfix", "overview-checkup-repair", "overview-checkup-repin", "settings-ipaudit", "relay-repin", "relay-unused", "relay-unused-confirm",
-            "rule-topology", "rule-topology-picker", "rule-topology-group"};
+            "rule-topology", "rule-topology-picker", "rule-topology-group",
+            "board-speed-testing", "board-speed", "board-speed-history", "settings-speed"};
 }
 
 void ScreenshotRunner::start() {

@@ -20,6 +20,8 @@ Page {
     function demoAgent() { page.scrollTo(agentTitle); }
     // screenshot settings-ipaudit: bring IP 质量 (automatic audit, class groups) into view
     function demoIpAudit() { page.scrollTo(ipAudit); }
+    // screenshot settings-speed: bring 网速抽样 (sampler switch, 按流量计费, budget, traffic) into view
+    function demoSpeed() { page.scrollTo(speedSampler); }
 
     SectionTitle { text: "常规"; iconName: "sliders-horizontal"; Layout.topMargin: 0 }
     Card {
@@ -124,18 +126,28 @@ Page {
     SectionTitle { text: "网络"; iconName: "wifi" }
     Card {
         spacing: Theme.space4
-        // kept by hx-pxyd (/status closeOnSwitch), so every front end shows the same switch
+        // kept by hx-pxyd (/status switchClose, #261), so every front end shows the same choice
         SettingRow {
+            id: switchCloseRow
+            readonly property var modes: ["smart", "all", "off"]
             iconName: "unplug"
             title: "切换后断开旧连接"
-            text: "换节点后, 经这个代理组的连接立即重连到新节点"
-            InfoTip { text: "关掉时旧连接留在原节点, 直到程序自己断开; 有的页面会一直卡住" }
-            ToggleSwitch {
+            text: backend.status.switchClose === "all" ? "换节点后, 经原节点的连接全部断开, 立即重连到新节点"
+                : backend.status.switchClose === "off" ? "旧连接留在原节点, 直到程序自己断开; 有的页面会一直卡住"
+                : "原节点还通时保留 SSH 和正在传大文件的长连接, 其余重连到新节点; 原节点不通时全部断开"
+            InfoTip {
+                text: "智能: 原节点还通时保留目的端口 22 与超过 5 分钟仍在走流量的连接, 其余断开; 原节点不通时全部断开\n"
+                      + "全部断开: 经原节点到这个组的连接一律断开\n不断开: 旧连接留在原节点\n"
+                      + "手选, 自动选, 组自己换节点, 订阅删掉节点都按这里的方式处理"
+            }
+            SegmentedControl {
+                size: "sm"
                 enabled: backend.connected
-                checked: backend.status.closeOnSwitch
-                onToggled: {
-                    backend.setCloseOnSwitch(checked);
-                    checked = Qt.binding(() => backend.status.closeOnSwitch);
+                model: ["智能", "全部断开", "不断开"]
+                currentIndex: Math.max(0, switchCloseRow.modes.indexOf(backend.status.switchClose))
+                onActivated: i => {
+                    backend.setSwitchClose(switchCloseRow.modes[i]);
+                    currentIndex = Qt.binding(() => Math.max(0, switchCloseRow.modes.indexOf(backend.status.switchClose)));
                 }
             }
         }
@@ -249,6 +261,7 @@ Page {
         EnvFixRow {}
     }
 
+    SpeedSamplerSettings { id: speedSampler }
     IpAuditSettings { id: ipAudit }
     SectionTitle { text: "外观"; iconName: "palette" }
     Card {

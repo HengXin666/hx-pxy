@@ -13,9 +13,24 @@ import (
 // that follows the selected node's state.
 
 func (s *server) diagnoseRoutes(m *http.ServeMux) {
-	m.HandleFunc("PUT "+prefix+"/close-on-switch", s.write(func(_ http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
-		on, _ := b["enabled"].(bool)
-		s.keepOnSwitch = !on
+	// {"mode": smart|all|off} (#261) or the older {"enabled"}: true keeps smart / all, turning on from off is smart
+	m.HandleFunc("PUT "+prefix+"/close-on-switch", s.write(func(w http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
+		mode, _ := b["mode"].(string)
+		if on, ok := b["enabled"].(bool); ok && mode == "" {
+			mode = "off"
+			if on {
+				mode = s.switchCloseMode()
+				if mode == "off" {
+					mode = "smart"
+				}
+			}
+		}
+		if mode != "smart" && mode != "all" && mode != "off" {
+			writeErr(w, 400, "invalid_request", "mode must be smart, all or off")
+			return nil, false
+		}
+		s.switchClose = mode
+		s.keepOnSwitch = mode == "off"
 		return s.status(), true
 	}))
 	m.HandleFunc("PUT "+prefix+"/block-pcdn", s.write(func(_ http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
@@ -106,4 +121,11 @@ func (s *server) fakeDiagnosis(target *url.URL) obj {
 	}
 	return obj{"url": target.String(), "host": target.Hostname(), "status": status, "rule": "MATCH", "rulePayload": "",
 		"chains": []string{n.Name, group.Name}, "node": n.Name, "stages": stages, "verdict": verdict, "summary": summary}
+}
+
+func (s *server) switchCloseMode() string {
+	if s.switchClose == "" {
+		return "smart"
+	}
+	return s.switchClose
 }

@@ -110,6 +110,8 @@ type server struct {
 	forwards  *forwards           // /api/v1/client/forwards (端口映射)
 	// keepOnSwitch is closeOnSwitch off (the zero value is the daemon's default: on)
 	keepOnSwitch bool
+	// switchClose is the mode of PUT /close-on-switch (#261); empty reads as the default smart
+	switchClose string
 	// allowPCDN is blockPCDN off (zero value: the daemon's default, on)
 	allowPCDN bool
 	diag      sync.Mutex // one diagnosis at a time, like hx-pxyd

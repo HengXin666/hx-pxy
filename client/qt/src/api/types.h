@@ -33,6 +33,9 @@ struct Status {
     QString lastApplyError;
     QStringList foreignTun;
     bool closeOnSwitch = true;  // switching a group's member closes its old connections (CLIENT_API §3.1)
+    // smart | all | off (CLIENT_API §3.1, #261); a daemon before the modes sends only closeOnSwitch, read as smart / off
+    QString switchClose = QStringLiteral("smart");
+    bool switchCloseModes = false;  // the daemon reported switchClose, so PUT /close-on-switch takes {"mode"}
     bool blockPCDN = true;      // the built-in PCDN / P2P list is rejected (CLIENT_API §3.1)
     // service | desktop (CLIENT.md §18); empty from a daemon before roles, which is the desktop proxy
     QString role, roleSummary;
@@ -41,6 +44,8 @@ struct Status {
     bool valid = false;
 
     static Status fromJson(const QJsonObject &o);
+    // the body of PUT /close-on-switch for a mode: {"mode"}, or {"enabled"} to a daemon before the modes
+    QJsonObject switchCloseBody(const QString &mode) const;
     bool operator==(const Status &) const = default;
 };
 

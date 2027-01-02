@@ -76,7 +76,7 @@ func (s *server) boardRows() []board.Node {
 	s.boardInit()
 	nodes := board.Build(s.boardGroupList(), s.board.disabled)
 	flows, _, _ := s.boardFlows()
-	joins := board.Joins{Usage: map[string]usage.FlowView{}, IP: map[string]board.IP{}, Tags: s.board.tags}
+	joins := board.Joins{Usage: map[string]usage.FlowView{}, IP: map[string]board.IP{}, Tags: s.board.tags, Speed: s.speedJoin()}
 	for name, flow := range flows {
 		joins.Usage[name] = *flow
 	}

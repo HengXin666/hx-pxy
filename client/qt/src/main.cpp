@@ -41,6 +41,7 @@
 #include "core/agent_access.h"
 #include "core/leak_check.h"
 #include "core/node_board.h"
+#include "core/node_speed.h"
 #include "core/rule_topology.h"
 #include "core/exit_ip.h"
 #include "core/site_test.h"
@@ -97,6 +98,8 @@ void registerTypes() {
     qmlRegisterType<AgentAccess>("HxPxy.Backend", 1, 0, "AgentAccess");
     qmlRegisterType<LeakCheck>("HxPxy.Backend", 1, 0, "LeakCheck");
     qmlRegisterType<NodeBoard>("HxPxy.Backend", 1, 0, "NodeBoard");
+    qmlRegisterType<NodeSpeed>("HxPxy.Backend", 1, 0, "NodeSpeed");
+    qmlRegisterType<SpeedSampler>("HxPxy.Backend", 1, 0, "SpeedSampler");
     qmlRegisterAnonymousType<SiteTester>("HxPxy.Backend", 1);
 }
 
