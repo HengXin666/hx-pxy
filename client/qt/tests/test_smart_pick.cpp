@@ -108,13 +108,13 @@ private slots:
             if (req.startsWith("GET /api/v1/client/smart-pick")) {
                 QJsonObject v = QJsonDocument::fromJson(kView).object();
                 if (aiAnyOn) {
-                    QJsonArray slots = v.value("slots").toArray();
-                    QJsonObject us = slots.at(0).toObject(), any = slots.at(1).toObject();
+                    QJsonArray list = v.value("slots").toArray();
+                    QJsonObject us = list.at(0).toObject(), any = list.at(1).toObject();
                     us["enabled"] = false;
                     any["enabled"] = true;
-                    slots[0] = us;
-                    slots[1] = any;
-                    v["slots"] = slots;
+                    list[0] = us;
+                    list[1] = any;
+                    v["slots"] = list;
                 }
                 return {200, QJsonDocument(v).toJson(), "5"};
             }

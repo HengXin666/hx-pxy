@@ -143,11 +143,11 @@ void SmartPick::apply(const QJsonObject &view, const QDateTime &now) {
                                       {"slots", QVariantList{}}};
         }
         QVariantMap p = m_purposes[at.value(purpose)].toMap();
-        QVariantList slots = p.value("slots").toList();
+        QVariantList rows = p.value("slots").toList();
         // the any-region slot first, then the regions in the daemon's order
-        if (row.value("region").toString() == QLatin1String("any")) slots.prepend(row);
-        else slots << row;
-        p["slots"] = slots;
+        if (row.value("region").toString() == QLatin1String("any")) rows.prepend(row);
+        else rows << row;
+        p["slots"] = rows;
         if (row.value("enabled").toBool()) p["enabledRegion"] = row.value("regionLabel");
         if (row.value("pinned").toBool()) p["pinned"] = true;
         if (p.value("group").toString().isEmpty()) p["group"] = row.value("group");
