@@ -9,7 +9,13 @@ import HxUi
 Page {
     id: page
     function closeOverlays() {}
-    function demo(name) { smartPick.refresh(); }
+    // smart-pick: the top (默认出口 on); smart-pick-more: scrolled down to AI (a challenger) and the pinned purpose
+    function demo(name) {
+        contentY = 0;
+        smartPick.refresh();
+        if (name === "smart-pick-more") demoScroll.start();
+    }
+    Timer { id: demoScroll; interval: 700; onTriggered: page.contentY = Math.max(0, Math.min(page.contentHeight - page.height, 380)) }
 
     title: "智能选配"
     subtitle: smartPick.loaded ? smartPick.purposes.length + " 个用途 · " + smartPick.slotCount + " 个槽 · 已打开 " + smartPick.enabledCount + " 个"
@@ -75,9 +81,50 @@ Page {
                 }
             ]
 
+            // the region that is on (or was on: a slot whose group is gone) in full
             Repeater {
-                model: card.modelData.slots
+                model: card.modelData.slots.filter(x => x.enabled)
                 delegate: SlotRow {}
+            }
+            // the other regions as a compact row of switches
+            Flow {
+                Layout.fillWidth: true
+                readonly property var idle: card.modelData.slots.filter(x => !x.enabled)
+                visible: idle.length > 0
+                spacing: Theme.space2
+                Text {
+                    height: 30
+                    verticalAlignment: Text.AlignVCenter
+                    text: card.modelData.slots.some(x => x.enabled) ? "换到别的地区:" : "打开一个地区:"
+                    color: Theme.mutedForeground
+                    font.pixelSize: Theme.fontSmall
+                }
+                Repeater {
+                    model: parent.idle
+                    delegate: Rectangle {
+                        id: chip
+                        required property var modelData
+                        implicitWidth: chipRow.implicitWidth + Theme.space3 * 2
+                        implicitHeight: 30
+                        radius: height / 2
+                        color: "transparent"
+                        border.color: Theme.border
+                        RowLayout {
+                            id: chipRow
+                            anchors.centerIn: parent
+                            spacing: Theme.space2
+                            ToggleSwitch {
+                                scale: 0.8
+                                checked: chip.modelData.enabled
+                                enabled: chip.modelData.group.length > 0 && smartPick.busy.length === 0
+                                onToggled: smartPick.setEnabled(chip.modelData.id, checked)
+                            }
+                            Text { text: chip.modelData.regionLabel; color: Theme.foreground; font.pixelSize: Theme.fontSmall }
+                            Text { text: chip.modelData.candidates + " 个"; color: Theme.textFaint; font.pixelSize: Theme.fontCaption }
+                            Spinner { visible: smartPick.busy === chip.modelData.id; size: 12 }
+                        }
+                    }
+                }
             }
         }
     }
@@ -103,7 +150,6 @@ Page {
         Layout.fillWidth: true
         spacing: Theme.space2
 
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; visible: row.index > 0 }
 
         RowLayout {
             Layout.fillWidth: true

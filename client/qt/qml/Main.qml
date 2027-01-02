@@ -165,7 +165,8 @@ AppWindow {
                       forwards: 14, "forwards-edit": 14, leak: 15, "leak-udp": 15, "leak-fixed": 15,
                       board: 16, "board-groups": 16, "board-consumers": 16, "board-flow": 16, "board-batch": 16,
                       "rule-topology": 17, "rule-topology-picker": 17, "rule-topology-group": 17,
-                      "smart-pick": 18, "nodes-cleanup": 9, "nodes-cleanup-confirm": 9, "nodes-cleanup-done": 9 };
+                      "smart-pick": 18, "smart-pick-more": 18, "nodes-cleanup": 9, "nodes-cleanup-confirm": 9, "nodes-cleanup-done": 9,
+                      "nodes-cleanup-deleted": 9 };
         page = map[name] !== undefined ? map[name] : 0;
         const profilesPage = profilesHost.item, proxiesPage = proxiesHost.item, settingsPage = settingsHost.item;
         if (name.startsWith("tests")) testsHost.item.demo(name);
@@ -178,7 +179,7 @@ AppWindow {
         if (name.startsWith("board")) boardHost.item.demo(name);
         if (name.startsWith("leak")) leakHost.item.demo(name);
         if (name.startsWith("rule-topology")) ruleTopoHost.item.demo(name);
-        if (name === "smart-pick") smartPickHost.item.demo(name);
+        if (name.startsWith("smart-pick")) smartPickHost.item.demo(name);
         if (name === "profiles-editor") profilesPage.demoEditor();
         if (name === "profiles-import") profilesPage.demoImport();
         if (name === "proxies-menu") proxiesPage.demoMenu();

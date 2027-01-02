@@ -19,9 +19,13 @@ Item {
 
     // screenshots: nodes-cleanup (plan in, one 源头删除 ticked), nodes-cleanup-confirm (the dialog),
     // nodes-cleanup-done (confirmed: per-entry results, the new tombstones)
+    // nodes-cleanup-deleted: confirmed, scrolled down to 已删除
     property string demoStep: ""
+    property bool demoScroll: false
     function demo(name) {
         demoStep = name;
+        demoScroll = name === "nodes-cleanup-deleted";
+        flick.contentY = 0;
         nc.clearPlan();
         nc.makePlan();
         nc.loadTombstones();
@@ -34,8 +38,14 @@ Item {
             view.demoStep = "";
             for (const e of view.nc.entries) if (e.sourceDeletable) view.nc.setSourceDelete(e.id, true);
             if (step === "nodes-cleanup-confirm") confirmDlg.open();
-            if (step === "nodes-cleanup-done") view.nc.confirm();
+            if (step === "nodes-cleanup-done" || step === "nodes-cleanup-deleted") view.nc.confirm();
         }
+        function onTombstonesChanged() { if (view.demoScroll && view.nc.confirmed) demoScrollTimer.start(); }
+    }
+    Timer {
+        id: demoScrollTimer
+        interval: 300
+        onTriggered: { view.demoScroll = false; flick.contentY = Math.max(0, flick.contentHeight - flick.height); }
     }
 
     onVisibleChanged: if (visible) nc.loadTombstones()
@@ -183,8 +193,19 @@ Item {
             Layout.fillWidth: true
             Layout.topMargin: Theme.space1
             spacing: Theme.space3
+            // after the confirm the row reads as a result, not as a disabled choice
+            Text {
+                Layout.preferredWidth: 230
+                visible: view.nc.confirmed
+                text: row.e.name
+                color: Theme.foreground
+                font.pixelSize: Theme.fontBody
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+            }
             CheckBox {
                 Layout.preferredWidth: 230
+                visible: !view.nc.confirmed
                 text: row.e.name
                 font.pixelSize: Theme.fontBody
                 font.weight: Font.DemiBold
@@ -193,7 +214,7 @@ Item {
                 onToggled: view.nc.setChecked(row.e.id, checked)
             }
             Text { Layout.preferredWidth: 72; text: row.e.protocol; color: Theme.mutedForeground; font.pixelSize: Theme.fontSmall; font.family: Theme.fontMono }
-            Badge { text: row.e.actionText; tone: row.e.removable ? "warning" : "neutral" }
+            Badge { visible: !row.e.hasResult; text: row.e.actionText; tone: row.e.removable ? "warning" : "neutral" }
             Badge { text: row.e.reasonText; tone: "neutral" }
             Badge { text: row.e.originText; tone: "info" }
             Item { Layout.fillWidth: true }
@@ -211,7 +232,7 @@ Item {
         }
         Text {
             Layout.fillWidth: true
-            Layout.leftMargin: 26
+            Layout.leftMargin: view.nc.confirmed ? 0 : 26
             text: row.e.detail + (row.e.detail.length > 0 ? " · " : "") + "源头: " + row.e.sourceKindText
                   + (row.e.sourceDetail.length > 0 ? " (" + row.e.sourceDetail + ")" : "")
             color: Theme.textFaint
@@ -220,7 +241,7 @@ Item {
         }
         Text {
             Layout.fillWidth: true
-            Layout.leftMargin: 26
+            Layout.leftMargin: view.nc.confirmed ? 0 : 26
             visible: row.e.error.length > 0
             text: "源头删除失败: " + row.e.error + " · 本地已删除"
             color: Theme.destructive
