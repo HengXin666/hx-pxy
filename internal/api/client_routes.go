@@ -57,6 +57,7 @@ func (s *Server) clientRoutes() http.Handler {
 	mux.HandleFunc("POST "+p+"/groups/{name}/best", s.handleClientGroupBest)
 	mux.HandleFunc("POST "+p+"/proxies/{name}/real-delay", s.handleClientRealDelay)
 	mux.Handle("GET "+p+"/speedtest", s.endsOnShutdown(http.HandlerFunc(s.handleClientSpeedTest)))
+	mux.Handle("GET "+p+"/speedtest/multi", s.endsOnShutdown(http.HandlerFunc(s.handleClientMultiSpeedTest)))
 	mux.HandleFunc("POST "+p+"/fetch-proxy", s.handleClientFetchProxy)
 	mux.HandleFunc("GET "+p+"/traffic", s.handleClientTraffic)
 	mux.HandleFunc("GET "+p+"/usage", s.handleClientUsage)

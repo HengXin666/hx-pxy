@@ -96,6 +96,9 @@ type Service struct {
 	composed atomic.Pointer[Document]
 	// ipAudit is nil without WithIPAuditStore (ip_audit.go)
 	ipAudit *ipAuditRunner
+	// speedEndpoints overrides the multi-destination speed test's
+	// addresses in tests; nil uses defaultSpeedEndpoints (speed_dest.go)
+	speedEndpoints *speedEndpoints
 }
 
 type Option func(*Service)

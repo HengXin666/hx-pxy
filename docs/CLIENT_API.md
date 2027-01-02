@@ -257,6 +257,20 @@
 | `done` | `{"node":"…","url":"…","bytes":25000000,"elapsedMs":3100,"ttfbMs":210,"avgBytesPerSec":…,"peakBytesPerSec":…,"reason":"size_cap"}` (`complete` 文件读完, `size_cap`, `time_cap`) |
 | `error` | `{"code":"speedtest_failed","message":"HTTP 502"}` (或 `canceled`) |
 
+`GET /speedtest/multi?proxy=<节点或组>&dest=cloudflare,google,netflix,apple&url=<自定义>&maxBytesPerDest=&maxSecondsPerDest=&maxTotalBytes=` (SSE, #253): 经该节点依次测多个目的地。
+- `dest` 内置: `cloudflare` (通用 CDN), `google` (Google 边缘大文件, 近似 YouTube 所在网络, 不是真视频段), `netflix` (运行时经节点从 fast.com 公开页面取令牌再要最近的 Open Connect 地址, 不写死令牌), `apple` (Apple CDN);
+  不给 `dest` 也不给 `url` 时测这四个; `url` 可重复, 每个是一个自定义 http/https 目的地; 合计最多 8 个, 未知 id 400 `invalid_request`
+- 每目的地默认 8 MB / 8 s (上限 25 MB / 20 s), 整次默认 32 MB (上限 100 MB); 请求带 `Range`, 客户端也按预算截断 (多读不超过 64 KB); 整次预算用完的目的地记 `reason: budget` 不下载;
+  与真延迟, 单目的地网速共用一把锁, 忙时 409 `probe_busy`; 关闭连接即取消
+- 单个目的地失败 (取不到地址, HTTP 非 200/206, 超时) 只写在该目的地的 `error`, 其余照测
+
+| event | data |
+|---|---|
+| `start` | `{"node":"…","destinations":["cloudflare","google","netflix","apple"],"maxBytesPerDest":8000000,"maxSecondsPerDest":8,"maxTotalBytes":32000000}` |
+| `destination` | `{"id":"netflix","label":"Netflix Open Connect","kind":"video","url":"https://…oca.nflxvideo.net/speedtest","bytes":8000000,"ttfbMs":180,"elapsedMs":2100,"avgBytesPerSec":…,"peakBytesPerSec":…,"reason":"size_cap","error":""}`; `kind`: `cdn` `video` `custom`; `url` 去掉了查询串 (Open Connect 的签名票据) |
+| `done` | `{"node":"…","destinations":[…],"summary":{"tested":3,"failed":1,"totalBytes":…,"medianBytesPerSec":…,"minBytesPerSec":…,"videoMinBytesPerSec":…,"videoBand":"1080p"}}`; `videoBand` 按最慢的视频目的地: `4k` ≥25 Mbps, `1080p` ≥8, `720p` ≥4, `low`, 没测到视频目的地为 `unknown` |
+| `error` | `{"code":"canceled","message":"…"}` (或 `internal_error`) |
+
 ### 3.4 连接与规则
 
 - `GET /connections` (`chains` 为 Mihomo 顺序: `chains[0]` 是最终出口) → `{"uploadTotal":0,"downloadTotal":0,"items":[{"id":"…","host":"…","destination":"1.2.3.4:443","network":"tcp","process":"firefox","rule":"DOMAIN-SUFFIX","rulePayload":"google.com","chains":["节点","组"],"inbound":"DEFAULT-MIXED","inboundType":"HTTP","inboundPort":7897,"source":"192.168.1.20:51234","upload":0,"download":0,"upSpeed":0,"downSpeed":0,"start":"…"}]}`
