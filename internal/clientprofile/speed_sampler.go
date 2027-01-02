@@ -10,32 +10,49 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/store"
 )
 
-// The automatic speed sampler (#253): one loop the service owns wakes about
-// every sampleTick with jitter, picks one node among the fastest alive ones
-// whose stored result is missing or stale, and runs a small multi-destination
-// test through the probe. It stays within a daily byte budget counted from
-// the stored auto results, skips while paused or on a metered link, waits
-// sampleSettle after a user test, and a user test that starts while a sample
-// runs cancels it first
+// The automatic speed sampler (#253), off until the owner turns it on: one
+// loop the service owns wakes about every sampleTick with jitter, picks one
+// node among the fastest alive ones not sampled for sampleNodeEvery and
+// whose stored result is missing or stale, and downloads from one CDN
+// destination (rotating, never video) for at most sampleMaxBytes and
+// sampleSeconds. It keeps to a monthly byte budget counted from the spend
+// ledger (cancelled samples included), skips while paused or on a metered
+// link, waits sampleSettle after a user test, and a user test that starts
+// while a sample runs cancels it first
 
 var (
-	sampleStartDelay     = 5 * time.Minute
-	sampleTick           = 20 * time.Minute
-	sampleSettle         = 2 * time.Minute
-	sampleRefresh        = 24 * time.Hour
-	samplePreemptWait    = 5 * time.Second
-	sampleCandidates     = 32
-	sampleBytesPerDest   = int64(3_000_000)
-	sampleTotalBytes     = int64(12_000_000)
-	sampleSecondsPerDest = 6
+	sampleStartDelay  = 5 * time.Minute
+	sampleTick        = 20 * time.Minute
+	sampleSettle      = 2 * time.Minute
+	sampleRefresh     = 24 * time.Hour
+	sampleNodeEvery   = 6 * time.Hour
+	samplePreemptWait = 5 * time.Second
+	sampleCandidates  = 32
+	sampleMaxBytes    = int64(2_000_000)
+	sampleSeconds     = 5
 )
 
-// DefaultSpeedSampleDailyMB is the sampler's budget before the owner picks one; MaxSpeedSampleDailyMB caps it
+// sampleDestinations are the destinations the sampler rotates through, one per sample; no video
+var sampleDestinations = []string{"cloudflare", "apple"}
+
+// Budget: MonthlyMB when the owner set one, else SampleQuotaPercent of the active subscription's monthly quota
+// (subscription-userinfo total) when known, else DefaultSpeedSampleMonthlyMB
 const (
-	DefaultSpeedSampleDailyMB = 300
-	MaxSpeedSampleDailyMB     = 10_000
+	DefaultSpeedSampleMonthlyMB = 500
+	MaxSpeedSampleMonthlyMB     = 100_000
+	SampleQuotaPercent          = 1
+	legacySpeedSampleDailyMB    = 300
+)
+
+// Budget sources
+const (
+	SampleBudgetSetting      = "setting"
+	SampleBudgetSubscription = "subscription"
+	SampleBudgetDefault      = "default"
 )
 
 // Sampler skip reasons
@@ -47,19 +64,52 @@ const (
 	SampleSkipProbeBusy   = "probe_busy"
 )
 
-// SpeedSampleSettings: Auto runs the sampler; Metered skips it on a link the owner pays by the byte; DailyMB
-// is the most the sampler downloads in one local day (0 reads as the default)
+// SpeedSampleSettings: Auto runs the sampler (off by default); Metered skips it on a link the owner pays by the
+// byte; MonthlyMB is the most the sampler downloads in one local month, 0 = from the subscription quota.
+// Chosen marks a document the owner changed through PUT /speed/sampler; DailyMB is the retired daily budget,
+// read only to migrate an older document
 type SpeedSampleSettings struct {
-	Auto    bool `json:"auto"`
-	Metered bool `json:"metered"`
-	DailyMB int  `json:"dailyMB"`
+	Auto      bool `json:"auto"`
+	Metered   bool `json:"metered"`
+	MonthlyMB int  `json:"monthlyMB"`
+	Chosen    bool `json:"chosen,omitempty"`
+	DailyMB   int  `json:"dailyMB,omitempty"`
 }
 
-func (c SpeedSampleSettings) dailyBytes() int64 {
-	if c.DailyMB <= 0 {
-		return DefaultSpeedSampleDailyMB * 1_000_000
+// migrated turns an older document off unless the owner changed it: one that never set a budget or still holds
+// the old default 300 MB/day was the old default, not a choice
+func (c SpeedSampleSettings) migrated() SpeedSampleSettings {
+	if !c.Chosen {
+		if c.DailyMB == 0 || c.DailyMB == legacySpeedSampleDailyMB {
+			c.Auto = false
+		} else {
+			c.Chosen = true
+		}
 	}
-	return int64(min(c.DailyMB, MaxSpeedSampleDailyMB)) * 1_000_000
+	c.DailyMB = 0
+	return c
+}
+
+// SampleBudget is the sampler's budget this month and what it is counted against
+type SampleBudget struct {
+	Bytes int64 `json:"bytes"`
+	// Source is setting, subscription or default; Subscription is the pool it counts (the active
+	// subscription) unless Source is setting, which counts every sample
+	Source       string `json:"source"`
+	Subscription string `json:"subscription,omitempty"`
+	QuotaBytes   int64  `json:"quotaBytes,omitempty"`
+}
+
+// sampleBudget is the monthly budget for a given setting and the active subscription's quota (0 = unknown)
+func sampleBudget(config SpeedSampleSettings, subscription string, quota int64) SampleBudget {
+	if config.MonthlyMB > 0 {
+		return SampleBudget{Bytes: int64(min(config.MonthlyMB, MaxSpeedSampleMonthlyMB)) * 1_000_000, Source: SampleBudgetSetting}
+	}
+	if quota > 0 {
+		return SampleBudget{Bytes: quota * SampleQuotaPercent / 100, Source: SampleBudgetSubscription,
+			Subscription: subscription, QuotaBytes: quota}
+	}
+	return SampleBudget{Bytes: DefaultSpeedSampleMonthlyMB * 1_000_000, Source: SampleBudgetDefault, Subscription: subscription}
 }
 
 // SpeedSampleLast is the sampler's newest finished attempt
@@ -72,24 +122,47 @@ type SpeedSampleLast struct {
 	Error             string    `json:"error,omitempty"`
 }
 
-// SpeedSamplerStatus is GET /speed/sampler. State is off, idle, waiting (Reason says why) or running
-type SpeedSamplerStatus struct {
-	SpeedSampleSettings
-	DailyBudgetBytes int64            `json:"dailyBudgetBytes"`
-	UsedTodayBytes   int64            `json:"usedTodayBytes"`
-	State            string           `json:"state"`
-	Reason           string           `json:"reason,omitempty"`
-	Current          string           `json:"current,omitempty"`
-	Error            string           `json:"error,omitempty"`
-	Last             *SpeedSampleLast `json:"last,omitempty"`
-	NextAt           *time.Time       `json:"nextAt,omitempty"`
+// SpeedTraffic is what speed tests downloaded (both sources, cancelled tests included) in the local day and month
+type SpeedTraffic struct {
+	TodayBytes       int64                      `json:"todayBytes"`
+	MonthBytes       int64                      `json:"monthBytes"`
+	AutoTodayBytes   int64                      `json:"autoTodayBytes"`
+	AutoMonthBytes   int64                      `json:"autoMonthBytes"`
+	ManualTodayBytes int64                      `json:"manualTodayBytes"`
+	ManualMonthBytes int64                      `json:"manualMonthBytes"`
+	BySubscription   []SubscriptionSpeedTraffic `json:"bySubscription"`
 }
 
-// SpeedSampleUpdate is PUT /speed/sampler; a missing field stays
+// SubscriptionSpeedTraffic is one subscription's test traffic this month; ID is empty for tests no subscription
+// was active for
+type SubscriptionSpeedTraffic struct {
+	ID         string `json:"id"`
+	Name       string `json:"name,omitempty"`
+	MonthBytes int64  `json:"monthBytes"`
+	QuotaBytes int64  `json:"quotaBytes,omitempty"`
+}
+
+// SpeedSamplerStatus is GET /speed/sampler. State is off, idle, waiting (Reason says why) or running.
+// UsedMonthBytes is what the sampler spent this month against Budget; UsedTodayBytes what it spent today
+type SpeedSamplerStatus struct {
+	SpeedSampleSettings
+	Budget         SampleBudget     `json:"budget"`
+	UsedMonthBytes int64            `json:"usedMonthBytes"`
+	UsedTodayBytes int64            `json:"usedTodayBytes"`
+	Traffic        SpeedTraffic     `json:"traffic"`
+	State          string           `json:"state"`
+	Reason         string           `json:"reason,omitempty"`
+	Current        string           `json:"current,omitempty"`
+	Error          string           `json:"error,omitempty"`
+	Last           *SpeedSampleLast `json:"last,omitempty"`
+	NextAt         *time.Time       `json:"nextAt,omitempty"`
+}
+
+// SpeedSampleUpdate is PUT /speed/sampler; a missing field stays; monthlyMB 0 goes back to the quota-based budget
 type SpeedSampleUpdate struct {
-	Auto    *bool `json:"auto,omitempty"`
-	Metered *bool `json:"metered,omitempty"`
-	DailyMB *int  `json:"dailyMB,omitempty"`
+	Auto      *bool `json:"auto,omitempty"`
+	Metered   *bool `json:"metered,omitempty"`
+	MonthlyMB *int  `json:"monthlyMB,omitempty"`
 }
 
 type speedSampler struct {
@@ -107,6 +180,8 @@ type speedSampler struct {
 	nextAt       time.Time
 	sampleCancel context.CancelFunc
 	sampleDone   chan struct{}
+	// rotation picks the next of sampleDestinations
+	rotation int
 	// userTests counts running user tests; lastTest is when the newest ended, in unix nanoseconds
 	userTests atomic.Int64
 	lastTest  atomic.Int64
@@ -154,7 +229,8 @@ func (r *speedSampler) set(state, reason string, err error) {
 
 // startSpeedSampler starts the loop once; Shutdown stops it
 /*
-低频自动测速: 每轮只测一个节点, 有每日字节预算, 用户测试时让路
+低频自动测速 (默认关): 每轮只测一个节点一个目的地, 按月字节预算 (订阅额度的 1%), 用户测试时让路
+.agents/notes/implemented/feature/2027-01-02-speed-frugal.md
 */
 func (s *Service) startSpeedSampler() {
 	runner := s.speed
@@ -238,14 +314,14 @@ func (s *Service) sampleRound(ctx context.Context) time.Duration {
 		return wait
 	}
 	now := s.now()
-	used, err := runner.store.ClientSpeedBytesSince(ctx, SpeedSourceAuto, startOfDay(now))
+	budget, used, err := s.sampleSpent(ctx, config, settings.ActiveProfile)
 	if err != nil {
 		runner.set("idle", "", err)
 		return jittered(sampleTick)
 	}
-	if used+sampleTotalBytes > config.dailyBytes() {
+	if used+sampleMaxBytes > budget.Bytes {
 		runner.set("waiting", SampleSkipBudget, nil)
-		return startOfDay(now).AddDate(0, 0, 1).Sub(now) + jittered(sampleTick)
+		return min(startOfMonth(now).AddDate(0, 1, 0).Sub(now), 24*time.Hour) + jittered(sampleTick)
 	}
 	node, err := s.sampleCandidate(ctx)
 	if err != nil || node == "" {
@@ -269,9 +345,14 @@ func (s *Service) runSample(ctx context.Context, node string) time.Duration {
 	sampleDone := make(chan struct{})
 	runner.sampleCancel, runner.sampleDone = cancel, sampleDone
 	runner.state, runner.reason, runner.err, runner.current = "running", "", "", node
+	destination := sampleDestinations[runner.rotation%len(sampleDestinations)]
+	runner.rotation++
 	runner.mu.Unlock()
-	result, err := s.multiSpeed(sampleContext, MultiSpeedRequest{Proxy: node, MaxBytesPerDest: sampleBytesPerDest,
-		MaxSecondsPerDest: sampleSecondsPerDest, MaxTotalBytes: sampleTotalBytes}, nil, nil)
+	var spent atomic.Int64
+	result, err := s.multiSpeed(sampleContext, MultiSpeedRequest{Proxy: node, Mode: SpeedModeLight,
+		Destinations: []string{destination}, MaxBytesPerDest: sampleMaxBytes, MaxSecondsPerDest: sampleSeconds,
+		MaxTotalBytes: sampleMaxBytes, spent: &spent, sample: true}, nil, nil)
+	s.recordSpend(ctx, SpeedSourceAuto, firstNonEmpty(result.Node, node), spent.Load())
 	preempted := sampleContext.Err() != nil && ctx.Err() == nil
 	runner.mu.Lock()
 	runner.sampleCancel, runner.sampleDone, runner.current = nil, nil, ""
@@ -292,8 +373,8 @@ func (s *Service) runSample(ctx context.Context, node string) time.Duration {
 	default:
 		s.recordSpeed(ctx, result, SpeedSourceAuto)
 		last.Node, last.MedianBytesPerSec, last.VideoBand = result.Node, result.Summary.MedianBytesPerSec, result.Summary.VideoBand
-		last.TotalBytes = result.Summary.TotalBytes
 	}
+	last.TotalBytes = spent.Load()
 	runner.mu.Lock()
 	runner.last, runner.state, runner.reason = last, state, reason
 	runner.mu.Unlock()
@@ -314,8 +395,9 @@ func (s *Service) sampleUnsettled() time.Duration {
 	return 0
 }
 
-// sampleCandidate is the node to test next: among the sampleCandidates alive nodes with the lowest delay, one
-// never tested first, else the one whose newest result is oldest and older than sampleRefresh
+// sampleCandidate is the node to test next: among the sampleCandidates alive nodes with the lowest delay that
+// the sampler spent nothing on for sampleNodeEvery, one never tested first, else the one whose newest result is
+// oldest and older than sampleRefresh
 func (s *Service) sampleCandidate(ctx context.Context) (string, error) {
 	groups, err := s.dataplane.ClientGroups(ctx)
 	if err != nil {
@@ -329,8 +411,15 @@ func (s *Service) sampleCandidate(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	recent, err := s.speed.store.ClientSpeedSpendNodes(ctx, SpeedSourceAuto, s.now().Add(-sampleNodeEvery))
+	if err != nil {
+		return "", err
+	}
 	best, bestAt := "", time.Time{}
 	for _, name := range candidates {
+		if recent[name] {
+			continue
+		}
 		speed, tested := latest[name]
 		if !tested {
 			return name, nil
@@ -370,6 +459,74 @@ func startOfDay(now time.Time) time.Time {
 	return time.Date(year, month, day, 0, 0, 0, 0, now.Location())
 }
 
+func startOfMonth(now time.Time) time.Time {
+	year, month, _ := now.Date()
+	return time.Date(year, month, 1, 0, 0, 0, 0, now.Location())
+}
+
+// subscriptionQuota is a profile's subscription-userinfo total, 0 when unknown
+func (s *Service) subscriptionQuota(ctx context.Context, id string) int64 {
+	if id == "" {
+		return 0
+	}
+	profile, err := s.profile(ctx, id)
+	if err != nil || profile.Usage == nil || profile.Usage.Total <= 0 {
+		return 0
+	}
+	return profile.Usage.Total
+}
+
+// sampleSpent is this month's budget and what the sampler spent against it
+func (s *Service) sampleSpent(ctx context.Context, config SpeedSampleSettings, active string) (SampleBudget, int64, error) {
+	budget := sampleBudget(config, active, s.subscriptionQuota(ctx, active))
+	filter := store.ClientSpeedSpendFilter{Since: startOfMonth(s.now()), Source: SpeedSourceAuto}
+	if budget.Source != SampleBudgetSetting {
+		filter.BySubscription, filter.Subscription = true, budget.Subscription
+	}
+	used, err := s.speed.store.ClientSpeedSpent(ctx, filter)
+	return budget, used, err
+}
+
+// speedTraffic sums the test traffic of the local day and month
+func (s *Service) speedTraffic(ctx context.Context) (SpeedTraffic, error) {
+	now := s.now()
+	traffic := SpeedTraffic{BySubscription: []SubscriptionSpeedTraffic{}}
+	sums := []struct {
+		into   *int64
+		source string
+		since  time.Time
+	}{
+		{&traffic.TodayBytes, "", startOfDay(now)}, {&traffic.MonthBytes, "", startOfMonth(now)},
+		{&traffic.AutoTodayBytes, SpeedSourceAuto, startOfDay(now)}, {&traffic.AutoMonthBytes, SpeedSourceAuto, startOfMonth(now)},
+		{&traffic.ManualTodayBytes, SpeedSourceManual, startOfDay(now)}, {&traffic.ManualMonthBytes, SpeedSourceManual, startOfMonth(now)},
+	}
+	for _, sum := range sums {
+		value, err := s.speed.store.ClientSpeedSpent(ctx, store.ClientSpeedSpendFilter{Since: sum.since, Source: sum.source})
+		if err != nil {
+			return SpeedTraffic{}, err
+		}
+		*sum.into = value
+	}
+	bySubscription, err := s.speed.store.ClientSpeedSpentBySubscription(ctx, startOfMonth(now))
+	if err != nil {
+		return SpeedTraffic{}, err
+	}
+	for id, bytes := range bySubscription {
+		entry := SubscriptionSpeedTraffic{ID: id, MonthBytes: bytes}
+		if id != "" {
+			if profile, err := s.profile(ctx, id); err == nil {
+				entry.Name = profile.Name
+				if profile.Usage != nil && profile.Usage.Total > 0 {
+					entry.QuotaBytes = profile.Usage.Total
+				}
+			}
+		}
+		traffic.BySubscription = append(traffic.BySubscription, entry)
+	}
+	sort.Slice(traffic.BySubscription, func(a, b int) bool { return traffic.BySubscription[a].ID < traffic.BySubscription[b].ID })
+	return traffic, nil
+}
+
 // SpeedSampler reports the sampler
 func (s *Service) SpeedSampler(ctx context.Context) (SpeedSamplerStatus, error) {
 	if s.speed == nil {
@@ -379,15 +536,20 @@ func (s *Service) SpeedSampler(ctx context.Context) (SpeedSamplerStatus, error) 
 	if err != nil {
 		return SpeedSamplerStatus{}, err
 	}
-	used, err := s.speed.store.ClientSpeedBytesSince(ctx, SpeedSourceAuto, startOfDay(s.now()))
+	budget, used, err := s.sampleSpent(ctx, settings.SpeedSample, settings.ActiveProfile)
+	if err != nil {
+		return SpeedSamplerStatus{}, err
+	}
+	traffic, err := s.speedTraffic(ctx)
 	if err != nil {
 		return SpeedSamplerStatus{}, err
 	}
 	runner := s.speed
 	runner.mu.Lock()
 	defer runner.mu.Unlock()
-	status := SpeedSamplerStatus{SpeedSampleSettings: settings.SpeedSample, DailyBudgetBytes: settings.SpeedSample.dailyBytes(),
-		UsedTodayBytes: used, State: runner.state, Reason: runner.reason, Current: runner.current, Error: runner.err, Last: runner.last}
+	status := SpeedSamplerStatus{SpeedSampleSettings: settings.SpeedSample, Budget: budget, UsedMonthBytes: used,
+		UsedTodayBytes: traffic.AutoTodayBytes, Traffic: traffic, State: runner.state, Reason: runner.reason,
+		Current: runner.current, Error: runner.err, Last: runner.last}
 	if status.State == "" {
 		status.State = "off"
 	}
@@ -404,8 +566,8 @@ func (s *Service) SetSpeedSampler(ctx context.Context, update SpeedSampleUpdate)
 	if s.speed == nil {
 		return SpeedSamplerStatus{}, ErrNotFound
 	}
-	if mb := update.DailyMB; mb != nil && (*mb < 1 || *mb > MaxSpeedSampleDailyMB) {
-		return SpeedSamplerStatus{}, fmt.Errorf("%w: dailyMB %d is not 1..%d", ErrInvalid, *mb, MaxSpeedSampleDailyMB)
+	if mb := update.MonthlyMB; mb != nil && (*mb < 0 || *mb > MaxSpeedSampleMonthlyMB) {
+		return SpeedSamplerStatus{}, fmt.Errorf("%w: monthlyMB %d is not 0..%d", ErrInvalid, *mb, MaxSpeedSampleMonthlyMB)
 	}
 	s.mu.Lock()
 	settings, err := s.Settings(ctx)
@@ -416,9 +578,10 @@ func (s *Service) SetSpeedSampler(ctx context.Context, update SpeedSampleUpdate)
 		if update.Metered != nil {
 			settings.SpeedSample.Metered = *update.Metered
 		}
-		if update.DailyMB != nil {
-			settings.SpeedSample.DailyMB = *update.DailyMB
+		if update.MonthlyMB != nil {
+			settings.SpeedSample.MonthlyMB = *update.MonthlyMB
 		}
+		settings.SpeedSample.Chosen = true
 		err = s.saveSettings(ctx, settings)
 	}
 	s.mu.Unlock()

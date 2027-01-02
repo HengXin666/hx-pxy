@@ -1446,6 +1446,25 @@ CREATE TABLE node_tombstones (
 ) STRICT;
 `,
 	},
+	{
+		version: 53,
+		name:    ClientSpeedSpendMigration,
+		// 测速省流量 (#253): every byte a speed test downloads, finished or
+		// cancelled, with the subscription the node came from, so the
+		// sampler keeps to a monthly budget and the UI shows test traffic.
+		sql: `
+CREATE TABLE client_speed_spend (
+    id INTEGER PRIMARY KEY,
+    at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    node TEXT NOT NULL,
+    subscription TEXT NOT NULL,
+    bytes INTEGER NOT NULL
+) STRICT;
+CREATE INDEX client_speed_spend_at ON client_speed_spend(at);
+CREATE INDEX client_speed_spend_node ON client_speed_spend(node, at);
+`,
+	},
 }
 
 /*

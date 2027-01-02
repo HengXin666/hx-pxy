@@ -70,7 +70,7 @@ func TestMultiSpeedTestCapsEachDestinationAndSummarises(t *testing.T) {
 	var start MultiSpeedStart
 	var events []DestinationSpeed
 	result, err := service.MultiSpeedTest(context.Background(),
-		MultiSpeedRequest{Proxy: "节点选择", MaxBytesPerDest: 1_000_000, MaxTotalBytes: 2_500_000},
+		MultiSpeedRequest{Proxy: "节点选择", Mode: SpeedModeFull, MaxBytesPerDest: 1_000_000, MaxTotalBytes: 2_500_000},
 		func(s MultiSpeedStart) { start = s }, func(entry DestinationSpeed) { events = append(events, entry) })
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestMultiSpeedTestFailingDestinationDoesNotStopOthers(t *testing.T) {
 	var served atomic.Int64
 	setProbePort(t, service, fakeSpeedProxy(t, 200_000, &served))
 	result, err := service.MultiSpeedTest(context.Background(),
-		MultiSpeedRequest{Proxy: "日本 01", Destinations: []string{"netflix", "apple", "cloudflare"}}, nil, nil)
+		MultiSpeedRequest{Proxy: "日本 01", Mode: SpeedModeFull, Destinations: []string{"netflix", "apple", "cloudflare"}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,13 +144,14 @@ func TestMultiSpeedRequestValidation(t *testing.T) {
 		{"unknown destination", MultiSpeedRequest{Proxy: "x", Destinations: []string{"youtube-real"}}},
 		{"bad url", MultiSpeedRequest{Proxy: "x", URLs: []string{"ftp://x/file"}}},
 		{"too many", MultiSpeedRequest{Proxy: "x", URLs: strings.Split(strings.Repeat("http://a.test/f,", 9)[:9*16-1], ",")}},
+		{"bad mode", MultiSpeedRequest{Proxy: "x", Mode: "huge"}},
 	}
 	for _, test := range cases {
 		if _, _, err := test.request.normalize(defaultSpeedEndpoints); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("%s: %v", test.name, err)
 		}
 	}
-	request, targets, err := MultiSpeedRequest{Proxy: "x", Destinations: []string{"Google", "google"}, URLs: []string{"https://a.test/f?k=v"},
+	request, targets, err := MultiSpeedRequest{Proxy: "x", Mode: "full", Destinations: []string{"Google", "google"}, URLs: []string{"https://a.test/f?k=v"},
 		MaxBytesPerDest: 1 << 40, MaxSecondsPerDest: 999, MaxTotalBytes: -1}.normalize(defaultSpeedEndpoints)
 	if err != nil || len(targets) != 2 || targets[1].Label != "https://a.test/f" {
 		t.Fatalf("targets = %+v, %v", targets, err)
@@ -179,5 +180,63 @@ func TestVideoBandAndSummary(t *testing.T) {
 	if summary.Tested != 3 || summary.Failed != 1 || summary.MedianBytesPerSec != 2e6 || summary.MinBytesPerSec != 1e6 ||
 		summary.VideoMinBytesPerSec != 1e6 || summary.VideoBand != "1080p" || summary.TotalBytes != 30 {
 		t.Fatalf("summary = %+v", summary)
+	}
+}
+
+// TestMultiSpeedLightByDefault: a request that names no mode is light: two CDNs, 1 MB each, 2 MB in all, no video,
+// whatever larger limits it asks for; full has to be asked for
+func TestMultiSpeedLightByDefault(t *testing.T) {
+	request, targets, err := MultiSpeedRequest{Proxy: "x", MaxBytesPerDest: 1 << 30, MaxSecondsPerDest: 60,
+		MaxTotalBytes: 1 << 30}.normalize(defaultSpeedEndpoints)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, target := range targets {
+		ids = append(ids, target.ID)
+		if target.Kind == SpeedKindVideo {
+			t.Fatalf("light test has a video destination: %+v", targets)
+		}
+	}
+	if request.Mode != SpeedModeLight || strings.Join(ids, ",") != "cloudflare,apple" ||
+		request.MaxBytesPerDest != LightMultiBytesPerDest || request.MaxTotalBytes != LightMultiTotalBytes ||
+		request.MaxSecondsPerDest != LightMultiSecondsPerDest || LightMultiTotalBytes > 2_000_000 {
+		t.Fatalf("light = %+v %v", request, ids)
+	}
+	full, targets, err := MultiSpeedRequest{Proxy: "x", Mode: SpeedModeFull}.normalize(defaultSpeedEndpoints)
+	if err != nil || full.MaxBytesPerDest != DefaultMultiBytesPerDest || len(targets) != len(DefaultSpeedDestinations) {
+		t.Fatalf("full = %+v %d %v", full, len(targets), err)
+	}
+}
+
+// TestMultiSpeedLightReadsAtMostTwoMB: a light test through a node that would serve 5 MB per destination reads
+// at most 2 MB and reports it as bytesUsed; the full one reads more and says so too
+func TestMultiSpeedLightReadsAtMostTwoMB(t *testing.T) {
+	service, dataplane, _ := newTestService(t)
+	dataplane.groups = probeGroups()
+	endpoints := testSpeedEndpoints()
+	endpoints.Apple = "http://blob.test/large"
+	service.speedEndpoints = endpoints
+	var served atomic.Int64
+	setProbePort(t, service, fakeSpeedProxy(t, 5_000_000, &served))
+	light, err := service.MultiSpeedTest(context.Background(), MultiSpeedRequest{Proxy: "日本 01"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if light.Mode != SpeedModeLight || len(light.Destinations) != 2 || light.BytesUsed <= 0 ||
+		light.BytesUsed > LightMultiTotalBytes+2*(64<<10) || light.BytesUsed != light.Summary.TotalBytes {
+		t.Fatalf("light = %+v", light)
+	}
+	full, err := service.MultiSpeedTest(context.Background(), MultiSpeedRequest{Proxy: "日本 01", Mode: SpeedModeFull,
+		Destinations: []string{"cloudflare"}}, nil, nil)
+	if err != nil || full.Mode != SpeedModeFull || full.BytesUsed < 4_000_000 {
+		t.Fatalf("full = %+v, %v", full, err)
+	}
+}
+
+func TestSteadyNeedsFourCloseRates(t *testing.T) {
+	if steady([]float64{10, 10, 10}) || !steady([]float64{1, 10, 10.5, 11, 10}) || steady([]float64{10, 10, 20, 10}) ||
+		steady([]float64{0, 0, 0, 0}) {
+		t.Fatal("steady misjudged")
 	}
 }

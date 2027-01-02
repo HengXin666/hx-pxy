@@ -28,6 +28,7 @@ func newSamplerService(t *testing.T, size int) (*Service, *atomic.Int64) {
 	service.speedEndpoints = testSpeedEndpoints()
 	var served atomic.Int64
 	setProbePort(t, service, fakeSpeedProxy(t, size, &served))
+	setSampleSettings(t, service, SpeedSampleUpdate{Auto: boolPtr(true)})
 	return service, &served
 }
 
@@ -40,7 +41,7 @@ func setSampleSettings(t *testing.T, service *Service, update SpeedSampleUpdate)
 
 func TestMultiSpeedTestStoresManualResult(t *testing.T) {
 	service, _ := newSamplerService(t, 500_000)
-	if _, err := service.TestNodeSpeed(context.Background(), "节点选择"); err != nil {
+	if _, err := service.TestNodeSpeed(context.Background(), "节点选择", SpeedModeFull); err != nil {
 		t.Fatal(err)
 	}
 	speeds, err := service.NodeSpeeds(context.Background())
@@ -90,7 +91,7 @@ func TestSampleRoundSkips(t *testing.T) {
 	}{
 		{name: "off", update: SpeedSampleUpdate{Auto: boolPtr(false)}, state: "off"},
 		{name: "metered", update: SpeedSampleUpdate{Metered: boolPtr(true)}, state: "waiting", reason: SampleSkipMetered},
-		{name: "budget", update: SpeedSampleUpdate{DailyMB: intPtr(1)}, state: "waiting", reason: SampleSkipBudget},
+		{name: "budget", update: SpeedSampleUpdate{MonthlyMB: intPtr(1)}, state: "waiting", reason: SampleSkipBudget},
 		{name: "user test", user: true, state: "waiting", reason: SampleSkipUserTest},
 	}
 	for _, tc := range cases {
@@ -121,6 +122,7 @@ func stallingProxy(t *testing.T, started chan<- struct{}) int {
 		writer.Header().Set("Content-Length", "100000000")
 		_, _ = writer.Write(make([]byte, 1024))
 		writer.(http.Flusher).Flush()
+		time.Sleep(200 * time.Millisecond) // let the client read the chunk before the test preempts
 		if once.CompareAndSwap(false, true) {
 			close(started)
 		}
@@ -158,6 +160,11 @@ func TestUserTestPreemptsRunningSample(t *testing.T) {
 	}
 	if speeds, _ := service.NodeSpeeds(context.Background()); len(speeds) != 0 {
 		t.Fatalf("a preempted sample was stored: %+v", speeds)
+	}
+	// the bytes a cancelled sample read still count against the budget
+	status, err := service.SpeedSampler(context.Background())
+	if err != nil || status.UsedMonthBytes <= 0 || status.Traffic.AutoMonthBytes <= 0 {
+		t.Fatalf("cancelled bytes not counted: %+v, %v", status, err)
 	}
 }
 

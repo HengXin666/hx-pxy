@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,7 +34,18 @@ type SpeedTestRequest struct {
 	URL        string
 	MaxBytes   int64
 	MaxSeconds int
+	// stable ends the download once the rate holds steady (light tests); spent counts every byte read
+	stable bool
+	spent  *atomic.Int64
 }
+
+// stableWindows is how many 250 ms rates in a row within stableSpread of each other end a stable test, after
+// stableAfter
+const (
+	stableWindows = 4
+	stableSpread  = 1.15
+	stableAfter   = time.Second
+)
 
 // SpeedTestStart is the `start` event: the proxy actually tested and the
 // limits after defaults and caps.
@@ -53,7 +65,7 @@ type SpeedSample struct {
 }
 
 // SpeedResult is the `done` event. Reason: complete (the file ended),
-// size_cap, time_cap.
+// size_cap, time_cap, stable (a light test stopped once the rate held).
 type SpeedResult struct {
 	Node            string  `json:"node"`
 	URL             string  `json:"url"`
@@ -100,6 +112,10 @@ func (s *Service) SpeedTest(ctx context.Context, request SpeedTestRequest, start
 	if err := s.requireDataplane(); err != nil {
 		return SpeedResult{}, err
 	}
+	var spent atomic.Int64
+	request.spent = &spent
+	spentNode := strings.TrimSpace(request.Proxy)
+	defer func() { s.recordSpend(ctx, SpeedSourceManual, spentNode, spent.Load()) }()
 	request, err := request.normalize()
 	if err != nil {
 		return SpeedResult{}, err
@@ -113,6 +129,7 @@ func (s *Service) SpeedTest(ctx context.Context, request SpeedTestRequest, start
 	if err != nil {
 		return SpeedResult{}, err
 	}
+	spentNode = node
 	total := time.Duration(request.MaxSeconds) * time.Second
 	client, closeIdle, err := s.probeClient(ctx, node, 0)
 	if err != nil {
@@ -148,12 +165,16 @@ func (s *Service) measure(ctx context.Context, body io.Reader, request SpeedTest
 	buffer := make([]byte, 64<<10)
 	start := time.Now()
 	lastAt, lastBytes := start, int64(0)
+	rates := []float64{}
 	for {
 		if ctx.Err() != nil {
 			return SpeedResult{}, ctx.Err()
 		}
 		count, readErr := body.Read(buffer)
 		result.Bytes += int64(count)
+		if request.spent != nil {
+			request.spent.Add(int64(count))
+		}
 		now := time.Now()
 		if window := now.Sub(lastAt); window >= speedTestSampleEvery {
 			rate := float64(result.Bytes-lastBytes) / window.Seconds()
@@ -165,6 +186,11 @@ func (s *Service) measure(ctx context.Context, body io.Reader, request SpeedTest
 					AvgBytesPerSec: float64(result.Bytes) / now.Sub(start).Seconds()})
 			}
 			lastAt, lastBytes = now, result.Bytes
+			rates = append(rates, rate)
+			if request.stable && now.Sub(start) >= stableAfter && steady(rates) {
+				result.Reason = "stable"
+				break
+			}
 		}
 		if result.Bytes >= request.MaxBytes {
 			result.Reason = "size_cap"
@@ -207,4 +233,16 @@ func speedTestFailed(ctx context.Context, err error) error {
 		return ctx.Err()
 	}
 	return &SpeedTestError{Reason: probeErrorText(err)}
+}
+
+// steady: the last stableWindows rates are all positive and within stableSpread of each other
+func steady(rates []float64) bool {
+	if len(rates) < stableWindows {
+		return false
+	}
+	low, high := rates[len(rates)-1], rates[len(rates)-1]
+	for _, rate := range rates[len(rates)-stableWindows:] {
+		low, high = min(low, rate), max(high, rate)
+	}
+	return low > 0 && high <= low*stableSpread
 }

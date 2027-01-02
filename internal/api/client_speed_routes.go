@@ -42,14 +42,15 @@ func (s *Server) handleClientSpeedHistory(writer http.ResponseWriter, request *h
 	s.writeClientJSON(writer, http.StatusOK, map[string]any{"node": node, "results": history})
 }
 
-// handleClientTestNodeSpeed is the board's test now: it answers when the test ends and stores the result
+// handleClientTestNodeSpeed is the board's test now (light unless ?mode=full): it answers when the test ends and
+// stores the result
 func (s *Server) handleClientTestNodeSpeed(writer http.ResponseWriter, request *http.Request) {
 	node, err := nodeParam(request)
 	if err != nil {
 		s.writeClientError(writer, request, err)
 		return
 	}
-	result, err := s.client.TestNodeSpeed(request.Context(), node)
+	result, err := s.client.TestNodeSpeed(request.Context(), node, request.URL.Query().Get("mode"))
 	if err != nil {
 		s.writeClientError(writer, request, err)
 		return

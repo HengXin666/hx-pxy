@@ -205,6 +205,7 @@ func (s *Service) Settings(ctx context.Context) (Settings, error) {
 	if !ValidMode(settings.Mode) {
 		settings.Mode = ModeRule
 	}
+	settings.SpeedSample = settings.SpeedSample.migrated()
 	return settings, nil
 }
 

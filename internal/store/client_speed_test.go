@@ -53,3 +53,36 @@ func TestClientSpeedKeepsBoundedHistoryAndLatest(t *testing.T) {
 		t.Fatalf("manual bytes = %d", manual)
 	}
 }
+
+func TestClientSpeedSpendSumsAndPrunes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	database := openTestStore(t)
+	now := time.Date(2027, time.March, 10, 9, 0, 0, 0, time.UTC)
+	for _, spend := range []ClientSpeedSpend{
+		{At: now.Add(-90 * 24 * time.Hour), Source: "auto", Node: "JP", Subscription: "A", Bytes: 1},
+		{At: now.Add(-time.Hour), Source: "auto", Node: "JP", Subscription: "A", Bytes: 100},
+		{At: now.Add(-time.Minute), Source: "manual", Node: "US", Subscription: "", Bytes: 20},
+		{At: now, Source: "auto", Node: "HK", Subscription: "B", Bytes: 3},
+		{At: now, Source: "auto", Node: "HK", Subscription: "B", Bytes: 0},
+	} {
+		if err := database.AddClientSpeedSpend(ctx, spend); err != nil {
+			t.Fatal(err)
+		}
+	}
+	since := now.Add(-100 * 24 * time.Hour)
+	if all, _ := database.ClientSpeedSpent(ctx, ClientSpeedSpendFilter{Since: since}); all != 123 {
+		t.Fatalf("all = %d, want 123 (the 90-day-old row pruned)", all)
+	}
+	if auto, _ := database.ClientSpeedSpent(ctx, ClientSpeedSpendFilter{Since: since, Source: "auto", BySubscription: true, Subscription: "A"}); auto != 100 {
+		t.Fatalf("auto A = %d", auto)
+	}
+	bySubscription, err := database.ClientSpeedSpentBySubscription(ctx, since)
+	if err != nil || bySubscription["A"] != 100 || bySubscription[""] != 20 || bySubscription["B"] != 3 {
+		t.Fatalf("by subscription = %v, %v", bySubscription, err)
+	}
+	nodes, err := database.ClientSpeedSpendNodes(ctx, "auto", now.Add(-30*time.Minute))
+	if err != nil || len(nodes) != 1 || !nodes["HK"] {
+		t.Fatalf("nodes = %v, %v", nodes, err)
+	}
+}

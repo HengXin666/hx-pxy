@@ -268,18 +268,22 @@
 | `done` | `{"node":"…","url":"…","bytes":25000000,"elapsedMs":3100,"ttfbMs":210,"avgBytesPerSec":…,"peakBytesPerSec":…,"reason":"size_cap"}` (`complete` 文件读完, `size_cap`, `time_cap`) |
 | `error` | `{"code":"speedtest_failed","message":"HTTP 502"}` (或 `canceled`) |
 
-`GET /speedtest/multi?proxy=<节点或组>&dest=cloudflare,google,netflix,apple&url=<自定义>&maxBytesPerDest=&maxSecondsPerDest=&maxTotalBytes=` (SSE, #253): 经该节点依次测多个目的地。
+`GET /speedtest/multi?proxy=<节点或组>&mode=light|full&dest=cloudflare,google,netflix,apple&url=<自定义>&maxBytesPerDest=&maxSecondsPerDest=&maxTotalBytes=` (SSE, #253): 经该节点依次测多个目的地。
+- **省流量 (机主订阅按月计流量)**: 默认 `mode=light`: 不给 `dest`/`url` 时只测 `cloudflare` 和 `apple` (不测视频), 每目的地最多 1 MB / 5 s,
+  整次最多 2 MB (请求里更大的上限也压到这里), 速率连续 4 个 250 ms 窗口相差不超过 15% (且已测满 1 s) 就提前停 (`reason: stable`)。
+  `mode=full` 要显式给: 不给 `dest` 时测四个 (含视频), 每目的地默认 8 MB / 8 s (上限 25 MB / 20 s), 整次默认 32 MB (上限 100 MB); 其他 `mode` 400
 - `dest` 内置: `cloudflare` (通用 CDN), `google` (Google 边缘大文件, 近似 YouTube 所在网络, 不是真视频段), `netflix` (运行时经节点从 fast.com 公开页面取令牌再要最近的 Open Connect 地址, 不写死令牌), `apple` (Apple CDN);
-  不给 `dest` 也不给 `url` 时测这四个; `url` 可重复, 每个是一个自定义 http/https 目的地; 合计最多 8 个, 未知 id 400 `invalid_request`
-- 每目的地默认 8 MB / 8 s (上限 25 MB / 20 s), 整次默认 32 MB (上限 100 MB); 请求带 `Range`, 客户端也按预算截断 (多读不超过 64 KB); 整次预算用完的目的地记 `reason: budget` 不下载;
+  `url` 可重复, 每个是一个自定义 http/https 目的地; 合计最多 8 个, 未知 id 400 `invalid_request`
+- 请求带 `Range`, 客户端也按预算截断 (多读不超过 64 KB); 整次预算用完的目的地记 `reason: budget` 不下载;
   与真延迟, 单目的地网速共用一把锁, 忙时 409 `probe_busy`; 关闭连接即取消
 - 单个目的地失败 (取不到地址, HTTP 非 200/206, 超时) 只写在该目的地的 `error`, 其余照测
+- 每次测试实际下载的字节 (失败, 被取消的也算) 记进测速流量账本 (§3.14 `traffic`); 单目的地 `/speedtest` 同样记账
 
 | event | data |
 |---|---|
-| `start` | `{"node":"…","destinations":["cloudflare","google","netflix","apple"],"maxBytesPerDest":8000000,"maxSecondsPerDest":8,"maxTotalBytes":32000000}` |
-| `destination` | `{"id":"netflix","label":"Netflix Open Connect","kind":"video","url":"https://…oca.nflxvideo.net/speedtest","bytes":8000000,"ttfbMs":180,"elapsedMs":2100,"avgBytesPerSec":…,"peakBytesPerSec":…,"reason":"size_cap","error":""}`; `kind`: `cdn` `video` `custom`; `url` 去掉了查询串 (Open Connect 的签名票据) |
-| `done` | `{"node":"…","destinations":[…],"summary":{"tested":3,"failed":1,"totalBytes":…,"medianBytesPerSec":…,"minBytesPerSec":…,"videoMinBytesPerSec":…,"videoBand":"1080p"}}`; `videoBand` 按最慢的视频目的地: `4k` ≥25 Mbps, `1080p` ≥8, `720p` ≥4, `low`, 没测到视频目的地为 `unknown` |
+| `start` | `{"node":"…","mode":"light","destinations":["cloudflare","apple"],"maxBytesPerDest":1000000,"maxSecondsPerDest":5,"maxTotalBytes":2000000}` |
+| `destination` | `{"id":"netflix","label":"Netflix Open Connect","kind":"video","url":"https://…oca.nflxvideo.net/speedtest","bytes":8000000,"ttfbMs":180,"elapsedMs":2100,"avgBytesPerSec":…,"peakBytesPerSec":…,"reason":"size_cap","error":""}`; `reason`: `complete` `size_cap` `time_cap` `stable` `budget`; `kind`: `cdn` `video` `custom`; `url` 去掉了查询串 (Open Connect 的签名票据) |
+| `done` | `{"node":"…","mode":"light","bytesUsed":1930000,"destinations":[…],"summary":{"tested":3,"failed":1,"totalBytes":…,"medianBytesPerSec":…,"minBytesPerSec":…,"videoMinBytesPerSec":…,"videoBand":"1080p"}}`; `videoBand` 按最慢的视频目的地: `4k` ≥25 Mbps, `1080p` ≥8, `720p` ≥4, `low`, 没测到视频目的地为 `unknown` |
 | `error` | `{"code":"canceled","message":"…"}` (或 `internal_error`) |
 
 ### 3.4 连接与规则
@@ -757,20 +761,36 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 ### 3.14 网速结果与自动抽样 `/speed` (#253)
 
 `GET /speedtest/multi` (§3.5) 跑完的结果按节点落库 (`source: manual`), 每节点留最近 10 条; 看板 (§3.13) 取最新一条做 `speed` 列。
-自动抽样 (`source: auto`) 是服务自己的一个循环: 约每 20 分钟 (±25% 抖动) 最多测一个节点, 候选是最近一次延迟最低的 32 个可用叶子节点里
-没测过的, 或最新结果超过 24 h 的 (最旧的先); 每次每目的地 3 MB / 6 s, 总 12 MB; 当天 (守护进程本地日) 自动结果的字节加上这次会超过
-`dailyMB` 就等到第二天。用户的延迟与网速测试开始时先停掉正在跑的抽样 (被停的不落库), 之后 2 分钟内不抽。
+自动抽样 (`source: auto`) **默认关** (机主订阅每月才 100 GB, 测速不能喧宾夺主)。打开后是服务自己的一个循环: 约每 20 分钟 (±25% 抖动) 最多测一个节点,
+候选是最近一次延迟最低的 32 个可用叶子节点里 6 h 内没抽过的 (被取消的也算抽过), 再从中取没测过的, 或最新结果超过 24 h 的 (最旧的先);
+每次只测一个目的地 (`cloudflare` / `apple` 轮换, 不测视频), 最多 2 MB / 5 s, 速率稳定提前停。
+预算按月 (守护进程本地月): 用户给了 `monthlyMB` 就用它, 算所有自动抽样的字节; 否则是当前订阅 `subscription-userinfo` 总额 (`total`) 的 1%
+(100 GB → 1 GB/月), 不知道总额时 500 MB/月, 只算该订阅下的自动抽样字节。字节来自测速流量账本 (迁移 53 `client_speed_spend`, 被取消的也记),
+本月已用加上一次抽样 (2 MB) 会超预算就等 (最多等一天再看)。用户的延迟与网速测试开始时先停掉正在跑的抽样 (被停的不落结果, 但字节照记), 之后 2 分钟内不抽。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/speed/history?node=` | `{"node", "results": [{"node","source","testedAt","totalBytes","medianBytesPerSec","minBytesPerSec","videoMinBytesPerSec","videoBand","tested","failed","destinations":[<§3.5 destination>]}]}`, 新的在前 |
-| POST | `/speed/test?node=` | 看板的「现在测」: 默认目的地跑一次多目的地测试, 结束时回 §3.5 的 `done` 形状, 并按 `manual` 落库; 测试入口被占时 409 |
-| GET | `/speed/sampler` | `{"auto","metered","dailyMB","dailyBudgetBytes","usedTodayBytes","state":"off"\|"idle"\|"waiting"\|"running","reason","current","error","last","nextAt"}` |
-| PUT | `/speed/sampler` | `{"auto"?: bool, "metered"?: bool, "dailyMB"?: 1..10000}`; 关掉或标成按流量计费时停掉正在跑的抽样 |
+| POST | `/speed/test?node=&mode=light\|full` | 看板的「现在测」: 默认 `light` (≤ 2 MB), `mode=full` 才测视频目的地; 结束时回 §3.5 的 `done` 形状 (含 `bytesUsed`), 并按 `manual` 落库; 测试入口被占时 409 |
+| GET | `/speed/sampler` | 见下 |
+| PUT | `/speed/sampler` | `{"auto"?: bool, "metered"?: bool, "monthlyMB"?: 0..100000}` (`0` = 回到按订阅额度); 关掉或标成按流量计费时停掉正在跑的抽样 |
 | POST | `/speed/sampler/run` | 立即跑一轮 (仍受上面的跳过规则约束) |
 
-- `reason` (`state=waiting`): `metered` 用户标了按流量计费, `budget` 当天预算用完, `user_test` 用户刚测过, `no_candidate` 没有该测的节点, `probe_busy` 测试入口被占
-- 默认 `auto: true`, `dailyMB: 300`; 按流量计费目前由用户在这里标, 不读系统的计量连接状态
+`GET /speed/sampler`:
+```json
+{"auto":false,"metered":false,"monthlyMB":0,"chosen":true,
+ "budget":{"bytes":1000000000,"source":"subscription","subscription":"<profile id>","quotaBytes":100000000000},
+ "usedMonthBytes":12000000,"usedTodayBytes":2000000,
+ "traffic":{"todayBytes":3900000,"monthBytes":40000000,"autoTodayBytes":2000000,"autoMonthBytes":12000000,
+            "manualTodayBytes":1900000,"manualMonthBytes":28000000,
+            "bySubscription":[{"id":"<profile id>","name":"机场 A","monthBytes":40000000,"quotaBytes":100000000000}]},
+ "state":"off","reason":"","current":"","error":"","last":null,"nextAt":"…"}
+```
+- `budget.source`: `setting` (用户的 `monthlyMB`), `subscription` (订阅总额的 1%), `default` (500 MB); `usedMonthBytes` 是本月记在这份预算上的自动抽样字节
+- `traffic` 是所有测速 (自动 + 手动, 含单目的地 `/speedtest`, 含失败与被取消) 本地当天与当月的下载字节; `bySubscription` 按测试时的当前订阅分 (`id` 空 = 当时没有订阅)
+- `reason` (`state=waiting`): `metered` 用户标了按流量计费, `budget` 本月预算用完, `user_test` 用户刚测过, `no_candidate` 没有该测的节点, `probe_busy` 测试入口被占
+- 默认 `auto: false`; 旧设置里没改过的 (`dailyMB` 没给或还是旧默认 300) 一律读成关, 改过预算的保留开关; `chosen` 表示用户经 PUT 改过。
+  按流量计费目前由用户在这里标, 不读系统的计量连接状态
 
 ### 3.15 智能选配 `/smart-pick` (#254)
 

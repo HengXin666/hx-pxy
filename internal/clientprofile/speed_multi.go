@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -17,6 +18,25 @@ import (
 // destinations run one after another through the probe listener, which
 // this shares with real latency and the single speed test.
 
+// Test modes: light (the default) reads at most LightMultiTotalBytes from the CDN destinations and stops a
+// destination once its rate holds; full adds the video destinations with the larger full limits and runs only
+// when asked for
+const (
+	SpeedModeLight = "light"
+	SpeedModeFull  = "full"
+)
+
+// Light limits (测速省流量: the owner pays by the gigabyte)
+const (
+	LightMultiBytesPerDest   = 1_000_000
+	LightMultiSecondsPerDest = 5
+	LightMultiTotalBytes     = 2_000_000
+)
+
+// LightSpeedDestinations is the light test's order when a request names none: two CDNs, no video
+var LightSpeedDestinations = []string{"cloudflare", "apple"}
+
+// Full limits; DefaultMulti* apply to a full test that names no limit
 const (
 	DefaultMultiBytesPerDest   = 8_000_000
 	MaxMultiBytesPerDest       = 25_000_000
@@ -32,17 +52,24 @@ const (
 // are built-in ids (DefaultSpeedDestinations when both lists are empty);
 // URLs are extra custom http(s) targets.
 type MultiSpeedRequest struct {
-	Proxy             string
+	Proxy string
+	// Mode is light (empty reads as light) or full
+	Mode              string
 	Destinations      []string
 	URLs              []string
 	MaxBytesPerDest   int64
 	MaxSecondsPerDest int
 	MaxTotalBytes     int64
+	// spent counts every byte the test reads, finished or cancelled; sample lifts the light caps to the
+	// sampler's own (speed_sampler.go)
+	spent  *atomic.Int64
+	sample bool
 }
 
 // MultiSpeedStart is the `start` event: the node and the limits in force.
 type MultiSpeedStart struct {
 	Node              string   `json:"node"`
+	Mode              string   `json:"mode"`
 	Destinations      []string `json:"destinations"`
 	MaxBytesPerDest   int64    `json:"maxBytesPerDest"`
 	MaxSecondsPerDest int      `json:"maxSecondsPerDest"`
@@ -81,7 +108,10 @@ type MultiSpeedSummary struct {
 
 // MultiSpeedResult is the `done` event.
 type MultiSpeedResult struct {
-	Node         string             `json:"node"`
+	Node string `json:"node"`
+	Mode string `json:"mode"`
+	// BytesUsed is every byte the test downloaded, failed destinations included
+	BytesUsed    int64              `json:"bytesUsed"`
 	Destinations []DestinationSpeed `json:"destinations"`
 	Summary      MultiSpeedSummary  `json:"summary"`
 }
@@ -99,12 +129,30 @@ func (r MultiSpeedRequest) normalize(endpoints speedEndpoints) (MultiSpeedReques
 	if r.Proxy == "" {
 		return r, nil, fmt.Errorf("%w: proxy is required", ErrInvalid)
 	}
-	r.MaxBytesPerDest = clampInt64(r.MaxBytesPerDest, DefaultMultiBytesPerDest, MaxMultiBytesPerDest)
-	r.MaxSecondsPerDest = int(clampInt64(int64(r.MaxSecondsPerDest), DefaultMultiSecondsPerDest, MaxMultiSecondsPerDest))
-	r.MaxTotalBytes = clampInt64(r.MaxTotalBytes, DefaultMultiTotalBytes, MaxMultiTotalBytes)
 	ids := r.Destinations
-	if len(ids) == 0 && len(r.URLs) == 0 {
-		ids = DefaultSpeedDestinations
+	switch strings.ToLower(strings.TrimSpace(r.Mode)) {
+	case "", SpeedModeLight:
+		r.Mode = SpeedModeLight
+		perDest, seconds, total := int64(LightMultiBytesPerDest), int64(LightMultiSecondsPerDest), int64(LightMultiTotalBytes)
+		if r.sample {
+			perDest, seconds, total = sampleMaxBytes, int64(sampleSeconds), sampleMaxBytes
+		}
+		r.MaxBytesPerDest = clampInt64(r.MaxBytesPerDest, perDest, perDest)
+		r.MaxSecondsPerDest = int(clampInt64(int64(r.MaxSecondsPerDest), seconds, seconds))
+		r.MaxTotalBytes = clampInt64(r.MaxTotalBytes, total, total)
+		if len(ids) == 0 && len(r.URLs) == 0 {
+			ids = LightSpeedDestinations
+		}
+	case SpeedModeFull:
+		r.Mode = SpeedModeFull
+		r.MaxBytesPerDest = clampInt64(r.MaxBytesPerDest, DefaultMultiBytesPerDest, MaxMultiBytesPerDest)
+		r.MaxSecondsPerDest = int(clampInt64(int64(r.MaxSecondsPerDest), DefaultMultiSecondsPerDest, MaxMultiSecondsPerDest))
+		r.MaxTotalBytes = clampInt64(r.MaxTotalBytes, DefaultMultiTotalBytes, MaxMultiTotalBytes)
+		if len(ids) == 0 && len(r.URLs) == 0 {
+			ids = DefaultSpeedDestinations
+		}
+	default:
+		return r, nil, fmt.Errorf("%w: mode must be light or full", ErrInvalid)
 	}
 	builtin := builtinSpeedDestinations(endpoints)
 	seen := map[string]bool{}
@@ -145,7 +193,10 @@ func (r MultiSpeedRequest) normalize(endpoints speedEndpoints) (MultiSpeedReques
 // finished test is stored as the node's newest manual result.
 func (s *Service) MultiSpeedTest(ctx context.Context, request MultiSpeedRequest, started func(MultiSpeedStart), done func(DestinationSpeed)) (MultiSpeedResult, error) {
 	defer s.userTest()()
+	var spent atomic.Int64
+	request.spent = &spent
 	result, err := s.multiSpeed(ctx, request, started, done)
+	s.recordSpend(ctx, SpeedSourceManual, firstNonEmpty(result.Node, strings.TrimSpace(request.Proxy)), spent.Load())
 	if err == nil {
 		s.recordSpeed(ctx, result, SpeedSourceManual)
 	}
@@ -164,6 +215,9 @@ func (s *Service) multiSpeed(ctx context.Context, request MultiSpeedRequest, sta
 	request, targets, err := request.normalize(endpoints)
 	if err != nil {
 		return MultiSpeedResult{}, err
+	}
+	if request.spent == nil {
+		request.spent = new(atomic.Int64)
 	}
 	release, err := s.acquireProbe()
 	if err != nil {
@@ -184,10 +238,10 @@ func (s *Service) multiSpeed(ctx context.Context, request MultiSpeedRequest, sta
 		for index, target := range targets {
 			ids[index] = target.ID
 		}
-		started(MultiSpeedStart{Node: node, Destinations: ids, MaxBytesPerDest: request.MaxBytesPerDest,
+		started(MultiSpeedStart{Node: node, Mode: request.Mode, Destinations: ids, MaxBytesPerDest: request.MaxBytesPerDest,
 			MaxSecondsPerDest: request.MaxSecondsPerDest, MaxTotalBytes: request.MaxTotalBytes})
 	}
-	result := MultiSpeedResult{Node: node, Destinations: make([]DestinationSpeed, 0, len(targets))}
+	result := MultiSpeedResult{Node: node, Mode: request.Mode, Destinations: make([]DestinationSpeed, 0, len(targets))}
 	var used int64
 	for _, target := range targets {
 		entry := DestinationSpeed{ID: target.ID, Label: target.Label, Kind: target.Kind}
@@ -195,9 +249,9 @@ func (s *Service) multiSpeed(ctx context.Context, request MultiSpeedRequest, sta
 		if budget <= 0 {
 			entry.Reason = "budget"
 		} else {
-			entry = s.speedOne(ctx, client, target, entry, budget, request.MaxSecondsPerDest)
+			entry = s.speedOne(ctx, client, target, entry, budget, request)
 			if ctx.Err() != nil {
-				return MultiSpeedResult{}, ctx.Err()
+				return MultiSpeedResult{Node: node, Mode: request.Mode, BytesUsed: request.spent.Load()}, ctx.Err()
 			}
 			used += entry.Bytes
 		}
@@ -207,11 +261,13 @@ func (s *Service) multiSpeed(ctx context.Context, request MultiSpeedRequest, sta
 		}
 	}
 	result.Summary = summarizeSpeeds(result.Destinations)
+	result.BytesUsed = request.spent.Load()
 	return result, nil
 }
 
 // speedOne downloads one destination within budget bytes and seconds.
-func (s *Service) speedOne(ctx context.Context, client *http.Client, target speedDestination, entry DestinationSpeed, budget int64, seconds int) DestinationSpeed {
+func (s *Service) speedOne(ctx context.Context, client *http.Client, target speedDestination, entry DestinationSpeed, budget int64, request MultiSpeedRequest) DestinationSpeed {
+	seconds := request.MaxSecondsPerDest
 	resolveContext, cancelResolve := context.WithTimeout(ctx, multiResolveDeadline)
 	address, err := target.resolve(resolveContext, client, budget)
 	cancelResolve()
@@ -243,7 +299,8 @@ func (s *Service) speedOne(ctx context.Context, client *http.Client, target spee
 		entry.Error = fmt.Sprintf("HTTP %d", response.StatusCode)
 		return entry
 	}
-	measured, err := s.measure(runContext, response.Body, SpeedTestRequest{MaxBytes: budget}, total,
+	measured, err := s.measure(runContext, response.Body, SpeedTestRequest{MaxBytes: budget,
+		stable: request.Mode == SpeedModeLight, spent: request.spent}, total,
 		SpeedResult{TTFBMs: time.Since(begin).Milliseconds(), Reason: "complete"}, nil)
 	if err != nil {
 		entry.Error = probeErrorText(err)

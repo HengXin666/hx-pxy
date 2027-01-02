@@ -22,10 +22,14 @@ type SpeedStore interface {
 	PutClientSpeed(context.Context, store.ClientSpeedRecord) error
 	ListLatestClientSpeeds(context.Context) ([]store.ClientSpeedRecord, error)
 	ListClientSpeedHistory(context.Context, string) ([]store.ClientSpeedRecord, error)
-	ClientSpeedBytesSince(context.Context, string, time.Time) (int64, error)
+	AddClientSpeedSpend(context.Context, store.ClientSpeedSpend) error
+	ClientSpeedSpent(context.Context, store.ClientSpeedSpendFilter) (int64, error)
+	ClientSpeedSpentBySubscription(context.Context, time.Time) (map[string]int64, error)
+	ClientSpeedSpendNodes(context.Context, string, time.Time) (map[string]bool, error)
 }
 
-// WithSpeedStore keeps speed results and turns the automatic sampler on
+// WithSpeedStore keeps speed results and test traffic and runs the automatic sampler loop, which stays off
+// until the owner turns it on
 func WithSpeedStore(records SpeedStore) Option {
 	return func(s *Service) { s.speed = newSpeedSampler(records) }
 }
@@ -100,9 +104,26 @@ func (s *Service) SpeedHistory(ctx context.Context, node string) ([]NodeSpeed, e
 	return out, nil
 }
 
-// TestNodeSpeed is the board's test now: the default destinations through one node, stored as manual
-func (s *Service) TestNodeSpeed(ctx context.Context, node string) (MultiSpeedResult, error) {
-	return s.MultiSpeedTest(ctx, MultiSpeedRequest{Proxy: node}, nil, nil)
+// TestNodeSpeed is the board's test now: a light test unless mode is full, through one node, stored as manual
+func (s *Service) TestNodeSpeed(ctx context.Context, node, mode string) (MultiSpeedResult, error) {
+	return s.MultiSpeedTest(ctx, MultiSpeedRequest{Proxy: node, Mode: mode}, nil, nil)
+}
+
+// recordSpend books the bytes one test read against the active subscription; a failure is logged
+func (s *Service) recordSpend(ctx context.Context, source, node string, bytes int64) {
+	if s.speed == nil || bytes <= 0 {
+		return
+	}
+	writeContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), speedWriteDeadline)
+	defer cancel()
+	subscription := ""
+	if settings, err := s.Settings(writeContext); err == nil {
+		subscription = settings.ActiveProfile
+	}
+	if err := s.speed.store.AddClientSpeedSpend(writeContext, store.ClientSpeedSpend{At: s.now().UTC(), Source: source,
+		Node: node, Subscription: subscription, Bytes: bytes}); err != nil {
+		s.logger.Warn("store speed spend failed", "component", "clientprofile", "node", node, "error", err)
+	}
 }
 
 func speedOf(record store.ClientSpeedRecord) NodeSpeed {
