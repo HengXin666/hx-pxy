@@ -12,9 +12,6 @@ const ClientSpeedSpendMigration = "client_speed_spend"
 // clientSpeedSpendKeep is how long spend rows stay; a month's total needs at most the last 31 days
 const clientSpeedSpendKeep = 62 * 24 * time.Hour
 
-// spendTimeLayout has a fixed width so at orders as text
-const spendTimeLayout = "2006-01-02T15:04:05.000000000Z"
-
 // ClientSpeedSpend is the bytes one speed test downloaded, finished or cancelled. Subscription is the profile
 // the node came from, empty when unknown
 type ClientSpeedSpend struct {
@@ -46,11 +43,11 @@ func (s *Store) AddClientSpeedSpend(ctx context.Context, spend ClientSpeedSpend)
 	at := spend.At.UTC()
 	if _, err := s.db.ExecContext(ctx, `
 INSERT INTO client_speed_spend(at, source, node, subscription, bytes) VALUES (?, ?, ?, ?, ?)`,
-		at.Format(spendTimeLayout), spend.Source, spend.Node, spend.Subscription, spend.Bytes); err != nil {
+		formatStoreTime(at), spend.Source, spend.Node, spend.Subscription, spend.Bytes); err != nil {
 		return fmt.Errorf("add speed spend: %w", err)
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM client_speed_spend WHERE at < ?`,
-		at.Add(-clientSpeedSpendKeep).Format(spendTimeLayout)); err != nil {
+		formatStoreTime(at.Add(-clientSpeedSpendKeep))); err != nil {
 		return fmt.Errorf("prune speed spend: %w", err)
 	}
 	return nil
@@ -59,7 +56,7 @@ INSERT INTO client_speed_spend(at, source, node, subscription, bytes) VALUES (?,
 // ClientSpeedSpent sums the bytes of the rows the filter picks
 func (s *Store) ClientSpeedSpent(ctx context.Context, filter ClientSpeedSpendFilter) (int64, error) {
 	query := `SELECT COALESCE(SUM(bytes), 0) FROM client_speed_spend WHERE at >= ?`
-	args := []any{filter.Since.UTC().Format(spendTimeLayout)}
+	args := []any{formatStoreTime(filter.Since)}
 	if filter.Source != "" {
 		query += ` AND source = ?`
 		args = append(args, filter.Source)
@@ -79,7 +76,7 @@ func (s *Store) ClientSpeedSpent(ctx context.Context, filter ClientSpeedSpendFil
 func (s *Store) ClientSpeedSpentBySubscription(ctx context.Context, since time.Time) (map[string]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT subscription, SUM(bytes) FROM client_speed_spend WHERE at >= ? GROUP BY subscription`,
-		since.UTC().Format(spendTimeLayout))
+		formatStoreTime(since))
 	if err != nil {
 		return nil, fmt.Errorf("sum speed spend: %w", err)
 	}
@@ -99,7 +96,7 @@ SELECT subscription, SUM(bytes) FROM client_speed_spend WHERE at >= ? GROUP BY s
 // ClientSpeedSpendNodes lists the nodes one source spent bytes on since a time
 func (s *Store) ClientSpeedSpendNodes(ctx context.Context, source string, since time.Time) (map[string]bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT node FROM client_speed_spend WHERE source = ? AND at >= ?`,
-		source, since.UTC().Format(spendTimeLayout))
+		source, formatStoreTime(since))
 	if err != nil {
 		return nil, fmt.Errorf("list speed spend nodes: %w", err)
 	}

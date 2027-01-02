@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -84,5 +86,54 @@ func TestClientSpeedSpendSumsAndPrunes(t *testing.T) {
 	nodes, err := database.ClientSpeedSpendNodes(ctx, "auto", now.Add(-30*time.Minute))
 	if err != nil || len(nodes) != 1 || !nodes["HK"] {
 		t.Fatalf("nodes = %v, %v", nodes, err)
+	}
+}
+
+// TestClientSpeedTimesOrderAndMigrate: times are stored fixed-width UTC RFC 3339 so they order as text, and
+// migration 54 rewrites rows left in the old "Sat 2027-01-02 ..." text
+func TestClientSpeedTimesOrderAndMigrate(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "hx-pxy.db")
+	openAndClose(t, path)
+	latest := latestVersion()
+	rawExec(t, path,
+		`INSERT INTO client_speed_results(node, source, tested_at, total_bytes, median_bps, min_bps, video_min_bps,
+    video_band, tested, failed, destinations) VALUES ('JP', 'auto', 'Sat 2027-01-02 01:05 PM (UTC+08:00)', 7, 1, 0, 0, '', 1, 0, '[]')`,
+		`INSERT INTO client_speed_spend(at, source, node, subscription, bytes) VALUES ('Sat 2027-01-02 01:05 PM (UTC+08:00)', 'auto', 'JP', '', 7)`,
+		fmt.Sprintf("DELETE FROM schema_migrations WHERE version = %d", latest),
+		fmt.Sprintf("PRAGMA user_version = %d", latest-1),
+	)
+	database, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	day := time.Date(2027, time.January, 2, 0, 0, 0, 0, time.UTC)
+	// 9:00 and 10:00 on the same day: the old text would have ordered 10:00 AM before 9:00 PM by weekday text
+	for _, at := range []time.Time{day.Add(10 * time.Hour), day.Add(9 * time.Hour)} {
+		if err := database.PutClientSpeed(ctx, ClientSpeedRecord{Node: "JP", Source: "auto", TestedAt: at,
+			MedianBps: float64(at.Hour()), Destinations: "[]"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history, err := database.ListClientSpeedHistory(ctx, "JP")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 3 || !history[0].TestedAt.Equal(day.Add(10*time.Hour)) ||
+		!history[1].TestedAt.Equal(day.Add(9*time.Hour)) || !history[2].TestedAt.Equal(day) {
+		t.Fatalf("history = %+v", history)
+	}
+	if spent, _ := database.ClientSpeedSpent(ctx, ClientSpeedSpendFilter{Since: day}); spent != 7 {
+		t.Fatalf("migrated spend = %d, want 7", spent)
+	}
+	if spent, _ := database.ClientSpeedSpent(ctx, ClientSpeedSpendFilter{Since: day.Add(time.Second)}); spent != 0 {
+		t.Fatalf("spend after the migrated row = %d, want 0", spent)
+	}
+	if got := parseStoreTime("Sun 2027-01-03 11:59 PM (UTC+08:00)"); !got.Equal(day.Add(24 * time.Hour)) {
+		t.Fatalf("lenient parse = %v", got)
+	}
+	if got := parseStoreTime("garbage"); !got.IsZero() {
+		t.Fatalf("garbage parse = %v", got)
 	}
 }
