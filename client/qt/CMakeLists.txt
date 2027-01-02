@@ -71,6 +71,10 @@ add_library(hxpxy_core STATIC
     src/models/profile_model.cpp src/models/profile_model.h
     src/models/traffic_history.cpp src/models/traffic_history.h
     src/models/topology_model.cpp src/models/topology_model.h
+    src/models/topology_rules.cpp src/models/topology_rules.h
+    src/core/rule_topology.cpp src/core/rule_topology.h
+    src/core/target_search.cpp src/core/target_search.h
+    src/core/node_groups.cpp src/core/node_groups.h
     src/models/server_node_model.cpp src/models/server_node_model.h
     src/core/server_nodes.cpp src/core/server_nodes.h
     src/models/keyed_row_model.cpp src/models/keyed_row_model.h
@@ -193,6 +197,11 @@ if(HXPXY_TESTS)
     target_link_libraries(test_proxies_intent PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME proxies_intent COMMAND test_proxies_intent)
     set_tests_properties(proxies_intent PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # 规则拓扑 (#252), apart from the shared list for the same reason
+    add_executable(test_rule_topology tests/test_rule_topology.cpp)
+    target_link_libraries(test_rule_topology PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME rule_topology COMMAND test_rule_topology)
+    set_tests_properties(rule_topology PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # 概览 connection line (#192), apart from the list above so parallel branches adding tests do not collide on one line
     add_executable(test_connection_state tests/test_connection_state.cpp)
     target_link_libraries(test_connection_state PRIVATE hxpxy_core Qt6::Test)

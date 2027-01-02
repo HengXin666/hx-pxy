@@ -46,6 +46,15 @@ void KeyedRowModel::replace(QList<QVariantMap> rows) {
     }
 }
 
+void KeyedRowModel::append(QList<QVariantMap> rows) {
+    if (rows.isEmpty()) return;
+    const int first = int(m_rows.size());
+    beginInsertRows({}, first, first + int(rows.size()) - 1);
+    m_rows += std::move(rows);
+    endInsertRows();
+    emit countChanged();
+}
+
 bool KeyedRowModel::patch(const QString &id, const QVariantMap &fields) {
     const int row = rowOf(id);
     if (row < 0) return false;

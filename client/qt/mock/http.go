@@ -144,6 +144,7 @@ func (s *server) routes(m *http.ServeMux) {
 	}))
 	m.HandleFunc("GET "+prefix+"/rules", s.read(func(*http.Request) any { return s.rules }))
 	s.ruleRoutes(m)
+	s.topologyRoutes(m)
 	m.HandleFunc("GET "+prefix+"/traffic", s.read(func(*http.Request) any { return s.trafficView() }))
 	s.testRoutes(m)
 	s.diagnoseRoutes(m)
