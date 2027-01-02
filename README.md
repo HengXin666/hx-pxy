@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/HengXin666/hx-pxy/actions/workflows/go.yml"><img alt="go CI" src="https://img.shields.io/github/actions/workflow/status/HengXin666/hx-pxy/go.yml?branch=main&style=flat-square&label=go&labelColor=0a1214&color=2dd4bf"></a>
   <a href="https://github.com/HengXin666/hx-pxy/releases/tag/client-v0.3.26"><img alt="client 0.3.26" src="https://img.shields.io/badge/client-0.3.26-ff9e64?style=flat-square&labelColor=0a1214"></a>
-  <a href="https://github.com/HengXin666/hx-pxy/releases"><img alt="release v0.15.2" src="https://img.shields.io/badge/release-v0.15.2-bc8cff?style=flat-square&labelColor=0a1214"></a>
+  <a href="https://github.com/HengXin666/hx-pxy/releases"><img alt="release v0.16.0" src="https://img.shields.io/badge/release-v0.16.0-bc8cff?style=flat-square&labelColor=0a1214"></a>
   <a href="https://go.dev/"><img alt="Go 1.23+" src="https://img.shields.io/badge/Go-1.23%2B-00ADD8?style=flat-square&logo=go&logoColor=white"></a>
   <a href="https://github.com/MetaCubeX/mihomo"><img alt="Data Plane Mihomo" src="https://img.shields.io/badge/Data_Plane-Mihomo-2F6FEB?style=flat-square"></a>
   <a href="https://react.dev/"><img alt="React 19 + TypeScript 7" src="https://img.shields.io/badge/React_19-TypeScript_7-3178C6?style=flat-square&logo=react&logoColor=61DAFB"></a>
