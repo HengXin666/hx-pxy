@@ -1,6 +1,7 @@
 // 网速 (#253, #259, #261): a board row's speed cell, the stored results of the history popover, 测一下 against a fake
 // daemon (light by default, one at a time, the toast line), the sampler's view with monthly and daily budgets and
-// the keys its writes send, and the switch-close mode of /status with the body PUT /close-on-switch takes.
+// the keys its writes send, and the switch-close mode of /status with the body PUT /close-on-switch takes;
+// the write-only IP audit source keys (#264).
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -263,6 +264,45 @@ private slots:
         QTest::qWait(50);
         QVERIFY(!s.loaded());
         QVERIFY(s.error().isEmpty());
+    }
+
+    void ipAuditKeysRowsAndWrites() {
+        // fixed order, only the keys the daemon lists, never a key value
+        const QVariantList rows = IpAuditKeys::rows({{"abuseipdb", true}, {"ipdata", false}, {"ipqualityscore", false}});
+        QCOMPARE(rows.size(), 3);
+        QCOMPARE(rows[0].toMap()["id"].toString(), QString("ipqualityscore"));
+        QCOMPARE(rows[1].toMap()["id"].toString(), QString("ipdata"));
+        QVERIFY(rows[2].toMap()["set"].toBool());
+        FakeDaemon daemon(this);
+        QJsonObject state{{"ipqualityscore", false}, {"ipdata", true}};
+        daemon.answer = [&](const QByteArray &req) -> FakeDaemon::Answer {
+            if (req.startsWith("PUT")) {
+                const QJsonObject b = FakeDaemon::body(req);
+                if (b.contains("ipqualityscore")) state.insert("ipqualityscore", true);
+                for (const auto &c : b.value("clear").toArray()) state.insert(c.toString(), false);
+            }
+            return {200, QJsonDocument(state).toJson(QJsonDocument::Compact)};
+        };
+        api::ApiClient api;
+        api.setBaseUrl(daemon.url());
+        api.setToken("tkn");
+        IpAuditKeys keys;
+        keys.setApi(&api);
+        QSignalSpy saved(&keys, &IpAuditKeys::saved);
+        keys.load();
+        QTRY_VERIFY_WITH_TIMEOUT(keys.loaded(), 5000);
+        keys.setKey("ipqualityscore", "  ");  // blank: nothing sent
+        keys.setKey("ipqualityscore", " sk-123 ");
+        QTRY_COMPARE_WITH_TIMEOUT(saved.count(), 1, 5000);
+        QCOMPARE(daemon.all("PUT").size(), 1);
+        QCOMPARE(FakeDaemon::body(daemon.last("PUT")), QJsonObject({{"ipqualityscore", "sk-123"}}));
+        QVERIFY(keys.sources()[0].toMap()["set"].toBool());
+        QVERIFY(!QJsonDocument(QJsonArray::fromVariantList(keys.sources())).toJson().contains("sk-123"));
+        QTRY_VERIFY_WITH_TIMEOUT(!keys.busy(), 5000);
+        keys.clearKey("ipdata");
+        QTRY_COMPARE_WITH_TIMEOUT(saved.count(), 2, 5000);
+        QCOMPARE(FakeDaemon::body(daemon.last("PUT")), QJsonObject({{"clear", QJsonArray{"ipdata"}}}));
+        QTRY_VERIFY_WITH_TIMEOUT(!keys.sources()[1].toMap()["set"].toBool(), 5000);
     }
 
     void switchCloseModes() {
