@@ -30,9 +30,16 @@ B.Popup {
         edited = row.edited;
         groupType = row.groupType || "";
         groupNow = row.groupNow || "";
+        // below the chip when it fits, else above; when neither side fits, the roomier side with a shorter list,
+        // so the chip being changed stays in view
         const p = anchor.mapToItem(parent, 0, anchor.height + 4);
+        const top = anchor.mapToItem(parent, 0, -4).y;
+        const want = Math.min(460, parent.height - 16);
+        const below = parent.height - p.y - 8, above = top - 8;
+        const downward = below >= want || (above < want && below >= above);
+        height = Math.max(Math.min(240, want), Math.min(want, downward ? below : above));
         x = Math.max(8, Math.min(p.x + anchor.width - width, parent.width - width - 8));
-        y = p.y + height + 8 > parent.height ? Math.max(8, p.y - anchor.height - height - 8) : p.y;
+        y = Math.max(8, Math.min(downward ? p.y : top - height, parent.height - height - 8));
         setMode(startMode === "member" && canSwitch ? "member" : "target");
         open();
     }
@@ -58,7 +65,7 @@ B.Popup {
 
     parent: B.Overlay.overlay
     width: 380
-    height: Math.min(460, parent ? parent.height - 16 : 460)
+    height: 460  // set by openFor to the room beside the chip
     padding: Theme.space3
     modal: false
     focus: true
