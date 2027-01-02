@@ -53,6 +53,7 @@ add_library(hxpxy_core STATIC
     src/core/ip_audit.cpp src/core/ip_audit_auto.cpp src/core/ip_audit.h
     src/core/node_board.cpp src/core/node_board_rows.cpp src/core/node_board.h
     src/core/node_speed.cpp src/core/node_speed.h
+    src/core/ip_audit_keys.cpp src/core/ip_audit_keys.h
     src/core/env_fix.cpp src/core/env_fix.h
     src/core/listener_repin.cpp src/core/listener_repin.h
     src/core/agent_access.cpp src/core/agent_access.h

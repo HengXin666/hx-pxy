@@ -42,6 +42,7 @@
 #include "core/leak_check.h"
 #include "core/node_board.h"
 #include "core/node_speed.h"
+#include "core/ip_audit_keys.h"
 #include "core/rule_topology.h"
 #include "core/exit_ip.h"
 #include "core/site_test.h"
@@ -100,6 +101,7 @@ void registerTypes() {
     qmlRegisterType<NodeBoard>("HxPxy.Backend", 1, 0, "NodeBoard");
     qmlRegisterType<NodeSpeed>("HxPxy.Backend", 1, 0, "NodeSpeed");
     qmlRegisterType<SpeedSampler>("HxPxy.Backend", 1, 0, "SpeedSampler");
+    qmlRegisterType<IpAuditKeys>("HxPxy.Backend", 1, 0, "IpAuditKeys");
     qmlRegisterAnonymousType<SiteTester>("HxPxy.Backend", 1);
 }
 

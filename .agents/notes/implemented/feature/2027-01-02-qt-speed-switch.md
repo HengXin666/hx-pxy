@@ -32,6 +32,8 @@ Decision-ID: qt-speed-switch
 - 切换关闭用分段控件三档 (智能 / 全部断开 / 不断开); 守护进程没报 `switchClose` (旧版) 时写 `{"enabled"}`, 智能与全部都读作开。
 - 抽样设置读守护进程报的字段: 有 `monthlyMB` / `budget` 按月 (`0` = 按订阅额度 1%, 显示订阅总额), 否则按旧版的 `dailyMB` 按天,
   写回时用同一个键; 本月测速流量读 `traffic` (自动与手动分开); 没有 `/speed/sampler` (404) 时整节隐藏。
+- 设置 > 纯净度数据源密钥 (`client/qt/src/core/ip_audit_keys.{h,cpp}`, `IpAuditKeysSettings.qml`, #264 的 IPQS / ipdata 与原有带密钥来源):
+  只写, 每个来源显示 已设 / 未设, 输入框是密码框, 保存后清空; 守护进程从不回密钥, 客户端也不留。
 - 浮层里另给「完整测」(`mode=full`, 含视频目的地): 轻量测不出视频档, 需要时才花这份流量。
 
 ## Alternatives considered

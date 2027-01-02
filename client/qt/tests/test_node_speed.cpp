@@ -11,6 +11,7 @@
 
 #include "api/api_client.h"
 #include "api/types.h"
+#include "core/ip_audit_keys.h"
 #include "core/node_board.h"
 #include "core/node_speed.h"
 #include "fake_daemon.h"

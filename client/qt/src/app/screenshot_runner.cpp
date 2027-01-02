@@ -45,6 +45,7 @@ constexpr Extra kExtras[] = {
     {"board-speed", "board", "NodeBoardPage", "demoSpeed"},
     {"board-speed-history", "board", "NodeBoardPage", "demoSpeedHistory"},
     {"settings-speed", "settings", "SettingsPage", "demoSpeed"},
+    {"settings-ipkeys", "settings", "SettingsPage", "demoIpKeys"},
 };
 
 const Extra *extraFor(const QString &shot) {
@@ -101,7 +102,7 @@ QStringList ScreenshotRunner::allShots() {
             "board", "board-groups", "board-consumers", "board-flow", "board-batch", "overview-firstrun", "leak", "leak-udp", "leak-fixed",
             "nodes-add", "connections-diagnose", "overview-checkup-envfix", "overview-checkup-repair", "overview-checkup-repin", "settings-ipaudit", "relay-repin", "relay-unused", "relay-unused-confirm",
             "rule-topology", "rule-topology-picker", "rule-topology-group",
-            "board-speed-testing", "board-speed", "board-speed-history", "settings-speed"};
+            "board-speed-testing", "board-speed", "board-speed-history", "settings-speed", "settings-ipkeys"};
 }
 
 void ScreenshotRunner::start() {

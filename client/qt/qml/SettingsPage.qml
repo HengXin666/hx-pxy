@@ -22,6 +22,8 @@ Page {
     function demoIpAudit() { page.scrollTo(ipAudit); }
     // screenshot settings-speed: bring 网速抽样 (sampler switch, 按流量计费, budget, traffic) into view
     function demoSpeed() { page.scrollTo(speedSampler); }
+    // screenshot settings-ipkeys: bring 纯净度数据源密钥 into view
+    function demoIpKeys() { page.scrollTo(ipKeys); }
 
     SectionTitle { text: "常规"; iconName: "sliders-horizontal"; Layout.topMargin: 0 }
     Card {
@@ -263,6 +265,7 @@ Page {
 
     SpeedSamplerSettings { id: speedSampler }
     IpAuditSettings { id: ipAudit }
+    IpAuditKeysSettings { id: ipKeys }
     SectionTitle { text: "外观"; iconName: "palette" }
     Card {
         spacing: Theme.space4
