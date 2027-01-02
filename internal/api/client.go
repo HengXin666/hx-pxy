@@ -95,6 +95,11 @@ type ClientService interface {
 	DeleteNodeGroup(context.Context, string, *uint64) error
 	SpeedTest(context.Context, clientprofile.SpeedTestRequest, func(clientprofile.SpeedTestStart), func(clientprofile.SpeedSample)) (clientprofile.SpeedResult, error)
 	MultiSpeedTest(context.Context, clientprofile.MultiSpeedRequest, func(clientprofile.MultiSpeedStart), func(clientprofile.DestinationSpeed)) (clientprofile.MultiSpeedResult, error)
+	TestNodeSpeed(context.Context, string) (clientprofile.MultiSpeedResult, error)
+	SpeedHistory(context.Context, string) ([]clientprofile.NodeSpeed, error)
+	SpeedSampler(context.Context) (clientprofile.SpeedSamplerStatus, error)
+	SetSpeedSampler(context.Context, clientprofile.SpeedSampleUpdate) (clientprofile.SpeedSamplerStatus, error)
+	RunSpeedSampler()
 }
 
 // WithClient registers /api/v1/client/* with the local bearer token.

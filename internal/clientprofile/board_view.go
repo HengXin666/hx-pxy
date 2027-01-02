@@ -33,14 +33,15 @@ type BoardGroupsView struct {
 	Consumers    map[string]usage.Identity `json:"consumers"`
 }
 
-// BoardJoins reads what the 节点 board joins onto the group list: traffic in the window, IP audits and the
-// active profile's tags.
+// BoardJoins reads what the 节点 board joins onto the group list: traffic in the window, IP audits, stored
+// speeds and the active profile's tags.
 /*
 节点看板: 守护进程一次读共享组列表, 拼上用量, 验货与标签, 分页筛选后只回一页
 .agents/notes/implemented/feature/2026-12-30-node-board.md
 */
 func (s *Service) BoardJoins(ctx context.Context, window usage.Window) (board.Joins, error) {
-	joins := board.Joins{Usage: map[string]usage.FlowView{}, IP: map[string]board.IP{}, Tags: map[string][]string{}}
+	joins := board.Joins{Usage: map[string]usage.FlowView{}, IP: map[string]board.IP{}, Tags: map[string][]string{},
+		Speed: map[string]board.Speed{}}
 	if s.usage != nil {
 		if _, _, err := s.sample(ctx); err != nil && !errors.Is(err, ErrDataplaneNotReady) {
 			return board.Joins{}, err
@@ -54,6 +55,14 @@ func (s *Service) BoardJoins(ctx context.Context, window usage.Window) (board.Jo
 	for _, audit := range audits {
 		joins.IP[audit.Node] = board.IP{ExitIP: audit.ExitIP, Type: audit.Type, Grade: audit.Grade, Tags: audit.Tags,
 			Country: audit.Country, Origin: audit.Origin, Band: string(audit.Band), CheckedAt: audit.CheckedAt}
+	}
+	speeds, err := s.NodeSpeeds(ctx)
+	if err != nil {
+		return board.Joins{}, err
+	}
+	for name, speed := range speeds {
+		joins.Speed[name] = board.Speed{MedianBytesPerSec: speed.MedianBytesPerSec, MinBytesPerSec: speed.MinBytesPerSec,
+			VideoMinBytesPerSec: speed.VideoMinBytesPerSec, VideoBand: speed.VideoBand, Source: speed.Source, TestedAt: speed.TestedAt}
 	}
 	settings, err := s.Settings(ctx)
 	if err != nil {

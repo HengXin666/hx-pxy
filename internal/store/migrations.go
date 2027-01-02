@@ -1397,6 +1397,31 @@ WHERE json_valid(CASE WHEN report != '' THEN report ELSE
     COALESCE((SELECT e.report FROM client_ip_exits e WHERE e.exit_ip = client_ip_audits.exit_ip), '') END);
 `,
 	},
+	{
+		version: 51,
+		name:    "client_speed_results",
+		// Multi-destination speed results per node (#253): the newest few
+		// per node, pruned on insert; source is manual or auto, and the
+		// auto rows of a day are the sampler's byte budget.
+		sql: `
+CREATE TABLE client_speed_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    node TEXT NOT NULL,
+    source TEXT NOT NULL,
+    tested_at TEXT NOT NULL,
+    total_bytes INTEGER NOT NULL,
+    median_bps REAL NOT NULL,
+    min_bps REAL NOT NULL,
+    video_min_bps REAL NOT NULL,
+    video_band TEXT NOT NULL,
+    tested INTEGER NOT NULL,
+    failed INTEGER NOT NULL,
+    destinations TEXT NOT NULL
+) STRICT;
+CREATE INDEX client_speed_results_node ON client_speed_results(node, tested_at);
+CREATE INDEX client_speed_results_source ON client_speed_results(source, tested_at);
+`,
+	},
 }
 
 /*

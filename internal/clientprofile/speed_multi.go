@@ -141,9 +141,19 @@ func (r MultiSpeedRequest) normalize(endpoints speedEndpoints) (MultiSpeedReques
 // MultiSpeedTest runs each destination in turn through one node. started
 // is called once the node is known, done after each destination; both run
 // on the caller's goroutine. A failing destination is reported in its
-// entry; only a canceled context or a setup failure ends the test.
+// entry; only a canceled context or a setup failure ends the test. A
+// finished test is stored as the node's newest manual result.
 func (s *Service) MultiSpeedTest(ctx context.Context, request MultiSpeedRequest, started func(MultiSpeedStart), done func(DestinationSpeed)) (MultiSpeedResult, error) {
 	defer s.userTest()()
+	result, err := s.multiSpeed(ctx, request, started, done)
+	if err == nil {
+		s.recordSpeed(ctx, result, SpeedSourceManual)
+	}
+	return result, err
+}
+
+// multiSpeed is the test itself; it neither marks a user test nor stores
+func (s *Service) multiSpeed(ctx context.Context, request MultiSpeedRequest, started func(MultiSpeedStart), done func(DestinationSpeed)) (MultiSpeedResult, error) {
 	if err := s.requireDataplane(); err != nil {
 		return MultiSpeedResult{}, err
 	}

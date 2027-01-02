@@ -46,10 +46,9 @@ func TestPendingMigrationSnapshotsFirst(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hx-pxy.db")
 	openAndClose(t, path)
 	latest := latestVersion()
-	// Roll the newest migration back (it adds client_ip_audits.country and .origin).
+	// Roll the newest migration back (it adds client_speed_results).
 	rawExec(t, path,
-		"ALTER TABLE client_ip_audits DROP COLUMN country",
-		"ALTER TABLE client_ip_audits DROP COLUMN origin",
+		"DROP TABLE client_speed_results",
 		fmt.Sprintf("DELETE FROM schema_migrations WHERE version = %d", latest),
 		fmt.Sprintf("PRAGMA user_version = %d", latest-1),
 		"INSERT INTO system_metadata(key, value, updated_at) VALUES ('kept', 'before-migration', 'now')",

@@ -733,13 +733,33 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 - `consumers` 是最新一次采样里正在用它的使用者, `recent` 是窗口内用过的 (字节多的在前); 页内引用到的使用者在顶层 `consumers` 里给出
   身份 (`kind`: `app` 桌面程序, `agent` 统一入口与最快出口的调用方, `service` hx-pxy 的代理服务, `device` 局域网设备, `local` 本机)
 - `subscription.lastChange`: 上次 **成功** 刷新对节点列表的改动 `{"at", "nodes", "added", "removed", "addedNames": [...], "removedNames": [...]}` (名字各按字典序留前 8 个, 计数精确); 从没成功刷新过时 null。
-- `facets` 按整个看板计数, 不随筛选变; `bands` 与 `grades` 按固定顺序 (从纯到未知, A..F 再未评级), 只列有节点的值; `sort`: `name` `delay` (可用的快的在前) `traffic` `tested` (最近测的在前), 空 = 此刻在用的按实时速率在前, 其余配置顺序;
+- `speed`: 最新一次多目的地网速 (§3.14) `{"medianBytesPerSec","minBytesPerSec","videoMinBytesPerSec","videoBand","source":"manual"|"auto","testedAt"}`, 没测过为 null
+- `facets` 按整个看板计数, 不随筛选变; `bands` 与 `grades` 按固定顺序 (从纯到未知, A..F 再未评级), 只列有节点的值; `sort`: `name` `delay` (可用的快的在前) `traffic` `tested` (最近测的在前) `speed` (中位数快的在前)
+  `video` (视频档 `4k` > `1080p` > `720p` > `low` > `unknown`, 同档按最慢视频目的地), 没测过的排最后; 空 = 此刻在用的按实时速率在前, 其余配置顺序;
   `limit` 默认 100, 最大 500
 - 批量: `tag` / `untag` 只改元数据 (按订阅存, 1-32 字), 不动 revision 以外的状态; `disable` / `enable` 改当前订阅 `proxies` 增强层的
   `delete` 列表, `group` 在 `groups` 增强层的 `prepend` 里加 (没有就新建 `select` 组), 都是普通的可见增强, 编译并应用, 带 If-Match;
   `names` 与 `filter` 只能给一个, 最多 20000 个
 - 进程识别: hx-pxy 编译客户端配置时把 `find-process-mode` 设为 `always` (原来 `off` 改 `strict`), 否则没有 PROCESS-NAME 规则的
   配置里每个程序都只显示为「本机」; 实测每条新连接多 0.15-0.24 ms CPU, 与 `/proc` 大小无关 (note `2026-12-30-node-board.md`)
+
+### 3.14 网速结果与自动抽样 `/speed` (#253)
+
+`GET /speedtest/multi` (§3.5) 跑完的结果按节点落库 (`source: manual`), 每节点留最近 10 条; 看板 (§3.13) 取最新一条做 `speed` 列。
+自动抽样 (`source: auto`) 是服务自己的一个循环: 约每 20 分钟 (±25% 抖动) 最多测一个节点, 候选是最近一次延迟最低的 32 个可用叶子节点里
+没测过的, 或最新结果超过 24 h 的 (最旧的先); 每次每目的地 3 MB / 6 s, 总 12 MB; 当天 (守护进程本地日) 自动结果的字节加上这次会超过
+`dailyMB` 就等到第二天。用户的延迟与网速测试开始时先停掉正在跑的抽样 (被停的不落库), 之后 2 分钟内不抽。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/speed/history?node=` | `{"node", "results": [{"node","source","testedAt","totalBytes","medianBytesPerSec","minBytesPerSec","videoMinBytesPerSec","videoBand","tested","failed","destinations":[<§3.5 destination>]}]}`, 新的在前 |
+| POST | `/speed/test?node=` | 看板的「现在测」: 默认目的地跑一次多目的地测试, 结束时回 §3.5 的 `done` 形状, 并按 `manual` 落库; 测试入口被占时 409 |
+| GET | `/speed/sampler` | `{"auto","metered","dailyMB","dailyBudgetBytes","usedTodayBytes","state":"off"\|"idle"\|"waiting"\|"running","reason","current","error","last","nextAt"}` |
+| PUT | `/speed/sampler` | `{"auto"?: bool, "metered"?: bool, "dailyMB"?: 1..10000}`; 关掉或标成按流量计费时停掉正在跑的抽样 |
+| POST | `/speed/sampler/run` | 立即跑一轮 (仍受上面的跳过规则约束) |
+
+- `reason` (`state=waiting`): `metered` 用户标了按流量计费, `budget` 当天预算用完, `user_test` 用户刚测过, `no_candidate` 没有该测的节点, `probe_busy` 测试入口被占
+- 默认 `auto: true`, `dailyMB: 300`; 按流量计费目前由用户在这里标, 不读系统的计量连接状态
 
 ## 4. 事件流
 

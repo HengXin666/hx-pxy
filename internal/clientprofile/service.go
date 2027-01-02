@@ -99,6 +99,8 @@ type Service struct {
 	// speedEndpoints overrides the multi-destination speed test's
 	// addresses in tests; nil uses defaultSpeedEndpoints (speed_dest.go)
 	speedEndpoints *speedEndpoints
+	// speed is nil without WithSpeedStore (speed_store.go, speed_sampler.go)
+	speed *speedSampler
 }
 
 type Option func(*Service)
