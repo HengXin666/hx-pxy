@@ -75,6 +75,8 @@ add_library(hxpxy_core STATIC
     src/core/rule_topology.cpp src/core/rule_topology.h
     src/core/target_search.cpp src/core/target_search.h
     src/core/node_groups.cpp src/core/node_groups.h
+    src/core/smart_pick.cpp src/core/smart_pick.h
+    src/core/node_cleanup.cpp src/core/node_cleanup.h
     src/models/server_node_model.cpp src/models/server_node_model.h
     src/core/server_nodes.cpp src/core/server_nodes.h
     src/models/keyed_row_model.cpp src/models/keyed_row_model.h
@@ -202,6 +204,11 @@ if(HXPXY_TESTS)
     target_link_libraries(test_rule_topology PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME rule_topology COMMAND test_rule_topology)
     set_tests_properties(rule_topology PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # 智能选配 (#263) and 失效节点清理 (#260), apart from the shared list for the same reason
+    add_executable(test_smart_pick tests/test_smart_pick.cpp)
+    target_link_libraries(test_smart_pick PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME smart_pick COMMAND test_smart_pick)
+    set_tests_properties(smart_pick PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # 概览 connection line (#192), apart from the list above so parallel branches adding tests do not collide on one line
     add_executable(test_connection_state tests/test_connection_state.cpp)
     target_link_libraries(test_connection_state PRIVATE hxpxy_core Qt6::Test)

@@ -42,6 +42,8 @@
 #include "core/leak_check.h"
 #include "core/node_board.h"
 #include "core/rule_topology.h"
+#include "core/smart_pick.h"
+#include "core/node_cleanup.h"
 #include "core/exit_ip.h"
 #include "core/site_test.h"
 #include "daemon/daemon_launcher.h"
@@ -272,6 +274,8 @@ int main(int argc, char *argv[]) {
     EnvFix envFix(backend.apiClient());  // 设置 · 修复环境
     ListenerRepin listenerRepin(backend.apiClient());  // 体检 / 中转: 改钉预览
     RuleTopology ruleTopology(backend.apiClient());  // 规则拓扑: every rule and where it goes, retarget, node groups
+    SmartPick smartPick(backend.apiClient());  // 智能选配: purpose × region slots, toggle, unpin
+    NodeCleanup nodeCleanup(backend.apiClient());  // 节点池 · 清理: dead-node plan, confirm, tombstones
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("serverNodes", &serverNodes);
@@ -287,6 +291,8 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("envFix", &envFix);
     engine.rootContext()->setContextProperty("listenerRepin", &listenerRepin);
     engine.rootContext()->setContextProperty("ruleTopology", &ruleTopology);
+    engine.rootContext()->setContextProperty("smartPick", &smartPick);
+    engine.rootContext()->setContextProperty("nodeCleanup", &nodeCleanup);
     engine.rootContext()->setContextProperty("qtVersion", QString::fromLatin1(qVersion()));
     engine.rootContext()->setContextProperty("appVersion", QStringLiteral(HXPXY_VERSION));
     engine.rootContext()->setContextProperty("appUpdater", &updater);

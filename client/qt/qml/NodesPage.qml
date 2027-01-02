@@ -9,10 +9,12 @@ import HxUi
 
 Page {
     id: page
-    property int tab: 0  // 0 节点池, 1 住宅
+    property int tab: 0  // 0 节点池, 1 住宅, 2 清理
     readonly property bool pool: tab === 0
-    function closeOverlays() { addDlg.close(); confirm.close(); residentialView.closeOverlays(); }
+    readonly property bool cleanup: tab === 2
+    function closeOverlays() { addDlg.close(); confirm.close(); residentialView.closeOverlays(); cleanupView.closeOverlays(); }
     function demo(name) {
+        if (name.startsWith("nodes-cleanup")) { showTab(2); cleanupView.demo(name); return; }
         showTab(name === "nodes" ? 0 : 1);
         residentialView.demo(name);
         if (serverNodes.openSource.length > 0) serverNodes.toggleSource(serverNodes.openSource);  // folded, as on open
@@ -28,15 +30,18 @@ Page {
     function showTab(t) {
         tab = t;
         if (t === 1) serverResidential.refresh();
+        if (t === 2) nodeCleanup.loadTombstones();
     }
 
     scrollable: false
     title: "节点池"
-    subtitle: pool ? serverNodes.sources.length + " 个来源" + (serverNodes.inventory >= 0 ? " · 库存 " + serverNodes.inventory + " 个 (含已退役)" : "")
+    subtitle: cleanup ? "清理连续探测失败或已退役的节点" + (nodeCleanup.tombstones.length > 0 ? " · 已删除 " + nodeCleanup.tombstones.length + " 个" : "")
+            : pool ? serverNodes.sources.length + " 个来源" + (serverNodes.inventory >= 0 ? " · 库存 " + serverNodes.inventory + " 个 (含已退役)" : "")
                    : serverResidential.channels.count + " 个住宅渠道 · " + serverResidential.providers.count + " 个供应商"
     actions: [
         Button {
             size: "sm"; kind: "ghost"; iconName: "refresh-cw"; text: "刷新"
+            visible: !page.cleanup
             loading: page.pool ? serverNodes.loading : serverResidential.loading
             onClicked: page.pool ? serverNodes.refresh() : serverResidential.refresh()
         },
@@ -59,13 +64,16 @@ Page {
     TabBar {
         Layout.fillWidth: true
         model: [{ text: "节点池", icon: "server", count: serverNodes.sources.length },
-                { text: "住宅", icon: "house", count: serverResidential.channels.count }]
+                { text: "住宅", icon: "house", count: serverResidential.channels.count },
+                nodeCleanup.hasPlan && !nodeCleanup.confirmed ? { text: "清理", icon: "trash-2", count: nodeCleanup.removableCount }
+                                                               : { text: "清理", icon: "trash-2" }]
         currentIndex: page.tab
         onActivated: i => page.showTab(i)
     }
 
     Text {
         Layout.fillWidth: true
+        visible: !page.cleanup
         wrapMode: Text.WordWrap
         color: Theme.mutedForeground
         font.pixelSize: Theme.fontSmall
@@ -80,7 +88,14 @@ Page {
         id: residentialView
         Layout.fillWidth: true
         Layout.fillHeight: true
-        visible: !page.pool
+        visible: page.tab === 1
+    }
+
+    NodeCleanupView {
+        id: cleanupView
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: page.cleanup
     }
 
     SearchField {
