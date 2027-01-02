@@ -112,7 +112,7 @@ func boardQueryOf(values map[string][]string) board.Query {
 		}
 		return ""
 	}
-	return board.Query{Q: get("q"), Region: get("region"), Type: get("type"), State: board.State(get("state")), Tag: get("tag"),
+	return board.Query{Q: get("q"), Region: get("region"), ExitCountry: get("exitCountry"), Band: get("band"), Grade: get("grade"), Type: get("type"), State: board.State(get("state")), Tag: get("tag"),
 		Group: get("group"), Consumer: get("consumer"), InUse: get("inUse") == "1" || get("inUse") == "true", Sort: get("sort")}
 }
 

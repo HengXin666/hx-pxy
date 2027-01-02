@@ -1378,6 +1378,25 @@ UPDATE traffic_totals SET last_used_at = updated_at
 WHERE upload_bytes > 0 OR download_bytes > 0 OR connection_count > 0 OR active_connections > 0;
 `,
 	},
+	{
+		version: 50,
+		name:    "client_ip_audit_country_origin",
+		// 纯净档与出口国家 (docs/IP_QUALITY.md): the summary row keeps the
+		// located country and native/broadcast so the board filters without
+		// decoding reports; existing rows take them from their report or
+		// their exit's.
+		sql: `
+ALTER TABLE client_ip_audits ADD COLUMN country TEXT NOT NULL DEFAULT '';
+ALTER TABLE client_ip_audits ADD COLUMN origin TEXT NOT NULL DEFAULT '';
+UPDATE client_ip_audits SET
+    country = upper(COALESCE(json_extract(CASE WHEN report != '' THEN report ELSE
+        (SELECT e.report FROM client_ip_exits e WHERE e.exit_ip = client_ip_audits.exit_ip) END, '$.country'), '')),
+    origin = COALESCE(json_extract(CASE WHEN report != '' THEN report ELSE
+        (SELECT e.report FROM client_ip_exits e WHERE e.exit_ip = client_ip_audits.exit_ip) END, '$.type.origin'), '')
+WHERE json_valid(CASE WHEN report != '' THEN report ELSE
+    COALESCE((SELECT e.report FROM client_ip_exits e WHERE e.exit_ip = client_ip_audits.exit_ip), '') END);
+`,
+	},
 }
 
 /*

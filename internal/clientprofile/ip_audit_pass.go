@@ -324,7 +324,7 @@ func summaryOf(report ipaudit.Report) store.ClientIPAuditRecord {
 		tags = append(tags, string(tag))
 	}
 	return store.ClientIPAuditRecord{ExitIP: report.IP, Type: string(report.Type.Type), Grade: string(report.Quality.Grade),
-		Score: report.Quality.Score, Tags: tags, CheckedAt: report.CheckedAt}
+		Score: report.Quality.Score, Tags: tags, Country: report.Country, Origin: string(report.Type.Origin), CheckedAt: report.CheckedAt}
 }
 
 func (s *Service) saveExit(ctx context.Context, report ipaudit.Report) error {

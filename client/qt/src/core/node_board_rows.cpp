@@ -90,6 +90,22 @@ QString NodeBoard::stateTone(const QString &state) {
     return QStringLiteral("neutral");
 }
 
+QString NodeBoard::bandLabel(const QString &band) {
+    if (band == QLatin1String("native-residential")) return QStringLiteral("原生住宅");
+    if (band == QLatin1String("clean")) return QStringLiteral("干净");
+    if (band == QLatin1String("fair")) return QStringLiteral("一般");
+    if (band == QLatin1String("polluted")) return QStringLiteral("已污染");
+    return QStringLiteral("未知");
+}
+
+QString NodeBoard::bandTone(const QString &band) {
+    if (band == QLatin1String("native-residential")) return QStringLiteral("success");
+    if (band == QLatin1String("clean")) return QStringLiteral("info");
+    if (band == QLatin1String("fair")) return QStringLiteral("warning");
+    if (band == QLatin1String("polluted")) return QStringLiteral("danger");
+    return QStringLiteral("neutral");
+}
+
 QString NodeBoard::groupTypeLabel(const QString &type) {
     const QString t = type.toLower();
     if (t == QLatin1String("select") || t == QLatin1String("selector")) return QStringLiteral("手动选择");
@@ -156,6 +172,7 @@ QVariantMap NodeBoard::nodeRow(const QJsonObject &n, const QJsonObject &consumer
     const int groupCount = n.value("groupCount").toInt();
     QString groupText = joined(n.value("groups").toArray(), 2);
     if (groupCount > 2) groupText += QStringLiteral(" 等 %1 个").arg(groupCount);
+    const QString band = n.value("band").toString(QStringLiteral("unknown"));
     return {{"name", n.value("name").toString()},
             {"type", n.value("type").toString()},
             {"protocol", protocolLabel(n.value("type").toString())},
@@ -170,6 +187,10 @@ QVariantMap NodeBoard::nodeRow(const QJsonObject &n, const QJsonObject &consumer
             {"groupCount", groupCount},
             {"tags", tags},
             {"ipGrade", ip.value("grade").toString()},
+            {"exitCountry", n.value("exitCountry").toString()},
+            {"band", band},
+            {"bandLabel", bandLabel(band)},
+            {"bandTone", bandTone(band)},
             {"ipTags", ipTags},
             {"connections", n.value("connections").toInt()},
             {"rateText", rateOf(n) > 0 ? fmt::speed(rateOf(n)) : QString()},
@@ -272,13 +293,20 @@ QVariantMap NodeBoard::facetsView(const QJsonObject &f) {
             if (label.isEmpty()) {
                 if (QLatin1String(key) == QLatin1String("types")) label = protocolLabel(k);
                 else if (QLatin1String(key) == QLatin1String("states")) label = stateLabel(k);
+                else if (QLatin1String(key) == QLatin1String("bands")) label = bandLabel(k);
                 else label = k;
             }
             out << QVariantMap{{"key", k}, {"label", label}, {"count", o.value("count").toInt()}};
         }
         return out;
     };
-    return {{"regions", list("regions")}, {"types", list("types")}, {"states", list("states")}, {"tags", list("tags")},
+    return {{"regions", list("regions")},
+            {"types", list("types")},
+            {"states", list("states")},
+            {"tags", list("tags")},
+            {"exitCountries", list("exitCountries")},
+            {"bands", list("bands")},
+            {"grades", list("grades")},
             {"inUse", f.value("inUse").toInt()}};
 }
 

@@ -32,14 +32,21 @@ type IP struct {
 	Type      string    `json:"type"`
 	Grade     string    `json:"grade"`
 	Tags      []string  `json:"tags"`
+	Country   string    `json:"country"` // located country of the exit, ISO alpha-2
+	Origin    string    `json:"origin"`  // native | broadcast | unknown
+	Band      string    `json:"band"`    // purity band, see ipaudit.Bands
 	CheckedAt time.Time `json:"checkedAt"`
 }
 
 // Node is one row of the board.
 type Node struct {
-	Name       string     `json:"name"`
-	Type       string     `json:"type"`
-	Region     string     `json:"region"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Region string `json:"region"`
+	// ExitCountry is where the IP audit located the exit, empty before one; Region only reads the name
+	ExitCountry string `json:"exitCountry"`
+	// Band is the purity band of the IP audit; unknown before one
+	Band       string     `json:"band"`
 	State      State      `json:"state"`
 	Delay      int        `json:"delay"`
 	TestedAt   *time.Time `json:"testedAt"`
@@ -152,9 +159,14 @@ func newNode(member groupsdelta.GroupMember) Node {
 
 func join(node *Node, in Joins) {
 	node.Tags = append([]string{}, in.Tags[node.Name]...)
+	node.ExitCountry, node.Band = "", BandUnknown
 	if ip, ok := in.IP[node.Name]; ok {
 		copied := ip
 		node.IP = &copied
+		node.ExitCountry = strings.ToUpper(ip.Country)
+		if ip.Band != "" {
+			node.Band = ip.Band
+		}
 	}
 	node.Consumers, node.Recent = []string{}, []string{}
 	if flow, ok := in.Usage[node.Name]; ok {
@@ -166,20 +178,27 @@ func join(node *Node, in Joins) {
 
 // Query is a filter of the board; every set field must match.
 type Query struct {
-	Q        string // case-insensitive in the name, type or a tag
-	Region   string // ISO code; "-" is nodes whose name names no region
-	Type     string
-	State    State
-	Tag      string // a user tag or an IP audit tag
-	Group    string
-	Consumer string // a consumer key, live or in the window
-	InUse    bool   // carried traffic in the window or now
-	Sort     string // name | delay | traffic | tested; empty keeps the profile's order
+	Q      string // case-insensitive in the name, type or a tag
+	Region string // ISO code; "-" is nodes whose name names no region
+	// ExitCountry is the audited exit's ISO code; "-" is nodes not located yet
+	ExitCountry string
+	Band        string // a purity band id
+	Grade       string // A..F or unknown; unknown also matches nodes never audited
+	Type        string
+	State       State
+	Tag         string // a user tag or an IP audit tag
+	Group       string
+	Consumer    string // a consumer key, live or in the window
+	InUse       bool   // carried traffic in the window or now
+	Sort        string // name | delay | traffic | tested; empty keeps the profile's order
 }
 
 // Matches reports whether a node passes every set field of q.
 func (q Query) Matches(node *Node) bool {
 	if q.Region != "" && !(q.Region == "-" && node.Region == "") && node.Region != strings.ToUpper(q.Region) {
+		return false
+	}
+	if !q.matchesAudit(node) {
 		return false
 	}
 	if q.Type != "" && node.Type != strings.ToLower(q.Type) {

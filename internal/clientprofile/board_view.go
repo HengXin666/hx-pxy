@@ -52,7 +52,8 @@ func (s *Service) BoardJoins(ctx context.Context, window usage.Window) (board.Jo
 		return board.Joins{}, err
 	}
 	for _, audit := range audits {
-		joins.IP[audit.Node] = board.IP{ExitIP: audit.ExitIP, Type: audit.Type, Grade: audit.Grade, Tags: audit.Tags, CheckedAt: audit.CheckedAt}
+		joins.IP[audit.Node] = board.IP{ExitIP: audit.ExitIP, Type: audit.Type, Grade: audit.Grade, Tags: audit.Tags,
+			Country: audit.Country, Origin: audit.Origin, Band: string(audit.Band), CheckedAt: audit.CheckedAt}
 	}
 	settings, err := s.Settings(ctx)
 	if err != nil {

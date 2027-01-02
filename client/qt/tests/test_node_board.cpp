@@ -21,6 +21,7 @@ QJsonObject page() {
     const QJsonObject hk{{"name", "🇭🇰 HK 01"}, {"type", "vless"}, {"region", "HK"}, {"state", "alive"}, {"delay", 90},
                          {"testedAt", "2026-12-30T10:00:00Z"}, {"groups", QJsonArray{"节点选择", "香港", "自动"}}, {"groupCount", 3},
                          {"tags", QJsonArray{"常用"}}, {"ip", QJsonObject{{"grade", "A"}, {"tags", QJsonArray{"住宅"}}}},
+                         {"exitCountry", "JP"}, {"band", "native-residential"},
                          {"connections", 4}, {"rate", QJsonObject{{"up", 100}, {"down", 1948}}}, {"bytes", QJsonObject{{"up", 1024}, {"down", 0}}},
                          {"consumers", QJsonArray{"app:/usr/bin/telegram-desktop", "agent:hxe-hub|claude"}},
                          {"recent", QJsonArray{"agent:hxe-hub|claude", "service:hx-in-relay/alice"}}};
@@ -31,7 +32,11 @@ QJsonObject page() {
                                                     QJsonObject{{"key", "-"}, {"label", "未知"}, {"count", 1}}}},
                              {"types", QJsonArray{QJsonObject{{"key", "vless"}, {"count", 1}}}},
                              {"states", QJsonArray{QJsonObject{{"key", "dead"}, {"count", 1}}}},
-                             {"tags", QJsonArray{}}, {"inUse", 1}};
+                             {"tags", QJsonArray{}},
+                             {"exitCountries", QJsonArray{QJsonObject{{"key", "JP"}, {"label", "日本"}, {"count", 1}}}},
+                             {"bands", QJsonArray{QJsonObject{{"key", "polluted"}, {"count", 1}}}},
+                             {"grades", QJsonArray{QJsonObject{{"key", "A"}, {"label", "A"}, {"count", 1}}}},
+                             {"inUse", 1}};
     return QJsonObject{{"total", 7000}, {"matched", 250}, {"offset", 0}, {"limit", 100},
                        {"items", QJsonArray{hk, dead}}, {"facets", facets}, {"consumers", consumers()}};
 }
@@ -53,6 +58,9 @@ private slots:
         QCOMPARE(hk["stateLabel"].toString(), QString("可用"));
         QCOMPARE(hk["groupText"].toString(), QString("节点选择 · 香港 等 3 个"));
         QCOMPARE(hk["ipGrade"].toString(), QString("A"));
+        QCOMPARE(hk["exitCountry"].toString(), QString("JP"));
+        QCOMPARE(hk["bandLabel"].toString(), QString("原生住宅"));
+        QCOMPARE(hk["bandTone"].toString(), QString("success"));
         QCOMPARE(hk["rateText"].toString(), QString("2.00 KB/s"));
         const QVariantList chips = hk["consumers"].toList();
         QCOMPARE(chips.size(), 3);  // live first, recent ones without repeats
@@ -67,8 +75,13 @@ private slots:
         QCOMPARE(dead["regionName"].toString(), QString("未知"));
         QCOMPARE(dead["stateTone"].toString(), QString("danger"));
         QCOMPARE(dead["delay"].toInt(), 0);
+        QCOMPARE(dead["band"].toString(), QString("unknown"));
+        QCOMPARE(dead["bandLabel"].toString(), QString("未知"));
         QCOMPARE(b.facets()["types"].toList()[0].toMap()["label"].toString(), QString("VLESS"));
         QCOMPARE(b.facets()["states"].toList()[0].toMap()["label"].toString(), QString("不通"));
+        QCOMPARE(b.facets()["exitCountries"].toList()[0].toMap()["label"].toString(), QString("日本"));
+        QCOMPARE(b.facets()["bands"].toList()[0].toMap()["label"].toString(), QString("已污染"));
+        QCOMPARE(b.facets()["grades"].toList().size(), 1);
     }
 
     void unknownConsumerFallsBackToItsKey() {
@@ -164,12 +177,15 @@ private slots:
     }
 
     void filterQueryString() {
-        const QString path = NodeBoard::nodesPath({{"region", "HK"}, {"inUse", true}, {"q", "家宽 01"}, {"state", ""}}, 200, 100);
+        const QString path = NodeBoard::nodesPath({{"region", "HK"}, {"inUse", true}, {"q", "家宽 01"}, {"state", ""}, {"exitCountry", "JP"}, {"band", "clean"}, {"grade", "B"}}, 200, 100);
         QVERIFY(path.startsWith("/board/nodes?"));
         const QUrlQuery q(path.section('?', 1));
         QCOMPARE(q.queryItemValue("region"), QString("HK"));
         QCOMPARE(q.queryItemValue("inUse"), QString("1"));
         QCOMPARE(q.queryItemValue("q", QUrl::FullyDecoded), QString("家宽 01"));
+        QCOMPARE(q.queryItemValue("exitCountry"), QString("JP"));
+        QCOMPARE(q.queryItemValue("band"), QString("clean"));
+        QCOMPARE(q.queryItemValue("grade"), QString("B"));
         QCOMPARE(q.queryItemValue("offset"), QString("200"));
         QVERIFY(!q.hasQueryItem("state"));
     }

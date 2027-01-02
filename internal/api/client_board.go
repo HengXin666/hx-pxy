@@ -53,24 +53,29 @@ func (s *Server) boardNodes(ctx context.Context) ([]board.Node, error) {
 
 // boardQuery reads the filter fields shared by GET /board/nodes and the batch filter.
 type boardQuery struct {
-	Q        string `json:"q"`
-	Region   string `json:"region"`
-	Type     string `json:"type"`
-	State    string `json:"state"`
-	Tag      string `json:"tag"`
-	Group    string `json:"group"`
-	Consumer string `json:"consumer"`
-	InUse    bool   `json:"inUse"`
+	Q      string `json:"q"`
+	Region string `json:"region"`
+	// ExitCountry, Band and Grade filter on the IP audit
+	ExitCountry string `json:"exitCountry"`
+	Band        string `json:"band"`
+	Grade       string `json:"grade"`
+	Type        string `json:"type"`
+	State       string `json:"state"`
+	Tag         string `json:"tag"`
+	Group       string `json:"group"`
+	Consumer    string `json:"consumer"`
+	InUse       bool   `json:"inUse"`
 }
 
 func (q boardQuery) query() board.Query {
-	return board.Query{Q: q.Q, Region: q.Region, Type: q.Type, State: board.State(q.State), Tag: q.Tag,
+	return board.Query{Q: q.Q, Region: q.Region, ExitCountry: q.ExitCountry, Band: q.Band, Grade: q.Grade, Type: q.Type, State: board.State(q.State), Tag: q.Tag,
 		Group: q.Group, Consumer: q.Consumer, InUse: q.InUse}
 }
 
 func queryOf(request *http.Request) board.Query {
 	values := request.URL.Query()
-	query := boardQuery{Q: values.Get("q"), Region: values.Get("region"), Type: values.Get("type"), State: values.Get("state"),
+	query := boardQuery{Q: values.Get("q"), Region: values.Get("region"), ExitCountry: values.Get("exitCountry"),
+		Band: values.Get("band"), Grade: values.Get("grade"), Type: values.Get("type"), State: values.Get("state"),
 		Tag: values.Get("tag"), Group: values.Get("group"), Consumer: values.Get("consumer"), InUse: values.Get("inUse") == "1"}.query()
 	query.Sort = values.Get("sort")
 	return query

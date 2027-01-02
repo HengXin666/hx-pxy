@@ -129,6 +129,20 @@ API 见 `docs/CLIENT_API.md` §3.12。Qt 代理页: 节点菜单「IP 验货单�
 - 配置里已有同名的组或节点时让给配置; provider 里的成员用 `include-all-providers` + 锚定 `filter` 匹配
 - 成员签名变了才重新应用配置: 一遍跑得久时最多每 5 分钟一次, 一遍结束再一次; 重启后第一次编译就从库里带上
 
+## 纯净档
+
+给看板筛选用的一档, 由已有的等级, 类型和原生/广播推出 (`ipaudit.BandOf`), 不另算分, 也不改分类组:
+
+| band | 名称 | 条件 |
+| --- | --- | --- |
+| native-residential | 原生住宅 | 住宅或移动, 原生, 等级 A/B |
+| clean | 干净 | 其余等级 A/B (机房, 伪家宽, 广播或原生未定的住宅) |
+| fair | 一般 | 等级 C |
+| polluted | 已污染 | 等级 D/F |
+| unknown | 未知 | 没有评级; 不算干净 |
+
+摘要行存定位国家 (`country`, 各源定位多数) 与 `origin`, 看板的 `exitCountry` 筛选用它而不是节点名 (`docs/CLIENT_API.md` §3.13)。
+
 ## 测试
 
 `internal/ipaudit/testdata/aws-oregon` 是 2026-12-29 从构建容器自己的出口录下的回答 (地址改写为 198.51.100.0/24); 其余场景写在测试里。CI 不联网。

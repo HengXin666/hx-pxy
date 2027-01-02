@@ -71,6 +71,11 @@ func recordClasses(record store.ClientIPAuditRecord) []ipaudit.Class {
 	return ipaudit.Classify(ipaudit.IPType(record.Type), ipaudit.Grade(record.Grade), tags)
 }
 
+// recordBand is the purity band of one stored summary
+func recordBand(record store.ClientIPAuditRecord) ipaudit.Band {
+	return ipaudit.BandOf(ipaudit.IPType(record.Type), ipaudit.Origin(record.Origin), ipaudit.Grade(record.Grade))
+}
+
 // classGroups is what the next compile adds; the first call loads them
 // from the store so a restart compiles the groups rules may name
 func (s *Service) classGroups(ctx context.Context) []classGroup {
