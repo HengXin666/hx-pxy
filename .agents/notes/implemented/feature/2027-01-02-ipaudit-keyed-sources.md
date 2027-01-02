@@ -7,10 +7,6 @@ Decision-ID: ipaudit-keyed-sources
 ## Code
 
 - `internal/ipaudit/source_keyed.go`
-- `internal/ipaudit/cache.go`
-- `internal/ipaudit/audit.go`
-- `internal/ipaudit/source.go`
-- `internal/ipaudit/source_keyed_test.go`
 
 ## Problem
 
@@ -18,6 +14,7 @@ Issue #253 w4。机主要更多公认的 IP 纯净度来源。AbuseIPDB, IP2Loca
 
 ## Decision
 
+- 同目录相关改动: `cache.go` 的 `Limiter.Spend` / `RestDay` / `ErrQuotaExhausted`, `audit.go` 的来源顺序与额度处理, `source.go` 的 `Keys.IPQualityScore`, `Keys.IPData`, `Source.DailyCap`; 测试 `source_keyed_test.go` 与 `testdata/keyed/` 里的录制应答。
 - 两个来源都要机主密钥, 走已有的 `PUT /ip-audit/keys` (加密存库); 没设密钥 `ErrNoKey` -> `no_key`, 不产生发现, 所以不设时等级与纯净档不变 (测试 `TestKeyedSourcesOffLeaveReportUnchanged`)。
 - 经节点自己的出口请求 (同其他来源的 `env.Fetch`), 10 s 请求 / 25 s 来源超时沿用。
 - IPQS 密钥放 `IPQS-KEY` 头 (文档支持), 不进 URL; ipdata 只认 `api-key` 查询参数, fetcher 已把 URL 从传输错误里去掉, 发现的 URL 都是公开页。
