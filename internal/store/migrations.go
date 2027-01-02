@@ -1465,6 +1465,20 @@ CREATE INDEX client_speed_spend_at ON client_speed_spend(at);
 CREATE INDEX client_speed_spend_node ON client_speed_spend(node, at);
 `,
 	},
+	{
+		version: 54,
+		name:    ClientSpeedTimeMigration,
+		// tested_at and at were written as "Sat 2027-01-02 01:05 PM (...)",
+		// a text that lost the hour and does not order by time. Rewrite those
+		// rows to the fixed-width UTC RFC 3339 the store writes now, at the
+		// start of their UTC day; id keeps their order within the day.
+		sql: `
+UPDATE client_speed_results SET tested_at = substr(tested_at, 5, 10) || 'T00:00:00.000000000Z'
+WHERE tested_at GLOB '[A-Z][a-z][a-z] [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*';
+UPDATE client_speed_spend SET at = substr(at, 5, 10) || 'T00:00:00.000000000Z'
+WHERE at GLOB '[A-Z][a-z][a-z] [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*';
+`,
+	},
 }
 
 /*

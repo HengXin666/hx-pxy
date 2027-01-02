@@ -9,8 +9,29 @@ import (
 // ClientSpeedHistoryPerNode is how many results a node keeps; older rows are pruned on insert
 const ClientSpeedHistoryPerNode = 10
 
-// speedTimeLayout has a fixed width so tested_at orders as text
-const speedTimeLayout = "2006-01-02T15:04:05.000000000Z"
+// storeTimeLayout is RFC 3339 in UTC with all nine fraction digits: a fixed width, so tested_at and at order
+// as text and compare against a bound formatted the same way
+const storeTimeLayout = "2006-01-02T15:04:05.000000000Z07:00"
+
+// ClientSpeedTimeMigration names migration 54.
+const ClientSpeedTimeMigration = "client_speed_time_rfc3339"
+
+// formatStoreTime formats a time for tested_at and at
+func formatStoreTime(at time.Time) string { return at.UTC().Format(storeTimeLayout) }
+
+// parseStoreTime reads tested_at and at. A row left in the old "Sat 2027-01-02 ..." text (migration 54
+// rewrites them) reads as the start of its UTC day, since that text lost the hour; anything else reads as zero
+func parseStoreTime(text string) time.Time {
+	if at, err := time.Parse(time.RFC3339Nano, text); err == nil {
+		return at.UTC()
+	}
+	if len(text) >= 14 {
+		if day, err := time.Parse("2006-01-02", text[4:14]); err == nil {
+			return day
+		}
+	}
+	return time.Time{}
+}
 
 // ClientSpeedRecord is one stored multi-destination speed result. Destinations is the JSON the caller wrote;
 // the latest-per-node list leaves it empty
@@ -42,7 +63,7 @@ func (s *Store) PutClientSpeed(ctx context.Context, record ClientSpeedRecord) er
 	if _, err := transaction.ExecContext(ctx, `
 INSERT INTO client_speed_results(node, source, tested_at, total_bytes, median_bps, min_bps, video_min_bps, video_band,
     tested, failed, destinations)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, record.Node, record.Source, record.TestedAt.UTC().Format(speedTimeLayout),
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, record.Node, record.Source, formatStoreTime(record.TestedAt),
 		record.TotalBytes, record.MedianBps, record.MinBps, record.VideoMinBps, record.VideoBand, record.Tested,
 		record.Failed, record.Destinations); err != nil {
 		return fmt.Errorf("put speed %q: %w", record.Node, err)
@@ -81,7 +102,7 @@ func (s *Store) ClientSpeedBytesSince(ctx context.Context, source string, since 
 	var total int64
 	err := s.db.QueryRowContext(ctx, `
 SELECT COALESCE(SUM(total_bytes), 0) FROM client_speed_results WHERE source = ? AND tested_at >= ?`,
-		source, since.UTC().Format(speedTimeLayout)).Scan(&total)
+		source, formatStoreTime(since)).Scan(&total)
 	if err != nil {
 		return 0, fmt.Errorf("sum speed bytes: %w", err)
 	}
@@ -103,7 +124,7 @@ func (s *Store) querySpeeds(ctx context.Context, query string, args ...any) ([]C
 			&record.Destinations); err != nil {
 			return nil, fmt.Errorf("scan speed: %w", err)
 		}
-		record.TestedAt, _ = time.Parse(speedTimeLayout, tested)
+		record.TestedAt = parseStoreTime(tested)
 		records = append(records, record)
 	}
 	return records, rows.Err()
