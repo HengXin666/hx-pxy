@@ -31,6 +31,7 @@ class ClientStatus : public QObject {
     Q_PROPERTY(QString lastApplyError READ lastApplyError NOTIFY changed)
     Q_PROPERTY(QStringList foreignTun READ foreignTun NOTIFY changed)
     Q_PROPERTY(bool closeOnSwitch READ closeOnSwitch NOTIFY changed)
+    Q_PROPERTY(QString switchClose READ switchClose NOTIFY changed)  // smart | all | off
     Q_PROPERTY(bool blockPCDN READ blockPCDN NOTIFY changed)
     Q_PROPERTY(bool serviceRole READ serviceRole NOTIFY changed)
     Q_PROPERTY(bool roleKnown READ roleKnown NOTIFY changed)
@@ -85,6 +86,7 @@ public:
     QString lastApplyError() const { return m_s.lastApplyError; }
     QStringList foreignTun() const { return m_s.foreignTun; }
     bool closeOnSwitch() const { return m_s.closeOnSwitch; }
+    QString switchClose() const { return m_s.switchClose; }
     bool blockPCDN() const { return m_s.blockPCDN; }
     bool serviceRole() const { return m_s.role == QLatin1String("service"); }
     bool roleKnown() const { return !m_s.role.isEmpty(); }  // false: a daemon from before roles

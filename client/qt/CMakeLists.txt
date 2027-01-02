@@ -52,6 +52,8 @@ add_library(hxpxy_core STATIC
     src/core/leak_check.cpp src/core/leak_check.h src/core/leak_view.cpp src/core/leak_view.h
     src/core/ip_audit.cpp src/core/ip_audit_auto.cpp src/core/ip_audit.h
     src/core/node_board.cpp src/core/node_board_rows.cpp src/core/node_board.h
+    src/core/node_speed.cpp src/core/node_speed.h
+    src/core/ip_audit_keys.cpp src/core/ip_audit_keys.h
     src/core/env_fix.cpp src/core/env_fix.h
     src/core/listener_repin.cpp src/core/listener_repin.h
     src/core/agent_access.cpp src/core/agent_access.h
@@ -202,6 +204,11 @@ if(HXPXY_TESTS)
     target_link_libraries(test_rule_topology PRIVATE hxpxy_core Qt6::Test)
     add_test(NAME rule_topology COMMAND test_rule_topology)
     set_tests_properties(rule_topology PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # 网速: 看板速度列, 测一下, 历史, 自动抽样, 切换关闭模式 (#253, #259, #261), apart from the shared list for the same reason
+    add_executable(test_node_speed tests/test_node_speed.cpp)
+    target_link_libraries(test_node_speed PRIVATE hxpxy_core Qt6::Test)
+    add_test(NAME node_speed COMMAND test_node_speed)
+    set_tests_properties(node_speed PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # 概览 connection line (#192), apart from the list above so parallel branches adding tests do not collide on one line
     add_executable(test_connection_state tests/test_connection_state.cpp)
     target_link_libraries(test_connection_state PRIVATE hxpxy_core Qt6::Test)

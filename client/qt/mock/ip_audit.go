@@ -35,9 +35,39 @@ func (s *server) ipAuditRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET "+prefix+"/ip-audit/report", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, auditReport(r.URL.Query().Get("node")))
 	})
-	m.HandleFunc("GET "+prefix+"/ip-audit/keys", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, obj{"abuseipdb": false, "ipinfo": false, "cloudflare": false, "ipqualityscore": false, "ipdata": false})
-	})
+	// which keys are set, write-only like hx-pxyd: PUT sets non-empty fields, clear removes, the key never comes back
+	m.HandleFunc("GET "+prefix+"/ip-audit/keys", s.read(func(*http.Request) any { return s.auditKeysView() }))
+	m.HandleFunc("PUT "+prefix+"/ip-audit/keys", s.write(func(_ http.ResponseWriter, _ *http.Request, b obj) (any, bool) {
+		if s.auditKeys == nil {
+			s.auditKeys = map[string]bool{"abuseipdb": true}
+		}
+		for _, k := range auditKeyNames {
+			if v, ok := b[k].(string); ok && v != "" {
+				s.auditKeys[k] = true
+			}
+		}
+		if clear, ok := b["clear"].([]any); ok {
+			for _, k := range clear {
+				if name, ok := k.(string); ok {
+					delete(s.auditKeys, name)
+				}
+			}
+		}
+		return s.auditKeysView(), false
+	}))
+}
+
+var auditKeyNames = []string{"ipinfo", "ip2location", "proxycheck", "abuseipdb", "scamalyticsUser", "scamalytics", "cloudflare", "ipqualityscore", "ipdata"}
+
+func (s *server) auditKeysView() obj {
+	if s.auditKeys == nil {
+		s.auditKeys = map[string]bool{"abuseipdb": true} // one set, so the shot shows both states
+	}
+	out := obj{}
+	for _, k := range auditKeyNames {
+		out[k] = s.auditKeys[k]
+	}
+	return out
 }
 
 func auditRun(nodes []string) obj {

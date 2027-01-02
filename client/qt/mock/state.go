@@ -108,7 +108,7 @@ func (s *server) status() obj {
 		"systemProxy":   obj{"enabled": s.sysProxy, "applied": s.sysProxy, "desktop": "kde", "bypass": []string{"localhost", "127.0.0.0/8", "::1"}},
 		"ports":         obj{"mixed": 7897, "socks": 0, "http": 0, "probe": 41871, "sharedInbound": 7890, "entry": 7880},
 		"activeProfile": s.active, "dataplane": obj{"running": true, "version": "v1.19.29", "lastApplyError": ""}, "foreignTun": foreign,
-		"closeOnSwitch": !s.keepOnSwitch, "blockPCDN": !s.allowPCDN, "role": s.roleView(), "strictMode": s.strictView()}
+		"closeOnSwitch": !s.keepOnSwitch, "switchClose": s.switchCloseMode(), "blockPCDN": !s.allowPCDN, "role": s.roleView(), "strictMode": s.strictView()}
 }
 
 // roleView is /status.role (CLIENT_API §3.1).

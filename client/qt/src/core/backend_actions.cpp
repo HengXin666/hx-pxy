@@ -42,8 +42,8 @@ void Backend::setSystemProxy(bool on) {
     });
 }
 
-void Backend::setCloseOnSwitch(bool on) {
-    m_api->sendJson("PUT", "/close-on-switch", QJsonDocument(QJsonObject{{"enabled", on}}), this,
+void Backend::setSwitchClose(const QString &mode) {
+    m_api->sendJson("PUT", "/close-on-switch", QJsonDocument(m_status->value().switchCloseBody(mode)), this,
                     [this](const Reply &r) { applyStatusReply(r); });
 }
 

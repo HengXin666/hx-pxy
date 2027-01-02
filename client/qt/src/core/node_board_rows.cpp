@@ -6,6 +6,7 @@
 
 #include "core/format.h"
 #include "core/node_board.h"
+#include "core/node_speed.h"
 
 // NodeBoard's pure JSON → QML shapes: labels, node, group, subscription and consumer rows, and the flow graph.
 
@@ -173,30 +174,32 @@ QVariantMap NodeBoard::nodeRow(const QJsonObject &n, const QJsonObject &consumer
     QString groupText = joined(n.value("groups").toArray(), 2);
     if (groupCount > 2) groupText += QStringLiteral(" 等 %1 个").arg(groupCount);
     const QString band = n.value("band").toString(QStringLiteral("unknown"));
-    return {{"name", n.value("name").toString()},
-            {"type", n.value("type").toString()},
-            {"protocol", protocolLabel(n.value("type").toString())},
-            {"region", region},
-            {"regionName", region.isEmpty() ? QStringLiteral("未知") : regionName.isEmpty() ? region : regionName},
-            {"state", state},
-            {"stateLabel", stateLabel(state)},
-            {"stateTone", stateTone(state)},
-            {"delay", state == QLatin1String("alive") ? delay : 0},
-            {"tested", tested},
-            {"groupText", groupText},
-            {"groupCount", groupCount},
-            {"tags", tags},
-            {"ipGrade", ip.value("grade").toString()},
-            {"exitCountry", n.value("exitCountry").toString()},
-            {"band", band},
-            {"bandLabel", bandLabel(band)},
-            {"bandTone", bandTone(band)},
-            {"ipTags", ipTags},
-            {"connections", n.value("connections").toInt()},
-            {"rateText", rateOf(n) > 0 ? fmt::speed(rateOf(n)) : QString()},
-            {"bytesText", traffic(n.value("bytes").toObject())},
-            {"consumers", chips},
-            {"selected", false}};
+    QVariantMap row{{"name", n.value("name").toString()},
+                    {"type", n.value("type").toString()},
+                    {"protocol", protocolLabel(n.value("type").toString())},
+                    {"region", region},
+                    {"regionName", region.isEmpty() ? QStringLiteral("未知") : regionName.isEmpty() ? region : regionName},
+                    {"state", state},
+                    {"stateLabel", stateLabel(state)},
+                    {"stateTone", stateTone(state)},
+                    {"delay", state == QLatin1String("alive") ? delay : 0},
+                    {"tested", tested},
+                    {"groupText", groupText},
+                    {"groupCount", groupCount},
+                    {"tags", tags},
+                    {"ipGrade", ip.value("grade").toString()},
+                    {"exitCountry", n.value("exitCountry").toString()},
+                    {"band", band},
+                    {"bandLabel", bandLabel(band)},
+                    {"bandTone", bandTone(band)},
+                    {"ipTags", ipTags},
+                    {"connections", n.value("connections").toInt()},
+                    {"rateText", rateOf(n) > 0 ? fmt::speed(rateOf(n)) : QString()},
+                    {"bytesText", traffic(n.value("bytes").toObject())},
+                    {"consumers", chips},
+                    {"selected", false}};
+    row.insert(NodeSpeed::speedCell(n.value("speed"), QDateTime::currentSecsSinceEpoch()));  // 网速列 (#259)
+    return row;
 }
 
 QVariantMap NodeBoard::groupRow(const QJsonObject &g, const QJsonObject &consumers) {

@@ -23,10 +23,30 @@ Page {
         onBatchDone: text => win.toast(text, "success")
     }
     readonly property var tabs: ["nodes", "groups", "consumers", "flow"]
+    onVisibleChanged: if (!visible) speedHistory.close()  // the popover lives in the window overlay
+    // 网速 (§3.14): 测一下 on a row and the stored results behind its speed cell
+    NodeSpeed {
+        id: ns
+        backend: page.daemon
+        onTested: (node, text, ok) => {
+            win.toast(text, ok ? "success" : "error");
+            if (ok) nb.refresh();
+        }
+    }
+    function testSpeed(node, full) {
+        if (ns.testing.length === 0) ns.test(node, !!full);
+    }
 
     // screenshot mode: board, board-groups, board-consumers, board-flow, board-batch (three rows selected)
     property bool demoSelect: false
+    // board-speed (sorted by 网速), board-speed-history (the first row's results open), board-speed-testing (测一下 running)
+    property string demoSpeedStep: ""
+    function demoSpeed() { nb.setFilter("sort", "speed"); }
+    function demoSpeedHistory() { demoSpeed(); demoSpeedStep = "history"; }
+    function demoSpeedTesting() { demoSpeed(); demoSpeedStep = "testing"; }
     function demo(name) {
+        speedHistory.close();
+        demoSpeedStep = "";
         nb.clearFilter();
         nb.tab = name === "board-groups" ? "groups" : name === "board-consumers" ? "consumers" : name === "board-flow" ? "flow" : "nodes";
         demoSelect = name === "board-batch";
@@ -34,6 +54,15 @@ Page {
     Connections {
         target: nb
         function onChanged() {
+            if (page.demoSpeedStep.length > 0 && nb.filter.sort === "speed" && nb.nodes.length > 0 && nb.nodes[0].hasSpeed) {
+                const step = page.demoSpeedStep;
+                page.demoSpeedStep = "";
+                Qt.callLater(() => {
+                    const first = nodeList.itemAtIndex(0);
+                    if (step === "history" && first) speedHistory.openFor(first.speedAnchor, nb.nodes[0]);
+                    if (step === "testing") page.testSpeed(nb.nodes[1].name);
+                });
+            }
             if (!page.demoSelect || nb.nodes.length < 3) return;
             page.demoSelect = false;
             for (let i = 0; i < 3; ++i) nb.toggle(nb.nodes[i].name);
@@ -121,8 +150,12 @@ Page {
             required property var modelData
             width: ListView.view.width
             row: modelData
+            testing: ns.testing === modelData.name
+            testBusy: ns.testing.length > 0
             onToggled: nb.toggle(modelData.name)
             onConsumerClicked: key => nb.showConsumer(key)
+            onSpeedClicked: anchor => speedHistory.openFor(anchor, modelData)
+            onTestClicked: page.testSpeed(modelData.name)
         }
     }
     RowLayout {
@@ -150,6 +183,14 @@ Page {
 
     // ── 关系 ──
     NodeBoardFlow { Layout.fillWidth: true; Layout.fillHeight: true; visible: backend.connected && nb.tab === "flow"; board: nb }
+
+    SpeedHistoryPopover {
+        id: speedHistory
+        speed: ns
+        testBusy: ns.testing.length > 0
+        onTestClicked: (node, full) => page.testSpeed(node, full)
+        onClosed: ns.clearHistory()
+    }
 
     Dialog {
         id: ask

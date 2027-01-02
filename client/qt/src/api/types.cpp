@@ -55,6 +55,9 @@ Status Status::fromJson(const QJsonObject &o) {
     s.lastApplyError = dp.value("lastApplyError").toString();
     s.foreignTun = strings(o.value("foreignTun"));
     s.closeOnSwitch = o.value("closeOnSwitch").toBool(true);  // older daemons always kept them
+    s.switchClose = o.value("switchClose").toString();
+    s.switchCloseModes = !s.switchClose.isEmpty();
+    if (!s.switchCloseModes) s.switchClose = s.closeOnSwitch ? QStringLiteral("smart") : QStringLiteral("off");
     s.blockPCDN = o.value("blockPCDN").toBool(false);         // older daemons had no block
     const auto role = o.value("role").toObject();
     s.role = role.value("current").toString();
@@ -63,6 +66,11 @@ Status Status::fromJson(const QJsonObject &o) {
     s.modeNotice = o.value("modeNotice").toString();
     s.valid = o.contains("mode");
     return s;
+}
+
+QJsonObject Status::switchCloseBody(const QString &mode) const {
+    if (switchCloseModes) return QJsonObject{{"mode", mode}};
+    return QJsonObject{{"enabled", mode != QLatin1String("off")}};
 }
 
 DaemonInfo DaemonInfo::fromJson(const QJsonObject &o) {

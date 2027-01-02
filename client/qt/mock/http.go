@@ -152,6 +152,7 @@ func (s *server) routes(m *http.ServeMux) {
 	s.repinRoutes(m)
 	s.ipAuditRoutes(m)
 	s.boardRoutes(m)
+	s.speedRoutes(m)
 	s.envfixRoutes(m)
 	s.leakRoutes(m)
 	m.HandleFunc("GET "+prefix+"/events", s.events)

@@ -1,4 +1,4 @@
-// NodeBoardFilters: search, sort and the facet chips of the 节点看板 (counts are over every node, so they do not
+// NodeBoardFilters: search, sort (网速: median of the newest speed result, 视频: its video band) and the facet chips of the 节点看板 (counts are over every node, so they do not
 // jump while filtering); 地区 reads node names, 出口, 纯净 and 等级 read the IP audit. A chip toggles its filter;
 // one value per dimension. board: the page's NodeBoard.
 import QtQuick
@@ -10,7 +10,7 @@ ColumnLayout {
     property var board
     readonly property var f: board ? board.filter : ({})
     readonly property var facets: board ? board.facets : ({})
-    readonly property var sorts: ["", "delay", "traffic", "tested", "name"]
+    readonly property var sorts: ["", "delay", "speed", "video", "traffic", "tested", "name"]
     spacing: Theme.space2
 
     RowLayout {
@@ -51,7 +51,7 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
         SegmentedControl {
             size: "sm"
-            model: [{ text: "在用优先" }, { text: "延迟" }, { text: "流量" }, { text: "最近测速" }, { text: "名字" }]
+            model: [{ text: "在用优先" }, { text: "延迟" }, { text: "网速" }, { text: "视频" }, { text: "流量" }, { text: "最近测速" }, { text: "名字" }]
             currentIndex: Math.max(0, root.sorts.indexOf(root.f.sort || ""))
             onActivated: i => root.board.setFilter("sort", root.sorts[i])
         }
