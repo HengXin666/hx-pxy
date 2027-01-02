@@ -88,6 +88,11 @@ type ClientService interface {
 	HiddenGroups(context.Context) (clientprofile.HiddenGroups, error)
 	SetGroupHidden(context.Context, string, bool, *uint64) (clientprofile.HiddenGroups, error)
 	DeleteGroup(context.Context, string, *uint64) (clientprofile.DeleteGroupResult, error)
+	Topology(context.Context, clientprofile.TopologyQuery) (clientprofile.Topology, error)
+	RetargetRule(ctx context.Context, rule, target string, expected *uint64) (clientprofile.RetargetResult, error)
+	NodeGroups(context.Context) ([]clientprofile.NodeGroup, error)
+	PutNodeGroup(context.Context, clientprofile.NodeGroup, *uint64) (clientprofile.NodeGroup, error)
+	DeleteNodeGroup(context.Context, string, *uint64) error
 	SpeedTest(context.Context, clientprofile.SpeedTestRequest, func(clientprofile.SpeedTestStart), func(clientprofile.SpeedSample)) (clientprofile.SpeedResult, error)
 	MultiSpeedTest(context.Context, clientprofile.MultiSpeedRequest, func(clientprofile.MultiSpeedStart), func(clientprofile.DestinationSpeed)) (clientprofile.MultiSpeedResult, error)
 }

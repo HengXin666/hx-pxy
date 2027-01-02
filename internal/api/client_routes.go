@@ -69,6 +69,7 @@ func (s *Server) clientRoutes() http.Handler {
 	s.listenerUsageRoutes(mux)
 	s.ipAuditRoutes(mux, p)
 	s.boardRoutes(mux, p)
+	s.topologyRoutes(mux, p)
 	mux.HandleFunc(ClientPrefix, func(w http.ResponseWriter, r *http.Request) {
 		s.writeClientError(w, r, clientprofile.ErrNotFound)
 	})

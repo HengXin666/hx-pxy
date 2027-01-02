@@ -85,6 +85,7 @@ func applyLayer(ctx context.Context, config map[string]any, kind Kind, content, 
 		ApplyMerge(config, layer)
 	case KindRules:
 		ApplyRules(config, parseSeqLayer(layer))
+		applyRetarget(config, parseRetarget(layer["retarget"]))
 	case KindProxies:
 		ApplyNamed(config, "proxies", parseSeqLayer(layer))
 	case KindGroups:

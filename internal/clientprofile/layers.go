@@ -10,7 +10,8 @@ import (
 // The enhancement layers follow Clash Verge Rev: a merge layer deep merges
 // mappings and replaces everything else, after its prepend-/append- keys
 // splice the three lists; a rules, proxies or groups layer is a
-// {prepend, append, delete} sequence edit.
+// {prepend, append, delete} sequence edit. A rules layer may also carry
+// `retarget` (rule_target.go), which Clash Verge ignores.
 
 // mergeListKeys maps each merge special key to the list it edits and whether
 // it goes in front.
