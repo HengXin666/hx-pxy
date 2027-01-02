@@ -6,11 +6,11 @@ Decision-ID: ipaudit-keyed-sources
 
 ## Code
 
-- `internal/ipaudit/source_keyed.go` (IPQS, ipdata)
-- `internal/ipaudit/cache.go` (`Limiter.Spend`, `Limiter.RestDay`, `ErrQuotaExhausted`)
-- `internal/ipaudit/audit.go` (来源顺序, 每日上限, 额度用尽休息到 UTC 0 点)
-- `internal/ipaudit/source.go` (`Keys.IPQualityScore`, `Keys.IPData`, `Source.DailyCap`)
-- `internal/ipaudit/source_keyed_test.go`, `internal/ipaudit/testdata/keyed/`
+- `internal/ipaudit/source_keyed.go`
+- `internal/ipaudit/cache.go`
+- `internal/ipaudit/audit.go`
+- `internal/ipaudit/source.go`
+- `internal/ipaudit/source_keyed_test.go`
 
 ## Problem
 
