@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/secret"
 	"github.com/HengXin666/hx-pxy/internal/store"
+	"github.com/HengXin666/hx-pxy/internal/switchclose"
 )
 
 // fakeDataplane records what the service asked of the data plane and
@@ -31,9 +33,10 @@ type fakeDataplane struct {
 	rules      []Rule
 	providers  []RuleProvider
 	refreshed  []string
-	// connections answers Connections; closedVia records CloseConnectionsVia as previous→group
+	// connections answers Connections; closed records CloseConnection ids
+	// (the switch close path runs on both, switchControllerFor)
 	connections []Connection
-	closedVia   []string
+	closed      []string
 	// proxyDelays overrides ProxyDelay's 42 per proxy name (0 = timeout)
 	proxyDelays map[string]int
 	// proxyDelayHook, when set, answers ProxyDelay without the fake's lock
@@ -163,12 +166,6 @@ func (f *fakeDataplane) Connections(context.Context) (ConnectionsSnapshot, error
 	defer f.mu.Unlock()
 	return ConnectionsSnapshot{Items: append([]Connection(nil), f.connections...)}, nil
 }
-func (f *fakeDataplane) CloseConnectionsVia(_ context.Context, group, previous string) (int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.closedVia = append(f.closedVia, previous+"→"+group)
-	return 0, nil
-}
 func (f *fakeDataplane) DNSQuery(context.Context, string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -184,9 +181,43 @@ func (f *fakeDataplane) OpenConnectionLog(ctx context.Context) (ConnectionLogRea
 	}
 	return open(ctx)
 }
-func (f *fakeDataplane) CloseConnection(context.Context, string) error { return nil }
-func (f *fakeDataplane) CloseConnections(context.Context) error        { return nil }
-func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error)   { return f.rules, nil }
+func (f *fakeDataplane) CloseConnection(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closed = append(f.closed, id)
+	return nil
+}
+func (f *fakeDataplane) CloseConnections(context.Context) error      { return nil }
+func (f *fakeDataplane) ClientRules(context.Context) ([]Rule, error) { return f.rules, nil }
+
+func (f *fakeDataplane) closedIDs() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Sorted(slices.Values(f.closed))
+}
+
+// fakeSwitchController is the switch close path's controller over the fake
+// data plane, as mihomo.Manager.SwitchController is over the real one.
+type fakeSwitchController struct{ dataplane *fakeDataplane }
+
+func (c fakeSwitchController) Connections(ctx context.Context) ([]switchclose.Conn, error) {
+	snapshot, err := c.dataplane.Connections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]switchclose.Conn, 0, len(snapshot.Items))
+	for _, item := range snapshot.Items {
+		out = append(out, switchclose.Conn{ID: item.ID, Chains: item.Chains, Start: item.Start})
+	}
+	return out, nil
+}
+func (c fakeSwitchController) CloseConnection(ctx context.Context, id string) error {
+	return c.dataplane.CloseConnection(ctx, id)
+}
+func (c fakeSwitchController) MemberAlive(ctx context.Context, name string) (bool, error) {
+	delay, err := c.dataplane.ProxyDelay(ctx, name, "", 0)
+	return delay > 0, err
+}
 func (f *fakeDataplane) RuleProviders(context.Context) ([]RuleProvider, error) {
 	return append([]RuleProvider(nil), f.providers...), nil
 }
@@ -219,5 +250,6 @@ func newTestService(t *testing.T, options ...Option) (*Service, *fakeDataplane, 
 		t.Fatal(err)
 	}
 	dataplane.service = service
+	service.SetSwitchCloser(switchclose.New(fakeSwitchController{dataplane}, switchclose.WithMode(service.SwitchCloseMode)))
 	return service, dataplane, database
 }

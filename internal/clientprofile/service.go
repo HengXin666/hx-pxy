@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/store"
+	"github.com/HengXin666/hx-pxy/internal/switchclose"
 	"github.com/HengXin666/hx-pxy/internal/sysproxy"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
@@ -101,6 +102,9 @@ type Service struct {
 	speedEndpoints *speedEndpoints
 	// speed is nil without WithSpeedStore (speed_store.go, speed_sampler.go)
 	speed *speedSampler
+	// switchCloser is the close path every exit change takes
+	// (switch_close.go); nil closes nothing.
+	switchCloser atomic.Pointer[switchclose.Closer]
 }
 
 type Option func(*Service)
@@ -221,9 +225,12 @@ type Status struct {
 	ForeignTUN    []string          `json:"foreignTun"`
 	// ForeignProxy is what is left of Clash Verge (verge_detect.go).
 	ForeignProxy ForeignProxy `json:"foreignProxy"`
-	// CloseOnSwitch: selecting another member of a group closes the
-	// connections through it (Settings.CloseOnSwitch).
+	// CloseOnSwitch: a switch closes anything (SwitchClose is not off);
+	// kept for clients that only know the boolean.
 	CloseOnSwitch bool `json:"closeOnSwitch"`
+	// SwitchClose is how a switch closes the connections on the member it
+	// left: all, smart or off (switch_close.go).
+	SwitchClose switchclose.Mode `json:"switchClose"`
 	// StrictMode is the stored strict mode (strict_mode.go); it is in
 	// effect only while hx-pxy's own TUN is active.
 	StrictMode StrictMode `json:"strictMode"`
@@ -310,7 +317,8 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		ActiveProfile: settings.ActiveProfile,
 		ForeignTUN:    []string{},
 		ForeignProxy:  ForeignProxy{Processes: []ForeignProcess{}, TUN: []string{}},
-		CloseOnSwitch: settings.CloseOnSwitch,
+		CloseOnSwitch: settings.SwitchCloseMode() != switchclose.ModeOff,
+		SwitchClose:   settings.SwitchCloseMode(),
 		StrictMode:    settings.StrictMode,
 		ModeNotice:    settings.ModeNotice,
 		BlockPCDN:     settings.BlockPCDN,

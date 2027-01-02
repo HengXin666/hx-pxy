@@ -126,6 +126,8 @@ type Manager struct {
 	view atomic.Pointer[runtimeView]
 	// identities labels the traffic poll's connections; see traffic_identity.go
 	identities trafficIdentityCache
+	// switching feeds the switch close watcher; see switch_close.go.
+	switching switchCloseState
 }
 
 type ManagerOption func(*Manager) error
@@ -307,6 +309,9 @@ func (m *Manager) Apply(ctx context.Context) error {
 		return m.applyLocked(ctx)
 	}()
 	m.notifyServing()
+	if err == nil {
+		m.notifyApplied()
+	}
 	return err
 }
 

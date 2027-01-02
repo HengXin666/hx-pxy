@@ -32,6 +32,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/residential"
 	"github.com/HengXin666/hx-pxy/internal/routingrules"
 	"github.com/HengXin666/hx-pxy/internal/subscription"
+	"github.com/HengXin666/hx-pxy/internal/switchclose"
 	"github.com/HengXin666/hx-pxy/internal/systemsettings"
 )
 
@@ -361,6 +362,8 @@ func WithResidential(service ResidentialService) Option {
 }
 
 type Server struct {
+	// switchCloser closes what a group selection left (switch_select.go); nil closes nothing.
+	switchCloser      *switchclose.Closer
 	bundles           BundleService
 	subscriptions     SubscriptionService
 	nodes             NodeService

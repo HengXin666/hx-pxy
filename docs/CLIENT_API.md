@@ -82,6 +82,7 @@
   "foreignTun": [],
   "foreignProxy": {"processes": [], "tun": []},
   "closeOnSwitch": true,
+  "switchClose": "smart",
   "modeNotice": "",
   "blockPCDN": true,
   "routeGoogleAI": true,
@@ -139,9 +140,12 @@
 域名按后缀匹配 (含子域), 规范化为小写去重排序; 非法值 400 `invalid_request`。只在 TUN 打开时生效, 见 `CLIENT.md` §12。
 `tun.bypassReason` 非空 (`no_capability`) 表示守护进程没有 CAP_NET_ADMIN, 绕过路由没法写
 `PUT /system-proxy` `{"enabled":true}` → 新的 `/status`
-`PUT /close-on-switch` `{"enabled":false}` → 新的 `/status`; `closeOnSwitch` (默认 true, 旧设置没有这个字段也读作 true):
-`PUT /groups/{name}` 把组换到另一个成员后, 关闭链路 (`chains`) 里含这个组的所有连接。选同一个成员, 应用后恢复选择,
-测试入口 `hx-probe` 的选择都不关。不改数据面文档, 不触发应用
+`PUT /close-on-switch` `{"mode":"smart"}` (或旧的 `{"enabled":false}`) → 新的 `/status`; `switchClose` 为 `all` / `smart` (默认) / `off`,
+`closeOnSwitch` 是它不等于 `off` (老前端只读这个)。`{"enabled":true}` 保留已是 `all` / `smart` 的模式, 从 `off` 打开时为 `smart`;
+未知模式或两者都没给 400 `invalid_request`。旧设置只有 `closeOnSwitch` 时 true 读作 `smart`, false 读作 `off`。
+组换了出口 (用户选择, 自动选, 恢复到不同成员, 住宅轮换, url-test / fallback 自己换, 配置删掉节点) 后关闭链路 (`chains`) 里经原成员到这个组的连接;
+`smart` 在原成员还通时保留目的端口 22 与超过 5 分钟仍在走流量的连接, 原成员不通时全部关闭。规则见 `CLIENT.md` §13。
+选同一个成员, 恢复到组当前成员, 测试入口 `hx-probe` 都不关。不改数据面文档, 不触发应用
 `PUT /block-pcdn` `{"enabled":false}` → 新的 `/status`; `blockPCDN` (默认 true, 旧设置没有这个字段也读作 true; 老守护进程不报这个字段,
 前端读作 false): 编译时在订阅与增强层的全部规则之前 REJECT 内置的 PCDN / P2P 名单 (§5), 服务与桌面代理两种角色都生效; 立即应用
 `PUT /google-ai-route` `{"enabled":false}` → 新的 `/status`; `routeGoogleAI` (默认 true, 旧设置没有这个字段也读作 true; 老守护进程不报,
@@ -204,7 +208,7 @@
 - GLOBAL 由守护进程写进配置 (订阅自带 GLOBAL 时用订阅的): `DIRECT`, `REJECT`, 订阅的组, 出口组整组, 订阅自己的节点 (去掉占位);
   不含出口组里的节点 (`hx-node-*`), 它们只经出口组本身使用
 - `type` 用配置里的写法: `select` `url-test` `fallback` `load-balance` `relay` (Mihomo 运行时的 `Selector` 等已换算)
-- `PUT /groups/{name}` `{"now":"节点名"}` → 该组; 选择持久化 (按 profile 记住, 切回时恢复); 成员变了且 `closeOnSwitch` 时关闭经过该组的连接 (§3.1)
+- `PUT /groups/{name}` `{"now":"节点名"}` → 该组; 选择持久化 (按 profile 记住, 切回时恢复); 成员变了时按 `switchClose` 关闭经原成员的连接 (§3.1)
 - `POST /groups/{name}/delay` `{"url":"https://www.gstatic.com/generate_204","timeoutMs":5000}` → `{"节点名":182,"另一个":0}` (0 = 超时)
 - `POST /proxies/{name}/delay` 同上 → `{"delay":182}`。这两个是 Mihomo 的 URL 测试: 每次新建到节点的连接, 含握手 (Verge 的「延迟」)
 - `POST /proxies/delay` `{"names":["a","b"],"url":"…","timeoutMs":5000}` → `application/x-ndjson`, 一行一个结果
@@ -952,11 +956,11 @@ TUN, 进程, 自启项) 一律只报告, 不动。
 
 | 工具 | 读/写 | 参数 | 回答 |
 |---|---|---|---|
-| `status` | 只读 | - | `version` `revision` `mode` `activeProfile` `tun{enabled,active,available,reason,activeReason}` `systemProxy{enabled,applied}` `dataplane{serving,version,lastApplyError}` `mixedPort` `closeOnSwitch` |
+| `status` | 只读 | - | `version` `revision` `mode` `activeProfile` `tun{enabled,active,available,reason,activeReason}` `systemProxy{enabled,applied}` `dataplane{serving,version,lastApplyError}` `mixedPort` `closeOnSwitch` `switchClose` |
 | `explain_route` | 只读 | `host`, `probe` (默认 true) | §3.8 |
 | `list_groups` | 只读 | `q`, `limit` (默认 100, 最多 300) | `{total, matched, items:[{name,type,now,members,alive,hidden}], truncated?}`, 不列成员 |
 | `group_members` | 只读 | `name`, `q`, `alive_only`, `sort` (`config` / `delay`), `limit` (默认 50, 最多 200), `cursor` | `{group,type,now,total,matched,items:[{name,type,udp,delay,alive}],next_cursor?}` |
-| `select` | 写 | `group`, `node`, `revision?` | `{group, now, revision}`; 同 `PUT /groups/{name}` (含 closeOnSwitch) |
+| `select` | 写 | `group`, `node`, `revision?` | `{group, now, revision}`; 同 `PUT /groups/{name}` (含 switchClose) |
 | `set_mode` | 写 | `mode` (`rule` / `global` / `direct`), `revision?` | `{mode, revision}`; 同 `PUT /mode` |
 | `test_delay` | 只读 | `node` 或 `group` (二选一), `url`, `timeout_ms` (默认 5000, 最多 30000) | 节点 `{node, delayMs, alive}`; 组 `{group, tested, alive, dead, fastest:[最快 10 个]}` |
 | `connections` | 只读 | `host` (主机 / 目标 / 进程包含), `limit` (默认 20, 最多 100) | 新的在前 `{total, matched, items, truncated?}` |

@@ -81,7 +81,7 @@ func (s *Server) handleGroupSelection(writer http.ResponseWriter, request *http.
 			target+" is not a member of group "+view.Name)
 		return
 	}
-	if err := s.dataplane.SelectProxy(request.Context(), view.Name, target); err != nil {
+	if err := s.selectWithClose(request.Context(), view.Name, target); err != nil {
 		s.handleError(writer, request, err)
 		return
 	}

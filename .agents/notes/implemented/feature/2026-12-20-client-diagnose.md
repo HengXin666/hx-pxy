@@ -20,13 +20,10 @@ Mihomo) 慢。现有工具只有 URL 测试与真延迟, 都只量节点, 不量
 
 ## Implementation
 
-- 切换断连: `internal/clientprofile/service_runtime.go` 的 `SelectGroup` 记下原成员, 选择成功且成员确实变了, 且设置
-  `closeOnSwitch` 为真时调 `closeAfterSwitch` (独立 5 秒时限, 脱离请求取消); `Dataplane.CloseConnectionsVia` 由
-  `internal/dataplane/mihomo/client_diagnose.go` 实现: 读一次 `/connections`, 对 `chains` 里该组紧前一项是原成员的逐个
-  `DELETE /connections/{id}` (原成员为空时退回 `chains` 含组名), 最多 8 个并发, 404 也算已关。`apply` 恢复选择与测试入口 `hx-probe` 直接调
-  `SelectProxy`, 不经过这里
-- 设置: `model.go` 的 `Settings.CloseOnSwitch` (默认 true; 旧设置文档按 `DefaultSettings` 解码, 缺字段即 true, 不需要迁移),
-  `SetCloseOnSwitch` 只存设置并 `bump`, 不应用; `/status.closeOnSwitch`, `PUT /close-on-switch` (`internal/api/client_diagnose.go`)
+- 切换断连: 已并入 `.agents/notes/implemented/feature/2027-01-02-switch-close-paths.md` (#254): `SelectGroup` 记下原成员, 选择成功后交给
+  `internal/switchclose` 的同一条关闭路径, 按 `switchClose` 模式 (`all` / `smart` / `off`) 关经原成员的连接
+- 设置: `model.go` 的 `Settings.CloseOnSwitch` 仍读写 (旧文档缺字段读 true), 有效值为 `Settings.SwitchCloseMode()`;
+  `/status.closeOnSwitch`, `PUT /close-on-switch` (`internal/api/client_diagnose.go`, 也接受 `{"mode"}`)
 - 诊断: `internal/clientprofile/diagnose.go` (阶段编排, 控制器, DNS, 本机端口, 节点 / 直连 URL 测试并发 3 个),
   `diagnose_request.go` (httptrace 计时的一次 GET, 响应体未关时读连接表找到这条请求), `diagnose_verdict.go`
   (纯函数结论与阈值); `Dataplane.DNSQuery` 复用 TUN 绕过的 `resolveBypassDomain`, `Dataplane.ControllerPing` 为 `GET /version`
@@ -48,9 +45,7 @@ Mihomo) 慢。现有工具只有 URL 测试与真延迟, 都只量节点, 不量
 
 ## Decision
 
-- 断连放在用户可见的 `SelectGroup` 里, 只在成员变化时做: 重复点同一个节点不打断任何东西, 应用配置后的恢复不算切换
-- 按 `chains` 里 `原成员, 组` 相邻匹配 (Mihomo 从出口往外排): 经原成员 (节点或子组, 如 节点选择 → 自动 → 节点) 的连接断,
-  切换后已走新成员建立的连接不断 (#254: 只按组名匹配会把读表前刚重连到新成员的连接再断一次); 别的组的连接不受影响
+- 断连只在成员变化时做: 重复点同一个节点不打断任何东西; 哪些路径算切换与匹配规则见 switch-close-paths
 - 诊断请求必须按用户的规则走才有意义, 但守护进程自己的外连被 `PROCESS-NAME,hx-pxyd,DIRECT` 送去直连 (Mihomo 对环回
   入站也查进程)。所以加一个按需分配的隐藏监听器, 用 IN-NAME 从这条规则里豁免, 编译与校验都走现有 probe 的路子
 - 结论从近到远判断 (拒绝 → 本机 → DNS → 节点 → 目标), 近端的故障解释后面所有的慢; 阈值是导出常量, 表驱动单测
@@ -82,8 +77,8 @@ Mihomo) 慢。现有工具只有 URL 测试与真延迟, 都只量节点, 不量
 
 ## Testing
 
-- `go test ./internal/clientprofile -run 'Diagnose|SelectGroupCloses|RestoredSelections|CloseOnSwitch|FindDiagnose'`
+- `go test ./internal/clientprofile -run 'Diagnose|SelectGroupCloses|RestoredSelections|SwitchClose|FindDiagnose'`
 - `go test ./internal/clientprofile -run 'ConnectionLog|DeadExit'` (挑行; 假监听器收下请求即关闭, 假日志按其源端口给拨号错误: 节点出口判 `node_down`, DIRECT 判 `target_slow`)
-- `go test ./internal/dataplane/mihomo -run 'CloseConnectionsVia|ChainVia|DiagnoseController|DiagnoseListener|ConnectionLog'` (Mihomo 原格式的 match / dial 行, `level=info` 流)
+- `go test ./internal/dataplane/mihomo -run 'SwitchController|DiagnoseController|DiagnoseListener|ConnectionLog'` (Mihomo 原格式的 match / dial 行, `level=info` 流)
 - `go test ./internal/api -run 'ClientCloseOnSwitch|ClientDiagnose'`, `go test ./cmd/hx-pxyd -run Diagnose`
 - Qt: `ctest -R diagnose` (解析, 链路文字, 结论标签, `closeOnSwitch` 缺省为真)

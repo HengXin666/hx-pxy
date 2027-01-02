@@ -8,6 +8,8 @@ package clientprofile
 import (
 	"errors"
 	"time"
+
+	"github.com/HengXin666/hx-pxy/internal/switchclose"
 )
 
 // Error codes are the stable `code` values of docs/CLIENT_API.md.
@@ -157,11 +159,15 @@ type Settings struct {
 	// TUNBypass is traffic that leaves by the physical NIC even with the
 	// TUN on (tun_bypass.go); it only takes effect while TUN is on.
 	TUNBypass TUNBypass `json:"tunBypass"`
-	// CloseOnSwitch closes the live connections through a group when the user
-	// selects another member in it (service_runtime.go). A settings document
-	// written before the field existed decodes over DefaultSettings, so it
-	// reads true.
+	// CloseOnSwitch is the boolean switch close setting of documents
+	// written before SwitchClose (true, the default, reads smart; false
+	// off). A settings document written before the field existed decodes
+	// over DefaultSettings, so it reads true. Kept in step with SwitchClose
+	// so an older hx-pxyd reading the document still closes or not.
 	CloseOnSwitch bool `json:"closeOnSwitch"`
+	// SwitchClose is the switch close mode (switch_close.go); empty reads
+	// CloseOnSwitch (SwitchCloseMode).
+	SwitchClose switchclose.Mode `json:"switchClose,omitempty"`
 	// StrictMode closes the TUN's silent DIRECT paths (strict_mode.go).
 	StrictMode StrictMode `json:"strictMode"`
 	// BlockPCDN rejects the built-in PCDN / P2P list before every profile
@@ -196,6 +202,11 @@ type IPAuditSettings struct {
 
 // DefaultIPAuditHours is the cadence before the owner picks one
 const DefaultIPAuditHours = 24
+
+// SwitchCloseMode is the effective switch close mode of the document.
+func (s Settings) SwitchCloseMode() switchclose.Mode {
+	return switchclose.Resolve(s.SwitchClose, s.CloseOnSwitch)
+}
 
 func DefaultSettings() Settings {
 	return Settings{Mode: ModeRule, Ports: Ports{Mixed: DefaultMixedPort}, CloseOnSwitch: true, BlockPCDN: true, RouteGoogleAI: true,

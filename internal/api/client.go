@@ -16,6 +16,7 @@ import (
 	"github.com/HengXin666/hx-pxy/internal/clientprofile/usage"
 	"github.com/HengXin666/hx-pxy/internal/dataplane/mihomo"
 	"github.com/HengXin666/hx-pxy/internal/ipaudit"
+	"github.com/HengXin666/hx-pxy/internal/switchclose"
 )
 
 // The desktop client API (docs/CLIENT_API.md), registered only in the client
@@ -35,6 +36,7 @@ type ClientService interface {
 	SetTUNBypass(context.Context, clientprofile.TUNBypass, *uint64) error
 	SetSystemProxy(context.Context, bool, *uint64) error
 	SetCloseOnSwitch(context.Context, bool, *uint64) error
+	SetSwitchClose(context.Context, switchclose.Mode, *uint64) error
 	SetRole(context.Context, clientprofile.Role, bool, *uint64) error
 	Diagnose(context.Context, clientprofile.DiagnoseRequest) (clientprofile.DiagnoseResult, error)
 	SetStrictMode(context.Context, clientprofile.StrictMode, *uint64) error

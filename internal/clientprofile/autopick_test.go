@@ -109,3 +109,21 @@ func TestAnUnchosenGlobalModeIsMovedToRuleOnce(t *testing.T) {
 		t.Fatalf("chosen global became %q notice %q", status.Mode, status.ModeNotice)
 	}
 }
+
+// The automatic pick is a switch: what still hangs on the dead first member
+// closes, in either mode that closes (smart closes all on a dead member).
+func TestAutoPickClosesWhatTheDeadNodeHeld(t *testing.T) {
+	service, dataplane, _ := newTestService(t)
+	dataplane.groups = airportGroups("香港 01 (维护中)")
+	dataplane.rules = []Rule{{Type: "Match", Proxy: "🚀 节点选择"}}
+	dataplane.proxyDelays = map[string]int{"香港 01 (维护中)": 0}
+	dataplane.delays = map[string]int{"美国 03": 35}
+	dataplane.connections = []Connection{
+		{ID: "stuck", Chains: []string{"香港 01 (维护中)", "🚀 节点选择"}},
+		{ID: "direct", Chains: []string{"DIRECT"}},
+	}
+	createLocal(t, service, "机场", "proxies: []\nproxy-groups: []\nrules: [MATCH,DIRECT]\n")
+	if got := dataplane.closedIDs(); len(got) != 1 || got[0] != "stuck" {
+		t.Fatalf("closed %v, want the connection stuck on the dead node", got)
+	}
+}

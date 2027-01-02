@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/HengXin666/hx-pxy/internal/store"
+	"github.com/HengXin666/hx-pxy/internal/switchclose"
 )
 
 // SetMode switches rule / global / direct.
@@ -239,9 +240,7 @@ func (s *Service) SelectGroup(ctx context.Context, group, member string, expecte
 	if err != nil {
 		return Group{}, err
 	}
-	if settings.CloseOnSwitch && previous != member {
-		s.closeAfterSwitch(ctx, group, previous)
-	}
+	s.closeAfterSwitch(ctx, switchclose.Switch{Group: group, Previous: previous, Next: member, Reason: switchclose.ReasonUser})
 	if settings.ActiveProfile != "" {
 		if err := s.repository.PutClientSelection(ctx, store.ClientSelectionRecord{
 			ProfileID: settings.ActiveProfile, GroupName: group, Now: member,
@@ -261,52 +260,6 @@ func (s *Service) SelectGroup(ctx context.Context, group, member string, expecte
 		}
 	}
 	return Group{}, ErrNotFound
-}
-
-// closeSwitchTimeout bounds closing the old connections after a switch; the
-// selection itself already succeeded, so a slow close never fails it.
-const closeSwitchTimeout = 5 * time.Second
-
-// closeAfterSwitch closes the connections still pinned to the member the
-// user just left, so programs reconnect through the new one instead of
-// hanging on a tunnel to the old node (issue #53). Connections already on the
-// new member stay open (#254). Only the user's own selection does this: the
-// probe group (probe.go) and the selections restored after an apply
-// (service.go apply) call SelectProxy directly.
-func (s *Service) closeAfterSwitch(ctx context.Context, group, previous string) {
-	closeContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeSwitchTimeout)
-	defer cancel()
-	closed, err := s.dataplane.CloseConnectionsVia(closeContext, group, previous)
-	if err != nil {
-		s.logger.Warn("close connections after switch failed", "component", "clientprofile", "group", group, "previous", previous, "closed", closed, "error", err)
-		return
-	}
-	if closed > 0 {
-		s.logger.Info("closed connections after switch", "component", "clientprofile", "group", group, "previous", previous, "closed", closed)
-	}
-}
-
-// SetCloseOnSwitch turns closing the old connections on a switch on or off.
-// It changes no data plane document, so nothing is applied.
-func (s *Service) SetCloseOnSwitch(ctx context.Context, enabled bool, expected *uint64) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.checkRevision(expected); err != nil {
-		return err
-	}
-	settings, err := s.Settings(ctx)
-	if err != nil {
-		return err
-	}
-	if settings.CloseOnSwitch == enabled {
-		return nil
-	}
-	settings.CloseOnSwitch = enabled
-	if err := s.saveSettings(ctx, settings); err != nil {
-		return err
-	}
-	s.bump()
-	return nil
 }
 
 // DelayRequest is the body of the delay endpoints.

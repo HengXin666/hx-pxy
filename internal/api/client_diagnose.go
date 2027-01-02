@@ -1,9 +1,11 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/HengXin666/hx-pxy/internal/clientprofile"
+	"github.com/HengXin666/hx-pxy/internal/switchclose"
 )
 
 // Closing the old connections on a switch and the staged diagnosis
@@ -14,14 +16,26 @@ import (
 .agents/notes/implemented/feature/2026-12-20-client-diagnose.md
 */
 func (s *Server) handleClientCloseOnSwitch(writer http.ResponseWriter, request *http.Request) {
+	// {"mode": "all" | "smart" | "off"}, or the older {"enabled": bool}.
 	var body struct {
-		Enabled bool `json:"enabled"`
+		Enabled *bool            `json:"enabled"`
+		Mode    switchclose.Mode `json:"mode"`
 	}
 	expected, ok := s.clientRevision(writer, request)
 	if !ok || !s.decodeClientBody(writer, request, &body) {
 		return
 	}
-	if err := s.client.SetCloseOnSwitch(request.Context(), body.Enabled, expected); err != nil {
+	var err error
+	switch {
+	case body.Mode != "":
+		err = s.client.SetSwitchClose(request.Context(), body.Mode, expected)
+	case body.Enabled != nil:
+		err = s.client.SetCloseOnSwitch(request.Context(), *body.Enabled, expected)
+	default:
+		s.writeClientError(writer, request, fmt.Errorf("%w: mode or enabled is required", clientprofile.ErrInvalid))
+		return
+	}
+	if err != nil {
 		s.writeClientError(writer, request, err)
 		return
 	}
